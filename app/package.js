@@ -151,6 +151,7 @@ const oneLine = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029
 
 export function contentsText({ name, date, version = '', author = '', files, missing }) {
   const out = [t('mw224.contents.title', { name: oneLine(name) }), t('mw224.contents.date', { date: day(date) }), t('mw224.contents.app', { version: oneLine(version) }).trim(), t('mw224.contents.units')];
+  if (files.some((f) => f.kind === 'step')) out[out.length - 1] = t('mw224.contents.units_step');   // MW.1740: a STEP copy names its own unit, the other files do not change
   if (oneLine(author)) out.push(t('mw224.contents.author', { name: oneLine(author) }));
   out.push('', t('mw224.contents.files'));
   for (const f of files) out.push(t('mw224.contents.line', { path: f.path, kind: t('mw224.kind.' + f.kind), size: sizeText(f.size) }));
