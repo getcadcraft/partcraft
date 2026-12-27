@@ -604,10 +604,12 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       spread = groups.flatMap((g) => g.points.map((p) => [V.len(radial(p)), h(p)]));
     }
     // part of a ring: nothing past its ends (`into`: by so much of a turn short of them)
+    // long enough to pass all the fill: it leans out from a side that may stand high over the neutral plane
+    const long = 4 * (1 + tan) * Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => V.len(V.sub([0, 1, 2].map((k) => (i >> k & 1 ? bb.max : bb.min)[k]), foot))));
     const wedges = (into) => (end.arcs || []).flatMap((arc, i) => {
       const next = end.arcs[(i + 1) % end.arcs.length], open = turnFrom(arc.b, next.a), parts = open > 1e-6 ? Math.ceil(open / (Math.PI / 2)) : 0;
       return Array.from({ length: parts }, (_, k) => {
-        const far = (w) => V.add(foot, V.mul(dir(w), 4 * size)), up = V.mul(pull, 4 * size);
+        const far = (w) => V.add(foot, V.mul(dir(w), long)), up = V.mul(pull, long);
         // each runs a little into the next: two that only share a face can leave a sheet of no thickness between them
         const from = arc.b + open * k / parts - (k ? 0 : into), to = arc.b + open * (k + 1) / parts + (k + 1 < parts ? 0.1 : into);
         return hull([foot, far(from), far(to)].flatMap((p) => [V.add(p, up), V.sub(p, up)]));

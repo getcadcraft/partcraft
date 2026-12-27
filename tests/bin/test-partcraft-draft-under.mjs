@@ -196,6 +196,17 @@ section('part of a ring');
     ok(r.stats.genus === 0 && !unnamed(r) && r.faces.filter((q) => q.type === 'plane' && Math.abs(q.n[1]) < 1e-6).length === 2, `${sweep}°: two flat ends, one face each`, r.faces.map((q) => [q.name, q.type]));
     if (sweep === 90) ok(near(r.stats.bbox.min[0], 0, 1e-4) && near(r.stats.bbox.max[2], 0, 1e-4), '90°: nothing outside the quarter', r.stats.bbox);
   }
+  // the faces that trim the fill at a ring's ends must pass all of it, however small the side is and however high it stands
+  for (const [what, R, r, y, sweep, block] of [['a short arc of a wide ring, a block standing by', 200, 5, 15, 10, true], ['an arc standing high over the neutral plane', 60, 3, 500, 90, false]]) {
+    const arc = (turn) => {
+      const sk = S.newSketch(); S.addLine(sk, [0, 0], [0, 10], { construction: true }); S.addCircle(sk, [R, y], r);
+      const o = made(sk, 'revolve'), by = S.newSketch(); S.addRect(by, [-40, -40], [-30, -30]);
+      if (turn < 360) o.f.angle = turn;
+      return block ? grow(o, TOP, by, { depth: 10 }) : o;
+    };
+    const all = under(arc(360), round), some = under(arc(sweep), round);
+    ok(all.state.status === 'ok' && some.state.status === 'ok' && rel(added(some), added(all) * sweep / 360, 1e-2), `${what}: that share of the whole ring's fill`, [some.state, added(some), added(all) * sweep / 360]);
+  }
   const uneven = ring(true);
   uneven.f.angle = 100;
   uneven.part.resolution = 18;
