@@ -13,6 +13,7 @@ import { addSolvedArc } from './sketch-arcs.js';
 import { parseCoord, tangentFrom, looksLikeCoord } from './sketch-coords.js';
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
+import { pointText, active as commaRule } from './decimal-comma.js';   // MW.1746
 
 export const NEW_TOOLS = new Set(['ellipse', 'earc', 'conic', 'tarc', 'ppattern']);
 /** Tools whose clicks place points, so a typed coordinate can stand for a click. */
@@ -144,14 +145,15 @@ export function openCoordBox(ed, first = '') {
   ed.askValue(at, 0, t('ui.sketch.coord.label'), () => {}, first);
   ed.inputRaw = (raw) => { typedPoint(ed, raw); return true; };
   ed.inputBlur = () => { ed.hideInput(); ed.draw(); };
-  ed.host.status(t('ui.sketch.coord.hint'));
+  ed.host.status(t(commaRule() ? 'ui.sketch.coord.hint_semi' : 'ui.sketch.coord.hint'));
 }
 
 /** → true when the text was a coordinate (placed, or refused with the reason). */
 export function typedPoint(ed, raw) {
-  if (!looksLikeCoord(raw) && !/\S\s+\S/.test(raw)) { if (!raw.trim()) return true; ed.host.status(t('ui.sketch.coord.bad')); return true; }
-  const p = parseCoord(raw, ed.lastPt || [0, 0]);
-  if (!p) { ed.host.status(t('ui.sketch.coord.bad')); return true; }
+  const text = pointText(raw), bad = () => ed.host.status(t(commaRule() ? 'ui.sketch.coord.bad_semi' : 'ui.sketch.coord.bad'));   // MW.1746
+  if (!looksLikeCoord(text) && !/\S\s+\S/.test(text)) { if (!raw.trim()) return true; bad(); return true; }
+  const p = parseCoord(text, ed.lastPt || [0, 0]);
+  if (!p) { bad(); return true; }
   const sk = ed.sk, tol = 1e-9 * Math.max(1, S.extent(sk));
   const on = [S.ORIGIN, ...sk.entities.filter((e) => e.type === 'point').map((e) => e.id)].find((id) => d2(S.pointXY(sk, id), p.xy) <= tol);
   if (ed.step) ed.step.dd = {};

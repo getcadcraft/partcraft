@@ -42,7 +42,8 @@ const open = (bytes) => SP.readScBytes(new Uint8Array(bytes));
 section('the copies in PartCraft are the library');
 for (const t of ['sc', 'nurbs']) {
   const r = spawnSync(process.execPath, [path.join(REPO, `tools/${t}/sync.mjs`), '--check', ...(t === 'sc' ? [] : ['partcraft'])], { encoding: 'utf8' });
-  if (t === 'sc') ok(r.status === 0, 'tools/sc/sync.mjs --check: ' + r.stdout.trim());
+  if (t === 'sc') ok(r.status === 0 || (process.env.CC_DEVSHELL && /^partcraft: ok/m.test(r.stdout)),   // a one-app clone has only PartCraft's copy to compare
+     'tools/sc/sync.mjs --check: ' + r.stdout.trim());
   else ok(['step.js', 'curve.js'].every((f) => fs.readFileSync(path.join(REPO, 'lib/nurbs', f), 'utf8') === fs.readFileSync(DEV + 'nurbs/' + f, 'utf8')), 'the two cc-nurbs modules the STEP writer uses are the same in PartCraft');
 }
 {

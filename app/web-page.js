@@ -175,7 +175,10 @@ export const WEB_BUNDLE = [
   { key: '@wp/vec', own: 'vec.js', names: { './i18n.js': '@wp/none' } },
   { key: '@wp/util', own: 'util.js', names: {} },
   { key: '@wp/faces', own: 'faces.js', names: { './vec.js': '@wp/vec' } },
-  { key: '@wp/export', own: 'export.js', names: { './sketch.js': '@wp/none', './sketch-spline.js': '@wp/none', './sketch-text.js': '@wp/none', './faces.js': '@wp/faces', './util.js': '@wp/util' } },
+  { key: '@wp/print3d', own: 'print3d.js', names: {} },
+  { key: '@wp/ap203', own: 'step-ap203.js', names: {} },
+  { key: '@wp/up', own: 'mesh-up.js', names: { './i18n.js': '@wp/none' } },
+  { key: '@wp/export', own: 'export.js', names: { './print3d.js': '@wp/print3d', './step-ap203.js': '@wp/ap203', './mesh-up.js': '@wp/up', './sketch.js': '@wp/none', './sketch-spline.js': '@wp/none', './sketch-text.js': '@wp/none', './faces.js': '@wp/faces', './util.js': '@wp/util' } },
   { key: '@il/app', own: 'web-page-app.js', names: { three: '@il/three', 'three/addons/controls/OrbitControls.js': '@il/orbit', './export.js': '@wp/export' } },
 ];
 

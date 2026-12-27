@@ -10,6 +10,8 @@
 import * as P from './part.js';
 import { ANCHORS, CORNERS, CONNECTORS, cutList, cutListCsv, plateHoles, memberSection, memberFamilies, memberFamilyRows, memberDisplay } from './weldment.js';
 import { findBays } from './slot-frame.js';
+import { JOINT_SIDES, JOINT_DEFAULTS } from './joint-plate.js';   // MW.1743
+import { pruneDeleted } from './params-part.js';
 import { SLOT_FAMILY } from './slotted.js';
 import { t } from './i18n.js';
 
@@ -70,6 +72,7 @@ export function installWeldUI(host) {
     if (fam !== SLOT_FAMILY) platesRows(f, host.regen?.results.get(f.id)?.info, grid);
     const info = host.regen?.results.get(f.id)?.info;
     if (fam === SLOT_FAMILY) slottedRows(f, info, grid);
+    jointRows(f, info, grid);   // MW.1743
     out.push(el('div', { className: 'pc-props' }, ...grid));
     grid.length = 0;
     // the cut list
@@ -77,7 +80,7 @@ export function installWeldUI(host) {
     if (!rows.length) return;
     const words = cutWords();
     const endText = (r) => [r.ends.map((e, k) => (e === 'fit' ? words.fit : e === 'angle' ? t('weld.cut.angle', { a: r.angles[k] }) : words.square)).join(' / '), r.tapped === 2 ? words.tapped2 : r.tapped === 1 ? words.tapped1 : '', r.cross?.length ? `${words.cross} ${r.cross.map(host.fmt).join(' / ')}` : ''].filter(Boolean).join('; ');
-    const size = (r) => (r.kind === 'hardware' ? r.size : r.kind === 'panel' ? t('weld.cut.plate', { w: host.fmt(r.w), h: host.fmt(r.h), t: host.fmt(r.t) }) : r.kind === 'member' ? host.fmt(r.length) : (r.kind === 'cap' || r.kind === 'plate') ? t('weld.cut.plate', { w: host.fmt(r.w), h: host.fmt(r.h), t: host.fmt(r.t) }) : t('weld.cut.plate', { w: host.fmt(r.size), h: host.fmt(r.size), t: host.fmt(r.t) }));
+    const size = (r) => (r.kind === 'hardware' ? r.size : r.kind === 'panel' ? t('weld.cut.plate', { w: host.fmt(r.w), h: host.fmt(r.h), t: host.fmt(r.t) }) : r.kind === 'member' ? host.fmt(r.length) : (r.kind === 'cap' || r.kind === 'plate') ? t('weld.cut.plate', { w: host.fmt(r.w), h: host.fmt(r.h), t: host.fmt(r.t) }) : r.kind === 'joint' ? t('weld.cut.joint_size', { w: host.fmt(r.w), h: host.fmt(r.h), t: host.fmt(r.t), a: Math.round(r.area) }) : t('weld.cut.plate', { w: host.fmt(r.size), h: host.fmt(r.size), t: host.fmt(r.t) }));
     out.push(el('p', { className: 'pc-props-sub' }, t('weld.ui.cut_list')));
     // five columns fit the panel: the piece is the section for a member (the CSV keeps every column)
     const cols = [words.head[0], words.head[1], words.head[2], words.head[4], words.head[5]];
@@ -127,6 +130,44 @@ export function installWeldUI(host) {
       if (pi.behind) grid.push(el('p', { className: 'pc-note', dataset: { plateNote: 'behind' } }, t('weld.ui.plate_behind', { n: pi.behind })));
       for (const s of pi.skipped) grid.push(el('p', { className: 'pc-note', dataset: { plateNote: 'skip' } }, t('weld.ui.plate_skip', { n: s.member + 1, end: t(s.end ? 'weld.ui.end' : 'weld.ui.start'), why: t('weld.ui.plate_why_' + s.why) })));
     }
+  }
+
+  /** MW.1743: joint plates: their settings, which joints get one, what a joint sets for itself; notes from the last build. */
+  function jointRows(f, info, grid) {
+    const q = f.jointPlates, undo = t('weld.ui.undo.joint_plates');
+    const setQ = (fn) => set(f, undo, (g) => { const c = JSON.parse(JSON.stringify(g.jointPlates)); c.over ||= {}; fn(c); g.jointPlates = c; });
+    grid.push(host.check(t('weld.ui.joint_plates'), !!q, (on) => set(f, undo, (g) => { if (on) g.jointPlates = JOINT_DEFAULTS(); else { delete g.jointPlates; pruneDeleted(host.part, host.part); } })));   // an equation on a plate's number goes with the plates
+    if (!q) return;
+    const num = (label, value, apply, min, max, key) => grid.push(...host.field(label, host.numInput(value, (v) => setQ((c) => apply(c, v)), { min, max, key })));
+    num(t('weld.ui.joint_t'), q.t, (c, v) => { c.t = v; }, 0.1, 1000, f.id + '.jointT');
+    num(t('weld.ui.joint_reach'), q.reach, (c, v) => { c.reach = v; }, 1, 1e5, f.id + '.jointReach');
+    num(t('weld.ui.joint_margin'), q.margin || 0, (c, v) => { c.margin = v; }, 0, 1e4, f.id + '.jointMargin');
+    num(t('weld.ui.joint_radius'), q.radius || 0, (c, v) => { c.radius = v; }, 0, 1e4, f.id + '.jointRadius');
+    grid.push(...host.field(t('weld.ui.joint_side'), host.selectInput(JOINT_SIDES.map((s) => [s, t('weld.ui.joint_side_' + s)]), q.side || 'mid', (v) => setQ((c) => { c.side = v; }))));
+    // every joint, or only the joints ticked below: changing over keeps the joints' own sizes
+    grid.push(...host.field(t('weld.ui.joint_where'), host.selectInput(['all', 'picked'].map((w) => [w, t('weld.ui.joint_where_' + w)]), q.all === false ? 'picked' : 'all', (v) => setQ((c) => {
+      c.all = v === 'all';
+      for (const [key, o] of Object.entries(c.over)) { delete o.on; if (!Object.keys(o).length) delete c.over[key]; }
+    }))));
+    const pj = info?.jointPlates;
+    if (!pj) return;
+    if (!pj.joints.length) grid.push(el('p', { className: 'pc-note', dataset: { jointNote: 'none' } }, t('weld.ui.joint_none')));
+    const own = (key, fn) => setQ((c) => { const o = { ...c.over[key] }; fn(o, c); if (Object.keys(o).length) c.over[key] = o; else delete c.over[key]; });
+    pj.joints.forEach((j, n) => {   // every joint: in "only the joints ticked" a joint not listed could never get one
+      const o = q.over?.[j.key] || {};
+      grid.push(host.check(t('weld.ui.joint_at', { n: n + 1, members: j.members.map((i) => i + 1).join(', ') }), j.on, (on) => own(j.key, (x, c) => { if (on === (c.all !== false)) delete x.on; else x.on = on; })));
+      if (!j.on) return;
+      const mine = o.t != null || o.reach != null || o.margin != null;
+      grid.push(host.check(t('weld.ui.joint_own', { n: n + 1 }), mine, (on) => own(j.key, (x, c) => { if (on) Object.assign(x, { t: c.t, reach: c.reach, margin: c.margin || 0 }); else { delete x.t; delete x.reach; delete x.margin; } })));
+      if (!mine) return;
+      const one = (label, name, min, max) => grid.push(...host.field(label, host.numInput(o[name] ?? q[name] ?? 0, (v) => own(j.key, (x) => { x[name] = v; }), { min, max })));
+      one(t('weld.ui.joint_t'), 't', 0.1, 1000);
+      one(t('weld.ui.joint_reach'), 'reach', 1, 1e5);
+      one(t('weld.ui.joint_margin'), 'margin', 0, 1e4);
+    });
+    const numbers = (list) => list.map((i) => i + 1).join(', ');
+    for (const s of pj.skipped) grid.push(el('p', { className: 'pc-note', dataset: { jointNote: s.why } }, t('weld.ui.joint_skip', { members: numbers(s.members), why: t('weld.ui.joint_why_' + s.why) })));
+    for (const [a, b] of pj.overlaps) grid.push(el('p', { className: 'pc-note', dataset: { jointNote: 'overlap' } }, t('weld.ui.joint_overlap', { a: numbers(a), b: numbers(b) })));
   }
 
   /** The rows only a slotted-profile frame has: how its joints are held, the panels, ends bound to faces, warnings. */
@@ -182,6 +223,7 @@ export function installWeldUI(host) {
   const cutWords = () => ({
     head: ['item', 'qty', 'what', 'section', 'size', 'ends', 'members'].map((k) => t('weld.cut.h.' + k)),
     member: t('weld.cut.member'), cap: t('weld.cut.cap'), plate: t('weld.cut.endplate'), gusset: t('weld.cut.gusset'), square: t('weld.cut.square'), fit: t('weld.cut.fit'),
+    joint: t('weld.cut.jointplate'), area: t('weld.cut.area'),   // MW.1743
     panel: t('weld.cut.panel'), hardware: t('weld.cut.hardware'), tapped1: t('weld.cut.tapped1'), tapped2: t('weld.cut.tapped2'), cross: t('weld.cut.cross'),
     ...Object.fromEntries(['bracket', 'screw', 'slotnut', 'tap', 'hidden', 'setscrew'].map((k) => ['hw_' + k, t('weld.cut.hw.' + k)])),
   });

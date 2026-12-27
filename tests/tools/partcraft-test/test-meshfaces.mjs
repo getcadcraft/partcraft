@@ -157,7 +157,9 @@ export async function runMeshFacesTests({ ok, section, near, oc = null, M = null
     const fl2 = K.regenerate(F.flange().part, M);
     const rim = fl2.edges.find((e) => e.type === 'circle');
     const fp = F.flange().part; const ff = P.addFeature(fp, 'fillet', { edges: [{ faces: [...rim.faces], at: rim.at }], r: 1 });
-    ok(K.regenerate(fp, M).results.get(ff.id).status === 'error', 'a round edge is refused in words: straight edges between flat faces only, in this version');
+    const rr = K.regenerate(fp, M), cut = fl2.stats.volume - rr.stats.volume;
+    ok(rr.results.get(ff.id).status === 'ok' && cut > 0, `a round edge is rounded too (${cut.toFixed(3)} mm³ taken off)`);
+    if (oc) { const e0 = B.regenerateBrep(F.flange().part, oc).stats.volume, e1 = B.regenerateBrep(fp, oc).stats.volume; ok(Math.abs(cut - (e0 - e1)) / (e0 - e1) < 0.02, `… the exact kernel's fillet of that edge takes off ${(e0 - e1).toFixed(3)} mm³ (faceting only)`); }
   }
 
   section('mesh kernel: shell (0.4 K.5)');
@@ -217,7 +219,9 @@ export async function runMeshFacesTests({ ok, section, near, oc = null, M = null
     }
     const fp = F.flange().part; const r0 = K.regenerate(fp, M); const cyl = r0.faces.find((x) => x.type === 'cylinder');
     const dr = P.addFeature(fp, 'draft', { faces: [{ name: cyl.name, at: cyl.at }], neutral: base, pull: null, angle: 2 });
-    ok(K.regenerate(fp, M).results.get(dr.id).status === 'error', 'a curved face is refused in words (flat faces only, in this version)');
+    const dd = K.regenerate(fp, M), dv = dd.stats.volume - r0.stats.volume;
+    ok(dd.results.get(dr.id).status === 'ok' && Math.abs(dv) > 1, `a round wall is drafted too (${dv.toFixed(3)} mm³)`);
+    if (oc) { const xb = B.regenerateBrep(fp, oc), e0 = B.regenerateBrep(F.flange().part, oc).stats.volume, ev = xb.stats.volume - e0; ok(xb.results.get(dr.id).status === 'ok' && Math.abs(dv - ev) / Math.abs(ev) < 0.02, `… the exact kernel's draft of that face: ${ev.toFixed(3)} mm³ (faceting only)`); }
   }
 
   section('mesh kernel: the workspaces read its faces (simulation, CAM)');

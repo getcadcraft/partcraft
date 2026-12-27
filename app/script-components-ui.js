@@ -39,7 +39,7 @@ export function componentBlock(f, { el, part, commit, status }) {
   const rows = [];
   const row = (label, key, control) => rows.push(el('label', { className: 'k', for: 'pc-comp-' + key }, label), el('span', { className: 'v' }, control));
   const box = (key, value, set) => {
-    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-comp-' + key, value, maxLength: 200, autocomplete: 'off', spellcheck: false, dataset: { compInput: key } });
+    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-comp-' + key, value, maxLength: 200, autocomplete: 'off', spellcheck: false, dataset: { compInput: key, comma: '' } });
     inp.addEventListener('change', () => set(inp.value.trim()));
     return inp;
   };

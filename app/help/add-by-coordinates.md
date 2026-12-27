@@ -19,6 +19,8 @@ Coordinates are in millimeters, in the sketch's own axes: x to the right and y u
 | `d<a` | A distance `d` from the origin at `a` degrees, counterclockwise from the X axis |
 | `@d<a` | The same, from the last point |
 
+Where the app's language writes 2,5, a semicolon goes between x and y (`10,5; 20`, or `@0; 2,5`), because the comma is the decimal mark there; see [Typing a decimal comma](topic:settings#typing-a-decimal-comma).
+
 The last point is the one you typed or clicked before. In the form, each box counts from the box above it. When nothing has been typed yet, it is the end of the last line or arc.
 
 ## Type while you draw
@@ -26,7 +28,7 @@ The last point is the one you typed or clicked before. In the form, each box cou
 With a drawing tool chosen, you can type a point where you would click it.
 
 - Before the first point, type a number, `-`, `@` or `#`: a box opens at the pointer. Type the point and press {{key:Enter}}.
-- After the first point, a number opens the size box (length, radius and so on). Type a comma or `<` in it and it is read as a point instead. Typing `@` always opens the point box.
+- After the first point, a number opens the size box (length, radius and so on). Type a comma (a semicolon where the comma is the decimal mark) or `<` in it and it is read as a point instead. Typing `@` always opens the point box.
 - A point typed exactly on an existing point is joined to it.
 
 For example, with {{ui:Line}}: type `0,0`, then `@30<0`, then `@0,20`.

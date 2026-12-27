@@ -618,7 +618,7 @@ section('backward: untrusted files are refused with a plain message');
   ok(throws(() => SI.readSwExport('{nope'), /not JSON/), 'not JSON');
   bad((j) => { j.format = 'partcraft'; }, /not a SolidWorks export/, 'another format');
   bad((j) => { j.version = 2; }, /newer macro \(format version 2\)/, 'a newer version says so');
-  bad((j) => { j.units = 'in'; }, /units are not millimetres/, 'inches');
+  bad((j) => { j.units = 'in'; }, /units are not millimet(er|re)s/, 'inches');
   bad((j) => { j.features = 'x'; }, /feature list/, 'features not a list');
   bad((j) => { j.features[0].points[0].x = 1e12; }, /point P1/, 'a coordinate past ±10 km');
   bad((j) => { j.features[0].points[1].x = '5'; }, /point P2/, 'a number written as text');

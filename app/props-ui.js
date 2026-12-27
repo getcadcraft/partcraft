@@ -36,6 +36,7 @@ import { chordPref, cleanChord, CHORD_MIN, CHORD_MAX, FACET_GRADES, FACET_CHOICE
 import { UP_SETTINGS, upPref } from './mesh-up.js';   // 0.16 MW.1142
 import { MESH_UNITS, meshUnitPref } from './export-mesh.js';   // 0.16 MW.1087
 import { readSize } from './typed-size.js';
+import { takesNumber, typed } from './decimal-comma.js';   // MW.1746
 
 export function mountProps(ctx) {
   const { hist, editor, tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll } = ctx;
@@ -71,7 +72,7 @@ export function mountProps(ctx) {
     const host = el('div', { className: 'pc-grid' });
     const g = ccPropGrid.create(host, { label: t('app.grid.label'), key, rows, onChange: (id, v) => {
       const b = bind.get(id); if (!b) return;
-      if (b.kind === 'check') b.el.checked = !!v; else b.el.value = String(v);
+      if (b.kind === 'check') b.el.checked = !!v; else b.el.value = takesNumber(b.el) ? typed(v) : String(v);   // MW.1746: the grid's box stands in for a size box
       b.el.dispatchEvent(new Event('change', { bubbles: true }));
       // refused (out of range, an unknown name): the panel does not rebuild, so the box goes back to what the model holds
       setTimeout(() => { if (host.isConnected && b.kind === 'value') g.setValue(id, b.orig); }, 400);

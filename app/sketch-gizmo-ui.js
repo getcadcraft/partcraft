@@ -10,6 +10,7 @@ import * as S from './sketch.js';
 import * as ED from './sketch-edit.js';
 import * as G from './sketch-gizmo.js';
 import * as PU from './part-units.js';
+import { listParts, says, active as commaRule } from './decimal-comma.js';   // MW.1746
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
 
@@ -164,20 +165,20 @@ export function cancel(ed) {
 export function typedKey(ed, e) {
   const g = ed.gz;
   const k = e.key;
-  if (!g || g.part === 'pivot' || ed.inputCb || !/^[0-9.\-(]$/.test(k)) return false;
+  if (!g || g.part === 'pivot' || ed.inputCb || !(/^[0-9.\-(]$/.test(k) || (k === ',' && commaRule()))) return false;
   g.typing = true; ed.downAt = null; ed.cancelLongPress();
   const at = ed.toScreen(g.part === 'ring' ? g.pivot : [g.pivot[0] + (g.delta?.[0] ?? 0), g.pivot[1] + (g.delta?.[1] ?? 0)]);
   const finish = (op) => { const gg = ed.gz; ed.gz = null; if (gg?.held) ed.gzIgnoreUp = true; ed.downAt = null; commit(ed, g, op); };
   const kind = g.part === 'ring' ? 'angle' : g.part === 'free' ? 'plain' : 'length';
-  const label = t(g.part === 'ring' ? 'ui.sketch.gizmo.type_angle' : g.part === 'free' ? 'ui.sketch.gizmo.type_xy' : 'ui.sketch.gizmo.type_dist');
+  const label = g.part === 'ring' ? t('ui.sketch.gizmo.type_angle') : g.part === 'free' ? says(t('ui.sketch.gizmo.type_xy')) : t('ui.sketch.gizmo.type_dist');
   const cb = (v) => {
     if (g.part === 'ring') finish({ rotate: v });
     else if (g.part === 'x') finish({ move: [v, 0] });
     else if (g.part === 'y') finish({ move: [0, v] });
-    else { ed.host.status(t('ui.sketch.gizmo.type_xy_two')); g.typing = true; ed.askValue(at, 0, label, cb, v + ', ', 'plain'); ed.inputRaw = raw; }
+    else { ed.host.status(says(t('ui.sketch.gizmo.type_xy_two'))); g.typing = true; ed.askValue(at, 0, label, cb, v + (commaRule() ? '; ' : ', '), 'plain'); ed.inputRaw = raw; }
   };
   const raw = (txt) => {
-    const n = txt.split(/[\s,;]+/).filter(Boolean);
+    const n = listParts(txt).filter(Boolean);
     if (n.length !== 2) return false;
     const a = PU.read(n[0], 'length'), b = PU.read(n[1], 'length');
     if (!a.ok || !b.ok) return false;

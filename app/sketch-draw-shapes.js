@@ -15,6 +15,7 @@ import * as TF from './text-font.js';   // 0.14 MW.543: the faces for the words 
 import { POINT_TOOLS } from './sketch-draw-curves.js';
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
+import { commaRows, says, active as commaRule } from './decimal-comma.js';   // MW.1746
 
 /** Toolbar command → the editor's tool name (toolbar-ui.js spreads this into its map). */
 export const CMD_TOOLS = {
@@ -579,8 +580,8 @@ function fromNumbers(ed, x, y, sn) {
   // formula: x(t), then y(t), then "t from, t to[, steps]"
   const old = formulaOf(ed);
   const f0 = old?.formula || ed.lastFormula || { x: '20*cos(t)', y: '10*sin(t)', t0: 0, t1: 360, n: 72 };
-  askText(ed, at, t('ui.sketch.from.formula_x'), f0.x, (fx) => askText(ed, at, t('ui.sketch.from.formula_y'), f0.y, (fy) => askText(ed, at, t('ui.sketch.from.formula_range'), f0.t0 + ', ' + f0.t1 + ', ' + f0.n, (fr) => {
-    const [t0, t1, n = f0.n] = numbers(fr);
+  askText(ed, at, t('ui.sketch.from.formula_x'), f0.x, (fx) => askText(ed, at, t('ui.sketch.from.formula_y'), f0.y, (fy) => askText(ed, at, says(t('ui.sketch.from.formula_range')), f0.t0 + ', ' + f0.t1 + ', ' + f0.n, (fr) => {
+    const [t0, t1, n = f0.n] = numbers(commaRows(fr));
     const f = { x: fx.trim(), y: fy.trim(), t0, t1, n: Math.round(n) };
     const id = old?.id;
     const r = ed.runTool(t('ui.sketch.op.formula'), (sk) => (id && S.byId(sk, id) ? FR.replaceFormulaCurve(sk, id, f) : FR.addFormulaCurve(sk, f, sn.xy)),
@@ -683,7 +684,7 @@ export function svgAskWidth(ed, at = svgBoxAt(ed), typed = null) {
 export function svgKey(ed, e) {
   const o = ed.step.svg, k = e.key.toLowerCase();
   if (e.key === 'Escape') { ed.setTool('select'); ed.host.status(t('ui.sketch.svg.cancelled')); return true; }
-  if (/^[0-9.]$/.test(e.key)) { svgAskWidth(ed, svgBoxAt(ed), e.key); return true; }
+  if (/^[0-9.]$/.test(e.key) || (e.key === ',' && commaRule())) { svgAskWidth(ed, svgBoxAt(ed), e.key); return true; }
   if (k === 'a') {
     ed.askValue(svgBoxAt(ed), o.angle, t('ui.sketch.svg.angle'), (deg) => {
       if (!Number.isFinite(deg)) return;

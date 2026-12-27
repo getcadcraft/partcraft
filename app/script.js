@@ -51,7 +51,7 @@ import * as P from './part.js';
 import { readColor } from './sketch-color.js';
 import { parse as parseExpr, evaluate, literal, formatNumber, ExprError } from './expr.js';
 import { evaluateVars, nameProblem, emptyParams, valueProblem, cleanFrom, cleanSlider, flatParams, checkWord, checkChoices, isText, LIMITS as PLIMITS } from './params.js';
-import { PARAM_FIELDS, partAdapter, applyPartParams, paramTargetKeys } from './params-part.js';
+import { PARAM_FIELDS, partAdapter, applyPartParams, paramTargetKeys, withEquations, liftEquations, staleMoveSurfaces } from './params-part.js';
 import { settleScrew, screwValues, isTyped } from './screw-sizes.js';   // 0.14 MW.159
 import { EXPECT_KINDS, EXPECT_OPS, MAX_EXPECTS, MAX_NOTE } from './expect.js';
 import { parseRule, RuleError } from './select-rules.js';   // 0.14 MW.309
@@ -243,6 +243,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
   const params = emptyParams();
   if (_sub) params.vars.push(..._sub.params);   // a component's inputs are its parameters
   const paramLine = new Map();
+  let surfaceLine;   // the line of the surface set, for a kept move that no longer gives its surface
   let rollbackStmt = null;
   const expectStmts = [];
   const featStmts = [];
@@ -302,6 +303,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
         const tk = token(st.rest);
         if (!tk || !/^[a-z][a-z0-9-]{0,30}$/.test(tk.tok)) { fail(st.line, t('xch.script.study_form', { form: 'study <key> json {…}' })); continue; }
         (raw.studies ||= {})[tk.tok] = jsonValue(tk.rest.trim()); noProps(st, fail);
+        if (tk.tok === 'nurbs') surfaceLine = st.line;
       } else featStmts.push(st);
     } catch (e) { fail(st.line, e.message); }
   }
@@ -893,6 +895,7 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
       try { const id = ref(unquote(v), rollbackStmt.line); raw.rollback = raw.features.findIndex((f) => f.id === id); } catch (e) { fail(rollbackStmt.line, e.message); }
     }
   }
+  liftEquations(raw.studies?.nurbs, links);   // 0.16 MW.1749: the equations of kept control point moves
   params.links = links.map(({ target, expr }) => ({ target, expr }));
   if (instances.length) raw.folders = instances.map((x, i) => ({ id: 'd' + (i + 1), name: x.label, first: x.ids[0], last: x.ids[x.ids.length - 1], open: false, use: { comp: x.use.comp, args: x.use.args, ...(x.use.at ? { at: x.use.at } : {}), ...(x.use.turned ? { turned: x.use.turned } : {}), ids: x.ids, vals: x.vals } }));
   if (defs.size && !_sub) raw.components = [...defs.values()].map((d) => ({ name: d.name, text: d.text }));
@@ -909,6 +912,9 @@ export function scriptToPart(text, { readFile = null, ids = null, _sub = null } 
     throw new ScriptError([{ line: m ? m.st.line : linkHit ? links.find((l) => l.target === linkHit[1])?.line : undefined, message: e.message }]);
   }
   const warnings = [];
+  // 0.16 MW.1749: kept moves are refused when the reader could not take them or their stored numbers no longer give the surface
+  for (const name of staleMoveSurfaces(part, raw.studies?.nurbs)) fail(surfaceLine, t('model.params_part.kept_script', { name }));
+  if (errors.length) throw new ScriptError(errors);
   const ap = applyPartParams(part);
   for (const er of ap.errors) {
     const ln = paramLine.get(er.where) ?? links.find((l) => l.target === er.where)?.line ?? metas.find((x) => x.f.name === er.where)?.st.line;
@@ -1120,7 +1126,7 @@ export function partToScript(part, { exact = false, inlineStep = false, comment 
   if (part.configs && part.configs.rows && part.configs.rows.length) out.push('', 'configs json ' + JSON.stringify(part.configs));   // i18n-ignore: pcscript file text
   if (part.rules && part.rules.length) out.push('', 'rules json ' + JSON.stringify(part.rules));   // i18n-ignore: pcscript file text
   if (part.drawing) out.push('', 'drawing json ' + JSON.stringify(part.drawing));   // i18n-ignore: pcscript file text
-  if (part.studies) for (const [k, v] of Object.entries(part.studies)) out.push('', `study ${k} json ` + JSON.stringify(v));   // i18n-ignore: pcscript file text
+  if (part.studies) for (const [k, v] of Object.entries(part.studies)) out.push('', `study ${k} json ` + JSON.stringify(k === 'nurbs' ? withEquations(v, links) : v));   // i18n-ignore: pcscript file text
   return { text: out.join('\n') + '\n', files };
 
   function writeSketch(f) {

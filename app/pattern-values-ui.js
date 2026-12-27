@@ -2,6 +2,7 @@
 /** pattern-values-ui.js — "Sizes per copy…" of a Point pattern, 0.15 MW.783: the row in Properties and its table. */
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
+import { commaRows, says } from './decimal-comma.js';   // MW.1746
 import { formatNumber } from './expr.js';
 import { patternPoints } from './pattern-points.js';
 import { valueColumns, variableValues, cellValue, cleanValues, parseBlock, CELL_MAX } from './pattern-values.js';
@@ -33,6 +34,7 @@ async function open(id, { ctx, set, status }) {
   const rows = [];
   for (let n = 1; n < total; n++) {
     const line = cols.map((c) => el('input', { type: 'text', className: 'pc-input', value: f.values?.[n]?.[c.key] ?? '', placeholder: formatNumber(c.base), maxLength: CELL_MAX, spellcheck: false, autocomplete: 'off', 'aria-label': t('patternvals.cell', { n, column: title(c) }), dataset: { sizeCell: `${n}:${c.key}` } }));
+    for (const box of line) box.dataset.comma = '';   // MW.1746
     inputs.push(line);
     rows.push(el('tr', {}, el('th', { scope: 'row' }, skip.has(n) ? t('patternvals.skipped', { n }) : String(n)), ...line.map((i) => el('td', {}, i))));
   }
@@ -41,7 +43,7 @@ async function open(id, { ctx, set, status }) {
     const r = inputs.findIndex((line) => line.includes(e.target));
     if (r < 0) return;
     const c = inputs[r].indexOf(e.target);
-    let block = parseBlock(e.clipboardData?.getData('text/plain') ?? '', [...vars.keys()]);
+    let block = parseBlock(commaRows(e.clipboardData?.getData('text/plain') ?? ''), [...vars.keys()]);
     if (block.length === 1 && block[0].length === 1) return;   // one value: the box's own paste
     e.preventDefault();
     // a first column that counts the copies, as the spreadsheet may have it beside the sizes
@@ -53,7 +55,7 @@ async function open(id, { ctx, set, status }) {
   const clear = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { sizesClear: '' } }, t('patternvals.clear'));
   clear.addEventListener('click', () => { for (const line of inputs) for (const box of line) box.value = ''; });
   const body = el('div', { className: 'pc-copysizes' },
-    el('p', { className: 'pc-note' }, t('patternvals.intro')),
+    el('p', { className: 'pc-note' }, says(t('patternvals.intro'))),
     stale ? el('p', { className: 'pc-note' }, t('patternvals.stale')) : null,
     el('div', { className: 'pc-table-scroll' }, table), problem, el('div', { className: 'pc-actions' }, clear));
   for (;;) {

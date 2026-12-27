@@ -43,6 +43,7 @@ const K = await import(DEV + 'kernel.js');
 const X = await import(DEV + 'export.js');
 const FA = await import(DEV + 'faces.js');
 const SV = await import(DEV + 'sketchview.js');
+const { readSize } = await import(DEV + 'typed-size.js');
 const F = await import(path.join(REPO, 'tools/partcraft-test/fixtures.mjs'));
 const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module();
@@ -337,7 +338,8 @@ section('sketch: dragging, fillet, profiles');
   S.addRect(sk3, [0, 0], [40, 40]); S.addCircle(sk3, [20, 20], 5);
   const pr = S.profile(sk3, 64);
   ok(!pr.error && pr.loops.length === 2, 'rectangle with a circle inside → two loops (outer + hole)');
-  ok(SV.parseNumber('25.4') === 25.4 && SV.parseNumber('⌀12') === 12 && SV.parseNumber('R3') === 3 && SV.parseNumber('1e2') === 100 && SV.parseNumber('2+2') === null && SV.parseNumber('') === null, 'typed values: plain numbers (⌀/R prefixes allowed), no expressions');
+  const num = (text) => { const r = readSize(text); return r.ok ? r.value : null; };
+  ok(num('25.4') === 25.4 && num('⌀12') === 12 && num('R3') === 3 && num('1e2') === 100 && num('2+2') === 4 && num('') === null && num('2,5') === null, 'typed values: numbers (⌀/R prefixes allowed) and sums; the reader itself takes a point only');
 }
 {
   // dimension-tool choice: label position decides aligned / horizontal / vertical
@@ -762,7 +764,7 @@ section('drawings (PDF)');
   const tb = DR.composeSheet(data, { name: 'Block', drawing: { sheet: 'a2', title, revisions: revs }, material: 'Aluminium 6061-T6', date: new Date('2026-10-12T00:00:00Z') });
   const words = tb.texts.map((q) => q.text);
   ok(['Bracket, left hand', 'BR-1001', 'Acme Fabrication', 'J. Doe', 'R. Roe', 'K. Lee', '2026-10-01', 'Aluminium 6061-T6', 'A2', 'General tolerance: ISO 2768-m', 'Finish: Ra 3.2 all over', 'Hole moved 5 mm left'].every((w) => words.some((x) => x.includes(w))), 'the title block carries every field typed, the material and the size; tolerance and finish above it; the revision rows');
-  ok(words.filter((x) => x === 'B').length >= 1 && tb.revisions === 2 && Object.keys(tb.titleCells).length === 11, 'Rev. shows the latest revision (B) when none is typed; 11 labelled cells; 2 revision rows');
+  ok(words.filter((x) => x === 'B').length >= 1 && tb.revisions === 2 && Object.keys(tb.titleCells).length === 12, 'Rev. shows the latest revision (B) when none is typed; 12 labelled cells (with Mass); 2 revision rows');
   const plain = DR.composeSheet(data, { name: 'Block', date: new Date('2026-10-12T00:00:00Z') });
   ok(plain.paper === 'a3' && plain.texts.some((q) => q.text === 'Block' && q.bold) && plain.texts.some((q) => q.text === '2026-10-12') && !plain.revisions, 'nothing typed: A3, the part\'s name as the title, today as the date, no revision block');
   const long = DR.composeSheet(data, { name: 'x'.repeat(200), drawing: { sheet: 'a4' } });
@@ -980,7 +982,7 @@ section('clipboard: copy, paste, duplicate (sketch geometry, features, assembly 
   bi((j) => { j.place = j.place.slice(0, 15); }, /position/, 'tampered part: a 15-number placement is refused');
   bi((j) => { j.place[12] = Infinity; }, /position/, 'tampered part: a non-finite placement is refused');
   bi((j) => { j.part.features[1].sketch = 'f99'; }, /bad/, 'tampered part: a broken part inside is refused like a bad file');
-  bi((j) => { j.part.version = 99; }, /newer PartCraft/, 'tampered part: a newer part version is refused');
+  bi((j) => { j.part.version = P.VERSION + 1; }, /newer PartCraft/, 'tampered part: a newer part version is refused');
 }
 
 section('exact kernel (OpenCascade): load');
@@ -1282,6 +1284,7 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });
+(await import(DEV + 'i18n.js')).init({ locale: 'en', strings: {} });   // that run loads the English words; the sections after it read message keys
 await (await import(path.join(REPO, 'tools/partcraft-test/test-part13-sketch.mjs'))).runPart13SketchTests({ ok, section, M });   // 0.13 ORS4.22 (part-13): more rectangles, circles, polygons, slots, chamfers, endless lines   // 0.12 ORS4.20 (lane sketch): ellipses, conics, NURBS, reference dimensions, linked patterns, projected edges, typed coordinates
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-arcs.mjs'))).runSketchArcTests({ ok, section, near });   // 0.9 FX.137
 await (await import(path.join(REPO, 'tools/partcraft-test/test-assembly-tools.mjs'))).runAssemblyToolsTests({ ok, section, oc, skip });

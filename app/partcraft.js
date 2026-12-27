@@ -43,6 +43,7 @@ import { readSize } from './typed-size.js';   // 0.14 MW.164
 import { mountSizeLabels } from './sizes-on-click-ui.js';   // 0.16 MW.1069
 import { makerOfFace, makerOfEdge, sketchHitMaker } from './sizes-on-click.js';
 import * as PU from './part-units.js';   // 0.14 MW.358: the unit of the part
+import { mount as mountDecimalComma, useSetting as useDecimalComma, enabled as decimalCommaOn } from './decimal-comma.js';   // MW.1746
 import * as SG from './sketch-grid.js';   // 0.15 MW.620
 import { askOwnUnit, askGrid } from './unit-own-ui.js';   // 0.15 MW.620
 import { CMD_METHOD as ARC_CMDS } from './sketch-arcs.js';   // 0.9 FX.137: tool-arc-3p … the Arc tool's methods
@@ -183,6 +184,7 @@ import { mountViewSettings } from './view-turn-ui.js';
 import { chordPref, cleanChord, cleanFacets, effectiveChord } from './export-chord.js';   // 0.15 MW.856
 import { upPref, cleanUp } from './mesh-up.js';   // 0.16 MW.1142: the up axis of mesh files
 import { meshUnitPref, cleanMeshUnit } from './export-mesh.js';   // 0.16 MW.1087: the unit of a VRML or AMF file
+import { inStepUnit, stepUnitPref } from './step-unit.js';   // MW.1740: STEP files in the part's unit
 import { cleanHoverExtra } from './view3d.js';
 import { mountPrintLists } from './print-lists-ui.js';   // 0.14 MW.369: Settings › Printers and print materials
 import { mountProfiles } from './settings-profiles-ui.js';   // 0.14 MW.479: Settings › Profiles
@@ -370,7 +372,8 @@ function init(root) {
   ST.view.onResize = () => { if (ST.mode === 'sketch') { ST.view.setSketch(currentFrame(), editor.view); editor.draw(); } };
 
   // ---------------------------------------------------------------- settings (Settings › PartCraft; per viewer conveniences)
-  const SET_DEFAULTS = { ...VIEW_DEFAULTS, newDesignDefaults: null, orbit: 'left', scroll: 'auto', autoRel: true, offerDefine: true, sketchMarks: true, corner: 'cube', threads: 'auto', graphicsCard: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, thinLines: false, readableNotes: false, chordTol: null, facets: '', meshUp: 'auto', meshUnit: 'mm', hoverEdge: 0, hiddenHover: false, sizesOnClick: false, dimDraw: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, combinePreview: true, stepPartNames: 'auto', checkAfterRebuild: true, splitSeeThrough: false, codePause: 1000, codeDock: 'bottom', stepPreview: !window.matchMedia?.('(pointer: coarse)').matches };   // socketReach (0.14 MW.121): the tool sizes typed for Socket reach
+  const SET_DEFAULTS = { ...VIEW_DEFAULTS, newDesignDefaults: null, orbit: 'left', scroll: 'auto', autoRel: true, offerDefine: true, sketchMarks: true, corner: 'cube', threads: 'auto', graphicsCard: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, stepMm: false, thinLines: false, readableNotes: false, chordTol: null, facets: '', meshUp: 'auto', meshUnit: 'mm', hoverEdge: 0, hiddenHover: false, sizesOnClick: false, dimDraw: true, decimalComma: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, combinePreview: true, stepPartNames: 'auto', checkAfterRebuild: true, splitSeeThrough: false, codePause: 1000, codeDock: 'bottom', stepPreview: !window.matchMedia?.('(pointer: coarse)').matches };   // socketReach (0.14 MW.121): the tool sizes typed for Socket reach
+  // decimalComma (MW.1746): where the app's language writes 2,5, a size box reads it as 2.5 (decimal-comma.js)
   // markMenu (0.13 MW.22): the marking menu, off until switched on; markOpen 'right' | 'key'; markRings: the person's slot edits per context   // planes: View › Base planes (0.6 PU.4); dimDraw: Dimension as you draw (0.6 PU.1)
   // the printer's bed for the 3D-printing check (0.5 SG.4): [x, y, z] mm, each 10–5000, or null = not checked
   const okBed = (v) => v === null || (Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && n >= 10 && n <= 5000));
@@ -402,12 +405,14 @@ function init(root) {
       if (v && typeof v.thinLines === 'boolean') out.thinLines = v.thinLines;   // 0.14 MW.311: Drawing › Thin lines / Readable annotations: this browser's, never in the drawing
       if (v && typeof v.readableNotes === 'boolean') out.readableNotes = v.readableNotes;
       if (v && typeof v.dimDraw === 'boolean') out.dimDraw = v.dimDraw;
+      if (v && typeof v.decimalComma === 'boolean') out.decimalComma = v.decimalComma;   // MW.1746
       if (v && typeof v.lightDisplay === 'boolean') out.lightDisplay = v.lightDisplay;
       if (v && typeof v.markMenu === 'boolean') out.markMenu = v.markMenu;
       if (v && typeof v.combinePreview === 'boolean') out.combinePreview = v.combinePreview;   // 0.16 MW.1152
       if (v && typeof v.stepPreview === 'boolean') out.stepPreview = v.stepPreview;   // 0.14 MW.257
       if (v && typeof v.measureBoth === 'boolean') out.measureBoth = v.measureBoth;   // 0.15 MW.736: Measure writes both unit systems
       if (v && typeof v.stepHidden === 'boolean') out.stepHidden = v.stepHidden;   // 0.14 MW.175
+      if (v && typeof v.stepMm === 'boolean') out.stepMm = v.stepMm;   // MW.1740: STEP files in millimeters
       if (v && typeof v.splitSeeThrough === 'boolean') out.splitSeeThrough = v.splitSeeThrough;   // 0.15 MW.858
       if (v && typeof v.hiddenHover === 'boolean') out.hiddenHover = v.hiddenHover;   // 0.16 MW.898
       if (v && typeof v.sizesOnClick === 'boolean') out.sizesOnClick = v.sizesOnClick;   // 0.16 MW.1069
@@ -423,6 +428,9 @@ function init(root) {
   })();
   ST.view.lodMode = settings.lightDisplay ? 'light' : 'auto';   // 0.9 SU.749: the lightweight display (Views menu)
   const persistSettings = () => { try { localStorage.setItem('partcraft.settings', JSON.stringify(settings)); } catch { /* fine: this visit keeps them */ } };
+  useDecimalComma(() => settings.decimalComma);
+  mountDecimalComma(document);   // MW.1746: every box that takes a number reads a decimal comma where the language writes one
+  document.querySelectorAll('aside.pc-panel').forEach((a) => mountDecimalComma(a));   // and in a side panel moved to its own window
   const settingsDlg = document.querySelector('[data-app-settings]');
   // 0.15 MW.675: New and Close start from the saved design settings; the page's first design takes the part's own ones
   ST.newDesign = mountNewDesign({ part: () => ST.part, change: (label, fn) => commit(label, fn), policyRec: () => ST.policy?.rec() || null, policyBlock: () => ST.policy?.block() || null, settings, persist: persistSettings, applySettings: () => applySettings(), getGrid: () => !!editor.grid, status: (m) => status(m), redraw: () => renderProps(),
@@ -606,8 +614,12 @@ function init(root) {
     if (sp) sp.checked = settings.stepPreview;
     const cpv = settingsDlg.querySelector('input[name="pcCombinePreview"]');
     if (cpv) cpv.checked = settings.combinePreview !== false;
+    const smm = settingsDlg.querySelector('input[name="pcStepMm"]');
+    if (smm) smm.checked = settings.stepMm;
     const dd = settingsDlg.querySelector('input[name="pcDimDraw"]');
     if (dd) dd.checked = settings.dimDraw;
+    const dc = settingsDlg.querySelector('input[name="pcDecimalComma"]');   // MW.1746
+    if (dc) dc.checked = settings.decimalComma !== false;
     settingsDlg.querySelectorAll('input[name="pcCorner"]').forEach((r) => { r.checked = r.value === settings.corner; });
     const mm = settingsDlg.querySelector('input[name="pcMarkMenu"]');
     if (mm) mm.checked = settings.markMenu;
@@ -679,6 +691,7 @@ function init(root) {
   function setSetting(k, v) { settings[k] = v; persistSettings(); applySettings(); }
   // 0.15 MW.856: the chord tolerance of mesh exports (export-chord.js) and the width of the edge highlighted under the pointer
   Object.assign(meshUnitPref, { get: () => cleanMeshUnit(settings.meshUnit), set: (v) => setSetting('meshUnit', cleanMeshUnit(v)) });   // 0.16 MW.1087
+  stepUnitPref.keepMm = () => settings.stepMm;   // MW.1740
   Object.assign(upPref, { get: () => cleanUp(settings.meshUp), set: (v) => setSetting('meshUp', cleanUp(v)) });   // 0.16 MW.1142
   Object.assign(chordPref, { get: () => effectiveChord(settings.chordTol, settings.facets), own: () => settings.chordTol, facets: () => cleanFacets(settings.facets), setFacets: (v) => setSetting('facets', cleanFacets(v)), set: (v) => setSetting('chordTol', v), env: () => ({ useExact: ST.useExact, exact, M: ST.M, krn: !ST.useExact && !ST.krnBroken && krnAddon() ? krnKernel() : null }) });
   function syncHoverSlider() {
@@ -717,7 +730,9 @@ function init(root) {
       else if (tg.name === 'pcMarkSlot') { setMarkSlot(settingsDlg.querySelector('select[name="pcMarkCtx"]').value, Number(tg.dataset.slot), tg.value); }
       else if (tg.name === 'pcStepPreview') { setSetting('stepPreview', tg.checked); stepPreview?.hide(); status(tg.checked ? t('app.settings.steppreview_on') : t('app.settings.steppreview_off')); }
       else if (tg.name === 'pcCombinePreview') { setSetting('combinePreview', tg.checked); if (!tg.checked) BUI.cancel?.(); status(tg.checked ? t('app.settings.combinepreview_on') : t('app.settings.combinepreview_off')); }
+      else if (tg.name === 'pcStepMm') { setSetting('stepMm', tg.checked); status(t(tg.checked ? 'app.settings.stepmm_on' : 'app.settings.stepmm_off')); }   // MW.1740
       else if (tg.name === 'pcDimDraw') { setSetting('dimDraw', tg.checked); status(tg.checked ? t('app.settings.dimdraw_on') : t('app.settings.dimdraw_off')); }
+      else if (tg.name === 'pcDecimalComma') { setSetting('decimalComma', tg.checked); if (ST.regen) renderProps(); status(tg.checked ? t('app.settings.decimal_comma_on') : t('app.settings.decimal_comma_off')); }   // MW.1746
     });
     settingsDlg.addEventListener('click', (e) => { if (e.target.closest?.('[data-pc-mm-reset]')) { settings.markRings = {}; persistSettings(); applySettings(); status(t('markmenu.reset_done')); } });
     settingsDlg.addEventListener('cc-settings-reset', () => { Object.assign(settings, SET_DEFAULTS); persistSettings(); applySettings(); });
@@ -731,7 +746,8 @@ function init(root) {
   function adoptSettings(v) {
     if (!v || typeof v !== 'object') return;
     if (v.newDesignDefaults !== undefined) { settings.newDesignDefaults = cleanNewDesign(v.newDesignDefaults); if (ST.regen) renderProps(); }   // 0.15 MW.675
-    if (v.orbit === 'left' || v.orbit === 'middle') settings.orbit = v.orbit; if (['auto', 'mouse', 'trackpad'].includes(v.scroll)) settings.scroll = v.scroll; if (typeof v.autoRel === 'boolean') settings.autoRel = v.autoRel; if (typeof v.offerDefine === 'boolean') settings.offerDefine = v.offerDefine; if (typeof v.sketchMarks === 'boolean') { settings.sketchMarks = v.sketchMarks; renderTree(); } if (['cube', 'axes', 'none'].includes(v.corner)) settings.corner = v.corner; if (okThreads(v.threads)) settings.threads = v.threads; if (GFX_CHOICES.includes(v.graphicsCard)) settings.graphicsCard = v.graphicsCard; if (v.bed !== undefined && okBed(v.bed)) settings.bed = v.bed; if (Number.isFinite(v.wallMin) && v.wallMin >= 0.2 && v.wallMin <= 10) settings.wallMin = v.wallMin; if (typeof v.planes === 'boolean') { settings.planes = v.planes; syncPlanes(); } if (typeof v.dimDraw === 'boolean') settings.dimDraw = v.dimDraw; if (typeof v.stepPreview === 'boolean') settings.stepPreview = v.stepPreview; if (typeof v.combinePreview === 'boolean') settings.combinePreview = v.combinePreview; if (typeof v.markMenu === 'boolean') settings.markMenu = v.markMenu; if (v.markOpen === 'right' || v.markOpen === 'key') settings.markOpen = v.markOpen; if (v.markRings && typeof v.markRings === 'object') settings.markRings = cleanRings(v.markRings); Object.assign(settings, cleanView(v, settings)); if (v.chordTol !== undefined) settings.chordTol = cleanChord(v.chordTol); if (v.facets !== undefined) settings.facets = cleanFacets(v.facets); if (v.meshUp !== undefined) settings.meshUp = cleanUp(v.meshUp); if (v.hoverEdge !== undefined) settings.hoverEdge = cleanHoverExtra(v.hoverEdge); if (typeof v.hiddenHover === 'boolean') settings.hiddenHover = v.hiddenHover; if (typeof v.sizesOnClick === 'boolean') settings.sizesOnClick = v.sizesOnClick; if (typeof v.lightDisplay === 'boolean') { settings.lightDisplay = v.lightDisplay; ST.view.lodMode = v.lightDisplay ? 'light' : 'auto'; } if (typeof v.stampLine === 'boolean') settings.stampLine = v.stampLine; if (typeof v.thinLines === 'boolean') settings.thinLines = v.thinLines; if (typeof v.readableNotes === 'boolean') settings.readableNotes = v.readableNotes; if (typeof v.stepHidden === 'boolean') settings.stepHidden = v.stepHidden; if (v.socketReach !== undefined) settings.socketReach = v.socketReach ? cleanSizes(v.socketReach) : null;
+    if (typeof v.stepMm === 'boolean') settings.stepMm = v.stepMm;   // MW.1740
+    if (v.orbit === 'left' || v.orbit === 'middle') settings.orbit = v.orbit; if (['auto', 'mouse', 'trackpad'].includes(v.scroll)) settings.scroll = v.scroll; if (typeof v.autoRel === 'boolean') settings.autoRel = v.autoRel; if (typeof v.decimalComma === 'boolean') settings.decimalComma = v.decimalComma; if (typeof v.offerDefine === 'boolean') settings.offerDefine = v.offerDefine; if (typeof v.sketchMarks === 'boolean') { settings.sketchMarks = v.sketchMarks; renderTree(); } if (['cube', 'axes', 'none'].includes(v.corner)) settings.corner = v.corner; if (okThreads(v.threads)) settings.threads = v.threads; if (GFX_CHOICES.includes(v.graphicsCard)) settings.graphicsCard = v.graphicsCard; if (v.bed !== undefined && okBed(v.bed)) settings.bed = v.bed; if (Number.isFinite(v.wallMin) && v.wallMin >= 0.2 && v.wallMin <= 10) settings.wallMin = v.wallMin; if (typeof v.planes === 'boolean') { settings.planes = v.planes; syncPlanes(); } if (typeof v.dimDraw === 'boolean') settings.dimDraw = v.dimDraw; if (typeof v.stepPreview === 'boolean') settings.stepPreview = v.stepPreview; if (typeof v.combinePreview === 'boolean') settings.combinePreview = v.combinePreview; if (typeof v.markMenu === 'boolean') settings.markMenu = v.markMenu; if (v.markOpen === 'right' || v.markOpen === 'key') settings.markOpen = v.markOpen; if (v.markRings && typeof v.markRings === 'object') settings.markRings = cleanRings(v.markRings); Object.assign(settings, cleanView(v, settings)); if (v.chordTol !== undefined) settings.chordTol = cleanChord(v.chordTol); if (v.facets !== undefined) settings.facets = cleanFacets(v.facets); if (v.meshUp !== undefined) settings.meshUp = cleanUp(v.meshUp); if (v.hoverEdge !== undefined) settings.hoverEdge = cleanHoverExtra(v.hoverEdge); if (typeof v.hiddenHover === 'boolean') settings.hiddenHover = v.hiddenHover; if (typeof v.sizesOnClick === 'boolean') settings.sizesOnClick = v.sizesOnClick; if (typeof v.lightDisplay === 'boolean') { settings.lightDisplay = v.lightDisplay; ST.view.lodMode = v.lightDisplay ? 'light' : 'auto'; } if (typeof v.stampLine === 'boolean') settings.stampLine = v.stampLine; if (typeof v.thinLines === 'boolean') settings.thinLines = v.thinLines; if (typeof v.readableNotes === 'boolean') settings.readableNotes = v.readableNotes; if (typeof v.stepHidden === 'boolean') settings.stepHidden = v.stepHidden; if (v.socketReach !== undefined) settings.socketReach = v.socketReach ? cleanSizes(v.socketReach) : null;
   }
   window.addEventListener('storage', (e) => {
     if (e.key !== 'partcraft.settings') return;
@@ -1651,7 +1667,7 @@ function init(root) {
     if (max !== null) i.max = String(max);
     i.dataset.pcNum = '1';
     i.addEventListener('change', () => {
-      const r = PU.read(commaPoint && /^\s*-?\d+,\d+\s*$/.test(i.value) ? i.value.replace(',', '.') : i.value, kind);   // 0.14 MW.358: a bare number is in the part's unit
+      const r = PU.read(commaPoint && decimalCommaOn() && /^\s*-?\d+,\d+\s*$/.test(i.value) ? i.value.replace(',', '.') : i.value, kind);   // 0.14 MW.358: a bare number is in the part's unit
       const v = r.value;
       if (!r.ok || (min !== null && v < min) || (max !== null && v > max)) { status(!r.ok && i.value.trim() ? r.why : min !== null && max !== null ? t('app.input.number_from_to', { min, max }) : min !== null ? t('app.input.number_from', { min }) : max !== null ? t('app.input.number_to', { max }) : t('app.input.number')); i.value = PU.show(value, kind); return; }
       i.value = PU.show(v, kind);
@@ -2660,14 +2676,14 @@ function init(root) {
         const r = writeMesh(kind, partScene({ ...src.part, name: label }, mesh, file), file);
         download(r.data, file + '.' + r.ext, r.mime);
       }
-      else if (ST.useExact && !src.cut) { const { text } = await exact.call('step', { part: ST.part, schema: 'AP242', body: id }); download(text, file + '.step', 'model/step'); }
+      else if (ST.useExact && !src.cut) { const { text } = await exact.call('step', { part: ST.part, schema: 'AP242', body: id }); download(inStepUnit(text, ST.part), file + '.step', 'model/step'); }
       else {
         // 0.13 ORS4.45: with the Exact Solids add-on and the part built on it, the body's own exact solid is written; else the body's triangles (faceted), and the line says so
         const KX = !src.cut && ST.regen?.krn && !ST.regen.krn.fallback ? krnAddon() : null;
         let r = null;
         if (KX) { try { r = await krnStep(ST.part, label, id); } catch { r = null; } }
-        if (r && r.ok) { download(r.text, file + '.step', 'model/step'); status(t('bodies.export.done_exact', { file: file + '.step', name: label })); return; }
-        download(X.stepFaceted(mesh, file).text, file + '.step', 'model/step');
+        if (r && r.ok) { download(inStepUnit(r.text, ST.part), file + '.step', 'model/step'); status(t('bodies.export.done_exact', { file: file + '.step', name: label })); return; }
+        download(inStepUnit(X.stepFaceted(mesh, file).text, ST.part), file + '.step', 'model/step');
         status(t('bodies.export.done_faceted', { file: file + '.step', name: label }) + src.note); return;
       }
       status(t('bodies.export.done', { file: file + '.' + kind, name: label }) + src.note);

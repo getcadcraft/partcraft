@@ -385,7 +385,7 @@ export function mountWorkspaceUi(ctx) {
   const host = {
     get part() { return ST.part; }, get regen() { return ST.regen; }, get useExact() { return ST.useExact; }, get mode() { return ST.mode; },
     get workspace() { return ST.ws.id; }, get manifold() { return ST.M; }, get scriptFeature() { return ST.scriptFeature; },   // 0.14 MW.434
-    exact, view: ST.view, THREE, el, P,
+    exact, view: ST.view, THREE, el, P, numInput,   // numInput: 0.16 MW.1749 (a kept move's distance takes an equation)
     status: (m, keep = false) => status(m, keep),
     rebuild, built, renderAll, renderPanel: () => keepFocus(() => renderProps()),
     /** One undo step on the part: fn() changes host.part. rebuild false = data only (studies), no kernel run. */

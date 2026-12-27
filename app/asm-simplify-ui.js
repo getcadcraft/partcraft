@@ -16,6 +16,7 @@ import { regenerate } from './kernel.js';
 import { toJSON } from './part.js';
 import { MAX_TRIS } from './meshimport.js';
 import { stlBinary, threeMf, stepFaceted } from './export.js';
+import { inStepUnit } from './step-unit.js';   // MW.1740
 import { applyMat, fmt } from './vec.js';
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
@@ -163,7 +164,7 @@ export function createSimplify(ctx) {
     const list = pieces(), file = base + '.' + (kind === 'step' ? 'step' : kind);
     if (kind === 'stl') ctx.download(stlBinary(merged(list), title), file, 'model/stl');
     else if (kind === '3mf') ctx.download(threeMf(null, title, { objects: list }), file, 'model/3mf');
-    else ctx.download(stepFaceted(null, title, { solids: list }).text, file, 'model/step');
+    else ctx.download(inStepUnit(stepFaceted(null, title, { solids: list }).text, ctx.asm()), file, 'model/step');
     ctx.status(t('asm.simp.saved', { file }));
   }
 

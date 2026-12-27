@@ -16,7 +16,8 @@
  * expr.js stays the equation language and gives the unit factors; it is not the reader here because it turns a unit into a
  * plain factor as it reads (so "units cannot be multiplied" cannot be told), and has no mixed numbers or feet-and-inches.
  * "1 1/2" is one and a half; "1-1/2" is a subtraction. A unit on the bottom of a fraction names the whole fraction (1/4in is
- * a quarter inch). A number with no unit is millimeters (or degrees). No decimal comma: the app's number entry takes a point.
+ * a quarter inch). A number with no unit is millimeters (or degrees). No decimal comma here: where the app's language writes
+ * one, a typed box turns it into a point before this reads it (decimal-comma.js); files and scripts keep the point.
  */
 import { UNITS, parse as parseExpr } from './expr.js';
 import { t } from './i18n.js';

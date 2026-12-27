@@ -16,9 +16,13 @@ import { textFontPicker } from './text-font-picker.js';   // 0.15 MW.655
 import { el } from './ui-util.js';
 import * as PU from './part-units.js';   // 0.15 MW.738
 import { t } from './i18n.js';
+import { typed, pointText, commasAsPoints, says, active as commaRule } from './decimal-comma.js';   // MW.1746
 import { fmt } from './vec.js';
 
 const HINT = { point: '0, 0', points: '0, 0; @10, 5; @10<-30', size: '10', angle: '90', rho: '0.5' };
+const HINT_SEMI = { ...HINT, point: '0; 0', points: '0 0; @10 5; @10<-30' };   // MW.1746: where 2,5 is a number
+// what a typed field gives sketch-coords.js, which reads a decimal point
+const asTyped = (text, type) => (type === 'point' ? pointText(text) : type === 'points' ? commasAsPoints(text) : typed(text));
 
 /** The "Add by coordinates" block. h: { ST, selectInput, field, renderProps, sketchCommit, status, editingFeature, editor }. */
 export function numericEntry(h) {
@@ -26,16 +30,18 @@ export function numericEntry(h) {
   if (!SX.KINDS[ST.numKind]) ST.numKind = 'line';
   const kind = selectInput(Object.keys(SX.KINDS).map((k) => [k, t('app.num.' + k)]), ST.numKind, (v) => { ST.numKind = v; renderProps(); });
   const inputs = SX.KINDS[ST.numKind].map(([key, type], i) => {
-    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-num-' + i, autocomplete: 'off', placeholder: HINT[type] });
-    return [t('app.num.field.' + key), inp];
+    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-num-' + i, autocomplete: 'off', placeholder: (commaRule() ? HINT_SEMI : HINT)[type] });
+    if (type !== 'point' && type !== 'points') inp.dataset.comma = '';
+    const label = type === 'points' && commaRule() ? t('app.num.field.points_semi') : t('app.num.field.' + key);
+    return [type === 'point' ? says(label) : label, inp];
   });
   const add = () => {
     const f = editingFeature();
     if (!f) return;
     const kindNow = ST.numKind;
     const last = ST.typedLast?.id === f.id ? ST.typedLast.at : SX.lastPointOf(f.sketch);
-    const r = SX.readValues(kindNow, inputs.map(([, inp]) => inp.value), last);
-    if (r.bad !== undefined) { status(t('app.num.bad_field', { field: inputs[r.bad][0] })); inputs[r.bad][1].focus(); return; }
+    const r = SX.readValues(kindNow, inputs.map(([, inp], i) => asTyped(inp.value, SX.KINDS[kindNow][i][1])), last);
+    if (r.bad !== undefined) { status(t(commaRule() ? 'app.num.bad_field_semi' : 'app.num.bad_field', { field: inputs[r.bad][0] })); inputs[r.bad][1].focus(); return; }
     try {
       let done = null;
       sketchCommit(t('app.num.undo', { what: t('app.num.' + kindNow) }), (sk) => { done = SX.addTyped(sk, kindNow, r.values, { join: editor.autoRelations }); });
@@ -46,7 +52,7 @@ export function numericEntry(h) {
   const form = el('form', { className: 'pc-props', dataset: { numForm: '' }, onsubmit: (e) => { e.preventDefault(); add(); } },
     ...field(t('app.num.add'), kind), ...inputs.flatMap(([label, inp]) => field(label, inp)),
     el('span'), el('button', { type: 'submit', className: 'pc-btn btn-line btn-xs-cc' }, t('app.num.add')));
-  return el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.num.title')), form, el('p', { className: 'pc-note' }, t('app.num.note')));
+  return el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.num.title')), form, el('p', { className: 'pc-note' }, t(commaRule() ? 'app.num.note_semi' : 'app.num.note')));
 }
 
 /** 0.15 MW.738: "Fill a length" for the linear pattern, shown while that tool holds a selection: the length, the least gap and the
