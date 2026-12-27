@@ -963,7 +963,7 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass()})
   if (M) {
     const N = await import(DEV + 'nurbs/index.js');
     const { box, wall, set } = fillSurfaceKit(N);
-    P.registerStudyReader('nurbs', (raw) => JSON.parse(N.doc.toJSON(N.doc.fromJSON(JSON.stringify(raw)))));   // as surfaces-pc.js does in the app
+    try { P.registerStudyReader('nurbs', (raw) => JSON.parse(N.doc.toJSON(N.doc.fromJSON(JSON.stringify(raw))))); } catch (e) { if (!/already registered/.test(e.message)) throw e; }   // as surfaces-pc.js does in the app (an earlier section may have loaded it)
     const cells = (r, id) => r.results.get(id)?.info?.boundary?.cells ?? [];
     {
       const part = P.newPart('Six');

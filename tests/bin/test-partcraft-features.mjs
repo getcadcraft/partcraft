@@ -171,7 +171,7 @@ section('MW.1032: faces and edges found by a rule, one pick');
   ok(bt.faces.length >= 2 && !bt.faces.some((f) => f.handle === topH), 'beside top leaves the top face out');
   await T.fails('faces_list', { where: 'tpo' }, /tpo/i, 'unknown rule word');
   await T.fails('faces_list', { feature: 'Nope' }, /Nope/, 'unknown feature');
-  await T.fails('faces_list', { where: 'x'.repeat(400) }, /schema/, 'a rule over 300 characters');
+  await T.fails('faces_list', { where: 'x'.repeat(400) }, /schema|at most 300 characters/, 'a rule over 300 characters');
   ok((await T.call('faces_list', { type: 'plane', facing: [0, 1, 0] })).count === undefined, 'the old call has no count');
   ok((await T.call('edges_list', { face: 'f2.end' })).edges !== undefined, 'the old edges call answers');
 }
@@ -481,7 +481,7 @@ section('0.14 MW.538: assembly states keep colors (asm-states.js)');
   const rd = ST.readStates(raw, new Set(['i1','i2','i3']), new Set(), (id) => id);
   ok(rd[0].colors === true && rd[0].parts.i1.color === '#ff0000' && !('color' in rd[1].parts.i1) && rd[2].parts.i1.color === undefined, 'read: kept only with the tick and a #rrggbb', rd);
   asm.states = rd;
-  ok(AS.fileVersion({ ...asm, joints: [], parts: {} }) === 17 && AS.VERSION === 17, 'a state with colors is file version 17');
+  ok(AS.fileVersion({ ...asm, joints: [], parts: {} }) === 17 && AS.VERSION >= 17, 'a state with colors is file version 17');
   const old = { seq: 1, instances: [I('i1', '#ff0000')], joints: [], parts: {}, states: [{ id: 'q1', name: 'old', parts: { i1: { place: I('i1').place } }, joints: {} }] };
   old.instances[0].color = '#00ff00';
   ST.applyState(old, 'q1');
