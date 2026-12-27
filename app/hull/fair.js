@@ -79,7 +79,7 @@ export function fairCurve(N, c, { tol = 0.1, maxCvs = 40, degree = 3 } = {}) {
 export function fairProblems(N, doc, { source = 'hull.fair', jumpTol = 1e-4 } = {}) {
   const out = [];
   for (const it of doc.items || []) {
-    if (it.kind !== 'curve' || it.hidden) continue;
+    if (it.kind !== 'curve' || N.doc.itemHidden(doc, it)) continue;   // MW.1742: a layer that is off hides too
     const f = fairness(N, it.curve);
     const about = [{ kind: 'curve', id: it.id, label: it.name || it.id }];
     if (f.inflections) out.push({ id: source + ':inflection:' + it.id, code: 'hull.inflection', severity: 'note', msg: { key: 'hull.p.inflection', vars: { name: it.name || it.id, n: f.inflections } }, about, source: { kind: 'check', name: source }, found: { value: f.inflections, unit: '' }, fixes: [{ action: 'hull.fair', label: { key: 'hull.fix.fair' }, args: { id: it.id } }] });

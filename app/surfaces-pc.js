@@ -33,6 +33,7 @@ import * as HULL from './hull/fair.js';   // 0.8 EG.26: fairness of hull lines (
 import { surfacesToSolid } from './hull/solid.js';   // 0.8 EG.26 (D7.45, decided 2026-10-29): surfaces to solid, so a hull drawn as surfaces can float
 import * as HYDRO from './hydrostatics.js';
 import * as MI from './meshimport.js';   // 0.9 DC.54: the bake is a body from a mesh, checked and kept as an opened STL is
+import { solidLook, colourRuns } from './surfaces-bake-pc.js';   // MW.1742
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import { edgeRef, faceRef, findEdge, findFace } from './brep.js';   // MW.259
@@ -184,7 +185,7 @@ function fairIds(host, ids, tol) {
   return n;
 }
 async function fairDialog(host) {
-  const curves = S.session.doc.items.filter((i) => i.kind === 'curve' && !i.hidden);
+  const curves = S.session.doc.items.filter((i) => i.kind === 'curve' && !N.doc.itemHidden(S.session.doc, i));   // MW.1742: a layer that is off hides too
   if (!curves.length) { host.status(t('hull.no_curves'), true); return; }
   const rows = curves.map((it) => ({ it, f: HULL.fairness(N, it.curve) }));
   const el = host.el, tol = el('input', { type: 'number', className: 'pc-input', value: '1', min: '0.001', step: 'any', inputMode: 'decimal', dataset: { hullTol: '1' } });
@@ -200,7 +201,7 @@ async function fairDialog(host) {
 
 // ---- EG.26: float the surfaces. Patches that enclose a hull become one closed solid (cc-hull solid.js), then the hydrostatics read it ----
 async function floatDialog(host) {
-  const surfaces = S.session.doc.items.filter((i) => i.kind === 'surface' && !i.hidden);
+  const surfaces = S.session.doc.items.filter((i) => i.kind === 'surface' && !N.doc.itemHidden(S.session.doc, i));   // MW.1742: a layer that is off hides too
   if (!surfaces.length) { host.status(t('hull.float.none'), true); return; }
   const el = host.el;
   const inp = (v, ds, extra = {}) => el('input', { type: 'number', className: 'pc-input', value: v, step: 'any', inputMode: 'decimal', dataset: ds, ...extra });
@@ -212,7 +213,7 @@ async function floatDialog(host) {
   const field = (label, c) => el('label', { className: 'pc-field' }, el('span', {}, label), c);
   const run = () => {
     out.replaceChildren();
-    const sol = surfacesToSolid(N, S.session.doc, { n: 32, mirror: mirror.value || null });
+    const sol = surfacesToSolid(N, S.session.doc, { ids: surfaces.map((i) => i.id), n: 32, mirror: mirror.value || null });   // MW.1742: the shown ones, as counted
     if (!sol.closed) { out.append(el('p', { className: 'pc-err' }, t('hull.float.open', { edges: sol.openEdges, bad: sol.nonManifold, n: surfaces.length }))); return; }
     const a = { draft: Number(draft.value), length_unit: unit.value, water: water.value };
     if (kg.value !== '') a.kg = Number(kg.value);
@@ -250,15 +251,19 @@ async function bakeDialog(host, sid = null) {
   let m;
   // 0.12 KRN.1: with the Exact Solids add-on on, the mesh comes through the kernel contract (the engine's tessellate)
   try { const X = xs(); m = X && X.surfaces.mesh ? X.surfaces.mesh(N, S.session.doc, id, tl) : N.solid.mesh(S.session.doc, id, { tol: tl }); } catch (e) { host.status(t(e && e.code ? e.code : 'nurbs.ui.err.failed', (e && e.vars) || { error: String(e?.message || e) }), true); return; }
-  const fixed = MI.repairMesh({ positions: m.positions, indices: m.indices });
+  const look = solidLook(N, S.session.doc, b.faces, m.triFace, m.indices.length / 3);   // MW.1742: the faces' colours, and hidden
+  const fixed = MI.repairMesh({ positions: m.positions, indices: m.indices, triTag: look.triTag }, { tags: true });
   if (!fixed.report.closed) { host.status(t('nurbs.err.solid_open', { name: b.name || id, edges: fixed.report.openEdges + fixed.report.nonManifold, gap: tl * 2, tol: tl }), true); return; }
   if (fixed.report.triangles > MI.MAX_TRIS) { host.status(t('nurbs.ui.solid.bake_big', { n: fixed.report.triangles }), true); return; }
   const op = opSel.value;
-  const g = host.commit(t('nurbs.ui.solid.bake_undo'), () => host.P.addFeature(host.part, 'import', { file: t('nurbs.ui.solid.bake_file', { name: b.name || id }).slice(0, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'y', op, report: fixed.report }));
+  // MW.1742: the colours go with a body that is added (a cut or an intersection keeps the part's own). A hidden solid that would be added comes in
+  // as a suppressed step: the mesh kernel, which builds an imported body, cannot hide one from view
+  const off = op === 'add' && look.hidden;
+  const g = host.commit(t('nurbs.ui.solid.bake_undo'), () => host.P.addFeature(host.part, 'import', { file: t('nurbs.ui.solid.bake_file', { name: b.name || id }).slice(0, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'y', op, report: fixed.report, ...(op === 'add' ? colourRuns(MI, fixed, look.colours) : {}), ...(off ? { suppressed: true } : {}) }));
   await host.built?.();
   const r = host.regen?.results?.get(g.id);
-  if (r && r.status && r.status !== 'ok') host.status(t('nurbs.ui.solid.bake_failed', { why: r.message || r.status }), true);
-  else host.status(t('nurbs.ui.solid.baked_pc', { name: b.name || id, n: fixed.report.triangles, volume: Math.round(m.report.volume * 100) / 100, op: t('app.mesh.op.' + op) }), true);
+  if (r && r.status && r.status !== 'ok' && !(off && r.status === 'suppressed')) host.status(t('nurbs.ui.solid.bake_failed', { why: r.message || r.status }), true);
+  else host.status(t(off ? 'nurbs.ui.solid.baked_off_pc' : 'nurbs.ui.solid.baked_pc', { name: b.name || id, n: fixed.report.triangles, volume: Math.round(m.report.volume * 100) / 100, op: t('app.mesh.op.' + op) }), true);
 }
 
 // ---- MW.941: Mesh to solid — one guided command: fit, stitch, report, then the STEP file, the part script, or the script as the part ----
@@ -566,7 +571,7 @@ function handles() {
   if (s.cmd) return [];
   const out = [];
   for (const it of s.doc.items) {
-    if (it.kind !== 'curve' || it.hidden || !it.on?.uv) continue;
+    if (it.kind !== 'curve' || N.doc.itemHidden(s.doc, it) || !it.on?.uv) continue;
     const target = { surface: it.on.surface }, g = onGeom(target);
     if (g) it.on.uv.forEach((q, i) => out.push({ draft: false, id: it.id, index: i, target, g, p: N.surface.point(g.geom, q[0], q[1]) }));
   }
@@ -772,7 +777,7 @@ function renderPanel(host, box) {
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
     exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
-    threedmOut: async (objects) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects }),   // MW.948
+    threedmOut: async (objects, layers) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects, layers }),   // MW.948 (layers: MW.1742)
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
     print: (text) => host.status(text), range: () => S.display.range(), combReport: () => S.display.combReport(),
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
@@ -849,7 +854,7 @@ const measured = new WeakMap();
 export function measureCurves() {
   const out = [];
   for (const it of S.session?.doc.items || []) {
-    if (it.kind !== 'curve' || it.hidden) continue;
+    if (it.kind !== 'curve' || N.doc.itemHidden(S.session.doc, it)) continue;
     let m = measured.get(it.curve);
     if (!m) {
       const c = it.curve;

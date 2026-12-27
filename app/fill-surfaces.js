@@ -11,6 +11,7 @@
  */
 import * as TR from './nurbs/trim.js';
 import * as A from './nurbs/analytic.js';
+import { itemHidden } from './nurbs/doc.js';
 import * as V from './vec.js';
 
 export const FILL_MAX_SURFACES = 30;
@@ -18,6 +19,8 @@ export const FILL_MAX_SURFACES = 30;
 export const usesFillSurfaces = (part) => part.features.some((f) => f.type === 'boundaryfill' && f.surfaces?.length);
 
 export const surfaceItems = (part) => (part.studies?.nurbs?.items || []).filter((i) => i && i.kind === 'surface' && i.surface);
+/** MW.1742: the surfaces that show (not hidden, and on no layer that is off): what a new Boundary fill starts with. */
+export const shownSurfaces = (part) => surfaceItems(part).filter((i) => !itemHidden(part.studies.nurbs, i));
 
 /** The surface a reference names, or null when it is gone. */
 export function findSurface(part, ref) {

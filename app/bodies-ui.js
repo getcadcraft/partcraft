@@ -33,7 +33,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'; 
 import { PANEL_DIRS, dirKey, newStep, stepFromFace, moved, cutRows, cutCsv } from './panels.js';   // 0.14 MW.427
 import { exactWhy as ocWhy } from './exact-client.js';
 import { findCurve } from './path-joined.js';   // 0.15: a Surfaces curve as a Path pattern's path
-import { FILL_MAX_SURFACES, surfaceItems, findSurface, surfaceRef } from './fill-surfaces.js';   // 0.15
+import { FILL_MAX_SURFACES, surfaceItems, shownSurfaces, findSurface, surfaceRef } from './fill-surfaces.js';   // 0.15
 
 export const BODY_TYPES = new Set(Object.keys(BODY_LABELS));
 export const BODY_ICONS = { separate: 'columns-gap', offsetbody: 'arrows-angle-expand', boundaryfill: 'bounding-box-circles', slidepocket: 'box-arrow-in-right', combine: 'union', movebody: 'arrows-move', scalebody: 'aspect-ratio', pathpattern: 'bezier', split: 'layout-split', removebody: 'eraser', envelope: 'bounding-box', cells: 'grid-1x2', web: 'diagram-2', panels: 'layers', weld: 'lightning' };
@@ -707,7 +707,7 @@ export function installBodiesUI(host) {
   /** 0.15: Boundary fill works with and without Exact Solids: the picked bodies (none = every body) and every built reference plane. */
   function createFill() {
     const regen = host.regen;
-    const surfs = surfaceItems(host.part).filter((i) => !i.hidden).slice(0, FILL_MAX_SURFACES);   // 0.15: every surface shown
+    const surfs = shownSurfaces(host.part).slice(0, FILL_MAX_SURFACES);   // 0.15: every surface shown (MW.1742: a layer that is off hides too)
     if (!regen?.mesh && !surfs.length) { host.status(t('model.bodies.fill.no_body')); return null; }
     const picked = [...host.multi, ...(host.pick && !host.multi.length ? [host.pick] : [])].filter((m) => m.kind === 'face' && m.face !== undefined);
     const planes = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => g.type === 'plane' && regen?.results.get(g.id)?.status === 'ok').slice(-10);
