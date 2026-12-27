@@ -1274,5 +1274,5 @@ export function readMotionSpec(raw, instIds, jointIds) {
     // 0.14 MW.342: the Save video dialog's last choices (written only when set)
     ...(raw.video && typeof raw.video === 'object' ? { video: { format: ['webm', 'mp4', 'gif', 'png'].includes(raw.video.format) ? raw.video.format : 'webm', width: raw.video.width === 'view' ? 'view' : [1280, 1920].includes(raw.video.width) ? raw.video.width : 1280, fps: [12, 24, 30].includes(raw.video.fps) ? raw.video.fps : 0, text: raw.video.text === true } } : {}),
     // ORS4.4: stop where two parts touch (written only when on)
-    ...(raw.stop === true ? { ...(raw.stopSets === true ? { stopSets: true } : {}), stopIgnore: (Array.isArray(raw.stopIgnore) ? raw.stopIgnore : []).filter((p) => Array.isArray(p) && p.length === 2 && p.every((q) => instIds.includes(q))).slice(0, 200).map((p) => [p[0], p[1]]) } : {}) };
+    ...(raw.stop === true ? { stop: true, ...(raw.stopSets === true ? { stopSets: true } : {}), stopIgnore: (Array.isArray(raw.stopIgnore) ? raw.stopIgnore : []).filter((p) => Array.isArray(p) && p.length === 2 && p.every((q) => instIds.includes(q))).slice(0, 200).map((p) => [p[0], p[1]]) } : {}) };
 }
