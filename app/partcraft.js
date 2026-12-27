@@ -43,7 +43,7 @@ import { readSize } from './typed-size.js';   // 0.14 MW.164
 import { mountSizeLabels } from './sizes-on-click-ui.js';   // 0.16 MW.1069
 import { makerOfFace, makerOfEdge, sketchHitMaker } from './sizes-on-click.js';
 import * as PU from './part-units.js';   // 0.14 MW.358: the unit of the part
-import { mount as mountDecimalComma, useSetting as useDecimalComma, enabled as decimalCommaOn } from './decimal-comma.js';   // MW.1746
+import { mount as mountDecimalComma, useSetting as useDecimalComma, boxComma } from './decimal-comma.js';   // MW.1746
 import * as SG from './sketch-grid.js';   // 0.15 MW.620
 import { askOwnUnit, askGrid } from './unit-own-ui.js';   // 0.15 MW.620
 import { CMD_METHOD as ARC_CMDS } from './sketch-arcs.js';   // 0.9 FX.137: tool-arc-3p … the Arc tool's methods
@@ -1667,7 +1667,7 @@ function init(root) {
     if (max !== null) i.max = String(max);
     i.dataset.pcNum = '1';
     i.addEventListener('change', () => {
-      const r = PU.read(commaPoint && decimalCommaOn() && /^\s*-?\d+,\d+\s*$/.test(i.value) ? i.value.replace(',', '.') : i.value, kind);   // 0.14 MW.358: a bare number is in the part's unit
+      const r = PU.read(commaPoint ? boxComma(i, i.value) : i.value, kind);   // 0.14 MW.358: a bare number is in the part's unit
       const v = r.value;
       if (!r.ok || (min !== null && v < min) || (max !== null && v > max)) { status(!r.ok && i.value.trim() ? r.why : min !== null && max !== null ? t('app.input.number_from_to', { min, max }) : min !== null ? t('app.input.number_from', { min }) : max !== null ? t('app.input.number_to', { max }) : t('app.input.number')); i.value = PU.show(value, kind); return; }
       i.value = PU.show(v, kind);

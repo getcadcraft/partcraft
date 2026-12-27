@@ -95,7 +95,8 @@ The setting changes only what new drawing adds. Relations already in a sketch st
 
 - A box for several values (a point, a list, a table row) takes a semicolon between them, as in `10,5; 20`. In the surfaces panel's points box a semicolon separates whole points, so put spaces between the numbers of one point.
 - In a sum or a formula, write decimals with a point: a comma there still separates the arguments of a function.
-- Files, scripts and assistants are not affected, and the numbers the app shows do not change.
+- Type numbers without a thousands mark: `1.000,5` and `1 000` are not read, and `1.000` is 1.
+- Files and scripts are not affected. What an assistant types is normally read as written; a box that is read only after your next key or click reads it by this rule. The numbers the app shows do not change.
 
 Off: the boxes read what you type as they do in English.
 
