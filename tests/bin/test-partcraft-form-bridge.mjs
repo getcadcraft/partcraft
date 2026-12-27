@@ -4,7 +4,8 @@
  * test-partcraft-form-bridge.mjs: MW.1732, Bridge in the Form workspace (form.js bridge): rows, twist, blend and openings
  * with different numbers of edges.
  *   node bin/test-partcraft-form-bridge.mjs [--build dev] [--verbose]
- * The cage edits only (no browser, no kernel). Ends with one line "N passed, M failed".
+ * The cage edits, and the panel's status line against a stand-in page (no browser, no kernel). Ends with one line
+ * "N passed, M failed".
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +49,39 @@ const boxCyl = (n) => join(F.box(1, 1, 1, 10, 10, 10), moved(F.cylinder(n, 1, 7,
 const low = (c) => ({ face: faceAt(c, [0, 5, 0]) });
 const high = (c) => ({ face: faceAt(c, [0, 25, 0]) });
 const sizes = (faces) => faces.map((f) => f.length).join('');
+
+/**
+ * The Form workspace's Bridge panel without a browser: pick the two faces by clicks, press Bridge, type each value in turn,
+ * and return what the status line says after each.
+ */
+async function panelStatus(cage, faces, typed) {
+  await load('ws-form.js');
+  const ws = (await load('workspaces.js')).getWorkspace('form');
+  const el = (tag, props = {}, ...kids) => ({ ...props, tag, dataset: { ...props.dataset }, style: {}, kids, on: {},
+    addEventListener(type, fn) { this.on[type] = fn; }, append(...more) { this.kids.push(...more); }, focus() {}, select() {} });
+  const find = (node, key, value) => (node?.dataset?.[key] === value ? node : (node?.kids || []).reduce((hit, k) => hit || find(k, key, value), null));
+  class Any { constructor() { this.userData = {}; } setAttribute() {} setIndex() {} computeVertexNormals() {} add() {} }
+  class Vector3 { project() { return { x: -1, y: 1 }; } }   // every point of the cage lands in one corner, away from the clicks
+  const overlays = new Map(), said = [], heard = [];
+  let study = { cage, editing: null }, box = null, face = 0;
+  const host = {
+    el, THREE: new Proxy({ Vector3 }, { get: (o, k) => o[k] || Any }), part: { features: [] }, P: { featureById: () => null },
+    study: () => study, setStudy: (kind, next) => { study = next; }, status: (text) => said.push(text), focusStage() {},
+    renderPanel() { box = el('div'); ws.renderPanel(host, box); }, renderAll() { host.renderPanel(); }, tokens: () => ({ sel: '#000', under: '#000' }),
+    view: { overlays, setOverlay: (id, o) => overlays.set(id, o), setPartVisible() {}, render() {}, canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 }) },
+      ray: () => ({ ray: { origin: { x: 0, y: 0, z: 0 }, direction: { x: 0, y: 0, z: 1 } }, intersectObject: (surface) => [{ faceIndex: surface.userData.faceOfTri.indexOf(face), distance: 1e9 }] }) },
+  };
+  host.renderPanel();
+  for (const [i, f] of faces.entries()) { face = f; ws.onPick(null, host, { clientX: 500, clientY: 500, shiftKey: i > 0 }); }
+  find(box, 'formAct', 'bridge').onclick();
+  for (const [key, value] of typed) {
+    const input = find(box, 'bridge', key);
+    input.value = String(value);
+    input.on.input();
+    heard.push(said.at(-1));
+  }
+  return heard;
+}
 
 section('Equal numbers of edges, as before');
 {
@@ -262,6 +296,12 @@ section('Symmetry and refusals');
   }
   const walled = tried(() => F.bridge(footed, ...ends, { twist: -2 }));
   ok(walled instanceof Error && walled.message === I18n.t('form.err.bridge_mirror_face'), 'a Twist that needs a face in the mirror is refused', walled instanceof Error ? walled.message : walled.faces.length + ' faces');
+  // the same in the panel: the refusal is said while the setting holds, and no longer once it is put right
+  {
+    const said = await panelStatus(footed, ends.map((x) => x.face), [['twist', -2], ['twist', 0]]);
+    const refused = I18n.t('form.status.failed', { label: I18n.t('form.act.bridge'), msg: I18n.t('form.err.bridge_mirror_face') });
+    ok(said[0] === refused && said[1] === I18n.t('form.bridge.placing'), 'the panel drops a refusal once the setting is put right', said.join(' | '));
+  }
   // a hole across the mirror and a face off to one side of it cannot be joined symmetrically
   const apart = without(F.setSymmetry(join(boxAt(0, 0), boxAt(20, 30)), 'x', 0, 1), [2.5, 5, 0]);
   const lone = tried(() => F.bridge(apart, pick(apart, [0, 5, -5], [5, 5, -5]), { face: faceAt(apart, [20, 25, 0]) }, { segments: 4 }));

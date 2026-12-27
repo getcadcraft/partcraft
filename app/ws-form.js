@@ -352,7 +352,12 @@ function drawSymPlane(host, cage) {
 function draw(host, force = false, preview = null) {
   const br = preview ? null : bridgeNow(host);
   let tube = null;   // MW.1732: the cage as the bridge being set would leave it
-  if (br) { try { tube = bridged(cageOf(host), br); } catch (e) { host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: e.message })); } }
+  if (br) {
+    try {
+      tube = bridged(cageOf(host), br);
+      if (br.refused) { br.refused = false; host.status(t('form.bridge.placing'), true); }   // the refusal no longer holds
+    } catch (e) { br.refused = true; host.status(t('form.status.failed', { label: t('form.act.bridge'), msg: e.message })); }
+  }
   const cage = preview || tube || cageOf(host);
   const sel = tube ? { verts: [], edges: [], faces: [] } : S.sel;   // the picks number the cage before the join
   const key = cage ? JSON.stringify(cage) + S.display + S.analysis + JSON.stringify(sel) : '';
