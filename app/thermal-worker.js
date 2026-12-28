@@ -18,6 +18,7 @@ import { solveThermalStudy } from './thermal.js';
 import { solveThermoStatic, solveBuckling } from './buckling.js';
 import { solveThermoHistory } from './thermal-history.js';
 import { tetPlotMesh } from './tet-worker.js';
+import { warpEstimate } from './print-warp.js';
 
 const progress = (ctx) => { let last = 0; return (f) => { const now = Date.now(); if (now - last > 150) { last = now; ctx.progress(Math.max(0, Math.min(1, f))); } }; };
 function plotMeshOf(job, ctx) {
@@ -104,4 +105,11 @@ export function thermoHistorySolve(job, ctx = { progress() {}, transfer() {} }) 
   };
 }
 
-addOps({ thermalSolve, thermoStaticSolve, bucklingSolve, thermoHistorySolve });
+/** MW.1641: the Warp estimate of Check for 3D printing (print-warp.js). job { mesh: { positions, indices } Z up, opts }. */
+export function printWarp(job, ctx = { progress() {}, transfer() {} }) {
+  const r = warpEstimate(job.mesh, job.opts || {}, progress(ctx));
+  for (const s of r.steps) ctx.transfer(s.on.u.buffer, s.on.stress.buffer, s.off.u.buffer, s.off.stress.buffer);
+  return r;
+}
+
+addOps({ thermalSolve, thermoStaticSolve, bucklingSolve, thermoHistorySolve, printWarp });

@@ -93,7 +93,8 @@ export async function mountPartcraftWorkspace(root) {
   const treeHome = document.createComment('workspace: feature tree home');   // i18n-ignore: a comment node
   let bodiesSig = null, configsSig = null;
   function renderBodies() {
-    const p = pc(); if (!p || bodiesSlot.contains(document.activeElement)) return;
+    const p = pc(), at = document.activeElement, row = at?.dataset?.bsKey;   // MW.1336: a focused step row is not typing: the list may be drawn again
+    if (!p || (bodiesSlot.contains(at) && !row)) return;
     const bs = p.regen?.bodies || [];
     const sig = JSON.stringify([bs.map((b) => [b.id, Math.round((b.volume || 0) * 1000), b.colour || '', b.name || '']), p.regen?.stats?.bodies || 0, p.part?.bodyInfo || null, p.part?.fileColours === false, !!p.hasFileColours?.(), p.referenceState?.() || null]);   // 0.14 MW.248: imported reference bodies and the one picked
     if (sig === bodiesSig) return;
@@ -101,6 +102,7 @@ export async function mountPartcraftWorkspace(root) {
     const n = bs.length || p.regen?.stats?.bodies || 0;   // the mesh kernel counts bodies (Part facts) but keeps no list of them
     const block = (bs.length > 1 || bs.some((b) => b.colour || b.name) || p.hasFileColours?.() || p.referenceState?.()?.n) && p.bodiesBlock ? p.bodiesBlock() : null;   // the part panel's own list: names and Show / Hide edit the part
     bodiesSlot.replaceChildren(block || el('p', { className: 'pc-note' }, n > 1 ? T('ws.bodies.n', { n }) : n === 1 ? T('ws.bodies.one') : T('ws.bodies.none')));
+    if (row) bodiesSlot.querySelector(`[data-bs-key="${CSS.escape(row)}"]`)?.focus({ preventScroll: true });
   }
   function renderConfigs() {
     const p = pc(); if (!p || configsSlot.contains(document.activeElement)) return;
@@ -123,6 +125,7 @@ export async function mountPartcraftWorkspace(root) {
     }
     if (e.target.closest('[data-ws-config-edit]')) {
       root.querySelector('#pc-tab-params')?.click();
+      root.querySelector('[data-params] [data-pstab="yours"][aria-selected="false"]')?.click();   // 0.16 MW.1386: the configurations are on that tab
       root.querySelector('[data-params] [data-configs]')?.scrollIntoView({ block: 'nearest' });
     }
   });
@@ -181,6 +184,7 @@ export async function mountPartcraftWorkspace(root) {
       const p = pc(); if (!p) return null;
       if (p.workspace === 'illustrate') return TAB('illustrate');
       if (p.workspace === 'render') return TAB('render');   // 0.12 ORS4.21
+      if (p.workspace === 'form') return TAB('form');   // MW.1394: Form has a tab of its own
       if (STUDY_PANEL[p.workspace]) return TAB('studies');   // ORS4 menu: their tools are on Studies
       return p.mode === 'sketch' ? TAB('sketch') : p.mode === 'drawing' ? TAB('drawing') : p.mode === 'assembly' ? TAB('assembly') : null;
     },

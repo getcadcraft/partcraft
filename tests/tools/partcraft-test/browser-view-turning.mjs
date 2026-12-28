@@ -322,6 +322,93 @@ try {
   ok(s1 > 1 && Math.abs(s2 / s1 - 0.5) < 0.01, `swipe: ${s1.toFixed(1)}° at 1×, ${s2.toFixed(1)}° at 0.5×`);
   await settings(async () => { await page.click('[data-pc-move-reset]'); });
 
+  console.log('\n== MW.1778: the Touchpad set, by hand and by itself');
+  {
+    const inUse = () => pc(() => window.partcraft.view.map.pad);
+    const pads = async (n = 3) => { await page.mouse.move(...at(0, 150)); for (let i = 0; i < n; i++) await page.mouse.wheel(20, 0); await page.waitForTimeout(150); };
+    // a small whole vertical step, alone: the detection takes it for a wheel, the Touchpad set for a swipe
+    const small = async () => { await view('front'); await page.waitForTimeout(550); await page.mouse.move(...at(0, 150)); const x = await cam(); await page.mouse.wheel(0, 30); await page.waitForTimeout(150); const y = await cam(); return { turn: turned(x, y), zoom: y.zoom / x.zoom }; };
+    const notch = async () => { await view('front'); await page.mouse.move(...at(0, 150)); const x = await cam(); await page.mouse.wheel(0, 100); await page.waitForTimeout(150); const y = await cam(); return { turn: turned(x, y), zoom: y.zoom / x.zoom }; };
+    const scrolling = async (v) => { await pc((v) => { const r = document.querySelector(`input[name="pcScroll"][value="${v}"]`); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }, v); };
+
+    await h.open(); await box();   // a fresh page: the check above replaced view.isPad
+    await scrolling('auto');   // the shared lab account may arrive with another Scrolling choice
+    await settings(async () => { await page.click('[data-pc-move-reset]'); });
+    ok((await stored()).autoPad !== true && !(await inUse()), 'off at the start');
+    await pads();
+    let r = await small();
+    ok(!(await inUse()) && r.turn < 0.01 && r.zoom !== 1, `tick off: nothing switches (a small step zooms, ×${r.zoom.toFixed(2)})`);
+    await settings(async () => { await pick('pcMouseSet', 'right'); await page.check('[data-pc-move] input[name="pcAutoPad"]'); });
+    await page.waitForTimeout(550);
+    await pads(2);
+    ok(!(await inUse()), 'two pad events: not yet');
+    await page.waitForTimeout(2100);
+    await pads();
+    ok(await inUse() && (await h.statusText()).trim() === 'Touchpad set', 'three pad events: the Touchpad set, said on the status line: ' + (await h.statusText()));
+    r = await small();
+    ok(r.turn > 1 && r.zoom === 1, `two-finger scroll turns (${r.turn.toFixed(1)}°), no zoom`);
+    ok((await stored()).mouseSet === 'right', 'the chosen set is still stored: ' + (await stored()).mouseSet);
+    await page.waitForTimeout(300);
+    r = await notch();
+    ok(!(await inUse()) && r.zoom !== 1 && r.turn < 0.01, `one mouse wheel step: it zooms again (×${r.zoom.toFixed(2)})`);
+    ok((await h.statusText()).trim() === 'Right button turns set', 'the status line names the set: ' + (await h.statusText()));
+    console.log('   -- during a drag, and the middle button');
+    await view('front'); await page.waitForTimeout(550);
+    await page.mouse.move(...at(-60, 150)); await page.mouse.down();
+    await page.mouse.move(...at(-20, 150), { steps: 4 });
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(20, 0);
+    await page.waitForTimeout(150);
+    ok(!(await inUse()), 'pad events while the button is down: not switched');
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    ok(await inUse(), 'switched when the button came up');
+    await page.mouse.down({ button: 'middle' });
+    ok(!(await inUse()), 'a middle button press switches back');
+    await page.mouse.up({ button: 'middle' });
+    ok(!(await inUse()), 'and stays so after the release');
+    ok((await stored()).mouseSet === 'right', 'mouseSet never changed');
+    console.log('   -- Scrolling fixed to Mouse wheel');
+    await pads();
+    await scrolling('mouse');
+    ok(!(await inUse()), 'Mouse wheel: back to the chosen set');
+    await pads();
+    ok(!(await inUse()), 'and pad events do not switch');
+    await settings(async () => {
+      ok(await page.isDisabled('[data-pc-move] input[name="pcAutoPad"]') && await page.isVisible('[data-pc-autopad-off]'), 'the tick is greyed, with the reason');
+      await h.shot('mw1778-greyed');
+    });
+    await scrolling('auto');
+    await settings(async () => {
+      ok(await page.isEnabled('[data-pc-move] input[name="pcAutoPad"]') && await page.isHidden('[data-pc-autopad-off]'), 'Work it out: the tick is back');
+      await page.uncheck('[data-pc-move] input[name="pcAutoPad"]');
+    });
+    console.log('   -- the set chosen by hand, without the tick');
+    await settings(async () => {
+      await pick('pcMouseSet', 'touchpad');
+      ok((await words()) === 'Turn: left button, two-finger scroll. Pan: middle button, right button, Shift + two-finger scroll. Zoom: pinch.', 'the line: ' + (await words()));
+      await h.shot('mw1778-settings');
+    });
+    r = await small();
+    ok(r.turn > 1 && r.zoom === 1, `chosen by hand: a small scroll step turns (${r.turn.toFixed(1)}°)`);
+    await view('front'); await page.mouse.move(...at(0, 150));
+    let x = await cam(); await page.keyboard.down('Shift'); await page.mouse.wheel(0, 30); await page.keyboard.up('Shift'); await page.waitForTimeout(150);
+    let y = await cam();
+    ok(moved(x, y) > 0.1 && turned(x, y) < 0.01, 'Shift + scroll pans');
+    x = await cam(); await page.keyboard.down('Control'); await page.mouse.wheel(0, 30); await page.keyboard.up('Control'); await page.waitForTimeout(150);
+    y = await cam();
+    ok(y.zoom !== x.zoom && turned(x, y) < 0.01, 'a pinch (Ctrl + wheel) zooms');
+    await settings(async () => { await radio('pcTurnStyle', 'free'); });
+    await view('front'); await page.mouse.move(...at(0, 150));
+    x = await cam(); await page.keyboard.down('Alt'); await page.mouse.wheel(0, 40); await page.keyboard.up('Alt'); await page.waitForTimeout(150);
+    y = await cam();
+    ok(angle(x.f, y.f) < 0.01 && Math.abs(angle(x.u, y.u) - 10) < 0.01, `Alt + scroll rolls when turning is free (${angle(x.u, y.u).toFixed(2)}°)`);
+    await h.open(); await box();
+    ok((await stored()).mouseSet === 'touchpad' && await inUse(), 'kept after a reload');
+    await settings(async () => { await page.click('[data-pc-move-reset]'); });
+    ok((await stored()).mouseSet === 'partcraft' && (await stored()).autoPad === false, 'reset puts both back');
+    await page.waitForTimeout(4000);   // account sync takes the reset before the page closes
+  }
+
   const errs = h.problems.filter((p) => !/favicon|429|Failed to load resource/.test(p));
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 4).join(' | ') : ''));
 } catch (err) {

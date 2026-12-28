@@ -10,6 +10,7 @@
  * Top level is DOM-free (Node imports it for the position → operation mapping); the page is touched only in openSimWindow.
  */
 import { makeRenderer } from './gfx-card.js';
+import { safe3d } from './safe3d.js';   // MW.1278
 import { t } from './i18n.js';
 
 export const SPEEDS = [5, 20, 60, 200, 600];   // moves per second
@@ -113,7 +114,7 @@ export function openSimWindow(host, io) {
 
   // ---- own 3D view (WebGL; where it cannot start the window says so)
   let gl = true;
-  try { renderer = makeRenderer((p) => new THREE.WebGLRenderer(p), { canvas, antialias: true, preserveDrawingBuffer: true }); } catch { gl = false; }   // MW.995: the same card as the view
+  try { renderer = safe3d.renderer({ canvas, antialias: true, preserveDrawingBuffer: true }, (p) => makeRenderer((q) => new THREE.WebGLRenderer(q), p)); } catch { gl = false; }   // MW.995: the same card as the view
   if (renderer) {
     renderer.setClearColor(0x1b2330, 1);
     scene = new THREE.Scene();

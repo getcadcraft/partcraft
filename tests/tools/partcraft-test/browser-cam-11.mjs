@@ -35,7 +35,7 @@ export async function run(h) {
   await tool('manufacture-more');
   await page.waitForSelector('[data-madding]');
   const offered = await page.evaluate(() => [...document.querySelectorAll('[data-madd]')].map((b) => b.dataset.madd));
-  ok(offered.join() === 'rough3d,rest3d,five,rotary,turnface,turnrough,turnfinish,turngroove,turnpart,turnthread,turndrill,probe', 'More offers the twelve new operations at the top of the Operations tab, by family');
+  ok(offered.join() === 'rough3d,rest3d,five,rotary,turnface,turnrough,turnfinish,turngroove,turngroovefinish,turnpart,turnthread,turndrill,probe', 'More offers the thirteen new operations at the top of the Operations tab, by family');
   await page.click('[data-maddclose]');
   ok((await page.locator('[data-madd]').count()) === 0 && (await pc(() => window.partcraft.part.studies.manufacture.ops.length)) === 0, 'Close puts the list away; nothing was added');
   await tool('manufacture-more');
@@ -345,10 +345,90 @@ export async function runDrawing(h) {
   ok(h.problems.length === 0, 'MW.275: no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : ''));
 }
 
+/** 0.16 MW.1581: Groove finish from the menu on a turned part with a groove, its path, the simulation and the lathe post. */
+export async function runGrooveFinish(h) {
+  const { page, ok, pc, built, tool, shot } = h;
+  const DEV = '/assets/apps/partcraft/dev/';
+  const choose = async (id) => { await page.selectOption('[data-workspace]', id); await page.waitForFunction((id) => window.partcraft.workspace === id, id); };
+  const settle = async () => {
+    let last = null;
+    for (let i = 0; i < 150; i++) {
+      await page.waitForTimeout(600);
+      const now = await pc(async (u) => { const m = await import(u + 'ws-manufacture.js'), S = m._state; return S.busy || !(S.result || S.error) ? null : String(S.req) + (S.error || ''); }, DEV);
+      if (now && now === last) return;
+      last = now;
+    }
+  };
+  const state = () => pc(async (u) => { const m = await import(u + 'ws-manufacture.js'), r = m._state.result; return { error: m._state.error, paths: r ? r.paths.map((p) => ({ op: p.op, error: p.error, kind: p.kind, warnings: p.warnings, info: p.info, gouges: p.sim?.gouges, removed: p.sim?.removed, feeds: p.moves.filter((x) => x.k === 'feed').map((x) => x.p) })) : null }; }, DEV);
+  const study = () => pc(() => window.partcraft.part.studies.manufacture);
+
+  console.log('\n== MW.1581: groove finish on a turned part');
+  const text = await pc(async (u) => {
+    const P = await import(u + 'part.js'), S = await import(u + 'sketch.js');
+    const part = P.newPart('Grooved'), sk = S.newSketch(), ax = S.addLine(sk, [0, -10], [0, 60], { construction: true });
+    const pts = [[0, 0], [20, 0], [20, 17], [15, 17], [15, 25], [20, 25], [20, 40], [0, 40]];
+    let prev = null, first = null;
+    for (let i = 0; i < pts.length; i++) { const l = S.addLine(sk, prev || pts[i], i === pts.length - 1 ? first : pts[i + 1]); if (!first) first = l.p1; prev = l.p2; }
+    const sf = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+    P.addFeature(part, 'revolve', { sketch: sf.id, axis: ax.id, op: 'add', angle: 360 });
+    return P.toJSON(part);
+  }, DEV);
+  await choose('design');
+  await pc((t) => window.partcraft.openText(typeof t === 'string' ? t : JSON.stringify(t), 'Grooved.partcraft.json'), text);
+  await built();
+  await choose('manufacture');
+  await page.click('[data-mnew]');
+  await page.waitForFunction(() => !!window.partcraft.part.studies?.manufacture);
+  await page.selectOption('.pc-props select:has(option[value="cylinder"])', 'cylinder');
+  await page.selectOption('.pc-props select:has(option[value="fanuc-lathe"])', 'fanuc-lathe');
+  await page.click('[data-mtab="ops"]');
+  if (!(await page.isVisible('[data-madding]'))) await tool('manufacture-more');
+  await page.waitForSelector('[data-madding]');
+  for (const [i, c] of ['turnface', 'turnrough', 'turnfinish', 'turngroove'].entries()) { await page.click(`[data-madd="${c}"]`); await page.waitForFunction((n) => window.partcraft.part.studies.manufacture.ops.length === n, i + 1); }
+  await page.fill('[data-mparam="leave"]', '0.2'); await page.press('[data-mparam="leave"]', 'Tab');
+  await page.waitForFunction(() => window.partcraft.part.studies.manufacture.ops[3].params.leave === 0.2);
+  const offered = await page.evaluate(() => [...document.querySelectorAll('[data-madd]')].map((b) => b.dataset.madd));
+  ok(offered[offered.indexOf('turngroove') + 1] === 'turngroovefinish', 'Groove finish is listed after Groove in the turning group');
+  ok((await page.textContent('[data-madd="turngroovefinish"]')).trim() === 'Groove finish', 'its button reads "Groove finish": ' + (await page.textContent('[data-madd="turngroovefinish"]')));
+  await page.click('[data-madd="turngroovefinish"]');
+  await page.waitForFunction(() => window.partcraft.part.studies.manufacture.ops.length === 5);
+  let st = await study();
+  const op = st.ops[4];
+  ok(op.type === 'turngroovefinish' && st.tools.find((x) => x.id === op.tool)?.kind === 'groove' && op.tool === st.ops[3].tool, 'added with the same grooving blade: ' + op.name);
+  await page.click('[data-maddclose]').catch(() => {});
+  await page.waitForSelector('[data-mparam="overlap"]');
+  const panel = await page.textContent('.pc-props');
+  ok(/Skip grooves shallower/.test(panel) && /Overlap on the floor/.test(panel) && /Designer is responsible for confirming values/.test(panel) && /Turn: groove finish/.test(panel), 'the panel has the labels and the sentence about confirming values');
+  await tool('manufacture-simulate');
+  await settle();
+  const s = await state();
+  const fin = s.paths?.[4], rough = s.paths?.[3];
+  ok(!s.error && s.paths.length === 5 && s.paths.every((p) => !p.error && p.kind === 'lathe' && p.gouges === 0), 'five lathe paths, no gouge: ' + (s.error || (s.paths || []).map((p) => p.op + (p.error ? ' ' + p.error : ' ' + p.feeds.length)).join(', ')));
+  ok(fin.info.grooves === 1 && fin.info.passes === 2 && fin.removed > 20 && fin.warnings.length === 0, `one groove, two passes, ${fin.removed.toFixed(0)} mm³ removed (the roughing: ${rough.removed.toFixed(0)}), no warning: ${fin.warnings.join(' | ')}`);
+  const xs = fin.feeds.map((q) => q[0]), zs = fin.feeds.map((q) => q[2]);
+  ok(Math.abs(Math.min(...xs) - 15) < 0.02 && Math.max(...zs) - Math.min(...zs) > 4.9, `the path reaches the floor (X ${Math.min(...xs).toFixed(3)}) and runs from wall to wall (Z ${Math.min(...zs).toFixed(3)} … ${Math.max(...zs).toFixed(3)})`);
+  await page.check('[data-mshowstock]').catch(() => {});
+  await pc(() => { const v = window.partcraft.view; v.view('front'); v.fit(); });
+  await shot('mw1581-groove-finish');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-mpost]')]);
+  const f = path.join(h.OUT, 'mw1581-groove.nc');
+  await dl.saveAs(f);
+  const g = fs.readFileSync(f, 'utf8');
+  const want = `X${(2 * fin.feeds[fin.feeds.length - 1][0]).toFixed(3).replace(/0+$/, '')}`;
+  ok(/G96 S\d+ M3/.test(g) && /groove finish/i.test(g) && g.includes(want) && !/\bY-?\d/.test(g), `the Fanuc-style lathe post writes it (${g.split('\n').length} lines, ends at ${want})`);
+  const [sheet] = await Promise.all([page.waitForEvent('popup'), tool('manufacture-sheet')]);
+  await sheet.waitForFunction(() => /groove finish/i.test(document.body?.textContent || ''), null, { timeout: 30000 });
+  ok(true, 'the setup sheet lists the groove finish');
+  await sheet.close();
+  await choose('design');
+  ok(h.problems.length === 0, 'MW.1581: no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : ''));
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { startHarness, cliArgs } = await import('./browser-harness.mjs');
   const only = process.argv.includes('--drawing');   // MW.275: only its own checks, on the lab's own (mesh) kernel
-  const h = await startHarness({ ...cliArgs(), ...(only ? { exact: false } : {}) });
-  try { if (!only) await run(h); await runDrawing(h); } catch (err) { await h.failed(err); }
+  const groove = process.argv.includes('--groove');   // MW.1581: only the groove finish, on the lab's own kernel
+  const h = await startHarness({ ...cliArgs(), ...(only || groove ? { exact: false } : {}) });
+  try { if (groove) await runGrooveFinish(h); else { if (!only) await run(h); await runDrawing(h); } } catch (err) { await h.failed(err); }
   await h.finish();
 }

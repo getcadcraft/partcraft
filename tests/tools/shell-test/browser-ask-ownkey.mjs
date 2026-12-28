@@ -58,6 +58,7 @@ const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
+    if (req.method === 'GET' && req.url === '/v1/models') { res.writeHead(200, { 'content-type': 'application/json', ...CORS }); res.end(JSON.stringify({ data: [{ id: 'local-test' }, { id: 'local-other' }] })); return; }
     let j = null; try { j = JSON.parse(body); } catch { j = null; }
     provider.requests.push({ method: req.method, url: req.url, auth: req.headers.authorization || req.headers['x-api-key'] || '', body: j });
     const msgs = (j && j.messages) || [], tools = (j && j.tools) || [];
@@ -186,6 +187,22 @@ try {
     ok(posted.every((r) => r.url === '/v1/chat/completions' && r.auth === '' && r.body && r.body.model === 'local-test'), 'each call: the compatible chat path, the model typed in the set-up, and no key (a model on this computer needs none)');
     const kept = await page.evaluate((app) => Object.keys(localStorage).filter((k) => k.startsWith('cc-addon:' + app + ':own-ai-key:')).map((k) => k.split(':').pop()).sort().join(), slug);
     ok(kept === 'ledger,settings' && !(await page.evaluate((k) => localStorage.getItem(k), SETTINGS_KEY)), 'the add-on keeps its settings and its record of calls in its own entries for this app; nothing of Studio\'s is written (' + kept + ')');
+
+    // MW.1503: the choice "A model server on this computer", Find models, no key, no money limits
+    await page.evaluate(() => (window.ccAskEngines || []).find((p) => p.id === 'own-ai-key').setup());
+    await page.waitForSelector('dialog[data-ownkey-setup][open]', { timeout: 10000 });
+    // an address of another computer is replaced; one of this computer would be kept
+    await setField(page, '[data-ownkey-provider]', 'compatible');
+    await setField(page, '[data-ownkey-base]', 'https://example.com/v1');
+    await setField(page, '[data-ownkey-provider]', 'local');
+    const start = await page.evaluate(() => ({ base: document.querySelector('[data-ownkey-base]')?.value, key: !!document.querySelector('[data-ownkey-key]'), money: !!document.querySelector('[data-ownkey-dayamount]') }));
+    ok(start.base === 'http://localhost:11434/v1' && !start.key && !start.money, 'a model server on this computer: the address is filled in, no key and no money limit', JSON.stringify(start));
+    await setField(page, '[data-ownkey-base]', BASE);
+    await page.click('[data-ownkey-find]'); await page.waitForSelector('[data-ownkey-found], [data-ownkey-noserver]', { timeout: 15000 });
+    const names = await page.evaluate(() => [...document.querySelectorAll('[data-ownkey-found] option')].map((o) => o.value).filter(Boolean));
+    ok(names.join() === 'local-test,local-other', 'Find models lists what the server offers', JSON.stringify(names));
+    await setField(page, '[data-ownkey-found]', 'local-test');
+    await page.click('[data-ownkey-close]'); await page.waitForTimeout(300);
 
     // a hosted provider with a (made-up) key: answered by the route above, so nothing leaves this browser
     await page.evaluate(() => (window.ccAskEngines || []).find((p) => p.id === 'own-ai-key').setup());

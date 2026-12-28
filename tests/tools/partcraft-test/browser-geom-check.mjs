@@ -39,6 +39,8 @@ async function openStl(name, key = 'new') {
 }
 async function openPanel() {
   await dismissRecover();
+  const left = await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText.slice(0, 300).replace(/\n+/g, ' | ')));
+  if (left.length) { console.log('  note: a dialog is open before the panel: ' + left.join(' // ')); await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
   await page.click('[data-export-menu] > summary');
   await page.click('[data-export-menu] [data-cmd="export-geom"]');
   await page.waitForSelector('dialog.pc-dialog [data-geom-panel]', { timeout: 60000 });
@@ -125,6 +127,91 @@ try {
     return { on: GU.quickProblems(part, mk(), { checkAfterRebuild: true }).length, off: GU.quickProblems(part, mk(), { checkAfterRebuild: false }).length };
   });
   ok(fired.on === 1 && fired.off === 0, 'an open body adds one Problems line with the setting on, none with it off (' + JSON.stringify(fired) + ')');
+
+  console.log('\n== 6 surfaces and gaps (0.16 MW.1374)');
+  const P = await import('../../public_html/assets/apps/partcraft/dev/part.js');
+  const N = await import('../../public_html/assets/apps/partcraft/dev/nurbs/index.js');
+  const plane = (a, b, c, d) => ({ degU: 1, degV: 1, knotsU: [0, 0, 1, 1], knotsV: [0, 0, 1, 1], cvs: [[a, d], [b, c]], w: null });
+  const flat = (x0, x1) => plane([x0, 0, 0], [x1, 0, 0], [x1, 50, 0], [x0, 50, 0]);
+  const withSurfaces = async (list, base = null) => {
+    await dismissRecover();
+    let d = N.doc.newDoc(); for (const x of list) d = N.doc.add(d, 'surface', x).doc;
+    const part = base ? JSON.parse(base) : JSON.parse(P.toJSON(P.newPart('Surfaces')));
+    part.studies = { ...(part.studies || {}), nurbs: d };
+    await pc((t) => window.partcraft.openText(t, 'Surfaces.partcraft.json'), JSON.stringify(part));
+    await built();
+  };
+  const panel = () => page.evaluate(() => { const s = document.querySelector('[data-geom-surfaces]'), m = s?.querySelector('[data-geom-surf-summary]'); return { has: !!s, text: s?.innerText || '', free: Number(m?.dataset.geomFree), gaps: Number(m?.dataset.geomGaps), widest: Number(m?.dataset.geomWidest), joined: Number(m?.dataset.geomJoined), closes: document.querySelector('[data-geom-closes]')?.dataset.geomCloses ?? null, rows: [...document.querySelectorAll('[data-geom-gap]')].map((b) => ({ kind: b.dataset.geomGap, widest: Number(b.dataset.gapWidest), mean: Number(b.dataset.gapMean), length: Number(b.dataset.gapLength) })), cross: document.querySelectorAll('[data-geom-surf-fault="selfcross"]').length, note: document.querySelector('[data-geom-surf-note]')?.innerText || '' }; });
+  const overlay = () => pc(() => { const o = window.partcraft.view.overlays.get('geomcheck'); let tri = 0, lines = 0; o?.traverse((x) => { if (x.isMesh) tri += x.geometry.getAttribute('position').count / 3; if (x.isLineSegments) lines++; }); return { on: !!o, tri, lines }; });
+  const items = () => pc(() => window.partcraft.surfaces.snapshot()?.items.length ?? 0);
+
+  await withSurfaces([flat(0, 30), flat(30.2, 60)]);
+  d = await openPanel(); let sp = await panel();
+  ok(sp.has && sp.gaps === 1 && Math.abs(sp.rows[0].widest - 0.2) < 0.005 && Math.abs(sp.rows[0].mean - 0.2) < 0.005 && Math.abs(sp.rows[0].length - 50) < 0.1, 'two patches 0.2 apart: ' + sp.text.split('\n').slice(1, 6).join(' | '));
+  ok(sp.free === 6, 'six free edges (' + sp.free + ')');
+  await page.click('[data-geom-gap]'); await page.waitForTimeout(500);
+  let o2 = await overlay();
+  ok(o2.on && o2.tri > 10 && o2.lines === 1, 'Show paints a band between the edges (' + o2.tri + ' triangles)');
+  await shot('geom-surfaces-gap');
+  const aside = await page.evaluate(() => { const r = document.querySelector('[data-geom-surfaces]').closest('dialog').getBoundingClientRect(); return { right: r.right, mid: window.innerWidth / 2 }; });
+  ok(aside.right < aside.mid, 'the panel steps aside so the paint shows (' + Math.round(aside.right) + ' px)');
+  await page.click('[data-geom-free-edge]'); await page.waitForTimeout(300);
+  ok((await overlay()).on, 'a free edge is drawn');
+  await page.click('[data-geom-join]'); await page.waitForTimeout(800);
+  sp = await panel();
+  ok(sp.gaps === 0 && /one/i.test(sp.note), 'Join at this distance: no gap left (' + sp.note + ')');
+  await shot('geom-surfaces-joined');
+  await close();
+  ok(await items() === 1, 'one surface item after Join');
+  await page.waitForSelector('[data-nurbs-panel]');
+  await page.click('[data-nurbs-undo]').catch(async () => { await page.click('[data-nurbs-panel] button:has-text("Undo")'); });
+  await page.waitForTimeout(400);
+  ok(await items() === 2, 'one Undo in the Surfaces panel brings both back');
+  d = await openPanel(); ok((await panel()).gaps === 1, 'opened from the Surfaces workspace too'); await close();
+
+  await withSurfaces([flat(0, 30), flat(30, 60)]);
+  d = await openPanel(); sp = await panel();
+  ok(sp.gaps === 0 && sp.joined === 1, 'touching patches: no gap, 1 joined'); await close();
+  await withSurfaces([flat(0, 30), plane([30, 0, 0], [60, 0, 0], [60, 50, 0], [30.5, 50, 0])]);
+  d = await openPanel(); sp = await panel();
+  ok(sp.gaps === 1 && Math.abs(sp.rows[0].widest - 0.5) < 0.01 && Math.abs(sp.rows[0].mean - 0.25) < 0.01, 'wedge: widest ' + sp.rows[0]?.widest.toFixed(3) + ' mean ' + sp.rows[0]?.mean.toFixed(3));
+  await page.click('[data-geom-gap]'); await page.waitForTimeout(400); await shot('geom-surfaces-wedge'); await close();
+  await withSurfaces([flat(0, 30), flat(100, 130)]);
+  d = await openPanel(); sp = await panel();
+  ok(sp.gaps === 0 && sp.free === 8, 'far patch: 8 free edges, no gap'); await close();
+  const eight = [[0, 0], [20, 20], [20, 0], [0, 20]];
+  await withSurfaces([{ degU: 1, degV: 1, knotsU: [0, 0, 1 / 3, 2 / 3, 1, 1], knotsV: [0, 0, 1, 1], cvs: eight.map(([x, y]) => [[x, y, 0], [x, y, 10]]), w: null }]);
+  d = await openPanel(); sp = await panel();
+  ok(sp.cross === 1, 'a surface through itself is listed as crossing');
+  await page.click('[data-geom-surf-fault="selfcross"]'); await page.waitForTimeout(400);
+  ok((await overlay()).tri > 0, 'and painted'); await shot('geom-surfaces-cross'); await close();
+
+  const a2 = 0.1 * Math.SQRT1_2, L = 40 - a2;
+  await withSurfaces([plane([a2, a2, 0], [L, a2, 0], [L, L, 0], [a2, L, 0]), plane([a2, a2, 40], [L, a2, 40], [L, L, 40], [a2, L, 40]), plane([a2, 0, a2], [L, 0, a2], [L, 0, L], [a2, 0, L]),
+    plane([a2, 40, a2], [L, 40, a2], [L, 40, L], [a2, 40, L]), plane([0, a2, a2], [0, L, a2], [0, L, L], [0, a2, L]), plane([40, a2, a2], [40, L, a2], [40, L, L], [40, a2, L])]);
+  d = await openPanel(); sp = await panel();
+  ok(sp.gaps === 12 && sp.free === 0 && sp.closes === '', 'box of six patches: 12 gaps, "would close into a solid" (' + sp.gaps + ', widest ' + sp.widest.toFixed(3) + ')');
+  await shot('geom-surfaces-box');
+  await page.click('[data-geom-join-all]'); await page.waitForTimeout(1200);
+  sp = await panel();
+  ok(sp.gaps === 0 && sp.closes === 'solid' && /solid/i.test(sp.note), 'Join all: one solid (' + sp.note + ')');
+  await close();
+  ok(await pc(() => window.partcraft.surfaces.snapshot().solids?.length === 1), 'the Surfaces panel has one solid');
+
+  await withSurfaces([flat(0, 30), flat(30.2, 60)], JSON.stringify(F.flange().part));
+  d = await openPanel(); sp = await panel();
+  ok(d.clean && sp.gaps === 1, 'a part with solids and surfaces lists both');
+  ok(!(await page.isChecked('[data-geom-after-surfaces]')), 'Check surfaces too is off by default');
+  await page.check('[data-geom-after-surfaces]'); await close();
+  ok(await pc(() => JSON.parse(localStorage.getItem('partcraft.settings') || '{}').checkSurfacesToo === true), 'ticked: remembered');
+  const line = await pc(async () => { const GU = await import('/assets/apps/partcraft/dev/geom-check-ui.js'); const part = window.partcraft.part, regen = window.partcraft.regen; return { on: GU.quickProblems(part, regen, { checkSurfacesToo: true }).filter((x) => x.code === 'geom.surfaces').length, off: GU.quickProblems(part, regen, {}).filter((x) => x.code === 'geom.surfaces').length }; });
+  ok(line.on === 1 && line.off === 0, 'one Problems line with the tick, none without (' + JSON.stringify(line) + ')');
+  d = await openPanel(); await page.uncheck('[data-geom-after-surfaces]'); await close();
+  await dismissRecover();
+  await pc((t) => window.partcraft.openText(t, 'Flange.partcraft.json'), JSON.stringify(F.flange().part)); await built();
+  d = await openPanel();
+  ok(d.clean && !(await panel()).has && !(await page.$('[data-geom-after-surfaces]')), 'a part with only solids shows the panel as before');
+  await close();
   ok(h.problems.length === 0, 'no console errors (' + h.problems.slice(0, 3).join(' | ') + ')');
 } catch (e) { ok(false, 'run failed: ' + (e && e.stack || e)); }
 await h.finish();

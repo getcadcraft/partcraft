@@ -34,6 +34,7 @@ export async function runOrs4SheetTests({ ok, section, M }) {
   const EX = await import(DEV + 'export.js');
   const X2 = await import(DEV + 'dxf2000-export.js');
   const I18N = await import(DEV + 'i18n.js');
+  const SC = await import(DEV + 'sheet-check.js');
   const PROB = await import(DEV + 'problems-partcraft.js'), SUI = await import(DEV + 'sheet-ui.js');   // MW.277
   I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
   const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
@@ -507,7 +508,161 @@ export async function runOrs4SheetTests({ ok, section, M }) {
     const rp = build(ph.part); const cp = P.addFeature(ph.part, 'sheetconvert', { face: topFace(rp, 2), r: 2, k: 0.44 });
     ok(build(ph.part).results.get(cp.id).info.sheet.collars === 0, 'a plain round hole is not a collar');
   });
+  section('MW.1280: a bend made as a row of small bends');
+  test('bumpPlan by hand', () => {
+    // 90°, wanted R60, t 2, small r 2, K 0.44: neutral R = 60.88; 8 bends: each 11.25°, pitch 2·60.88·sin 5.625°, stray 60.88·(1 − cos 5.625°)
+    const a = SM.bumpPlan(90, 60, 2, 2, { radius: 60, count: 8 }, { minFlange: 8 });
+    ok(a.ok && a.n === 8 && near(a.each, 11.25) && near(a.pitch, 11.934567, 1e-6) && near(a.chordError, 0.293154, 1e-6) && near(a.straight, 11.369080, 1e-6) && near(a.strip, 12.157011, 1e-6) && a.max === 12, 'eight bends: 11.25°, 11.9346 apart, stray 0.2932, strip 12.157 outside; the most that works is 12: ' + JSON.stringify(a));
+    const b = SM.bumpPlan(90, 60, 2, 2, { radius: 60, count: 12 }, { minFlange: 8 });
+    ok(b.ok && near(b.pitch, 7.963485, 1e-6) && near(b.strip, 8.110842, 1e-6), 'twelve bends: 7.9635 apart, strip 8.111 ≥ 8');
+    const c = SM.bumpPlan(90, 60, 2, 2, { radius: 60, count: 13 }, { minFlange: 8 });
+    ok(!c.ok && c.why === 'flange' && c.max === 12, 'thirteen: under the smallest flange, 12 is the largest');
+    const d = SM.bumpPlan(90, 60, 2, 2, { radius: 60, step: 12 }, { minFlange: 8 });
+    ok(d.ok && d.n === 8 && SM.bumpPlan(90, 60, 2, 2, { radius: 60, step: 1000 }, {}).n === 2, 'a widest step of 12 gives 8 (7 would be 13.63); a very wide step gives the least, 2');
+    const e = SM.bumpPlan(90, 60, 2, 2, { radius: 60, step: 1 }, { minFlange: 8 });
+    ok(!e.ok && e.why === 'many' && e.max === 12, 'a step needing more than 60 bends is refused');
+    ok(SM.bumpPlan(90, 2, 2, 2, { radius: 2, count: 2 }, { minFlange: 8 }).max === 0, 'a radius too small for any row: none works');
+  });
+  test('the row on a sheet', () => {
+    const { part } = plate(200, 100, 2, 2);
+    const ls = sketchOn(part, (s) => S.addLine(s, [120, -5], [120, 105]), { kind: 'fixed', o: [0, 0, 2], n: [0, 0, 1] });
+    const f = P.addFeature(part, 'sheetbend', { sketch: ls.id, angle: 90 });
+    const again = (txt) => P.toJSON(P.readPart(JSON.parse(txt)));
+    const plain = again(P.toJSON(part));
+    ok(P.fileVersion(part) < 182 && !plain.includes('"bump"') && again(plain) === plain, 'without the field the file is as before, byte for byte');
+    f.bump = { radius: 60, count: 8 };
+    const pitch = 11.934567, ba = 0.565487, x0 = 120 - 3.5 * pitch - ba / 2, width = 7 * pitch + ba;
+    for (const n of [8, 12]) {
+      f.bump = { radius: 60, count: n };
+      const { r, fl } = flat(part);
+      const each = PI / 2 / n, a = each * 2.88, p = 121.76 * Math.sin(each / 2), w = (n - 1) * p + a, start = 120 - w / 2;
+      ok(r.stats.bodies === 1 && fl.bends.length === n && fl.bends.every((b) => near(b.angle, 90 / n, 1e-6) && near(b.r, 2)), `${n} bend lines of ${90 / n}°, inside radius 2`);
+      ok(near(W(fl), 200, 1e-6) && near(H(fl), 100, 1e-6) && near(fl.area, 20000, 1e-4) && near(start + n * a + (n - 1) * (p - a) + (200 - start - w), 200, 1e-9), 'flat 200 × 100: end flats + bend allowances + strips = 200');
+      const xs = fl.bends.map((b) => b.a[0]).sort((u, v) => u - v);
+      ok(xs.every((x, i) => near(x, 120 + (i - (n - 1) / 2) * p, 1e-5)), 'the lines are one pitch apart, centred on the drawn line');
+      // the inside face walked by hand: arcs of radius 2 through 90°/n and straights between, then the far end straight up
+      let X = start, Z = 2, h = 0;
+      for (let i = 0; i < n; i++) {
+        X += 2 * (Math.sin(h + each) - Math.sin(h)); Z += 2 * (Math.cos(h) - Math.cos(h + each)); h += each;
+        if (i < n - 1) { X += (p - a) * Math.cos(h); Z += (p - a) * Math.sin(h); }
+      }
+      const B = 200 - start - w;
+      ok(near(r.stats.bbox.max[2], Z + B, 2e-3) && near(r.stats.bbox.max[0], X + 2, 2e-3), `the sheet turns 90°: far end at x ${(X + 2).toFixed(3)}, z ${(Z + B).toFixed(3)} (got ${r.stats.bbox.max[0].toFixed(3)}, ${r.stats.bbox.max[2].toFixed(3)})`);
+    }
+    ok(x0 > 0 && width < 90, 'the hand figures are for this plate');
+    f.bump = { radius: 60, count: 13 };
+    let m = build(part).results.get(f.id);
+    ok(m.status === 'error' && /13 small bends/.test(m.message) && /is 12\./.test(m.message), 'thirteen is refused and names 12: ' + m.message);
+    f.bump = { radius: 60, step: 12 };
+    ok(flat(part).fl.bends.length === 8, 'from a widest step of 12: eight');
+    const text = again(P.toJSON(part));
+    ok(P.fileVersion(part) === 182 && again(text) === text && P.readPart(JSON.parse(text)).features.find((x) => x.id === f.id).bump.step === 12 && flat(P.readPart(JSON.parse(text))).fl.bends.length === 8, 'saved and read again: the same, file version 182');
+    part.sheetCheck = { rows: [{ name: 'Thick flange', r: 1, f: 7, h: 2 }], use: 0, stock: null };
+    ok(build(part).results.get(f.id).status === 'error', 'a material with a longer smallest flange (7 × t) refuses eight');
+    delete part.sheetCheck;
+    // Check sheet metal, asked with a stricter material than the part was built with
+    const built = build(part), strict = { rows: [{ name: 'Thick flange', r: 1, f: 7, h: 2 }], use: 0, stock: null };
+    const found = SC.checkSheetMetal(part, built, strict).items.filter((x) => x.code === 'bump-strip');
+    ok(found.length === 1 && found[0].limit === 14 && !SC.checkSheetMetal(part, built).items.some((x) => x.code === 'bump-strip' || x.code === 'radius-small'), 'Check sheet metal: strips under the smallest flange are listed, none with the part\'s own material: ' + JSON.stringify(found));
+    delete f.bump;
+    ok(flat(part).fl.bends.length === 1, 'off again: one plain bend');
+  });
+  test('a hole inside the row', () => {
+    const { part } = plate(200, 100, 2, 2);
+    const hs = sketchOn(part, (s) => S.addCircle(s, [138, 50], 2)); P.addFeature(part, 'extrude', { sketch: hs.id, op: 'cut', end: 'mid', depth: 10 });
+    const ls = sketchOn(part, (s) => S.addLine(s, [120, -5], [120, 105]), { kind: 'fixed', o: [0, 0, 2], n: [0, 0, 1] });
+    const f = P.addFeature(part, 'sheetbend', { sketch: ls.id, angle: 90, bump: { radius: 60, count: 8 } });
+    const m = build(part).results.get(f.id);
+    ok(m.status === 'error' && /whole row of bends/.test(m.message), 'refused in words, not half made: ' + m.message);
+  });
   K.clearCheckpoints();
+
+  section('MW.1430: contour roll');
+  // by hand (t 2, r 2, K 0.44): a line along the axis at 50, thickness away from it: inside radius 50, neutral 50 + 0.88 = 50.88
+  const rolled = (pts, o = {}, extra = null) => {
+    const part = P.newPart('Roll');
+    const sk = sketchOn(part, (s) => { S.addLine(s, [0, 0], [0, 10], { construction: true }); if (pts) chain(s, pts); if (extra) extra(s); });
+    return { part, f: P.addFeature(part, 'sheetroll', { sketch: sk.id, t: 2, r: 2, k: 0.44, angle: 180, ...o }) };
+  };
+  const refusal = (x) => build(x.part).results.get(x.f.id).message || '';
+  test('roll: cylinder, cone, ring', () => {
+    const c = rolled([[50, 0], [50, 100]]);
+    let { r, fl } = flat(c.part);
+    ok(r.stats.bodies === 1 && near(r.stats.volume, PI * (52 * 52 - 50 * 50) / 2 * 100, 80), 'half tube: the hand volume within the facets');
+    ok(near(W(fl), PI * 50.88, 1e-6) && near(H(fl), 100, 1e-6) && kinds(fl).line === 4 && fl.rollMarks.length === 2 && !fl.bends.length, `flat rectangle π × 50.88 by 100: ${W(fl)}`);
+    ok(/roll R/.test(EX.dxfFlat(fl).text) && /roll R/.test(X2.dxf2000Flat(fl).text) && EX.dxfFlat(fl).counts.bend === 2, 'DXF: both roll marks on the bend layer, with their radius');
+    c.f.angle = 90; ({ fl } = flat(c.part)); ok(near(W(fl), PI / 2 * 50.88, 1e-6), '90°');
+    c.f.angle = 120; ({ fl } = flat(c.part)); ok(near(W(fl), 2 * PI / 3 * 50.88, 1e-6), 'edited to 120°: rebuilt');
+    const back = P.readPart(P.toJSON(c.part));
+    ok(P.fileVersion(c.part) >= 186 && JSON.stringify(back.features[back.features.length - 1]) === JSON.stringify(c.f) && near(W(flat(back).fl), W(fl), 1e-9), 'save and reopen');
+    // a leaning line (30,0)-(60,40): length 50, sin of the lean 0.6; neutral 0.88 out square to it = 0.704 in radius
+    const k = rolled([[30, 0], [60, 40]], { angle: 90 });
+    ({ fl } = flat(k.part));
+    const arcs = fl.segs.filter((s) => s.type === 'arc').sort((a, b) => a.r - b.r), s1 = 30.704 / 0.6;
+    ok(arcs.length === 2 && near(arcs[0].r, s1, 1e-4) && near(arcs[1].r, s1 + 50, 1e-4) && near(((arcs[0].a1 - arcs[0].a0) % 360 + 360) % 360, 54, 1e-3), 'cone: a ring sector, slant radii, 90° × 0.6 = 54°');
+    const g = rolled([[30, 0], [60, 0]], { angle: 90 });
+    ({ fl } = flat(g.part));
+    const rr = fl.segs.filter((s) => s.type === 'arc').map((s) => s.r).sort((a, b) => a - b);
+    ok(rr.length === 2 && near(rr[0], 30, 1e-4) && near(rr[1], 60, 1e-4), 'a line square to the axis: a flat ring sector');
+    const full = rolled([[50, 0], [50, 100]], { angle: 360, gap: 1 });
+    ({ fl } = flat(full.part)); ok(near(W(fl), 2 * PI * 50.88 - 1, 1e-6), 'a full turn with a 1 mm seam');
+    ok(/seam gap/.test(refusal(rolled([[50, 0], [50, 100]], { angle: 360, gap: 0 }))), '360° with no gap is refused');
+    ok(/closed outline/.test(refusal(rolled([[50, 0], [60, 0], [60, 10], [50, 0]]))) && /crosses the axis/.test(refusal(rolled([[-5, 0], [60, 0]])))
+      && /spline/.test(refusal(rolled(null, {}, (s) => S.addSpline(s, [[40, 0], [50, 10], [45, 20]])))), 'closed, crossing the axis, spline: refused in words');
+  });
+  test('roll: a reference axis and a picked edge as the axis', () => {
+    const half = (make) => {
+      const part = P.newPart('Axis');
+      const axis = make(part);
+      const sk = sketchOn(part, (s) => chain(s, [[50, 0], [50, 100]]));
+      return { part, f: P.addFeature(part, 'sheetroll', { sketch: sk.id, axis: axis(part), t: 2, r: 2, k: 0.44, angle: 180 }) };
+    };
+    const ref = half((part) => { const a = P.addFeature(part, 'axis', { mode: '2pt', points: [{ kind: 'fixed', p: [0, 0, 0] }, { kind: 'fixed', p: [0, 10, 0] }] }); return () => ({ kind: 'ref', feature: a.id }); });
+    let { fl } = flat(ref.part);
+    ok(near(W(fl), PI * 50.88, 1e-6) && near(H(fl), 100, 1e-6), `about a reference axis: ${W(fl)} × ${H(fl)}`);
+    const edge = half((part) => {
+      const sk = sketchOn(part, (s) => S.addRect(s, [-20, 0], [0, 30]));
+      P.addFeature(part, 'extrude', { sketch: sk.id, depth: 5 });
+      return (pt) => ({ kind: 'edge', edge: edgeNear(build(pt), [0, 15, 0]) });
+    });
+    ({ fl } = flat(edge.part));
+    ok(near(W(fl), PI * 50.88, 1e-6) && near(H(fl), 100, 1e-6), `about a picked edge: ${W(fl)} × ${H(fl)}`);
+    const back = P.readPart(P.toJSON(edge.part));
+    ok(near(W(flat(back).fl), W(fl), 1e-9), 'picked-edge axis: save and reopen');
+  });
+  test('roll: corners and arcs', () => {
+    // L section (50,0)-(50,40)-(70,40), 90°: flanges 36 and 16 round a bend of BA90_22, flat length of the roll π/2 × R
+    const l = rolled([[50, 0], [50, 40], [70, 40]], { angle: 90 });
+    let { fl } = flat(l.part);
+    const dev = 52 + BA90_22;
+    ok(near(H(fl), dev, 1e-6) && near(W(fl), PI / 2 * 50.88, 1e-6) && fl.bends.length === 1, `middle: ${W(fl)} × ${H(fl)}`);
+    ok(fl.notes.some((n) => /37\.58/.test(n)), 'stretch 70 / 50.88 − 1 = 37.58 %');
+    l.f.unroll = 'radius'; l.f.unrollR = 55; ({ fl } = flat(l.part)); ok(near(W(fl), PI / 2 * 55, 1e-6) && fl.notes.some((n) => /27\.27/.test(n) && /7\.49/.test(n)), 'typed radius 55');
+    l.f.unroll = 'length'; l.f.unrollL = 100; ({ fl } = flat(l.part)); ok(near(W(fl), 100, 1e-6), 'typed length 100');
+    const res = SC.checkSheetMetal(l.part, build(l.part));
+    ok(res.items.some((i) => i.code === 'roll-stretch'), 'Check sheet metal lists the stretch over 5 %');
+    ok(SC.checkSheetMetal(l.part, build(l.part), { ...SC.defaultLimits(), stretch: 90 }).items.every((i) => i.code !== 'roll-stretch'), 'under a typed limit it does not');
+    const small = rolled([[1, 0], [1, 40]], { r: 0.5 });
+    ok(SC.checkSheetMetal(small.part, build(small.part)).items.some((i) => i.code === 'roll-radius'), 'a roll radius under the least inside radius is listed');
+    const a = rolled(null, { angle: 90 }, (s) => { S.addLine(s, [40, 0], [40, 20]); S.addArc(s, [50, 20], [50, 30], [40, 20]); });
+    ({ fl } = flat(a.part)); ok(near(H(fl), 20 + PI / 2 * 8.88, 1e-6), 'a line and an arc');
+  });
+  test('roll: joined to an edge', () => {
+    // plate 100 × 60, roll on the far edge, inside radius 20, 90°: π/2 × 20.88 more
+    const { part, base, edge } = plate();
+    const f = P.addFeature(part, 'sheetroll', { edge: edge(2), radius: 20, angle: 90 });
+    let { r, fl } = flat(part);
+    const q = PI / 2 * 20.88;
+    ok(r.stats.bodies === 1 && near(W(fl), 100) && near(H(fl), 60 + q, 1e-6) && kinds(fl).line === 4 && fl.rollMarks.length === 2, `one body, one rectangle 100 × ${60 + q}`);
+    const round = r.faces.filter((x) => x.name.startsWith(f.id + '.side:') && x.type === 'cylinder');
+    ok(round.length === 2 && round.every((x) => near(Math.abs(x.axis.o[2] - 22), 0, 1e-6) && near(x.axis.o[1], 60, 1e-6)) && round.some((x) => near(x.r, 20)) && near(base.t, 2), 'tangent: the axis stands 20 over the face, at the edge');
+    f.offsets = [10, 5]; ({ fl } = flat(part)); ok(near(fl.area, 6000 + 85 * q - 16, 1e-5), 'offsets and their reliefs');
+    f.offsets = [0, 0];
+    const far = edgeNear(r, [50, 82, 22]);
+    P.addFeature(part, 'sheetflange', { edge: far, angle: 90, length: 15 });
+    ({ fl } = flat(part));
+    ok(near(H(fl), 60 + q + BA90_22 + 15, 1e-6) && fl.bends.length === 1, 'an edge flange on the far edge of the roll unfolds');
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

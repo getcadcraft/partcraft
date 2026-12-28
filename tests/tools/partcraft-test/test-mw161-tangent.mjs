@@ -176,6 +176,69 @@ if (!process.argv.includes('--no-exact')) {
   }
 }
 
+section('MW.1272: hidden and tangent edges body by body (a box with a hole, a pin in it)');
+{
+  const B = await import(DEV + 'bodies.js'), V = await import(DEV + 'drawing-views.js');
+  const two = () => {
+    const part = P.newPart('Two');
+    const sketchOf = (draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk }); };
+    const sa = sketchOf((sk) => { S.addRect(sk, [0, 0], [60, 40]); S.addCircle(sk, [30, 20], 10); });
+    P.addFeature(part, 'extrude', { sketch: sa.id, depth: 20 });
+    const sp = sketchOf((sk) => S.addCircle(sk, [30, 20], 5));
+    P.addFeature(part, 'extrude', { sketch: sp.id, depth: 20, op: 'new' });
+    return part;
+  };
+  const part = two(), regen = await (await (await import('./mw1272-bodies.mjs')).exactBuilder())(part), mesh = B.exportBodies(part, regen, { hidden: false }).mesh;
+  const ids = regen.bodies.map((b) => b.id);
+  ok(ids.length === 2, 'two bodies: ' + ids.join());
+  const [box, pin] = ids;
+  const d = fresh();
+  const views = (dd) => D.meshViews(mesh, { M, drawing: dd, faceBody: regen.faceBody });
+  const plain = views(d);
+  ok(!plain.views.front.hiddenBy, 'nothing asked: the views carry nothing by body');
+  ok(JSON.stringify(compose(plain, d)) === JSON.stringify(compose(D.meshViews(mesh, { M, drawing: d }), d)), 'and the sheet is as before');
+  const hid = (sh) => total(sh.strokes.filter((s) => s.dash && !s.tangent).flatMap((s) => s.segs));
+  const before = hid(compose(plain, d));
+  const off = fresh();
+  DM.setPerBody(off, 'front', pin, { hiddenEdges: 'off' });
+  ok(T.asksPerBody(off) && !T.asksPerBody(d), 'asksPerBody');
+  ok(!T.hiddenEdgesOn(off, 'front', pin) && T.hiddenEdgesOn(off, 'front', box) && T.hiddenEdgesOn(off, 'top', pin), 'body, else view, else sheet');
+  const got = views(off), by = got.views.front.hiddenBy;
+  ok(by && total(by[box]) > 1 && total(by[pin]) > 1, 'each body has hidden lines of its own: ' + Object.keys(by || {}).join());
+  ok(hid(compose(got, off)) < before - 1 && hid(compose(got, off)) > 1, 'the pin\'s dashes go, the box keeps its own');
+  const view = fresh(); DM.setLayout(view, 'front', { hiddenEdges: 'off' }); DM.setPerBody(view, 'front', box, { hiddenEdges: 'on' });
+  ok(T.hiddenEdgesOn(view, 'front', box) && !T.hiddenEdgesOn(view, 'front', pin), 'a body can show in a view that leaves them out');
+  const tg = fresh(); tg.tangent = 'thin'; DM.setPerBody(tg, 'front', pin, { tangent: 'off' });
+  ok(T.tangentMode(tg, 'front', pin) === 'off' && T.tangentMode(tg, 'front', box) === 'thin' && T.asksTangent(tg), 'tangent fallbacks');
+  const only = fresh(); DM.setPerBody(only, 'front', pin, { tangent: 'on' });
+  ok(T.asksTangent(only), 'a body alone can ask for tangent edges');
+  DM.setPerBody(off, 'front', pin, { hiddenEdges: '' });
+  ok(!off.layout, 'empty entries are dropped');
+  DM.setPerBody(off, 'front', 'f999', { hiddenEdges: 'off', tangent: 'thin' });
+  const out = {}; DM.readViewSet(JSON.parse(JSON.stringify(off)), out);
+  ok(out.layout.front.perBody.f999.tangent === 'thin', 'an unknown id is kept');
+  const bad = {}; DM.readViewSet({ layout: { front: { perBody: { f1: { hiddenEdges: 'maybe' } } } } }, bad);
+  ok(!bad.layout, 'a say that is not one is dropped');
+  const old = { section: null, detail: null, notes: [], layout: { front: { hiddenEdges: 'off' } } };
+  const kept = {}; DM.readViewSet(old, kept);
+  ok(JSON.stringify(kept.layout) === JSON.stringify(old.layout), 'a file without the fields reads back byte for byte');
+  // a saved view used whole
+  const saved = { id: 'v1', name: 'Inside', cam: { eye: [30, -200, 10], target: [30, 0, 10], up: [0, 0, 1], half: 50 }, hide: { bodies: [box], sketches: [], planes: false } };
+  const sv = fresh();
+  const made = DM.addView(sv, { type: 'standard', std: 'free', frame: V.frameFromCamera(saved.cam) });
+  DM.setLayout(sv, made, { saved: { id: 'v1', follow: true, hide: { bodies: [box] } } });
+  const w = (v) => +(v.box.u1 - v.box.u0).toFixed(2);
+  ok(Math.abs(w(views(sv).views[made]) - 10) < 0.05, 'the view shows the pin only: ' + w(views(sv).views[made]));
+  ok(Math.abs(w(views(sv).views.front) - 60) < 0.05, 'the front view keeps both');
+  ok(V.followSaved(sv, { ...saved, hide: { bodies: [pin] } }) === 1 && Math.abs(w(views(sv).views[made]) - 60) < 0.05, 'followed: the box only');
+  DM.setLayout(sv, made, { saved: { ...DM.layoutOf(sv, made).saved, follow: false } });
+  ok(V.followSaved(sv, saved) === 0 && Math.abs(w(views(sv).views[made]) - 60) < 0.05, 'unticked: it keeps what it had');
+  V.forgetSaved(sv, 'v1');
+  ok(DM.layoutOf(sv, made).saved.gone === true && Math.abs(w(views(sv).views[made]) - 60) < 0.05, 'deleted: stays as last drawn');
+  const rd = {}; DM.readViewSet(JSON.parse(JSON.stringify(sv)), rd);
+  ok(rd.layout[made].saved.gone === true && rd.layout[made].saved.hide.bodies[0] === pin, 'saved link reads back');
+}
+
 if (process.argv.includes('--time')) {
   section('time of the edge pass, about 200 000 triangles');
   let pos = Array.from(re.mesh.positions), tri = Array.from(re.mesh.indices), face = Array.from(re.mesh.triFace);

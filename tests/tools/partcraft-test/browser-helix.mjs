@@ -225,6 +225,8 @@ try {
   console.log('\n== Exact Solids on: the Helix is built there; a Coil makes the part fall back to the mesh kernel, never called exact');
   await pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), 'exact-solids': true }; localStorage.setItem(k, JSON.stringify(p)); });
   await h.open();
+  await page.waitForFunction(() => window.ccExactSolids?.on && window.partcraft.regen?.krn, null, { timeout: 45000 }).catch(() => {});   // the add-on and its engine start after the page
+  await page.waitForTimeout(1500);
   ok(await pc(() => !!(window.ccExactSolids && window.ccExactSolids.on)), 'on: the Exact Solids add-on is active');
   // a block with a Helix only: the exact engine builds it
   const blk = P.newPart('BlockHelix');

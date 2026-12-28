@@ -14,9 +14,11 @@
 import { laserPanel } from './laser/laser-panel.js';
 import { loopsFromSegs, partsFromLoops, flatten } from './nest/nest.js';
 import { outlineParts } from './nest-ui.js';
+import { plateOf } from './plate-outline.js';                              // MW.1176: a STEP body that is a flat plate
+import { bentPartOf } from './bent-part.js';                             // MW.1467: a STEP body that is one sheet with bends
 import { t } from './i18n.js';
 import { profile } from './sketch.js';                                       // MW.383: a tag drawn in a sketch
-import { textLoops } from './sketch-text.js';
+import { textLoops, textStrokeLines, isStrokeText } from './sketch-text.js';
 import { layoutText, resolveText } from './text-font.js';
 
 // MW.28: "My settings" of the Laser panel live in this browser (localStorage "cc-laser-settings", one list for CadCraft and PartCraft,
@@ -26,6 +28,38 @@ const readPresets = () => { try { const v = JSON.parse(globalThis.localStorage?.
 const writePresets = (list) => { try { globalThis.localStorage?.setItem(PRESETS_KEY, JSON.stringify({ v: 1, presets: list })); } catch { /* private window: the list lasts until the panel closes */ } };
 
 const GAP = 10;
+const MAX_STEP = 60 * 1024 * 1024;   // as File > Open (files over this are not read)
+
+/**
+ * MW.1176, the Cut check's "Check files…": one .dxf, .step or .stp read on its own (nothing goes into the open part or the job) →
+ * one item for a DXF, one for each body of a STEP file, as laser-panel.js host.checkFiles.read gives them.
+ */
+export async function readCheckFile(file) {
+  const name = String(file.name);
+  if (/\.dxf$/i.test(name)) {
+    const r = outlineParts(await file.text(), name.replace(/\.dxf$/i, ''));
+    const loops = r.parts.flatMap((p) => p.loops);
+    return [loops.length ? { shapes: [{ layer: 'CUT', loops, closed: true }], notes: r.notes } : { why: 'empty', notes: r.notes }];
+  }
+  if (file.size > MAX_STEP) return [{ reason: t('app.step.too_big') }];
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!/^\s*ISO-10303-21;/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)))) return [{ reason: t('app.step.not_step', { name }) }];
+  const { readStep } = await import('./step/read.js');
+  let solids;
+  try { solids = readStep(bytes).solids; } catch (e) { return [{ reason: e?.code ? t(e.code, e.vars) : String(e?.message || e) }]; }
+  if (!solids.length) return [{ reason: t('step.err.no_solids') }];
+  const names = solids.map((s) => String(s.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80));
+  return solids.map((s, i) => {
+    // a row for each body; bodies with no name, or one name between them, are numbered
+    const own = names[i] && names.indexOf(names[i]) === names.lastIndexOf(names[i]);
+    const label = solids.length > 1 ? (own ? names[i] : (names[i] ? names[i] + ' ' : '') + (i + 1)) : '';
+    const p = plateOf(s);
+    if (p.ok) return { label, thickness: p.thickness, shapes: [{ layer: 'CUT', loops: p.loops, closed: true }] };
+    const b = bentPartOf(s);                                                  // MW.1467
+    if (b.ok && b.bends.length) return { label, thickness: b.thickness, bent: b };
+    return { label, why: b.ok || p.why === 'empty' ? p.why : b.why };
+  });
+}
 const bb = (loops) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const l of loops) for (const p of flatten(l, 0.05)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { x0, y0, x1, y1 }; };
 const move = (l, dx, dy) => l.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
 
@@ -34,7 +68,7 @@ export function flatInput(flats = [], outlines = []) {
   for (const f of flats) {
     if (!f?.segs?.length) continue;
     const parts = partsFromLoops(loopsFromSegs(f.segs, 1e-4).loops);
-    parts.forEach((p, k) => pieces.push({ loops: p.loops, bends: f.bends || [], slits: k ? [] : f.slits || [] }));
+    parts.forEach((p, k) => pieces.push({ loops: p.loops, bends: [...(f.bends || []), ...(f.rollMarks || [])], slits: k ? [] : f.slits || [] }));
   }
   for (const o of outlines) pieces.push({ loops: o.loops, bends: [] });
   const shapes = [], cut = [], bend = [], slit = [];
@@ -86,7 +120,7 @@ export async function openLaser(ctx, flats = []) {
   function textShapes(q, words) {
     const rec = q.rec;
     let mine = letters.get(rec);
-    if (!mine) letters.set(rec, (mine = new Map([[rec.text, textLoops(rec)]])));
+    if (!mine) letters.set(rec, (mine = new Map([[rec.text, isStrokeText(rec) ? textStrokeLines(rec) : textLoops(rec)]])));   // 0.16 MW.1777: single-line text is open lines
     let loops = mine.get(words);
     if (!loops) {
       const font = fonts.get(rec);
@@ -99,9 +133,9 @@ export async function openLaser(ctx, flats = []) {
       let flat;
       if (!words.trim()) flat = [];
       else { try { flat = layoutText(font, { ...rec, text: words }); } catch { flat = layoutText(font, { ...rec, text: words, tracking: 0 }); } }   // tight letter spacing that would cross is set plain
-      mine.set(words, (loops = textLoops({ ...rec, loops: flat })));
+      mine.set(words, (loops = isStrokeText(rec) ? textStrokeLines({ ...rec, strokes: flat, placed: undefined }) : textLoops({ ...rec, loops: flat })));
     }
-    return loops.length ? [{ layer: 'TEXT', loops: loops.map((l) => l.map(([x, y]) => ({ x: x + q.dx, y: y + q.dy }))), closed: true }] : [];
+    return loops.length ? [{ layer: 'TEXT', loops: loops.map((l) => l.map(([x, y]) => ({ x: x + q.dx, y: y + q.dy }))), closed: !isStrokeText(rec) }] : [];
   }
   const root = el('div', { className: 'pc-laser', dataset: { laser: '1' } });
   const fileIn = el('input', { type: 'file', accept: '.dxf', hidden: true, dataset: { laserFile: '1' } });
@@ -137,6 +171,7 @@ export async function openLaser(ctx, flats = []) {
     setPresets: (list) => { writePresets(list); render(); },
     serial: typeof navigator !== 'undefined' ? navigator.serial : undefined,
     rerender: render,
+    checkFiles: { accept: '.dxf,.step,.stp', read: readCheckFile, bent: true },        // MW.1176, MW.1467
   };
   const panel = laserPanel(host);
   function render() {

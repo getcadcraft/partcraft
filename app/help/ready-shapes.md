@@ -15,7 +15,7 @@ You can repeat this in the lab build in a few minutes. Start a new part and choo
 ### Put in a box
 
 1. Open **More** in the Features group and choose {{ui:Box}} under Ready shapes.
-2. A box 40 by 30 by 20 stands on the top plane, centered on the origin. Its volume, 24,000 mm3, is shown in the panel, and it is the exact value (a box has only flat faces), although the box itself is built by the mesh kernel, not the exact kernel.
+2. A box 40 by 30 by 20 stands on the top plane, centered on the origin. Its volume, 24,000 mm3, is shown in the panel, and it is the exact value (a box has only flat faces), and with the Exact Solids add-on on the box is built as an exact body.
 
 ### Stand a cylinder on it
 
@@ -61,7 +61,7 @@ Ready shapes stand on flat faces: a curved face is not tinted and a click on it 
 | Cone | Base diameter, Top diameter (0 makes a point), Height | Base on the plane, rising to the top |
 | Sphere | Diameter | Its center is on the point |
 | Torus | Major diameter (across the middle of the tube), Minor diameter (the tube) | Centered on the point, lying flat on the plane |
-| Tube | **Outside** and **Inside** profiles (see below); Outside diameter or Across flats; Wall thickness (at least 0.4 mm) or an inside size; Height | Stands on the plane and rises from it |
+| Tube | **Outside** and **Inside** profiles (see below); Outside diameter or Across flats; Wall thickness (at least 0.4 mm) or an inside size; Height | Stands on the plane and rises from it. An ellipse or slot bar takes Length and Width instead |
 | Pyramid | **Base**: a regular polygon (Sides 3 to 12, Diameter across corners) or a rectangle (Length, Width); Height; **Top** as a share of the base (0 is a point, 0.5 a flat top half the size) | Base on the plane, centered on the point |
 | Wedge | Length, Width, Height, Top length, Top width (Top length from 0 to Length, Top width from 0 to Width; one of them 0 makes a ridge; both 0 is refused, so use Pyramid for a point) | Base on the plane, centered on the point, the top centered over it |
 | Ellipsoid | Size across, Size along, Height | Its center is on the point |
@@ -81,7 +81,7 @@ Select a box, cylinder, cone, tube, pyramid, wedge, ellipsoid or dome in the his
 
 ## A tube with flats, or a solid bar
 
-A Tube has an **Outside** and an **Inside**. **Outside** is Round, Square, Hexagon, Octagon or, described below, Polygon. A round one is sized by its diameter; the others by **Across flats**, the distance between two opposite flats, which is what bar and tube stock is sold by. A square also takes a **Corner radius** (0 leaves sharp corners, half the size at most).
+A Tube has an **Outside** and an **Inside**. **Outside** is Round, Square, Hexagon, Octagon or, described below, Polygon, Ellipse or Slot. A round one is sized by its diameter; an ellipse and a slot by a length and a width; the others by **Across flats**, the distance between two opposite flats, which is what bar and tube stock is sold by. A square also takes a **Corner radius** (0 leaves sharp corners, half the size at most).
 
 **Inside** is one of:
 
@@ -94,6 +94,19 @@ A wall under 0.4 mm, or an inside as large as the outside, is refused with a lin
 For example: choose **More**, then {{ui:Tube}}, set Outside to Square, Across flats 20, Corner radius 2, then Inside to Round with an inside diameter of 14, for a square tube with a round bore. Change Inside to Hexagon and type 12 across the flats. Set Inside to None for a solid bar.
 
 The inside is not turned against the outside: a flat of each faces the same way. A hexagon has its flats toward the top and bottom of **Position along**; use **Turn (degrees)** to turn the whole tube. **Angle kept** cuts a flat-sided tube by angle as it does a round one, and its volume is worked out for the part that is kept.
+
+## Ellipse and slot bars
+
+In the lab. Choose {{ui:Tube}}, then set **Outside** to **Ellipse** or **Slot**. Both take **Length** and **Width**, plus **Height**; the length runs along **Position across**, and **Turn (degrees)** turns the bar. Both sizes can be a parameter or an equation. The length must be at least the width: a smaller length is refused with a line saying so and the bar keeps its size (turn the bar by 90 to lay it the other way).
+
+- **Ellipse**: an oval with those two axes. Volume of a solid bar = pi x half the length x half the width x height.
+- **Slot**: two straight flat sides and two half-round ends of half the width; **Length** is measured over the round ends. A length equal to the width is a round bar. Volume = (pi r squared + 2 r (length - width)) x height, with r half the width.
+
+**Inside** is **None (solid bar)** or **Same as outside**, which leaves a wall of **Wall thickness** (at least 0.4 mm) that is the same all round. The inside of a hollow ellipse is the outline pushed inward by the wall, not a smaller ellipse. An ellipse takes a wall only up to the radius of its tightest curve, (half width) squared / (half length): a thicker even wall would cross itself at the long ends, and the refusal names that largest wall. A slot takes a wall under half its width.
+
+The ellipse's curved side is one face, `side` (`inner` inside). A slot has its two flats `side:s0`, `side:s1` and its two round ends `side:c0`, `side:c1` (inside `inner:s0`, `inner:c0` and so on), and both have `start` and `end`; a feature on one of these finds it after a size change.
+
+**Angle kept** below 360 is refused for these two. They are built from facets by the default kernel, also with Exact Solids on (the status chip says so), and a STEP file holds their curved sides as facets. A part that uses one saves as a newer file version, so an earlier PartCraft says it is newer instead of opening it as a round bar.
 
 ## A box as a frame
 
@@ -129,13 +142,13 @@ These options are built by the mesh kernel like the other round shapes; the same
 
 ## Foot and top flares
 
-A **Box** (not an open frame), a whole **Cylinder** and a solid bar (a Tube with Inside set to None, whole) have a **Flares** group in Properties. **Foot flare** is a ring of material that runs outward from the walls into the face the shape stands on; **Top flare** does the same at the far end. Type a width in millimeters (0 = none, at most 100000). **Flare kind** is **Rounded**, a smooth concave quarter circle as high as it is wide, or **Chamfer**, a straight slope; a chamfer also takes a **Flare height**, which is as much as its width until you type another. The foot height and the top height together must be lower than the shape's height, or the sizes are refused with a line saying so. A flare wider than the face the shape stands on simply hangs over its edge.
+A **Box** (not an open frame), a whole **Cylinder** and a solid bar (a Tube with Inside set to None, whole, including an ellipse or slot bar) have a **Flares** group in Properties. **Foot flare** is a ring of material that runs outward from the walls into the face the shape stands on; **Top flare** does the same at the far end. Type a width in millimeters (0 = none, at most 100000). **Flare kind** is **Rounded**, a smooth concave quarter circle as high as it is wide, or **Chamfer**, a straight slope; a chamfer also takes a **Flare height**, which is as much as its width until you type another. The foot height and the top height together must be lower than the shape's height, or the sizes are refused with a line saying so. A flare wider than the face the shape stands on simply hangs over its edge.
 
 A flare is part of the shape, not a step after it: change the diameter, the size or the place of the shape and the flare follows, and the history has no Fillet step to repair. The sizes take parameters and equations like the others. A Cut with a flare makes a pocket that is wider at the face. The flare of a cylinder is a cone or a torus; its faces are named `foot` and `top` and are one face each, so you can pick them. A box and a bar read as one face each too. Flares are built from facets, so a flared part is built by the default kernel even with Exact Solids on, and a STEP file holds the flared faces as facets.
 
 For example: a Box 60 by 40 by 5, then {{ui:Cylinder}} 20 by 30 on its top face. Set **Foot flare** to 4 with Rounded: the post meets the plate in a concave sweep 4 wide and 4 high all round. Change the diameter to 26 and move the post: the flare follows. Set **Top flare** to 2, Chamfer, Flare height 3 for a sloped lip at the top, 2 out and 3 down.
 
-Not built: flares on a cone, a pyramid or other shapes, on a sliced or hollow shape, or on an open frame; a flare of two different widths on one side; a flare on a single edge only.
+Not built: an angle cut on an ellipse or slot bar; flares on a cone, a pyramid or other shapes, on a sliced or hollow shape, or on an open frame; a flare of two different widths on one side; a flare on a single edge only.
 
 ## Dome: a slice of a sphere or half an ellipsoid
 
@@ -148,7 +161,7 @@ Example: base diameter 40, height 20, Part of a sphere is a hemisphere of 16 755
 
 Add, Cut and New body work as for the other shapes: on the top face of a plate, Cut makes a dish, Add a boss. {{ui:Reverse}} turns it over. Both sizes take a parameter name, the arrow in the view drags the height, and the part script writes it as a `shape` step with `kind dome`, `form`, `diameter` and `height`. The facets up the curve follow the arc the dome really spans, never fewer than 6. To raise a dome on a face you already have (it follows the face's outline) use the [Dome feature](topic:dome) instead.
 
-A part with a Dome saves as file version 157. A PartCraft older than that says in words that it cannot read the shape and refuses the file, as it does for a tube; with the Exact Solids add-on on, a Dome of the form Part of a sphere set as New body is built exactly (true sphere face); a Dome used as Add or Cut, and the form Half ellipsoid, are built by the mesh kernel as a whole.
+A part with a Dome saves as file version 157. A PartCraft older than that says in words that it cannot read the shape and refuses the file, as it does for a tube; with the Exact Solids add-on on, a Dome of the form Part of a sphere is built exactly (true sphere face) with any Operation; the form Half ellipsoid is built by the mesh kernel as a whole.
 
 ## Names, faces and accuracy
 
@@ -164,7 +177,7 @@ This is in the lab build, for 0.16. While the panel of a ready shape with the Op
 
 A shape with a flare is built by the mesh kernel as a whole (the status chip says so), and a file with a flare is marked so that an earlier PartCraft says it is newer instead of building the shape without the flare.
 
-With the Exact Solids add-on on, a whole Tube (of any profile, or a solid bar) is built as an exact body, and so is a polygon tube or a tube with rounded ends that is cut by angle. A part with any other ready shape, or with another Tube cut to an angle, is built by the mesh kernel as a whole, and the status chip says so; it is never called exact. A part with a ready shape saves as file version 8, or 17 with a tube, pyramid, wedge or ellipsoid, or 41 with a frame, rounded box corners, a slice by angle or a hollow torus, or 70 with a tube of another profile or a solid bar, or 144 with a polygon tube or rounded ends (these options are written only when used, and whole values, 360 and 0, do not count): older PartCraft versions refuse it rather than leave the shape out or build it whole.
+With the Exact Solids add-on on, a whole Box, Cylinder, Cone, Sphere or Torus is built as an exact body with any Operation (Add, Cut, Intersect or New body), and so is a whole Tube (of any profile, or a solid bar) and a polygon tube or a tube with rounded ends that is cut by angle. A part with a Pyramid, a Wedge or an Ellipsoid, with a shape that has rounded corners, a frame, a slice by angle, a hollow or a flare, or with another Tube cut to an angle, is built by the mesh kernel as a whole, and the status chip says so; it is never called exact. A part with a ready shape saves as file version 8, or 17 with a tube, pyramid, wedge or ellipsoid, or 41 with a frame, rounded box corners, a slice by angle or a hollow torus, or 70 with a tube of another profile or a solid bar, or 144 with a polygon tube or rounded ends (these options are written only when used, and whole values, 360 and 0, do not count): older PartCraft versions refuse it rather than leave the shape out or build it whole.
 
 STEP export writes the flat and round faces of a tube, pyramid and wedge as exact surfaces. An ellipsoid is written as facets (one with all three sizes equal is a sphere, and is written as one).
 

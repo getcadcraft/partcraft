@@ -39,6 +39,7 @@ export async function runCamTests({ ok, section, near, oc = null, skip = (m) => 
   await sidesTests({ ok, section, near }, { O, C, CP, CS, PO });   // 0.14 MW.476: a part cut from both sides (no solid kernel)
   if (process.argv.includes('--sides-only')) return;
   await openTests({ ok, section, near }, { O, C, CP, CS, S });   // 0.14 MW.308: open lines, the steady ramp, a side for each outline (no solid kernel)
+  await drawnLineTests({ ok, section, near }, { O, T, C, CP, CS, PO, S });   // 0.16 MW.1777: open sketch curves and single-line text
   if (process.argv.includes('--open-only')) return;
   if (!oc) {
     const { default: init } = await import(path.join(REPO, 'public_html/assets/vendor/replicad-opencascadejs/current/replicad_single.js'));
@@ -641,12 +642,16 @@ export async function runCamTests({ ok, section, near, oc = null, skip = (m) => 
   await (await import('./test-cam-post.mjs')).runCamPostTests({ ok, section, near, extra: [{ program: prog, name: 'block', label: 'the block program' }, { program: fprog, name: 'flange', label: 'the flange program, canned cycles' }] });
   // 3D finishing (cam-finish.js): synthetic plane and dome meshes, closed forms and a brute-force oracle
   await (await import('./test-cam-finish.mjs')).runCamFinishTests({ ok, section, near });
+  // 0.16 MW.1769: Waterline finishing (cam-waterline.js)
+  await (await import('./test-cam-waterline.mjs')).runCamWaterlineTests({ ok, section });
   // 0.11 Track CAM: 3D roughing and rest machining, tilted tools, 5-axis and rotary finishing, turning, probing, and their posts
   await (await import('./test-cam-multiaxis.mjs')).runCamMultiaxisTests({ ok, section, near });
   // tool libraries and the stock-versus-model colour
   await (await import('./test-cam-library.mjs')).runCamLibraryTests({ ok, section, near });
   await (await import('./test-cam-machines.mjs')).runCamMachineTests({ ok, section, near });   // 0.14 MW.372
+  await (await import('./test-cam-time.mjs')).runCamTimeTests({ ok, section, near });   // 0.16 MW.1757
   await (await import('./test-cam-materials.mjs')).runCamMaterialTests({ ok, section, near });   // 0.16 MW.1038
+  await (await import('./test-cam-deburr.mjs')).runCamDeburrTests({ ok, section, near, oc });   // 0.16 MW.1783
   // second reader: gcode-toolpath (cncjs) on the GRBL text
   {
     const require = createRequire(path.join(HERE, 'package.json'));
@@ -825,6 +830,51 @@ export async function runCamTests({ ok, section, near, oc = null, skip = (m) => 
 }
 
 /** 0.14 MW.472: tabs by position, ramp with tabs, a finish pass, the file. A 120 × 80 plate drawn as a sketch (no solid needed). */
+async function drawnLineTests({ ok, section, near }, { O, T, C, CP, CS, PO, S }) {
+  section('CAM: open sketch curves and single-line text, on the line (MW.1777)');
+  const D = await import(DEV + 'cam-2d.js'), TF = await import(DEV + 'text-font.js');
+  const { t } = await import(DEV + 'i18n.js');
+  const top = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, -1], n: [0, 1, 0] };
+  const sk = S.newSketch(), font = (await TF.resolveText({ font: 'single' })).font;
+  const word = TF.addText(sk, { text: 'PART 12', font: 'single', size: 8, x: 0, y: 20 }, font);
+  S.addSpline ? S.addSpline(sk, [[0, 0], [15, 6], [30, -4], [45, 2]]) : S.addLine(sk, [0, 0], [45, 2]);
+  S.addLine(sk, [60, 0], [70, 0]); S.addLine(sk, [70, 0], [70, 10]);
+  const L = D.loopsOf(sk);
+  const strokes = L.chains.filter((c) => c.group === word.id), curves = L.chains.filter((c) => !c.group);
+  ok(L.loops.length === 0 && strokes.length === word.strokes.length && curves.length === 2 && curves.some((c) => c.prims.length === 2), `loopsOf: ${strokes.length} strokes, a spline and two joined lines as one path, no shapes`);
+  const sheet = { sketches: [{ id: 'f1', sketch: sk, frame: top }] };
+  const job = (geo = {}, params = {}) => { const st = C.newStudy(); st.tools.push(T.newTool('chamfer', { id: 'v', number: 9 })); st.ops = [C.newOp('contour', { id: 'en', tool: 'v', geo: { faces: [], edges: [], sketch: { id: 'f1', loops: L.chains.map((c) => c.id), side: {}, use: {}, depth: null, ...geo } }, params })]; return st; };
+  const gen = (st) => { const model = C.machineModel(sheet, st.setup); return { model, st, prog: CP.generateProgram(st, sheet, { model }) }; };
+  const { prog, st, model } = gen(job({}, { tabs: 4 }));
+  const path = prog.paths[0];
+  ok(model.sheet && !path.error, 'a drawing of lines and words only is a job: ' + (path.error || 'no error'));
+  const segs = CP.segments([path]).filter((x) => x.k !== 'rapid');
+  const flat = segs.filter((x) => Math.abs(x.a[2] + 0.2) < 1e-9 && Math.abs(x.b[2] + 0.2) < 1e-9);
+  const len = (p) => p.prims.reduce((n, q) => n + O.lengthOf(q), 0), want = L.chains.reduce((n, c) => n + len(c), 0);
+  const got = flat.reduce((n, x) => n + CP.segLength(x), 0);
+  ok(near(got, want, 1e-4) && near(Math.min(...segs.map((x) => x.b[2])), -0.2, 1e-12), `each path cut once at 0.2 below the face (${got.toFixed(3)} of ${want.toFixed(3)} mm)`);
+  ok(path.info.strokes === L.chains.length && path.info.lifts <= L.chains.length && path.info.lifts >= 8, `${path.info.strokes} paths, ${path.info.lifts} plunges`);
+  const posted = PO.post(prog, { post: 'fanuc', name: 'engrave' }).text;
+  ok(!/G4[12]\b/.test(posted), 'no cutter compensation in the program');
+  // side
+  ok(gen(job({ side: Object.fromEntries([[curves[0].id, 'on']]) }, { side: 'on' })).prog.paths[0].info.strokes === L.chains.length, 'Side On is the same');
+  for (const bad of [job({}, { side: 'outside' }), job({ side: { [curves[0].id]: 'inside' } })]) ok(gen(bad).prog.paths[0].error === t('mfg.sk.open_side'), 'Outside or Inside on a line says why not');
+  const pk = C.newStudy(); pk.ops = [C.newOp('pocket', { id: 'p', tool: pk.tools.find((x) => x.kind === 'flat').id, geo: { faces: [], edges: [], sketch: { id: 'f1', loops: [curves[0].id], side: {}, use: {}, depth: null } } })];
+  ok(gen(pk).prog.paths[0].error === t('mfg.sk.open_pocket'), 'a pocket refuses a line');
+  const deep = gen(job({ depth: 1.5 })).prog.paths[0];
+  ok(near(Math.min(...CP.segments([deep]).map((x) => x.b[2])), -1.5, 1e-12), 'a typed depth is measured from the face');
+  { // on a solid the grooves go into the face on purpose: not gouges; a line over something taller still is one
+    const box = { z: 0, hi: 0 };
+    const face = (h) => ({ ...C.machineModel(sheet, st.setup), sheet: false, heightAt: h });
+    const run = (h) => { const m = face(h), sim = new CS.Sim(m, { cell: 0.2 }); const r = CP.generateProgram(job(), sheet, { model: m, sim }); return r.paths[0].sim; };
+    ok(run(() => 0).gouges === 0, 'engraving into the face is not a gouge');
+    const mm = C.machineModel(sheet, st.setup), mid = (mm.stock.min[0] + mm.stock.max[0]) / 2;
+    ok(run((x) => (x > mid ? 3 : 0)).gouges > 0, 'a line that runs through something taller than the face is one');
+  }
+  const back = C.readStudy(JSON.parse(JSON.stringify(st)));
+  ok((back.ops || [])[0]?.geo.sketch?.loops.length === L.chains.length, 'the study keeps the picked paths');
+}
+
 async function openTests({ ok, section, near }, { O, C, CP, CS, S }) {
   section('CAM: open lines, steady ramp, side for each outline (0.14 MW.308)');
   const D = await import(DEV + 'cam-2d.js');
@@ -955,6 +1005,34 @@ async function tabTests({ ok, section, near }, { O, C, CP, S }) {
   // no new keys, no change: an older job and one with the new keys at their defaults give the same moves
   const same = (a, b) => JSON.stringify(a.prog.paths[0].moves) === JSON.stringify(b.prog.paths[0].moves);
   ok(same(base, gen({ tabAt: [], finish: 0, finishFeed: 0 })), 'old job: empty tabAt, finish 0 and finishFeed 0 cut the same path as a job without them');
+  // 0.16 MW.1753: triangular tabs, by count, by hand, on the ramp and on the steady spiral
+  {
+    ok(same(base, gen({ tabShape: 'box' })) && !('tabShape' in base.st.ops[0].params), 'box is the default shape and is not written');
+    const zMax = (path, f) => Math.max(...CP.segments([path]).filter((x) => x.k !== 'rapid' && f(x)).flatMap((x) => [x.a[2], x.b[2]]));
+    for (const [what, extra] of [['by count', {}], ['by hand', { tabAt: bp.info.tabView[0].tabs.map((x) => [0, x.s]) }], ['ramped', { ramp: true }], ['steady', { steady: true }]]) {
+      const tp = gen({ tabShape: 'triangle', ...extra }).prog.paths[0];
+      const cut = CP.segments([tp]).filter((x) => x.k !== 'rapid');
+      // the outline's offset loop: at each tab centre the tool is at the tab top, and nowhere under the triangle's profile
+      const lp = O.offsetRegion([plate], -R)[0], L = O.loopLength(lp);
+      const centres = bp.info.tabView[0].tabs.map((x) => TB.arcOf(lp, TB.pointAtShare(raw, x.s)));
+      const tri = { centres, L, tw: 6, flat: 6, base: bot, peak: tabTop };
+      let worst = 0, peaks = 0, climbs = 0;
+      for (const sg of cut) {
+        if (Math.abs(sg.a[2] - sg.b[2]) > 1e-9 && Math.max(sg.a[2], sg.b[2]) > bot + 1e-6 && Math.max(sg.a[2], sg.b[2]) <= tabTop + 1e-9) climbs++;
+        for (let i = 0; i <= 8; i++) {
+          const q = [sg.a[0] + (sg.b[0] - sg.a[0]) * i / 8, sg.a[1] + (sg.b[1] - sg.a[1]) * i / 8, sg.a[2] + (sg.b[2] - sg.a[2]) * i / 8];
+          if (O.distToLoops(q, [lp]) > 1e-6) continue;
+          const want = TB.triHeight(tri, TB.arcOf(lp, q));
+          worst = Math.max(worst, want - q[2]);
+          if (Math.abs(q[2] - tabTop) < 1e-9 && Math.abs(want - tabTop) < 1e-9) peaks++;
+        }
+      }
+      ok(!tp.error && worst < 1e-6 && peaks > 0 && climbs >= 8, `triangle tabs ${what}: never under the profile (${worst.toExponential(1)}), ${peaks} points at the top, ${climbs} sloped moves`);
+      ok(tp.info.cutView[0].tri === true, `triangle tabs ${what}: the view is told`);
+    }
+    const tb = (await import(DEV + 'cam-finished.js')).finishedParts(gen({ tabShape: 'triangle' }).prog.paths, base.model.stock, true).tabs;
+    ok(tb.length === 4 && tb.every((x) => x.ridge && near(x.z1, tabTop)), 'finished view: four triangles, ridge at the tab top');
+  }
   // the same tabs as positions: the same path (to 1e-6)
   const view = bp.info.tabView[0];
   const asHand = gen({ tabAt: view.tabs.map((x) => [0, x.s]) });
@@ -1086,6 +1164,9 @@ export function parseGcode(text) {
     const R = cyc.R, Z = cyc.Z;
     go('rapid', [null, null, R]);
     if (cyc.code === 'G81') go('feed', [null, null, Z]);
+    else if (cyc.code === 'G84' || cyc.code === 'G74' || cyc.code === 'G85' || cyc.code === 'G89' || cyc.code === 'G86') {   // MW.1751: in at the feed; out at the feed, G86 at rapid
+      go('feed', [null, null, Z]); go(cyc.code === 'G86' ? 'rapid' : 'feed', [null, null, R]);
+    }
     else {
       let cur = R;
       while (cur > Z + 1e-9) {
@@ -1110,7 +1191,7 @@ export function parseGcode(text) {
     if (gs.includes(99)) ret = 'G99';
     if (gs.includes(80)) { cyc = null; motion = null; }
     const X = val('X'), Y = val('Y'), Z = val('Z');
-    const cc = gs.find((g) => g === 81 || g === 83 || g === 73);
+    const cc = gs.find((g) => [81, 83, 73, 84, 74, 85, 89, 86].includes(g));
     if (cc !== undefined) { init = pos[2]; cyc = { code: 'G' + cc, R: val('R'), Z, Q: val('Q') }; hole(X ?? pos[0], Y ?? pos[1]); continue; }
     if (cyc && (X !== null || Y !== null) && !gs.some((g) => g <= 3)) {
       if (Z !== null) cyc.Z = Z; if (val('R') !== null) cyc.R = val('R'); if (val('Q') !== null) cyc.Q = val('Q');

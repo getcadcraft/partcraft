@@ -26,6 +26,19 @@ The new configuration is marked **active**. Change a parameter afterwards and it
 
 Each of these is one step: {{key:Mod+Z}} goes back. If you rename a parameter, every configuration follows the new name; if you delete one, it drops out of them.
 
+## See what each parameter drives
+
+In the lab build. A name such as `d` or `D1_Sketch1` does not say what it changes, so each value in the list under **Configurations** knows its feature and input.
+
+- Put the pointer on a value to read it, for example **Extrude1 depth**.
+- Tick {{ui:Show what each drives}} above the list to write it under each name. The tick is kept on your computer.
+- **Hole1 diameter +1 more** means the parameter drives one more input; the pointer shows them all. The first one named is the earliest in the history.
+- **feeds w, d** means it drives nothing itself and other parameters are worked out from it. **not used** means nothing does either. **used elsewhere** means only a script, a rule, a drawing or a property names it: see [where a parameter is used](topic:parameters#see-where-a-parameter-is-used).
+
+The same words stand beside each parameter in the preview of {{ui:Add scaled size…}} and in the parameter sweep. A renamed feature shows its new name at once, and nothing extra is saved in the part.
+
+On a drawing, select a configuration table and tick {{ui:Second header line: what each drives}}: each parameter column gets the words under its name, in smaller text, also in the PDF and DXF. It is off to start, and the choice is saved with the table. CSV export and import of configurations are not changed.
+
 ## Turn features on and off in a configuration
 
 A configuration also keeps which features are turned off, so one part can have versions **with** and **without** something: mounting holes, a chamfer, a boss.
@@ -58,9 +71,17 @@ If the browser does not let the page read the clipboard, {{ui:Paste}} opens a bo
 
 ### Rows are tried when they come in
 
-Rows from a pasted table, a CSV file, {{ui:Add scaled size…}} or the Parameter sweep come in whole. A moment after, each new row is built off to the side with its own sizes and its own list of turned-off features, one after the other, while you go on working. A row that does not build gets a mark under it: "Does not build:" and the feature that fails with its reason, and the status line counts them, for example "1 of 3 rows does not build: B: Fillet 1, the radius is too large". The mark is a note, not a refusal, and it is not saved in the file: it is tried again when you open the part. Only the first 40 new rows are tried at once; {{ui:Check all}} under the rules does the rest.
+Rows from a pasted table, a CSV file, {{ui:Add scaled size…}} or the Parameter sweep come in whole. A moment after, each new row is built off to the side with its own sizes and its own list of turned-off features, one after the other, while you go on working. A row that does not build gets a mark under it: "Does not build:" and the feature that fails with its reason, and the status line counts them, for example "1 of 3 rows does not build: B: Fillet 1, the radius is too large". The mark is a note, not a refusal, and it is not saved in the file. Only the first 40 new rows are tried at once; {{ui:Check all}} does the rest.
 
 {{ui:Save}} under **Configurations** does the same for the sizes the part has now: when the part does not build at them, a question names the feature and the reason, with {{ui:Save anyway}} and {{ui:Cancel}}. {{ui:Update}} on a row asks in the same way.
+
+### Which rows have been tried {#not-tried}
+
+*In the lab, 0.16.*
+
+A row marked **not tried** has not been built since something that affects it changed. A line above the table counts those rows and has a {{ui:Check all}} button that builds every row. After you open a part every row is not tried.
+
+A row counts as tried once it has been built by any of these: rows coming in as above, {{ui:Save}}, {{ui:Update}}, {{ui:Apply}}, {{ui:Preview}}, {{ui:Check all}}, {{ui:Variant pack}}, or the assistant saving it. Applying another row and coming back leaves the marks as they are. Changing a size the rows share marks them all; changing one row's own values marks only that row. Renaming a row or the part marks nothing. A row that was tried and failed shows "Does not build" until something that affects it changes. None of this is saved in the file.
 
 ## Configurations in an assembly and on a drawing
 

@@ -20,6 +20,7 @@ export const TARGETS = {
   modelcraft: path.join(APPS, 'modelcraft/dev/exr'),
   bimcraft: path.join(APPS, 'bimcraft/dev/exr'),
   partcraft: path.join(APPS, 'partcraft/dev/exr'),   // ORS4.21: the shared renderer reads .hdr/.exr/.cube
+  civilcraft: path.join(APPS, 'civilcraft/dev/exr'),
 };
 
 /** [{ target, file, state: 'ok' | 'differs' | 'missing' | 'stale' }] */

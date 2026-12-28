@@ -18,6 +18,10 @@
  */
 import { clean as cleanNewDesign } from './new-design-defaults.js';   // 0.15 MW.675
 import { CHOICES } from './gfx-card.js';   // 0.16 MW.995
+import { FLUSH_MODES } from './flush-faces.js';
+import { LOOKS } from './view-style-set.js';   // MW.1679
+import { cleanAllLights } from './view-lights.js';   // MW.1729
+import { PEN_TURN, PEN_SHAKE, HOLD_MIN, HOLD_MAX } from './pen-pc.js';   // 0.16 MW.1664
 
 export const STORE_KEY = 'partcraft.settings.profiles';
 export const FORMAT = 'partcraft-settings';
@@ -36,31 +40,48 @@ const okOwn = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object
 // what each key may hold; a key of the defaults that is not here must at least match its default's type
 const RULES = {
   orbit: (v) => v === 'left' || v === 'middle',
+  menuStyle: (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(v),   // MW.1685: kept outside the settings, carried when known
+  layout: (v) => typeof v === 'string' && /^(standard|[a-z][a-z0-9:.-]{1,79})$/.test(v),
   scroll: (v) => ['auto', 'mouse', 'trackpad'].includes(v),
   corner: (v) => ['cube', 'axes', 'none'].includes(v),
   threads: (v) => v === 'auto' || (Number.isInteger(v) && v >= 1 && v <= 256),
   graphicsCard: (v) => CHOICES.includes(v),   // 0.16 MW.995
+  look3d: (v) => LOOKS.includes(v),   // MW.1679
+  lights3d: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(cleanAllLights(v)) === JSON.stringify(v),   // MW.1729
   bed: okBed,
   wallMin: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 10,
   markOpen: (v) => v === 'right' || v === 'key',
   markRings: okRings,
   socketReach: okSizes,
   turnStyle: (v) => v === 'upright' || v === 'free',
+  flushFaces: (v) => FLUSH_MODES.includes(v),   // 0.16 MW.1304
   turnSpeed: SPEED, panSpeed: SPEED, zoomSpeed: SPEED,
-  mouseSet: (v) => ['partcraft', 'right', 'middle', 'both', 'click', 'own'].includes(v),
+  mouseSet: (v) => ['partcraft', 'right', 'middle', 'both', 'click', 'own', 'touchpad'].includes(v),
+  autoPad: BOOL,   // MW.1778
   ownButtons: okOwn,
   newDesignDefaults: (v) => v === null || (!!cleanNewDesign(v) && JSON.stringify(v).length < 6000),   // 0.15 MW.675
   touchTwo: (v) => v === 'turn' || v === 'pan',
   turnStep: (v) => [0, 5, 10, 15, 30, 45, 90].includes(v),
+  fineStep: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.1 && v <= 5,   // MW.1692
+  wheelLength: (v) => v === null || (typeof v === 'number' && v >= 0.001 && v <= 1000),   // MW.1229
+  wheelAngle: (v) => typeof v === 'number' && v >= 0.01 && v <= 90,
+  penTurn: (v) => PEN_TURN.includes(v),   // MW.1664
+  penHold: BOOL,
+  penHoldMs: (v) => Number.isInteger(v) && v >= HOLD_MIN && v <= HOLD_MAX,
+  penShake: (v) => PEN_SHAKE.includes(v),
 };
 // never carried, whatever the defaults grow: anything that names or looks like a credential, an account or a service key
 const SECRET_NAME = /token|secret|passw|credential|api.?key|apikey|private.?key|account|auth|session|cookie|licen[cs]e|e-?mail|login|user/i;
 const SECRET_VALUE = /^(sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9]{8,}|^bearer\s|^eyJ[\w-]{10,}\.|-----BEGIN /i;
 export const looksSecret = (k, v) => SECRET_NAME.test(k) || (typeof v === 'string' && SECRET_VALUE.test(v));
 
+/** MW.1685: the menu style and the layout: not among the page's settings, so only carried when the caller hands them in. */
+export const MENU_KEYS = ['menuStyle', 'layout'];
 export function profileKeys(defaults) {
   return Object.keys(defaults || {}).filter((k) => !looksSecret(k, defaults[k]));
 }
+/** Every name a profile may hold: the settings, then the two kept outside them. */
+const allKeys = (defaults) => [...profileKeys(defaults), ...MENU_KEYS];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 function valid(k, v, defaults) {
@@ -74,7 +95,7 @@ function valid(k, v, defaults) {
 }
 /** A settings-like object → { values (known keys of the right type only), unknown, wrongType }. */
 export function cleanValues(raw, defaults) {
-  const keys = new Set(profileKeys(defaults));
+  const keys = new Set(allKeys(defaults));
   const values = {}; let unknown = 0, wrongType = 0;
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   for (const k of Object.keys(o)) {
@@ -86,7 +107,7 @@ export function cleanValues(raw, defaults) {
 }
 const pick = (settings, defaults) => {
   const out = {};
-  for (const k of profileKeys(defaults)) if (settings && valid(k, settings[k], defaults)) out[k] = copy(settings[k]);
+  for (const k of allKeys(defaults)) if (settings && valid(k, settings[k], defaults)) out[k] = copy(settings[k]);
   return out;
 };
 
@@ -155,7 +176,7 @@ export function remove(state, id) {
 
 export function diff(profile, settings, defaults) {
   const out = [];
-  for (const k of profileKeys(defaults)) {
+  for (const k of allKeys(defaults)) {
     if (!profile?.values || !(k in profile.values)) continue;
     const from = settings?.[k] === undefined ? copy(defaults[k]) : settings[k];
     if (!same(from, profile.values[k])) out.push({ key: k, from: copy(from), to: copy(profile.values[k]) });
@@ -174,7 +195,7 @@ export function apply(state, id, settings, defaults) {
 export function undo(state, settings, defaults) {
   if (!state.before) return { ok: false, code: 'nothing_before' };
   const next = { ...settings };
-  for (const k of profileKeys(defaults)) if (k in state.before) next[k] = copy(state.before[k]);
+  for (const k of allKeys(defaults)) if (k in state.before) next[k] = copy(state.before[k]);
   return { ok: true, settings: next, state: { ...state, before: null } };
 }
 

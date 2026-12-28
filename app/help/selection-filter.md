@@ -10,7 +10,7 @@ Picking in the 3D view takes whatever is under the pointer: an edge when the poi
 
 ## Turn it on
 
-The button **Select: All** sits at the top left of the view. Click it for a menu with a check box for each kind, or press {{key:Shift+F}} to step through them one at a time: Faces, Edges, Points, Bodies, Sketch items, then back to All. {{key:Shift+Alt+F}} goes straight back to All, and so does **Pick everything (filter off)** in the menu.
+The button **Select: All** sits at the top left of the view. Click it for a menu with a check box for each kind, or press {{key:Shift+F}} to step through them one at a time: Faces, Edges, Points, Bodies, Sketch items, Relations, then back to All. {{key:Shift+Alt+F}} goes straight back to All, and so does **Pick everything (filter off)** in the menu.
 
 While the filter is on, the button turns solid and reads **Select: Edges only** (or the kinds you chose), an outline runs round the view, and the status line says what can be picked. Nothing is remembered: a new session starts with the filter off.
 
@@ -23,8 +23,11 @@ While the filter is on, the button turns solid and reads **Select: Edges only** 
 | Points | The corners of the part, within about 10 pixels of the pointer. Corners behind the part are not offered. The corner shows as a ball | Point, with X, Y and Z in mm |
 | Bodies | The whole body under the pointer lights as one. A body is a separate solid: pieces that do not touch are separate bodies (**Body 1 of 2**), pieces that touch are one. With the exact kernel's own bodies, the body keeps its name | Body, with its name and volume |
 | Sketch items | Reference planes, axes, points and 3D sketches that the view shows; the base planes while you are choosing where to sketch | The feature, selected in the history |
+| Relations | Nothing in the 3D view. Inside an open sketch, the relation marks and dimension labels | The picked relations and dimensions, with their count |
 
 Choose several kinds in the menu and the pointer picks any of them: Faces and Edges together give back the ordinary behavior without corners, bodies or reference items.
+
+To pick single curves of a sketch for a path, use {{ui:Pick sketch curves}} in the path field, whatever the filter is set to: see [Part of a sketch as the path](topic:sweep-loft-draft#part-of-a-sketch-as-the-path).
 
 ## Select parallel edges
 
@@ -59,7 +62,15 @@ In a rule, `sharp` and `sharp > 45` pick the sharp edges, `sharp < 10` the nearl
 
 ## In a sketch
 
-Inside an open sketch the filter acts on the sketch, with the **Select** tool ({{key:S}}): **Points** picks only points, **Edges** only the lines, arcs, circles, splines and text, **Sketch items** everything, including dimension labels. A box drag follows the same kinds. **Faces** and **Bodies** say nothing about a sketch, so a filter of only those leaves the sketch as it was. The drawing tools (Line, Dimension, Trim and the rest) pick what they need and are not changed by the filter.
+Inside an open sketch the filter acts on the sketch, with the **Select** tool ({{key:S}}): **Points** picks only points, **Edges** only the lines, arcs, circles, splines and text, **Sketch items** everything, including relation marks and dimension labels, **Relations** only the relation marks and dimension labels. A box drag follows the same kinds. **Faces** and **Bodies** say nothing about a sketch, so a filter of only those leaves the sketch as it was. The drawing tools (Line, Dimension, Trim and the rest) pick what they need and are not changed by the filter.
+
+### Relations
+
+Turn **Relations** on alone and drag a box to collect the relations and dimensions in one go, then press {{key:Delete}} to remove them all. The lines and points stay, and one {{ui:Undo}} brings everything back. A relation or dimension is taken when its mark or label lies wholly inside the box. {{key:Shift}}+drag adds to what is already picked, and the right panel lists the picks with their count.
+
+While Relations is the only kind on, every relation mark and every dimension is drawn, including the coincident marks and those hidden by **Hide relations**, so a box can reach them. They go back to how they were when you change the filter or close the sketch.
+
+With other kinds on too (Edges and Relations, say), a box takes both, among the marks that are drawn. With every kind on, or the filter off, a box takes lines, points and text as usual and no relations.
 
 ## When it steps aside
 

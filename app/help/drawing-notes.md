@@ -14,9 +14,9 @@ Something that belongs to a view moves with it when you drag the view, change it
 
 ## Notes and leader notes
 
-- {{ui:Note}}: click where it starts, then type in the panel. Set the text height, a width to wrap at, **Bold** and **Frame**.
-- {{ui:Note with a leader}}: click what it points at on a view, then where the text goes. A leader put on a corner or an edge holds it: when the part changes the leader goes with it. If that edge is gone the note is outlined in red and {{ui:Check drawing}} lists it. The end can be an arrow, a dot or nothing. A leader note, and a symbol on a part's drawing, has {{ui:Attach again}} in its panel (in the lab): click another corner, edge middle or round edge of its view and it holds that, with its text and offset kept. See [Dimensions](topic:drawing-dimensions).
-- Text codes work as in CadCraft: `%%d` degrees, `%%c` diameter, `%%p` plus or minus, `\L` … `\l` underline, `\S1/2;` a stacked fraction, `\H0.7x;` a smaller height. Fonts, colors and italic codes are ignored: the sheet has one font. A whole note has one color (below). Write a backslash as `\\`.
+- {{ui:Note}}: click where it starts, then type in the panel. Set the text height, a width to wrap at, **Bold**, **Italic** (in the lab; both together give bold italic) and **Frame**.
+- {{ui:Note with a leader}}: click what it points at on a view, then where the text goes. A leader put on a corner or an edge holds it: when the part changes the leader goes with it. If that edge is gone the note is outlined in red and {{ui:Check drawing}} lists it. The end can be an arrow, an open arrow, a slash, a dot or nothing; a new leader note is {{ui:As the sheet}}, which follows the sheet's and then the drawing's {{ui:Leader ends}} (see [Dimension ends](topic:drawing-dimensions#dimension-ends)). Welding, surface texture and tolerance frame symbols have the same choice. A leader note, and a symbol on a part's drawing, has {{ui:Attach again}} in its panel (in the lab): click another corner, edge middle or round edge of its view and it holds that, with its text and offset kept. See [Dimensions](topic:drawing-dimensions).
+- Text codes work as in CadCraft: `%%d` degrees, `%%c` diameter, `%%p` plus or minus, `\L` … `\l` underline, `\S1/2;` a stacked fraction, `\H0.7x;` a smaller height. The bold and italic of a font code change one word: `Plain \fArial|b0|i1;slanted\fArial|b0|i0; plain` slants the middle word only (in the lab). The rest of a font code and color codes are ignored: the sheet has one font. A whole note has one color (below). Write a backslash as `\\`.
 
 ## Codes for values
 
@@ -36,8 +36,6 @@ A code that names nothing stays as typed, braces and all. The sheet shows new va
 
 On the drawing of a part with [configurations](topic:design-tables), **Table of** can also be **The part’s configurations**: the rows come from the part and the one the sheet shows is marked. The part's own properties can be ticked as columns after the parameters; they read the same in every row. On an assembly drawing the choice is **The placed parts and their configurations**: a row for each part placed, with its quantity and the configuration in use ([Assembly drawing](topic:assembly-drawing)).
 
-**The bodies list.** On the drawing of a part with two or more bodies, {{ui:Parts list}} places a table of them: identical bodies on one line with their quantity, the size, the material and the mass of one. Its lines come from the part, so a body added, removed, resized or given another material changes the list, and balloons on bodies show the same item numbers. Select it to set its text height, or choose {{ui:Make it a plain table}} to type in its cells; it then no longer follows the part. When the part has fewer than two bodies the list shows the lines saved with it and its panel says so. A list placed before this stays as it is: delete it and place it again.
-
 **The table on a new drawing by itself.** In the right panel with nothing selected, tick {{ui:New drawings start with the configuration table}}, then make the drawing. The table is put on sheet 1 above the title block, in the same {{ui:Undo}} step as the drawing: a row for each configuration, the parameters that differ between configurations as columns, the one the sheet shows marked. A part with no configurations (or an assembly with no parts placed) gets no table and no message. An assembly drawing gets the table of the placed parts. Only a drawing made after the tick gets it; a drawing that exists is never given one, also when you apply a template. {{ui:Use as my default}} keeps the tick for new drawings in this browser, and a saved template carries it. A template saved without the tick leaves a drawing's own tick as it is. This is in the lab.
 
 In the lab. More for the cell you clicked in:
@@ -55,7 +53,7 @@ Each is one undo step. The sheet, the PDF and the SVG show the same.
 - {{ui:Hatch an area}}: click inside a closed area made by a view's lines, or by free lines. Closed shapes inside it are left empty.
 - {{ui:Hatch an outline}}: click the corners, then click the first corner or press {{key:Enter}}.
 
-In the panel pick the pattern (CadCraft's patterns, in their metric sizes), the scale and the angle, and whether to draw the outline. A hatch keeps the outline it was made with: it moves and scales with its view, but it does not change when the part does. Section views hatch their cut faces themselves.
+In the panel pick the pattern (CadCraft's patterns, in their metric sizes), the scale and the angle, and whether to draw the outline. In the lab, {{ui:Load a pattern file (.pat)…}} reads your own patterns (their sizes are taken in millimeters on the sheet; the scale applies); they are remembered in this browser and each hatch carries its pattern in the part file. A hatch keeps the outline it was made with: it moves and scales with its view, but it does not change when the part does. Section views hatch their cut faces themselves.
 
 ## Pictures
 
@@ -63,10 +61,20 @@ In the panel pick the pattern (CadCraft's patterns, in their metric sizes), the 
 
 ## Welding and surface texture symbols
 
-- {{ui:Welding symbol}}: click the joint on a view. In the panel choose the weld on the arrow side and on the other side (fillet, square, V or bevel groove, plug or slot, spot), each with a size and a length or pitch, then **Weld all around**, **Field weld** and a tail note. The symbol is drawn the way welding symbols are commonly drawn, with the arrow side below the reference line. It has **not been checked** against the text of ISO 2553 or AWS A2.4, and PartCraft does not check that a weld is possible or strong enough.
+- {{ui:Welding symbol}}: click the joint on a view. In the panel choose the weld on the arrow side and on the other side (fillet, square, V or bevel groove, plug or slot, spot), each with a size and a length or pitch, then **Weld all around**, **Field weld** and a tail note. It has **not been checked** against the text of ISO 2553 or AWS A2.4, and PartCraft does not check that a weld is possible or strong enough.
 - {{ui:Finish}} (surface texture): besides the roughness figure, the process and a note, choose Ra or Rz, the lay of the surface pattern and a machining allowance.
 
 Datum symbols and feature control frames are in [Make a drawing](topic:drawing-pdf).
+
+### The welding symbol standard of a design
+
+In the drawing settings, **Welding symbols** says how welding symbols are drawn: **As before**, **ISO** or **AWS**. It belongs to the design, not to one sheet: every drawing of the part (or of the assembly) draws its symbols the same way, the PDF, SVG, DXF and DWG too. The symbol's own panel says which one the design uses. One {{ui:Undo}} takes a change back.
+
+- **As before** (nothing chosen): the arrow side below the reference line, the other side above, size and length written as you type them.
+- **AWS**: the same places. The size of a fillet is its leg, written without a letter. An intermittent weld is written length-pitch (the pitch center to center) from the length and the pitch.
+- **ISO**: a dashed line runs beside the reference line. The symbol standing on the reference line is the arrow side, the one on the dashed line the other side; {{ui:Dashed line}} puts it below or above. When both sides carry the same weld the dashed line is left out. A fillet size is written with its letter, a (throat) or z (leg). An intermittent weld is written number x length (spacing between the welds).
+
+A pitch you typed into the length box of an older symbol stays as you typed it. A drawing template does not carry this setting, because it is the design's; the [design policy of a project folder](topic:settings#a-policy-for-a-project-folder) and the defaults for new designs do. These are the common forms of the two ways; they are not checked against the texts of the standards. An older PartCraft says a file with a chosen standard is newer instead of drawing it the old way.
 
 ## Text and symbols in a feature control frame
 
@@ -78,6 +86,8 @@ Select a feature control frame and its panel has **Before the tolerance**, **Aft
 - The symbols are drawn to the proportions of the lettering height, not traced from a standard figure, and the text is not checked against a standard.
 
 Not built: composite frames with more than two rows. Not tried: frames wider than the sheet, drawings opened in other programs.
+
+On a part's drawing a tolerance frame can hang on a dimension and move with it: see [Make a drawing](topic:drawing-pdf#frame-on-a-dimension).
 
 ## Alignment lines
 
@@ -122,6 +132,8 @@ The border, the title block, the parts list and hatched areas you add are black.
 
 With nothing selected, **Model line colors** in the Drawing panel sets a color for each kind of line on every sheet: **Visible edges**, **Hidden edges**, **Center lines and marks**, **Section lines and hatching** (the cutting-plane lines, their arrows and letters, and the hatch of cut faces) and **Tangent edges**. All are black until you choose. The colors are on screen and in the PDF, SVG, PNG, DXF and DWG; in DXF and DWG the color belongs to the layer of that kind, so another program can change it in one place. {{ui:Print in black}} turns them black too. A part file with line colors needs this version or later.
 
+To color or hide one line of one view, use {{ui:Edit lines}} on the view (see the drawing topic, Hide or color single lines).
+
 ## From the part
 
 Datum flags and tolerance frames put on the faces of the 3D part come onto a view in one step with {{ui:Add annotations}} in the view's panel, as ordinary symbols of the sheet. See [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part).
@@ -140,5 +152,5 @@ Not kept as favorites: dimension styles, tables, hatching, pictures, balloons, d
 
 ## Limits
 
-- Pictures are in the PDF and the SVG, not in a DXF or DWG of the sheet; the variant pack's DWG carries none of these things. Not on the sheet: text in another font or in italic, solid or gradient fills, and a hatch that follows the part.
+- Pictures are in the PDF and the SVG, not in a DXF or DWG of the sheet; the variant pack's DWG carries none of these things. A bold or italic word of a note or leader note is kept in the DXF and DWG (in the lab): it is written as paragraph text in a text style of its own (PartCraft Bold, PartCraft Italic or PartCraft Bold Italic), which a program that reads the font codes shows in that face. Headings the sheet makes itself (title block, table heads, view letters) are written upright and regular there. In the PDF and SVG, italic words are selectable text in the slanted face. Not on the sheet: text in another font, solid or gradient fills, and a hatch that follows the part.
 - A part saved with any of these opens in an older PartCraft only without them or not at all: keep a copy if you go back.

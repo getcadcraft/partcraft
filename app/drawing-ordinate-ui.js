@@ -15,7 +15,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const ORD_ID = /^(o\d+)(?:#(\d+))?$/;
 
 export function mountOrdinate(h, { model, mapAt, pickAt, commit, attach, named, heightInput }) {
-  const { ctx, drawingOf, composeShow, status, renderProps, updateTools, field, selectInput, btn, msg, ask } = h;
+  const { ctx, drawingOf, composeShow, status, renderProps, updateTools, field, selectInput, check, btn, msg, ask } = h;
   const st = () => ctx.drawingState;
   const placing = () => (st()?.tool === ORD_TOOL ? st().pts : null);
   const seriesOf = (id) => DD.ordById(drawingOf(), id);
@@ -209,6 +209,13 @@ export function mountOrdinate(h, { model, mapAt, pickAt, commit, attach, named, 
       if (!q) return;
       if (v === '') delete q.dec; else q.dec = Number(v);
     }))))));
+    const basic = check(t('draw.dim.panel.basic'), !!series.basic, (v) => commit(t('draw.dim.undo.edit'), (d) => {   // MW.1244
+      const q = DD.ordById(d, id);
+      if (!q) return;
+      if (v) q.basic = true; else delete q.basic;
+    }));
+    basic.dataset.dim = 'basic';
+    out.push(el('div', { className: 'pc-props' }, basic));
     out.push(el('p', { className: 'pc-note' }, t('draw.ord.panel.drag')));
     out.push(el('div', { className: 'pc-block pc-actions' },
       named('ord-add', btn(t('draw.ord.panel.add'), () => addPoints(id), it?.lost ? 'pc-btn btn-line btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary')),

@@ -72,7 +72,8 @@ export function mountNewDesign(ctx) {
       el('div', { className: 'pc-actions' }, button(t('ndd.use'), use, { newDesignUse: '' }), button(t('ndd.apply'), apply, { newDesignApply: '' }, !r), button(t('ndd.reset'), reset, { newDesignReset: '' }, !r)),
       el('p', { className: 'pc-note', dataset: { newDesignSaved: r ? 'yes' : 'no' } }, r ? t('ndd.saved', { list: savedWords(r) }) : t('ndd.none')),
       el('p', { className: 'pc-note' }, t('ndd.note')),
-      ...(ctx.policyBlock ? [ctx.policyBlock()] : []));
+      ...(ctx.policyBlock ? [ctx.policyBlock()] : []),
+      ...(ctx.workshopBlock ? [ctx.workshopBlock()] : []));   // MW.1776: My workshop
   }
   return { start, toggles, block, applyRec };
 }

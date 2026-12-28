@@ -9,9 +9,11 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | Format | Extension | Open | Save or export | Units | Up axis | Keeps |
 |---|---|---|---|---|---|---|
 | PartCraft part | `.partcraft.json` | Yes | {{ui:Save}} | mm | Y | The full history: sketches, relations, dimensions, features, suppression, rollback, curves setting, drawing settings and GD&T, STEP text imported in an earlier build |
+| PartCraft drawing of an assembly (in the lab) | `.partcraft-drawing.json` | Yes | {{ui:New drawing file…}} in an assembly | mm | Y | The sheets, a link to the assembly file and a copy of the drawn lines and parts list; no parts. See [a drawing file of its own](topic:assembly-drawing#a-drawing-file-of-its-own) |
 | PartCraft assembly | `.partcraft-asm.json` | Yes | {{ui:Save}} in an assembly | mm | Y | Every part (embedded), the copies and their positions, the joints |
 | STL (binary or text) | `.stl` | Yes, as a solid body: [Open an STL, OBJ or 3MF](topic:open-meshes) | {{ui:STL, for 3D printing}} | mm (asked when opened) | Z | The solid's triangles only |
-| 3MF | `.3mf` | Yes, as a solid body | {{ui:3MF, for 3D printing}} | mm (stated in the file) | Z | The solid as one mesh object |
+| 3MF | `.3mf` | Yes, as a solid body | {{ui:3MF, for 3D printing}} | mm (stated in the file) | Z | The solid as mesh objects (one for each body, or grouped as you choose), with colors and see-through |
+| Presentation (in the lab) | `.pptx` | No | {{ui:Presentation (.pptx)…}} | the part's own units, as text | | Slides with pictures, sizes, mass and the parts list: [Presentation](topic:export-files#presentation-slides-of-a-part-or-assembly-pptx-in-the-lab) |
 | FBX | `.fbx` | No | {{ui:FBX, with materials and names}} | mm (stated in the file) | Y | Names, normals, a material and (in an assembly) the placements |
 | OBJ | `.obj` | Yes, as a solid body (faces only) | {{ui:OBJ, for renderers and other 3D programs}} (a zip with `.mtl` for two or more colors); also one file per part or body: [Print the parts of an assembly](topic:print-assembly-parts) | asked when opened; written in mm | Z or Y; written Y up (one file per part: Z up) | Names, normals, plain colors, placements |
 | GLB (binary glTF 2.0) | `.glb` | No | {{ui:GLB (glTF), for web pages and game engines}} | meters (the glTF rule) | Y | Names, placements, normals, plain colors |
@@ -22,15 +24,16 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | .sc design | `.sc` `.solidcraft` | Yes, from the solids saved in the file, as an assembly or one part, built with the mesh kernel (faceted, not exact); the exact geometry can be saved as STEP: [Open a .sc design file](topic:open-sc-files) | No | mm | Z | Bodies with names and one color each, and the feature list to read; no editable history, sketches, joints or drawings. A file without saved solids shows only its feature list and imported files |
 | SolidWorks part and assembly | `.sldprt` `.sldasm` | Yes, as a new part or assembly, built with the mesh kernel (faceted, not exact): [Open .sldprt and .sldasm files](topic:open-solidworks-files) | No | mm | Y | Solid bodies; an assembly's parts in their places when you also choose the part files; the feature list to read. No editable history, sketches, mates, colors or drawings. Not every file opens |
 | FreeCAD | `.FCStd` | Yes, as a new part, built with the mesh kernel (faceted, not exact): [Open a FreeCAD file](topic:open-fcstd-files) | No | mm | Z | Solid bodies from their stored shapes, sketches, and one body's feature history when every step matches; no colors, formulas, assemblies or drawings |
+| KiCad board | `.kicad_pcb` | Yes, as a new part: the board with its holes, a box or model for each part, and if you tick it the outer copper and solder mask as thin layers open at pads and bare vias: [A circuit board and its parts' models](topic:open-report) | No | mm | Y | Outline, holes, parts, the layer stack's thicknesses; no nets, silkscreen or paste |
 | DWG and DXF, 3D content | `.dwg` `.dxf` | Yes, from R13 to 2018: 3D solids as bodies, 3D faces and meshes as mesh bodies, blocks as parts of an assembly, built with the mesh kernel (faceted, not exact): [Open a DWG or DXF with 3D content](topic:open-dwg-3d) | No | From the file's unit, or your pick | Z | The note under Open lists what came in and what was left out (2D content, solids that could not be read) |
-| STEP AP242, exact | `.step` | | {{ui:STEP AP242 (exact solid)}} | part's | Z | One exact solid: flat faces, cylinders, cones, spheres and tori on their true surfaces, true circles and lines as edges; spline sides, modeled threads, bodies from mesh files and a STEP file's spline faces stay facets. The STEP to use for other CAD and CAM programs |
+| STEP AP242, exact | `.step` | | {{ui:STEP AP242 (exact solid)}} | part's | Z | One exact solid: flat faces, cylinders, cones, spheres and tori on their true surfaces, true circles and lines as edges; spline sides, modeled threads, bodies from mesh files and a STEP file's spline faces stay facets. The STEP to use for other CAD and CAM programs. Can carry the part's tolerances and dimensions as data (0.16, in the lab) |
 | BREP, exact | `.brep` | | {{ui:BREP (OpenCASCADE B-rep)}} | mm | Z | The same exact solid as the exact STEP, as OpenCASCADE's text B-rep: true surfaces and edge curves, a curve on every face, seams where a round face closes on itself: [Open and save an OpenCASCADE BREP file](topic:brep-files) |
 | STEP AP214, exact | `.step` | | {{ui:STEP AP214 (exact solid)}} | part's | Z | The same exact solid in the older AP214 schema, for programs that read only that |
 | STEP AP203 edition 2, exact (in the lab) | `.step` | | {{ui:STEP AP203 (exact solid)}} | part's | Z | The same exact solid under AP203 edition 2, for a shop that takes only AP203 |
 | STEP AP242, faceted | `.step` | | {{ui:STEP (faceted, mesh kernel)}} | part's | Y | A closed solid of flat faces: round surfaces as facets. For a program that refuses the exact file |
 | STEP AP214, faceted | `.step` | | {{ui:STEP AP214 (faceted, mesh kernel)}} | part's | Y | The same solid in the older AP214 schema, for programs that read only that |
 | STEP AP203 edition 2, faceted (in the lab) | `.step` | | {{ui:STEP AP203 (faceted, mesh kernel)}} | part's | Y | The same solid of flat faces under AP203 edition 2 |
-| USD package | `.usdz` | No | {{ui:USD package (.usdz)}} | m | Z | The solid with its material, volume and mass; an assembly with each part once and every copy placed: [Export as USD](topic:usd) |
+| USD package | `.usdz` | Yes, as triangle bodies, through the conversion engine (lab build) | {{ui:USD package (.usdz)}} | m | Y (Z if chosen) | The solid with its material, volume and mass; an assembly with each part once and every copy placed: [Export as USD](topic:usd) |
 | IFC 4 | `.ifc` | No | {{ui:IFC 4 (with every property)}} | mm | Z | The shape as triangles, the material, every parameter, the title block, quantities; an assembly's parts as types and its copies placed |
 | DXF or DWG, as a sketch | `.dxf`, `.dwg` | Yes, as a sketch on a plane you choose: lines, arcs, circles, polylines, ellipses, splines, points, block copies; units from the file or your pick: [Open a DXF drawing as a sketch](topic:open-dxf-sketch) | | mm (from the file's unit) | The sketch plane's x, y | Text and binary DXF; no text, dimensions or hatches |
 | DXF 2000, sketch or face | `.dxf` | No | {{ui:DXF 2000}} | mm | Sketch's or face's own x, y | The same as R12, with true splines (a sketch) and closed polylines (a face) |
@@ -39,6 +42,8 @@ keywords: formats, file types, extensions, usd, usdz, 3dm, ifc, bim, partcraft.j
 | Outline for a laser | `.svg` `.dxf` | No | {{ui:Outline for a laser (SVG, DXF)…}} | mm, full size | The sketch's or face's own x, y; top view as on the Top plane | A sketch, a flat face or the top view, with true circles and arcs and optional stencil bridges (lab build): [Cut an outline](topic:laser-cutting#cut-an-outline-svg-dxf-and-stencil-bridges) |
 | PDF drawing | `.pdf` | No | {{ui:Drawing (PDF): views, section, detail, GD&T}} | mm on an A3 sheet | | Front, top, right, isometric, section and detail views drawn from facets, hidden lines, overall sizes, GD&T symbols, title block |
 | Drawing sheet | `.svg` `.dxf` `.dwg` | No | {{ui:SVG}}, {{ui:DXF}} or {{ui:DWG}} in the drawing's toolbar or panel | mm on the paper, full size | | The sheet as the PDF shows it; DXF and DWG are R2000 with a layer for each kind of line; several sheets as a zip |
+
+A STEP or mesh file whose threads are modeled as grooves: [Find threads](topic:threads#find-threads-in-an-opened-file) lists and names them, and can make them plain with a thread note (in the lab).
 
 ## Parts from other CAD programs: support levels
 
@@ -64,10 +69,14 @@ Onshape works in the cloud and has no part file of its own: there is no file to 
 
 Both are plain text (JSON). The solid is never stored: PartCraft rebuilds it from the history, so files stay small and always match the history.
 
-- Each file has a version number. This build writes each part file with the lowest version that holds what it uses (2 to 5; a body made from a mesh needs 5) and opens every older version. A file from a newer PartCraft is refused with a message naming both versions.
+- Each file has a version number. This build writes each part file with the lowest version that holds what it uses and opens every older version. A file from a newer PartCraft is refused with a message naming both versions. What is inside the files, what each version added and a JSON Schema to check a file: [The part file format](topic:part-file-format).
 - Every value is checked when a file opens. Names lose control characters; numbers out of range, references to missing features and unknown feature kinds are refused with a plain reason.
 - Do not edit these files by hand unless you know the format. A file that does not pass the checks will not open.
 - A part with a large STEP solid imported in an earlier build can pass 50 MB, the most PartCraft opens as a part file (see [Troubleshooting](topic:troubleshooting#file-problems)).
+
+### The checksum line (lab build)
+
+A saved part or assembly begins with `"checksum": "sha256:…",`, the SHA-256 of the file without that line. PartCraft checks it when it opens the file: see [the checksum in a saved file](topic:files#the-checksum-in-a-saved-file-lab-build).
 
 ## Facets and exactness
 

@@ -65,3 +65,7 @@ A file can also hold several generators: a JSON bundle `{"format": "cadcraft-gen
 ## Order it by a code
 
 A template can read a code of your own (for a spacer, `SP-12-6-20-A`) and fill the generator's inputs from it: see [Part from a code](topic:part-from-a-code).
+
+## Several parts and joints
+
+A generator that should make an assembly instead of one body uses the calls of [A sub-assembly from a script](topic:sub-assembly-from-a-script).

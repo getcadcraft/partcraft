@@ -167,6 +167,7 @@ export async function run(h) {
   console.log('  . cancel nothing: dialogs', await page.locator('dialog.pc-dialog[open]').count(), 'ws', await pc(() => window.partcraft.workspace), 'depth', await depth(), dHist, 'dirty', await pc(() => window.partcraft.dirty));
   ok(await page.locator('dialog.pc-dialog[open]').count() === 0 && await pc(() => window.partcraft.workspace === 'design') && await depth() === dHist && (await pc(() => window.partcraft.dirty)) === dirty0, 'Cancel with nothing changed: no question, back in Design, history and changed mark as before');
 
+  await built(); await wait(1500); await built();   // a loaded machine: openText is refused while the cancelled form is still rebuilding
   // 5 — a face of an extrude does what it did
   console.log('\n== form: a double-click on an extrude\'s face is as before');
   await pc(() => {

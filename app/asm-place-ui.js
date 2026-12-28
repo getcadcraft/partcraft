@@ -9,6 +9,8 @@
  *
  *   createPlacer(ctx) → { active, toggle(), open(pid?), openMove(instId), lifted(), stop(), pick(hit) → bool, refresh(), treeItems(), report(), marksOnScreen() }
  */
+import { releaseHeld } from './asm-held.js';   // MW.1756
+import { askRelease, heldInfo, heldNote, heldWhy } from './asm-held-ui.js';
 import * as THREE from 'three';
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
@@ -16,6 +18,7 @@ import * as A from './assembly.js';
 import * as V from './vec.js';
 import * as P from './part.js';
 import * as PL from './asm-place.js';
+import { dragStep, alongDrag, heading, takeNotch } from './drag-wheel.js';   // 0.16 MW.1307
 import * as MR from './mate-rules.js';
 import * as CFG from './asm-config.js';
 import * as WS from './workspaces.js';
@@ -443,8 +446,9 @@ export function createPlacer(ctx) {
     const s = st.src;
     if (s.kind === 'asm') return asm().parts[s.pid] ? s.pid : null;
     if (s.cfg !== null && s.cfg !== undefined) return null;
-    const json = P.toJSON(s.part);
-    return Object.keys(asm().parts).find((k) => !asm().parts[k].cfg && asm().parts[k].name === s.part.name && P.toJSON(P.readPart(asm().parts[k].part)) === json) || null;
+    const same = (p) => P.toJSON({ ...p, workedSeconds: undefined });   // MW.1760: the time worked is no difference
+    const json = same(s.part);
+    return Object.keys(asm().parts).find((k) => (!asm().parts[k].cfg || (!asm().parts[k].cfg.name && !asm().parts[k].cfg.form)) && asm().parts[k].name === s.part.name && same(P.readPart(asm().parts[k].part)) === json) || null;
   }
   /** One copy into the assembly (inside commitAsm). */
   function put(q, plan) {
@@ -586,10 +590,13 @@ export function createPlacer(ctx) {
     if (inst === asm().instances[0]) return t('mw693.err.ground', { name });
     if (inst.pat || inst.mir || inst.hs) return t('mw693.err.copy', { name });
     if (inst.sub || (asm().groups || []).some((g) => g.parts.includes(inst.id))) return t('mw693.err.locked', { name });
-    if (PL.joinedTo(asm(), inst.id).has(asm().instances[0].id)) return t('mw693.err.held', { name });
+    const held = heldInfo(asm(), inst.id);   // MW.1756: a part that joints hold is picked up; the drop asks
+    if (held.why) return heldWhy(held.why, name);
     if (inst.hidden || !ST.asmBuilds.get(inst.part)?.mesh) return t('mw281.no_solid', { name });
     return null;
   }
+  /** What goes with a part that is picked up: all it is joined to; for a held part only what hangs on it (MW.1756). */
+  const movingWith = (id) => heldInfo(asm(), id).loose || PL.joinedTo(asm(), id);
   function openMove(id) {
     if (!inAsm()) return;
     const inst = instById(id);
@@ -602,7 +609,7 @@ export function createPlacer(ctx) {
     if (ST.asmTools?.state.viewId) { ST.asmTools.state.viewId = null; ctx.showInstances(); }
     const p = asm().parts[inst.part];
     st.active = true; st.mode = 'place'; st.draft = null; st.gridId = null; st.turn = 0; st.flip = false; st.face = null; st.hover = null; mates = null; last = null; seq++;
-    st.move = { id, with: PL.joinedTo(asm(), id), drag: null };
+    st.move = { id, with: movingWith(id), drag: null };
     st.src = { kind: 'move', pid: inst.part, part: p.part, name: p.name };
     st.build = ST.asmBuilds.get(inst.part);
     dropGhost(); view().setOverlay('asm-place-grid', null);
@@ -653,7 +660,7 @@ export function createPlacer(ctx) {
     render();
   }
   /** Release: onto a flat face, a plane or a hole that fits it is one undo step; anywhere else the part stays where it was. */
-  function drop(x, y) {
+  async function drop(x, y) {
     const id = st.move.id, name = instById(id).name;
     const q = targetAt(x, y);
     const plan = q && ['face', 'mate', 'plane'].includes(q.kind) ? jointPlan(q) : undefined;
@@ -662,9 +669,14 @@ export function createPlacer(ctx) {
       stop(); status(why, true); return;
     }
     const base = st.base, type = st.joint, on = instById(q.inst).name;
+    const held = heldInfo(asm(), id);   // MW.1756
     stop();
+    // a remembered mate goes only onto a part with no joint of its own; say so before anything is removed
+    if (held.joints && plan.mate && asm().joints.some((j) => !held.joints.includes(j) && (j.a.inst === id || j.b.inst === id))) { status(t('asm.mate.err.joined', { name }), true); return; }
+    if (held.joints && !(await askRelease(ctx.ask, held, name))) return;
     try {
       commitAsm(t('mw693.undo'), () => {
+        if (held.joints) releaseHeld(asm(), id, world(), ST.asmPlace.loops);
         const inst = instById(id);
         inst.place = [...q.M];
         if (plan.mate) { const w = new Map(world()); w.set(id, q.M); MR.snapTo(asm(), ST.asmBuilds, w, id, plan.mate); return; }
@@ -749,6 +761,7 @@ export function createPlacer(ctx) {
     card.replaceChildren(
       el('div', { className: 'pc-measure-head' }, el('strong', {}, t('mw693.title')), btn(t('app.btn.cancel'), () => stop(true), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { placeClose: '' } })),
       el('div', { className: 'pc-props' }, ...field(t('mw281.joint'), joint), planes),
+      heldInfo(asm(), st.move.id).joints ? el('p', { className: 'pc-note', dataset: { asmHeldNote: '' } }, heldNote(heldInfo(asm(), st.move.id))) : '',   // MW.1756
       el('div', { className: 'pc-actions' },
         btn(t('mw281.turn', { deg: turned }), () => turn(1, false), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { placeTurn: String(turned) } }),
         btn(t('mw281.flip'), () => flip(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { 'aria-pressed': String(st.flip), dataset: { placeFlip: '' } })),
@@ -808,8 +821,9 @@ export function createPlacer(ctx) {
   /** A part held by a planar joint: drag it in the view and it slides on its face (the joint's two distances), one undo step. */
   function startSlide(e) {
     if (st.active || e.button !== 0 || !inAsm() || ST.asmSel?.kind !== 'inst' || ST.jointPick || ST.fasten?.mode || ST.measure?.active || ST.asmTools?.gizmo || ST.asmTools?.state.viewId || !ready()) return;
+    if (ST.pose?.dragMoves() === 'none') return;   // MW.1387 Nothing moves: no slide along the face either
     const id = ST.asmSel.id, joints = asm().joints.filter((j) => j.a.inst === id || j.b.inst === id);
-    const j = joints.length === 1 && joints[0].type === 'planar' && joints[0].b.inst === id && !joints[0].sub ? joints[0] : null;
+    const j = joints.length === 1 && joints[0].type === 'planar' && joints[0].b.inst === id && !joints[0].sub && !A.centeredFaces(joints[0]) ? joints[0] : null;
     if (!j) return;
     const h = view().pickAt(e.clientX, e.clientY, { planes: false, edges: false });
     if (h?.inst !== id) return;
@@ -827,25 +841,55 @@ export function createPlacer(ctx) {
     let moved = null;
     const set = (v) => { const q = asm().joints.find((z) => z.id === jid); for (const k of ['dx', 'dy']) { if (v[k] === undefined) delete q[k]; else q[k] = v[k]; } };
     view().controls.enabled = false;
+    let slid = [0, 0], wheeled = false, last2 = null;   // slid: the pointer's way along the face (MW.1307 adds the wheel's steps to it)
+    let extra = [0, 0];
+    const held = {};
+    const apply = () => {
+      moved = { dx: +((was.dx || 0) + slid[0] + extra[0]).toFixed(6), dy: +((was.dy || 0) + slid[1] + extra[1]).toFixed(6) };
+      set(moved);
+      ST.asmPlace = A.placeAll(asm(), ST.asmBuilds, { prev: ST.asmPlace });
+      ctx.showInstances();
+    };
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= 4) return;
       const to = onFace(ev.clientX, ev.clientY);
       if (!to) return;
       const d = V.sub(to, from);
-      moved = { dx: +((was.dx || 0) + V.dot(d, x)).toFixed(6), dy: +((was.dy || 0) + V.dot(d, y)).toFixed(6) };
-      set(moved);
+      slid = [V.dot(d, x), V.dot(d, y)]; last2 = [ev.clientX, ev.clientY];
+      apply();
+    };
+    const wheel = (ev) => {
+      const n = takeNotch(held, ev);
+      if (!n) return;
+      const b = view().box, size = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) : 100;
+      const dir = last2 && Math.hypot(last2[0] - e.clientX, last2[1] - e.clientY) > 4 ? heading([0, 0], slid) : [1, 0];
+      extra = alongDrag(extra, dir, n, dragStep({ size, shift: ev.shiftKey, ctrl: ev.ctrlKey }));
+      wheeled = true;
+      apply();
+    };
+    const off = () => {
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
+      window.removeEventListener('wheel', wheel, { capture: true }); window.removeEventListener('keydown', esc, true); window.removeEventListener('blur', up);
+      view().controls.enabled = true;
+    };
+    const esc = (ev) => {
+      if (ev.key !== 'Escape' || !moved) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      off(); set(was);
       ST.asmPlace = A.placeAll(asm(), ST.asmBuilds, { prev: ST.asmPlace });
       ctx.showInstances();
+      window.addEventListener('pointerup', (u) => u.stopPropagation(), { capture: true, once: true });
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
-      view().controls.enabled = true;
+    const up = (ev) => {
+      off();
       if (!moved) return;
+      if (wheeled && ev?.type === 'pointerup') ev.stopPropagation();
       set(was);
       commitAsm(t('mw281.undo.slide'), () => set(moved));
       status(t('mw281.slid', { name: instById(id).name }));
     };
     window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+    window.addEventListener('wheel', wheel, { capture: true, passive: false }); window.addEventListener('keydown', esc, true); window.addEventListener('blur', up);
   }
 
   function bind() {
@@ -894,7 +938,7 @@ export function createPlacer(ctx) {
       const inst = instById(st.move.id);
       if (!inst || refusal(inst)) { stop(); return; }
       if (ST.asmBuilds.get(inst.part) !== st.build) { openMove(inst.id); return; }
-      st.move.with = PL.joinedTo(asm(), inst.id);
+      st.move.with = movingWith(inst.id);
     }
     if (st.gridId && !(asm().grids || []).some((g) => g.id === st.gridId && instById(g.inst))) st.gridId = null;
     if (st.draft && !instById(st.draft.inst)) st.draft = null;

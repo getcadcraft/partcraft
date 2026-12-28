@@ -48,6 +48,7 @@ import { PART_FAMILIES, partSizes, partOptions, makePart, PART_STANDARDS, nomina
 import { threadDims, DEFAULT_CLEARANCE } from './threads.js';   // 0.14 MW.217
 import { t } from './i18n.js';
 import { defaultMate } from './mate-defaults.js';   // ORS4.16
+import { THREADED_IDS, DEFAULT_LENGTH, buildThreaded, threadedRows, threadedProblem, threadedThread } from './stdparts-threaded.js';   // 0.16 MW.1171
 import { RIVET_NUTS, RIVET_SIZES, rivetBody, rivetBodyD, gripText } from './rivet-nut.js';   // 0.15 MW.734
 
 const IN = 25.4;
@@ -63,6 +64,10 @@ export const OWN_TEMPLATES = [
   { id: 'rivet-nut', get name() { return t('std.rivet.name'); }, get standard() { return t('std.rivet.standard'); }, params: ['d', 'D', 'k', 'b', 'l'] },
   { id: 'round-nut', get name() { return t('std.roundnut.name'); }, get standard() { return t('std.roundnut.standard'); }, params: ['d', 'D', 'height'] },   // 0.16 MW.1105
   { id: 'hammer-bolt', get name() { return t('std.hammer.name'); }, get standard() { return t('std.hammer.standard'); }, params: ['d', 'hl', 'hw', 'hk', 'l'] },   // 0.16 MW.1105
+  // 0.16 MW.1171: a threaded rod, printed screws and nuts (stdparts-threaded.js)
+  { id: 'thread-rod', get name() { return t('std.rod.name'); }, get standard() { return t('std.rod.standard'); }, params: ['d', 'l'] },
+  { id: 'print-screw', get name() { return t('std.pscrew.name'); }, get standard() { return t('std.pscrew.standard'); }, params: ['d', 'l', 's', 'k'] },
+  { id: 'print-nut', get name() { return t('std.pnut.name'); }, get standard() { return t('std.pnut.standard'); }, params: ['d', 's', 'height'] },
 ];
 export const ALL_TEMPLATES = [...TEMPLATES, ...OWN_TEMPLATES];
 export const findTemplate = (id) => ALL_TEMPLATES.find((x) => x.id === id) || null;
@@ -90,6 +95,7 @@ function ownValues(id, size) {
  * hl, hw, hk (hammer-head bolt: the head's length, width and height); a field left out takes the starting value.
  */
 export function ownProblem(id, size, opts = {}) {
+  if (THREADED_IDS.includes(id)) return threadedProblem(id, size, opts);   // 0.16 MW.1171
   if (id !== 'round-nut' && id !== 'hammer-bolt') return null;
   const base = ownValues(id, size), no = (key, vars) => ({ error: t(key, vars) }), f = (v) => String(+Number(v).toFixed(2));
   const keys = id === 'round-nut' ? ['D'] : ['hl', 'hw', 'hk'];
@@ -130,7 +136,8 @@ function round(sk, d) {
 }
 
 /** One configuration row per size: { name, values } in the template's parameters (mm). */
-function rows(id) {
+function rows(id, opts = {}) {
+  if (THREADED_IDS.includes(id)) return threadedRows(id, opts);   // 0.16 MW.1171
   if (id === 'rivet-nut') return rivetRows();
   if (id === 'round-nut' || id === 'hammer-bolt') {   // 0.16 MW.1105: one configuration per size of the hex nut or screw it takes its sizes from
     return partSizes(baseOf(id)).filter((z) => z.size.startsWith('M') && +z.size.slice(1) <= 12).map((z) => {
@@ -153,21 +160,22 @@ function rows(id) {
 }
 
 /** The starting values of a size's row ({ d, D, … } mm), or null. */
-export const templateValues = (id, size) => (rows(id).find((r) => r.size === size) || null)?.values || null;
+export const templateValues = (id, size, opts = {}) => (rows(id, opts).find((r) => r.size === size) || null)?.values || null;
 
 /** The sizes a template opens at: [{ size, name }] (name = the configuration's, e.g. "M10 × 40"). */
-export const templateSizes = (id) => rows(id).map((r) => ({ size: r.size, name: r.name }));
+export const templateSizes = (id, opts = {}) => rows(id, opts).map((r) => ({ size: r.size, name: r.name }));
 
 // ---------------------------------------------------------------- 0.14 MW.217: a modeled thread
 
 /** The families that can carry a modeled thread, and which side of it they are. */
-export const THREADABLE = { iso4017: 'screw', iso4014: 'screw', 'asme-hex-bolt': 'screw', iso4032: 'nut', 'asme-hex-nut': 'nut', 'round-nut': 'nut', 'hammer-bolt': 'screw' };
+export const THREADABLE = { iso4017: 'screw', iso4014: 'screw', 'asme-hex-bolt': 'screw', iso4032: 'nut', 'asme-hex-nut': 'nut', 'round-nut': 'nut', 'hammer-bolt': 'screw', 'thread-rod': 'rod', 'print-screw': 'screw', 'print-nut': 'nut' };
 export const MAX_CLEARANCE = 1;   // mm: the dialogs' limit
 export const goodClearance = (c) => typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= MAX_CLEARANCE;
 const lengthOpt = (id, mm) => ({ length: id === 'asme-hex-bolt' ? mm / IN : mm });   // parts.js takes the inch family's length in inches
 
 /** The thread of a size: { form, size, d, d1, p } (ISO metric coarse; UNC for the inch families), or null. */
-export function threadOf(id, size) {
+export function threadOf(id, size, opts = {}) {
+  if (THREADED_IDS.includes(id)) { const x = threadedThread(size, opts); return x ? { form: x.form, size: x.size, d: x.d, d1: x.d1, p: x.p } : null; }   // 0.16 MW.1171
   const z = THREADABLE[id] ? partSizes(baseOf(id)).find((x) => x.size === size) : null;
   if (!z) return null;
   const form = id.startsWith('asme') ? 'unc' : 'iso', name = form === 'unc' ? z.label : z.size;
@@ -177,7 +185,7 @@ export function threadOf(id, size) {
 
 /** The nominal lengths a screw or bolt can be made at: [{ length (mm), name }]. */
 export function templateLengths(id, size) {
-  if (THREADABLE[id] !== 'screw') return [];
+  if (THREADABLE[id] !== 'screw' || THREADED_IDS.includes(id)) return [];   // 0.16 MW.1171: those take a typed length
   return nominalLengths(baseOf(id)).flatMap((length) => { const r = makePart(baseOf(id), size, lengthOpt(id, length)); return r.ok ? [{ length, name: r.part.sizeText }] : []; });
 }
 
@@ -207,6 +215,7 @@ function modelThread(part, { th, kind, face, threadLength, height, length, clear
     // from the thread's root radius (less the clearance) on the tip face out to past the crest
     const r0 = th.d1 / 2 - clearance, out = th.d / 2 + over;
     turnedCut(part, [[r0 - over * LEAD, -length - over], [out, -length - over], [out, -length + (out - r0) / LEAD]]);
+    if (kind === 'rod') turnedCut(part, [[r0 - over * LEAD, over], [out, over], [out, -(out - r0) / LEAD]]);   // 0.16 MW.1171
   }
 }
 
@@ -214,6 +223,7 @@ function modelThread(part, { th, kind, face, threadLength, height, length, clear
 export function makeTemplate(id, size = null, opts = {}) {
   const tpl = findTemplate(id);
   if (!tpl) throw new Error('No template for ' + id);   // i18n-ignore (developer message: the UI lists only ALL_TEMPLATES)
+  if (THREADED_IDS.includes(id)) return makeThreaded(id, size, opts);   // 0.16 MW.1171
   const all = rows(id);
   const row = all.find((r) => r.size === size) || all[0];
   const th = opts.thread === 'modelled' ? threadOf(id, row.size) : null;
@@ -348,4 +358,19 @@ export function makeTemplate(id, size = null, opts = {}) {
     part.stdPart = { family: id, size: row.size, ...(kind === 'screw' ? { length: v.l } : {}), thread: 'modelled', clearance };
   }
   return part;
+}
+
+/** 0.16 MW.1171: a threaded rod, printed screw or nut; with a modeled thread, one size with its thread and lead-ins. */
+function makeThreaded(id, size, opts) {
+  const modelled = opts.thread === 'modelled';
+  const clearance = modelled ? opts.clearance ?? DEFAULT_CLEARANCE : 0;
+  if (modelled && !goodClearance(clearance)) throw new Error('Bad clearance ' + clearance);   // i18n-ignore (developer message: the dialogs check it first)
+  const made = buildThreaded(id, size, { ...opts, length: opts.length || DEFAULT_LENGTH[id] }, modelled);
+  if (modelled) {
+    const x = made.thread;
+    modelThread(made.part, { ...x, clearance });
+    made.part.name = t('std.thread.name', { name: made.part.name });
+    Object.assign(made.part.stdPart, { thread: 'modelled', clearance });
+  }
+  return made.part;
 }

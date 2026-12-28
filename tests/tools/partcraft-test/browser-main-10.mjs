@@ -33,9 +33,9 @@ export async function run(h) {
   ok(/\.stl$/i.test(stl.name) && stl.bytes.length > 1000, 'Export › STL downloads a mesh', `${stl.name} ${stl.bytes.length}`);
   const mf = await download(() => menu('export-3mf'));
   ok(/\.3mf$/i.test(mf.name) && mf.bytes.slice(0, 2).toString() === 'PK', 'Export › 3MF downloads a zip', `${mf.name} ${mf.bytes.length}`);
-  const usd = await download(() => menu('export-usd'));
+  const usd = await download(async () => { await menu('export-usd'); await page.click('dialog button[data-key="export"]'); });   // MW.1695: the save window says the up axis
   ok(/\.(usdz|usda|usd)$/i.test(usd.name) && usd.bytes.length > 100, 'Export › USD downloads', `${usd.name} ${usd.bytes.length}`);
-  const ifc = await download(() => menu('export-ifc'));
+  const ifc = await download(async () => { await menu('export-ifc'); await page.click('dialog button[data-key="IFC4"]'); });   // 0.11 IFC43.2: the window asks the IFC version
   ok(/\.ifc$/i.test(ifc.name) && /^ISO-10303-21;/.test(ifc.bytes.toString('utf8', 0, 20)), 'Export › IFC downloads a STEP-file', ifc.name);
   const step = await download(() => menu('export-step'));
   ok(/\.(step|stp)$/i.test(step.name) && /^ISO-10303-21;/.test(step.bytes.toString('utf8', 0, 20)), 'Export › STEP downloads', `${step.name} ${step.bytes.length}`);

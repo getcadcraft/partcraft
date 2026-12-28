@@ -166,7 +166,7 @@ export function estimate(plan, mesh) {
 
 /** What export.js and its neighbours import but the three writers never call. */
 const STUB = 'const none = () => { throw new Error("not in this page"); };\n'
-  + 'export { none as byId, none as pointXY, none as arcAngles, none as loosePoints, none as curveBS, none as isBSCurve, none as tessellateTol, none as allTextLoops };\n'
+  + 'export { none as byId, none as pointXY, none as arcAngles, none as loosePoints, none as curveBS, none as isBSCurve, none as tessellateTol, none as allTextLoops, none as allTextStrokes };\n'
   + 'export const t = (key) => key;\n';
 
 export const WEB_BUNDLE = [

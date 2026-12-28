@@ -8,7 +8,7 @@ keywords: commands, map, where is, find, switching, equivalent, compare, migrate
 
 If you come from a parametric part modeler such as Fusion, most of your commands have a place here, often under the same name. This page lists them and points to the topic that explains each one. A topic also says what that command cannot do in this version. [What is not built yet](topic:not-built-yet) lists the gaps in one place.
 
-To bring your projects over first, see [Bring your projects over as STEP](topic:bring-projects-over-as-step). For habits that differ (no OK button, one profile per sketch, no list-style right-click menus; an optional ring menu is in [Marking menu](topic:marking-menu)), see [Coming from another parametric modeler](topic:coming-from).
+To bring your projects over first, see [Bring your projects over as STEP](topic:bring-projects-over-as-step). For habits that differ (changes apply at once with no OK to press, one profile per sketch, no list-style right-click menus; an optional ring menu is in [Marking menu](topic:marking-menu)), see [Coming from another parametric modeler](topic:coming-from).
 
 ## Sketching
 

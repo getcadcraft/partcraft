@@ -11,14 +11,17 @@ export const TANGENT_MODES = ['off', 'thin', 'on'];
 export const PHANTOM = [8, 1.5, 1.5, 1.5, 1.5, 1.5];
 export const TANGENT_WIDTH = 0.18;
 
-/** How view `id` of drawing `d` draws tangent edges. */
-export const tangentMode = (d, id) => d?.layout?.[id]?.tangent || d?.tangent || 'off';
+/** How view `id` of drawing `d` draws tangent edges; MW.1272: of body (assembly: part) `body` when the view says so. */
+export const tangentMode = (d, id, body = null) => (body !== null ? d?.layout?.[id]?.perBody?.[body]?.tangent : '') || d?.layout?.[id]?.tangent || d?.tangent || 'off';
+
+/** MW.1272: does any view say something for a body of its own? Only then are the edges worked out body by body. */
+export const asksPerBody = (d) => Object.values(d?.layout || {}).some((l) => l?.perBody && Object.keys(l.perBody).length);
 
 /** MW.1136: does drawing `d` ask for tangent edges anywhere (its sheet setting or one view's)? Only then are they worked out. */
-export const asksTangent = (d) => !!(d && ((d.tangent && d.tangent !== 'off') || Object.values(d.layout || {}).some((l) => l?.tangent && l.tangent !== 'off')));
+export const asksTangent = (d) => !!(d && ((d.tangent && d.tangent !== 'off') || Object.values(d.layout || {}).some((l) => (l?.tangent && l.tangent !== 'off') || Object.values(l?.perBody || {}).some((e) => e.tangent && e.tangent !== 'off'))));
 
 /** MW.1131: are view `id`'s hidden (dashed) edges drawn? layout[id].hiddenEdges ('on'|'off') over drawing.hiddenEdges ('off'); absent = drawn. */
-export const hiddenEdgesOn = (d, id) => (d?.layout?.[id]?.hiddenEdges || d?.hiddenEdges || 'on') !== 'off';
+export const hiddenEdgesOn = (d, id, body = null) => ((body !== null ? d?.layout?.[id]?.perBody?.[body]?.hiddenEdges : '') || d?.layout?.[id]?.hiddenEdges || d?.hiddenEdges || 'on') !== 'off';
 
 /**
  * The tangent edges of a mesh as 3D segments [[x1,y1,z1,x2,y2,z2]]: edges between two different faces of the part
@@ -26,7 +29,7 @@ export const hiddenEdgesOn = (d, id) => (d?.layout?.[id]?.hiddenEdges || d?.hidd
  * never tangent to each other, so a flat face split by two features, and the facets of an imported mesh, give none.
  * A mesh with no faces (mesh.triFace) gives none.
  */
-export function tangentSegments(mesh, info) {
+export function tangentSegments(mesh, info, owner = null) {   // owner (MW.1272): triangle → body id, kept on each segment as .body
   const F = mesh.triFace;
   if (!F) return [];
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3;
@@ -63,10 +66,13 @@ export function tangentSegments(mesh, info) {
     if (e.sharp || e.t2 < 0) continue;
     const a = F[e.t1], b = F[e.t2];
     if (!(a >= 0 && b >= 0) || a === b || (faces.get(a).flat && faces.get(b).flat)) continue;
-    out.push([P[e.a * 3], P[e.a * 3 + 1], P[e.a * 3 + 2], P[e.b * 3], P[e.b * 3 + 1], P[e.b * 3 + 2]]);
+    out.push(tagBody([P[e.a * 3], P[e.a * 3 + 1], P[e.a * 3 + 2], P[e.b * 3], P[e.b * 3 + 1], P[e.b * 3 + 2]], owner?.(e.t1)));
   }
   return out;
 }
+
+/** MW.1272: a segment with the id of its body (none: unchanged). */
+export const tagBody = (s, body) => { if (body !== undefined && body !== null) s.body = body; return s; };
 
 /** 3D segments cut to the half-space n·p <= d. */
 export function clipSegments(segs, { n, d }) {
@@ -76,7 +82,7 @@ export function clipSegments(segs, { n, d }) {
     if (a <= 0 && b <= 0) { out.push(s); continue; }
     if (a > 0 && b > 0) continue;
     const k = a / (a - b), m = [0, 1, 2].map((i) => s[i] + (s[i + 3] - s[i]) * k);
-    out.push(a <= 0 ? [s[0], s[1], s[2], ...m] : [...m, s[3], s[4], s[5]]);
+    out.push(tagBody(a <= 0 ? [s[0], s[1], s[2], ...m] : [...m, s[3], s[4], s[5]], s.body));
   }
   return out;
 }

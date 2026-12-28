@@ -16,11 +16,15 @@
 import * as DM from './drawing-model.js';
 import * as DD from './drawing-dim-store.js';
 import * as A from './drawing-anchors.js';
+import { occluder, depthPlaces, hitLength, withDepth } from './drawing-pick-stack.js';   // MW.1579
+import { namer, edgeLabel } from './topo-names.js';
+import { exportBodies } from './bodies.js';
 import { readPart, TITLE_FIELDS } from './part.js';
 import { t } from './i18n.js';
 import * as I from './drawing-items.js';
 import * as G from './gdt.js';
 import * as BL from './drawing-body-list.js';
+import { bodyLabel } from './bodies.js';   // MW.1580
 import { basisOf } from './drawing-views.js';
 
 const bad = (m) => { throw new Error(m); };
@@ -40,16 +44,32 @@ const viewRow = (d, id) => {
     sheet: DM.viewSheet(d, id), ...(l.at ? { at: l.at.map(r3) } : {}), ...(l.scale ? { scale: l.scale } : {}), ...(l.hidden ? { hidden: true } : {}), ...(v?.of ? { of: v.of } : {}) };
 };
 
+/** MW.1580: the part's bodies as the views list them → [{ id, name }] ([] when the build keeps none apart). */
+const partBodies = (ctx) => (ctx.regen?.() ? exportBodies(ctx.part(), ctx.regen(), { hidden: false }).kept.map((b) => ({ id: b.id, name: bodyLabel(ctx.part(), b.id) })) : []);
+const viewBodies = (ctx, d, id, list = partBodies(ctx)) => { const hide = DM.viewHide(d, id); return list.map((b) => ({ ...b, shown: !hide.has(b.id) })); };
+/** Names or ids → the body ids view `id` is to leave out; at least one body stays. */
+function hideList(ctx, d, id, names) {
+  const list = partBodies(ctx);
+  if (!names.length) return [];
+  if (!list.length) bad('This part\'s build keeps no bodies apart (Exact Solids does), so a view cannot leave one out.');
+  const ids = names.map((n) => (list.find((b) => b.id === n) || list.find((b) => b.name === n))?.id || bad('"' + n + '" is not a body of the part. drawing_describe lists each view\'s bodies.'));
+  const after = new Set([...ids, ...[...DM.viewHide(d, id)].filter((x) => !DM.ownHidden(d, id).includes(x))]);
+  if (list.every((b) => after.has(b.id))) bad('A view needs one body: not every body can be hidden in it.');
+  return ids;
+}
+const HIDE = { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 200, description: 'The bodies this view leaves out, by name or id (the list replaces the view\'s own; [] shows all). drawing_describe lists each view\'s bodies. Needs a build that keeps bodies apart (Exact Solids).' };
+
 /** The drawing as a copy, changed by fn(copy), checked by the file reader; then kept as one undo step. → fn's result */
-async function edit(ctx, label, fn, { settle = false } = {}) {
+async function edit(ctx, label, fn, { settle = false, onPart = null } = {}) {
   ctx.check?.();
   const part = ctx.part();
   const d = clone(drawingOf(ctx));
   const out = fn(d);
   if (settle && ctx.compose && I.guidesOf(d).length) await settleGuides(d, await ctx.compose(d));
   const trial = clone(part); trial.drawing = d;
+  onPart?.(trial);
   try { readPart(trial); } catch (e) { bad('That drawing is not valid: ' + (e.message || e)); }
-  ctx.change(ctx.prefix + label, () => { ctx.part().drawing = d; });
+  ctx.change(ctx.prefix + label, () => { ctx.part().drawing = d; onPart?.(ctx.part()); });
   if (ctx.refresh) await ctx.refresh();
   return { ...out, undo: ctx.prefix + label };
 }
@@ -67,6 +87,29 @@ function anchorOf(regen, ref) {
   return bad(ref + ' is a curve that is neither a straight edge nor a circle.');
 }
 
+
+/** MW.1579: the anchor at a point of a view, the hidden or the nth of the edges lying over each other there when asked for.
+ *  → { anchor, candidates? } (the candidates are listed when there are several). */
+function anchorAt(ctx, d, view, q, type, two) {
+  const basis = basisOf(d, view);
+  if (!basis) bad('View "' + view + '" has no viewing direction, so it has no points to pick from.');
+  const regen = ctx.regen(), ix = A.anchorIndex(regen), v = DM.addedView(d, view);
+  const cutAt = v?.type === 'section' && Number.isFinite(v.at) ? v.at : view === 'section' && Number.isFinite(d.section?.at) ? d.section.at : null;
+  let mesh = null, test = null;
+  const covered = (p) => { mesh ||= exportBodies(ctx.part(), regen, { hidden: false }).mesh; test ||= occluder(mesh, basis, { cutAt }); return test(p); };
+  const want = type === 'radius' || type === 'diameter' ? ['circle', 'point'] : two ? ['point', 'circle', 'line'] : ['line'];
+  const hits = A.pickAnchors(A.viewCandidates(ix, basis, { cutAt }), q.at, 1, want, covered);
+  if (!hits.length) bad('Nothing of the part is within 1 mm of [' + q.at.join(', ') + '] in view "' + view + '". The point is in the view\'s own mm: the model seen from that side, u to the right and v up.');
+  const places = depthPlaces(hits), say = namer(ctx.part());
+  const list = hits.map((h, i) => ({ n: i + 1, kind: h.type, hidden: h.hidden, depth: places[i].place, faces: h.anchor.k === 'axis' ? say(h.anchor.face) : edgeLabel(say, h.anchor), ...(hitLength(h) === null ? {} : { length_mm: r3(hitLength(h)) }) }));
+  let i = 0;
+  if (q.pick !== undefined) { if (!(q.pick >= 1 && q.pick <= hits.length)) bad('"pick" is ' + q.pick + ', but ' + hits.length + ' things lie there: ' + JSON.stringify(list)); i = q.pick - 1; if (q.hidden !== undefined && hits[i].hidden !== q.hidden) bad('Candidate ' + q.pick + ' is ' + (hits[i].hidden ? 'hidden' : 'visible') + '.'); }
+  else if (q.hidden !== undefined) { i = hits.findIndex((h) => h.hidden === q.hidden); if (i < 0) bad('No ' + (q.hidden ? 'hidden' : 'visible') + ' edge lies there: ' + JSON.stringify(list)); }
+  const h = hits[i];
+  list[i].taken = true;
+  const anchor = hits.length > 1 ? withDepth(h.anchor, ix, h, basis.dir) : h.anchor;
+  return { anchor: A.stored(anchor), ...(hits.length > 1 ? { candidates: list } : {}) };
+}
 
 const entriesOf = (sheet) => [...(sheet?.items || []), ...(sheet?.notes || []), ...(sheet?.dims || [])];
 /** What sits on an alignment line goes onto it (the moves Align uses; Even writes the shared-out places). Several passes: a leader note's box changes sides. */
@@ -93,8 +136,8 @@ async function settleGuides(d, compose) {
 }
 const sheetKnown = (d, id) => DM.sheetsOf(d).some((s) => s.id === id);
 const noteId = (d) => { const used = new Set((d.notes || []).map((n) => n.id)); let k = 1; while (used.has('g' + k)) k++; return 'g' + k; };
-const WELD_SIDE = obj({ type: { type: 'string', enum: G.WELD_TYPES }, size: { type: 'string', maxLength: 12, description: 'Leg or depth, written as it is to read (for example "6").' }, length: { type: 'string', maxLength: 12, description: 'Length (and pitch), written as it is to read.' } }, ['type']);
-const weldSide = (v) => (v ? { type: v.type, size: v.size || '', length: v.length || '' } : null);
+const WELD_SIDE = obj({ type: { type: 'string', enum: G.WELD_TYPES }, size: { type: 'string', maxLength: 12, description: 'Leg or depth, written as it is to read (for example "6").' }, length: { type: 'string', maxLength: 12, description: 'Length (and pitch), written as it is to read.' }, sizeKind: { type: 'string', enum: G.WELD_SIZE_KINDS, description: 'Fillet under ISO: the size is the throat (a, the default) or the leg (z).' }, count: { type: 'string', maxLength: 4, description: 'Intermittent weld under ISO: the number of welds.' }, pitch: { type: 'string', maxLength: 12, description: 'Intermittent weld: under ISO the spacing between welds, under AWS the pitch center to center.' } }, ['type']);
+const weldSide = (v) => (v ? G.weldSideRecord(v) : null);
 
 export const DRAWING_TOOL_DEFS = [
   { name: 'drawing_describe', group: 'read', title: 'Describe the drawing',
@@ -103,11 +146,12 @@ export const DRAWING_TOOL_DEFS = [
     exec: async (ctx) => {
       await ctx.built?.();
       const d = ctx.part().drawing;
-      if (!d) return { drawing: false, note: 'The part has no drawing yet. drawing_make makes the first one.' };
-      return { drawing: true, title: d.title || {}, sheets: DM.sheetsOf(d).map((s) => ({ ...s, ...(s.scale ? { scale: s.scale } : {}) })), views: DM.viewIds(d).map((id) => viewRow(d, id)),
+      if (!d) return { drawing: false, weldStandard: ctx.part().weldStandard || 'none', note: 'The part has no drawing yet. drawing_make makes the first one.' };
+      const list = partBodies(ctx);
+      return { drawing: true, weldStandard: ctx.part().weldStandard || 'none', title: d.title || {}, sheets: DM.sheetsOf(d).map((s) => ({ ...s, ...(s.scale ? { scale: s.scale } : {}) })), views: DM.viewIds(d).map((id) => ({ ...viewRow(d, id), ...(list.length ? { bodies: viewBodies(ctx, d, id, list) } : {}) })),
         dimensions: (d.dims || []).map((q) => ({ id: q.id, view: q.view, type: q.type, ...(q.src ? { from: q.src } : {}), refs: (q.refs || []).map((r) => r.k), ...(q.last?.text ? { text: q.last.text } : {}) })),
         items: (d.items || []).map((q) => ({ id: q.id, kind: q.kind, ...(q.view ? { view: q.view } : { sheet: q.sheet }), ...(q.s ? { text: String(q.s).replace(/\\P/g, ' / ').slice(0, 80) } : {}), ...(q.body ? { body: q.body } : {}), ...(q.kind === 'guide' ? { a: q.a, b: q.b, spacing: q.spacing } : {}), ...(q.on ? { on: q.on, t: q.t } : {}) })),
-        symbols: (d.notes || []).map((n) => ({ id: n.id, kind: n.kind, view: n.view, ...(n.on ? { on: n.on, t: n.t } : {}) })),
+        symbols: (d.notes || []).map((n) => ({ id: n.id, kind: n.kind, view: n.view, ...(n.kind === 'weld' ? { arrow: n.arrow, other: n.other, around: !!n.around, field: !!n.field, tail: n.tail || '', ...(n.dash ? { dash: n.dash } : {}) } : {}), ...(n.on ? { on: n.on, t: n.t } : {}) })),
         ...(ctx.regen?.() ? { bodies: BL.bodyGroups(ctx.part(), ctx.regen()).map((g) => ({ item: g.item, qty: g.qty, ids: g.ids, name: g.name })) } : {}),
         counts: { notes: (d.notes || []).length, items: (d.items || []).length, marks: (d.marks || []).length } };
     } },
@@ -117,8 +161,8 @@ export const DRAWING_TOOL_DEFS = [
       look: { type: 'string', enum: DM.LOOKS, description: 'section: which standard view it is cut from.' }, cut_at: { type: 'number', description: 'section: where the cut is, in mm along the viewing direction (default: the middle).' },
       of: { ...VIEW, description: 'detail: the view it enlarges.' }, center: { ...PT2, description: 'detail: the circle\'s center in the parent view\'s own mm (from its middle).' }, radius: { type: 'number', minimum: 0.001, description: 'detail: the circle\'s radius, mm.' },
       times: { type: 'number', description: 'detail: how many times larger than its parent (2, 2.5, 4, 5, 10 …).' },
-      sheet: { type: 'string', maxLength: 6, description: 'The sheet id (default s1).' }, at: { ...PT2, description: 'The view\'s middle on the sheet, mm.' }, scale: { type: 'number', enum: SCALES, description: 'The view\'s own scale (default: the sheet\'s).' } }, ['kind']),
-    exec: async (ctx, a) => edit(ctx, 'add view', (d) => {
+      sheet: { type: 'string', maxLength: 6, description: 'The sheet id (default s1).' }, at: { ...PT2, description: 'The view\'s middle on the sheet, mm.' }, scale: { type: 'number', enum: SCALES, description: 'The view\'s own scale (default: the sheet\'s).' }, hideBodies: HIDE }, ['kind']),
+    exec: async (ctx, a) => { await ctx.built?.(); return edit(ctx, 'add view', (d) => {
       const sheet = a.sheet || 's1';
       if (!DM.sheetsOf(d).some((s) => s.id === sheet)) bad('There is no sheet "' + sheet + '". drawing_describe lists them.');
       let def;
@@ -132,12 +176,13 @@ export const DRAWING_TOOL_DEFS = [
       const id = DM.addView(d, def, sheet);
       if (a.at) DM.setLayout(d, id, { at: a.at });
       if (a.scale) DM.setLayout(d, id, { scale: a.scale });
+      if (a.hideBodies) DM.setHideBodies(d, id, hideList(ctx, d, id, a.hideBodies));
       return { view: viewRow(d, id) };
-    }) },
+    }); } },
   { name: 'drawing_view_edit', group: 'edit', title: 'Move or re-scale a view',
-    description: 'Change a view: its place on the sheet (at, sheet mm), the sheet it is on, its own scale, hide it or show it again (hidden). Only what is named changes.',
-    inputSchema: obj({ view: VIEW, at: PT2, sheet: { type: 'string', maxLength: 6 }, scale: { type: 'number', enum: SCALES }, hidden: { type: 'boolean' } }, ['view']),
-    exec: async (ctx, a) => edit(ctx, 'edit view ' + a.view, (d) => {
+    description: 'Change a view: its place on the sheet (at, sheet mm), the sheet it is on, its own scale, hide it or show it again (hidden), the bodies it leaves out (hideBodies). Only what is named changes.',
+    inputSchema: obj({ view: VIEW, at: PT2, sheet: { type: 'string', maxLength: 6 }, scale: { type: 'number', enum: SCALES }, hidden: { type: 'boolean' }, hideBodies: HIDE }, ['view']),
+    exec: async (ctx, a) => { await ctx.built?.(); return edit(ctx, 'edit view ' + a.view, (d) => {
       if (!viewKnown(d, a.view)) bad('There is no view "' + a.view + '". drawing_describe lists them.');
       if (a.sheet !== undefined) { if (!DM.sheetsOf(d).some((s) => s.id === a.sheet)) bad('There is no sheet "' + a.sheet + '".'); DM.moveToSheet(d, a.view, a.sheet); }
       const patch = {};
@@ -145,8 +190,9 @@ export const DRAWING_TOOL_DEFS = [
       if (a.scale) patch.scale = a.scale;
       if (a.hidden !== undefined) patch.hidden = a.hidden || null;
       DM.setLayout(d, a.view, patch);
-      return { view: viewRow(d, a.view) };
-    }) },
+      if (a.hideBodies) DM.setHideBodies(d, a.view, hideList(ctx, d, a.view, a.hideBodies));
+      return { view: viewRow(d, a.view), ...(a.hideBodies ? { bodies: viewBodies(ctx, d, a.view) } : {}) };
+    }); } },
   { name: 'drawing_view_delete', group: 'edit', title: 'Delete a view',
     description: 'Take a view off the drawing, with the views made from it (a section, a detail) and the dimensions on them. One of the four standard views is hidden instead of deleted.',
     inputSchema: obj({ view: VIEW }, ['view']),
@@ -155,27 +201,31 @@ export const DRAWING_TOOL_DEFS = [
       return { removed: DM.removeView(d, a.view) };
     }) },
   { name: 'drawing_dimension_add', group: 'edit', title: 'Add a dimension',
-    description: 'Dimension a view. Three ways: (1) model: a dimension the part already holds (feature + dim "k3" from sketch_get, or field depth, r, chamfer), shown in this view; (2) a straight edge\'s length (edge "E7" from edges_list) as aligned, h or v; (3) two edges (their middles, or circle centers) as aligned, h or v; radius or diameter of a circular edge. The edge handles are valid until the next edit of the part.',
+    description: 'Dimension a view. Three ways: (1) model: a dimension the part already holds (feature + dim "k3" from sketch_get, or field depth, r, chamfer), shown in this view; (2) a straight edge\'s length (edge "E7" from edges_list) as aligned, h or v; (3) two edges (their middles, or circle centers) as aligned, h or v; radius or diameter of a circular edge. Instead of "edges", "points" takes what is at a point of the view (view mm: the model seen from that side, u right, v up), one point for a straight edge (its length) or a circle, two for a distance; where edges lie over each other there, "hidden": true takes the hidden one, "pick": n the nth of the listed candidates, and the answer lists them. The edge handles are valid until the next edit of the part.',
     inputSchema: obj({ view: VIEW, type: { type: 'string', enum: ['model', 'aligned', 'h', 'v', 'radius', 'diameter'] }, feature: { type: 'string', maxLength: 60, description: 'model: the feature\'s id ("f3") or name.' },
       dim: { type: 'string', maxLength: 12, description: 'model: the sketch dimension\'s id ("k3").' }, field: { type: 'string', enum: ['depth', 'r', 'chamfer'], description: 'model: a feature\'s own number.' },
-      edges: { type: 'array', items: { type: 'string', maxLength: 12 }, minItems: 1, maxItems: 2, description: 'Edge handles: "E7" (a line: its length; a circle: its center), "E7:mid" (its middle).' }, offset: { ...PT2, description: 'Where the dimension line sits, sheet mm from the default place.' } }, ['view', 'type']),
+      edges: { type: 'array', items: { type: 'string', maxLength: 12 }, minItems: 1, maxItems: 2, description: 'Edge handles: "E7" (a line: its length; a circle: its center), "E7:mid" (its middle).' },
+      points: { type: 'array', minItems: 1, maxItems: 2, items: obj({ at: { ...PT2, description: 'The point in the view\'s own mm.' }, hidden: { type: 'boolean' }, pick: { type: 'integer', minimum: 1, maximum: 100 } }, ['at']) },
+      hidden: { type: 'boolean', description: 'points: take the hidden candidate (true) or the visible one (false) at every point that does not say.' }, pick: { type: 'integer', minimum: 1, maximum: 100, description: 'points: take the nth candidate at every point that does not say.' }, offset: { ...PT2, description: 'Where the dimension line sits, sheet mm from the default place.' } }, ['view', 'type']),
     exec: async (ctx, a) => { await ctx.built?.(); return edit(ctx, 'add dimension', (d) => {
       if (!viewKnown(d, a.view)) bad('There is no view "' + a.view + '". drawing_describe lists them.');
       const off = a.offset || [0, 0];
-      let def;
+      let def, listed = null;
       if (a.type === 'model') {
         const f = ctx.part().features.find((x) => x.id === a.feature || x.name === a.feature) || bad('There is no feature "' + a.feature + '".');
         if (!a.dim === !a.field) bad('A model dimension needs "dim" (a sketch dimension id) or "field", one of them.');
         def = { view: a.view, type: 'model', off, src: a.dim ? { f: f.id, k: a.dim } : { f: f.id, field: a.field }, refs: [] };
       } else {
-        if (!a.edges || !a.edges.length) bad('Give "edges": handles from edges_list.');
-        const refs = a.edges.map((e) => anchorOf(ctx.regen(), e));
+        if (!a.edges?.length === !a.points?.length) bad('Give "edges" (handles from edges_list) or "points" (places in the view), one of them.');
+        const picks = a.points?.map((q) => anchorAt(ctx, d, a.view, { at: q.at, hidden: q.hidden ?? a.hidden, pick: q.pick ?? a.pick }, a.type, a.points.length === 2));   // MW.1579
+        const refs = picks ? picks.map((q) => q.anchor) : a.edges.map((e) => anchorOf(ctx.regen(), e));
+        if (picks) listed = picks.map((q) => q.candidates || null);
         if ((a.type === 'radius' || a.type === 'diameter') && (refs.length !== 1 || refs[0].k !== 'c')) bad(a.type + ' takes one circular edge.');
         if (a.type !== 'radius' && a.type !== 'diameter' && refs.length === 1 && refs[0].k !== 'l') bad('One edge gives a length only for a straight edge; give two edges for a distance.');
         def = { view: a.view, type: a.type, off, refs };
       }
       const id = DD.addDim(d, def);
-      return { dimension: { id, view: a.view, type: a.type } };
+      return { dimension: { id, view: a.view, type: a.type }, ...(listed?.some(Boolean) ? { candidates: listed } : {}) };
     }); } },
   { name: 'drawing_dimension_delete', group: 'edit', title: 'Delete a dimension',
     description: 'Remove a dimension (its id from drawing_describe).',
@@ -186,9 +236,9 @@ export const DRAWING_TOOL_DEFS = [
       return { removed: a.dimension };
     }) },
   { name: 'drawing_sheet_set', group: 'edit', title: 'Set a sheet',
-    description: 'Change a sheet: its paper size, orientation, standard scale, or name (added sheets), or add a sheet (add: true). Sheet 1 is s1.',
+    description: 'Change a sheet: its paper size, orientation, standard scale, or name (added sheets), or add a sheet (add: true). Sheet 1 is s1. weld_standard sets how every drawing of the design draws welding symbols (iso, aws, or none for as before); it belongs to the design, not to one sheet.',
     inputSchema: obj({ sheet: { type: 'string', maxLength: 6, description: 'The sheet id (default s1). With add: true, the new sheet gets these settings.' }, add: { type: 'boolean', default: false }, size: { type: 'string', enum: PAPER_KEYS }, portrait: { type: 'boolean' },
-      scale: { type: 'number', enum: SCALES }, name: { type: 'string', maxLength: 40 } }),
+      scale: { type: 'number', enum: SCALES }, name: { type: 'string', maxLength: 40 }, weld_standard: { type: 'string', enum: ['iso', 'aws', 'none'], description: 'The welding symbol standard of the design.' } }),
     exec: async (ctx, a) => edit(ctx, a.add ? 'add sheet' : 'set sheet', (d) => {
       let id = a.sheet || 's1';
       const patch = {};
@@ -199,9 +249,9 @@ export const DRAWING_TOOL_DEFS = [
       if (a.add) { id = DM.addSheet(d, {}); }
       else if (!DM.sheetsOf(d).some((s) => s.id === id)) bad('There is no sheet "' + id + '". drawing_describe lists them.');
       if (id === 's1') delete patch.name;
-      DM.setSheet(d, id, patch);
-      return { sheet: DM.sheetsOf(d).find((s) => s.id === id) };
-    }) },
+      if (!a.weld_standard || Object.keys(patch).length) DM.setSheet(d, id, patch);
+      return { sheet: DM.sheetsOf(d).find((s) => s.id === id), ...(a.weld_standard ? { weldStandard: a.weld_standard } : {}) };
+    }, a.weld_standard ? { onPart: (p) => { if (a.weld_standard === 'none') delete p.weldStandard; else p.weldStandard = a.weld_standard; } } : {}) },
   { name: 'drawing_title_set', group: 'edit', title: 'Fill in the title block',
     description: 'Fill in fields of the drawing\'s title block, the same on every sheet. Only the fields given change; "" clears one, which then shows what it does by itself (the title the part\'s name, the material and mass the part\'s own). drawing_describe returns the fields as they are.',
     inputSchema: obj(Object.fromEntries(Object.entries(TITLE_FIELDS).map(([k, max]) => [k, { type: 'string', maxLength: max, ...(k === 'date' ? { description: 'YYYY-MM-DD.' } : {}) }]))),
@@ -218,9 +268,9 @@ export const DRAWING_TOOL_DEFS = [
       at: { ...PT2, description: 'note, bodies_list: the place on the sheet (mm). leader, weld: the point in the view (view mm). balloon: not needed, the point on the body is found.' },
       off: { ...PT2, description: 'leader, balloon, weld: where the text, balloon or symbol stands, sheet mm from the point (default 12, 12).' },
       text: { type: 'string', maxLength: 4000, description: 'note, leader: the words; a new line is "\\P" or a line break.' }, h: { type: 'number', minimum: 1, maximum: 100, description: 'note, leader: text height, mm (default 3.5).' },
-      bold: { type: 'boolean' }, frame: { type: 'boolean', description: 'note, leader: a frame round the text.' }, head: { type: 'string', enum: I.HEADS, description: 'leader: the arrow head (default arrow).' },
+      bold: { type: 'boolean' }, italic: { type: 'boolean', description: 'note, leader: slanted words (with bold: bold italic).' }, frame: { type: 'boolean', description: 'note, leader: a frame round the text.' }, head: { type: 'string', enum: I.HEADS, description: 'leader: how it ends (arrow, open, slash, dot, none). Left out = as the sheet (the sheet\'s choice, else the drawing\'s, else an arrow).' },
       body: { type: 'string', maxLength: 300, description: 'balloon: the body id.' },
-      arrow: { ...WELD_SIDE, description: 'weld: the symbol on the arrow side.' }, other: { ...WELD_SIDE, description: 'weld: the symbol on the other side.' }, around: { type: 'boolean' }, field: { type: 'boolean' }, tail: { type: 'string', maxLength: 40 },
+      arrow: { ...WELD_SIDE, description: 'weld: the symbol on the arrow side.' }, other: { ...WELD_SIDE, description: 'weld: the symbol on the other side.' }, around: { type: 'boolean' }, field: { type: 'boolean' }, tail: { type: 'string', maxLength: 40 }, dash: { type: 'string', enum: G.WELD_DASHES, description: 'weld under ISO: where the dashed line lies (default below).' },
       a: { ...PT2, description: 'guide: the first end, sheet mm.' }, b: { ...PT2, description: 'guide: the other end, sheet mm.' }, spacing: { type: 'string', enum: I.SPACINGS, description: 'guide: free (each stays at its t) or even (shared out along the line).' },
       on: { type: 'string', maxLength: 8, description: 'note, leader, balloon, weld: the alignment line it sits on.' }, t: { type: 'number', minimum: 0, maximum: 1, description: 'The place along the line (0 to 1; default 0.5).' } }, ['kind']),
     exec: async (ctx, a) => { await ctx.built?.(); return edit(ctx, 'add ' + a.kind, (d) => {
@@ -231,10 +281,10 @@ export const DRAWING_TOOL_DEFS = [
       let id, kind = 'item';
       if (a.kind === 'note') {
         if (!a.text) bad('A note needs "text".');
-        id = I.addItem(d, { kind: 'note', sheet: where(), at: a.at || [20, 20], s: I.cleanText(a.text), h: a.h || 3.5, ...(a.bold ? { bold: true } : {}), ...(a.frame ? { frame: true } : {}) });
+        id = I.addItem(d, { kind: 'note', sheet: where(), at: a.at || [20, 20], s: I.cleanText(a.text), h: a.h || 3.5, ...(a.bold ? { bold: true } : {}), ...(a.italic ? { italic: true } : {}), ...(a.frame ? { frame: true } : {}) });
       } else if (a.kind === 'leader') {
         if (!a.text || !a.at) bad('A leader needs "text" and "at".');
-        id = I.addItem(d, { kind: 'leader', view: onView(), at: a.at, off, s: I.cleanText(a.text), h: a.h || 3.5, head: a.head || 'arrow', ...(a.bold ? { bold: true } : {}), ...(a.frame ? { frame: true } : {}) });
+        id = I.addItem(d, { kind: 'leader', view: onView(), at: a.at, off, s: I.cleanText(a.text), h: a.h || 3.5, ...(a.head ? { head: a.head } : {}), ...(a.bold ? { bold: true } : {}), ...(a.italic ? { italic: true } : {}), ...(a.frame ? { frame: true } : {}) });
       } else if (a.kind === 'balloon') {
         const view = onView();
         const group = BL.bodyGroups(ctx.part(), ctx.regen()).find((g) => g.ids.includes(a.body));
@@ -247,7 +297,7 @@ export const DRAWING_TOOL_DEFS = [
       } else if (a.kind === 'weld') {
         if (!a.arrow && !a.other) bad('A weld symbol needs "arrow" or "other".');
         const view = onView();
-        const note = G.newAnnotation('weld', { id: noteId(d), view, at: a.at || [0, 0], off, arrow: weldSide(a.arrow), other: weldSide(a.other), around: !!a.around, field: !!a.field, tail: a.tail || '' });
+        const note = G.newAnnotation('weld', { id: noteId(d), view, at: a.at || [0, 0], off, arrow: weldSide(a.arrow), other: weldSide(a.other), around: !!a.around, field: !!a.field, tail: a.tail || '', dash: a.dash });
         const why = G.validate(note);
         if (why) bad(why);
         d.notes = [...(d.notes || []), note];
@@ -285,18 +335,18 @@ export const DRAWING_TOOL_DEFS = [
     description: 'The part\'s drawing as it is now (open or not) as a file: pdf (every sheet in one file), svg, dxf or dwg (one sheet: sheet, default s1; a DXF or DWG holds no pictures and no alignment lines). With view (an id from drawing_describe) the file holds that one view alone, at the part\'s true size, with no border, title block or dimensions (svg, dxf, dwg); hidden_lines false leaves its hidden edges out and tangent (off, thin, on) sets its tangent edges, for that file only. With a path (Studio) it is written there, else it downloads. Needs the Export permission.',
     inputSchema: obj({ format: { type: 'string', enum: ['pdf', 'svg', 'dxf', 'dwg'] }, sheet: { type: 'string', maxLength: 6, description: 'svg, dxf, dwg: the sheet id (default s1).' }, path: { type: 'string', maxLength: 1000, description: 'Where to write the file (Studio only), ending in the format\'s extension.' },
       overwrite: { type: 'boolean', default: false, description: 'true replaces an existing file at the path.' },
-      view: { ...VIEW, description: 'svg, dxf, dwg: save this one view alone at true size (a view id from drawing_describe).' }, hidden_lines: { type: 'boolean', description: 'With view: false leaves the hidden edges out of the file, true draws them; the drawing itself is not changed.' },
+      view: { ...VIEW, description: 'svg, dxf, dwg: save this one view alone at true size (a view id from drawing_describe, or current: the 3D view as it is turned now, without tangent or hidden edges unless asked; the drawing gets no new view).' }, hidden_lines: { type: 'boolean', description: 'With view: false leaves the hidden edges out of the file, true draws them; the drawing itself is not changed.' },
       tangent: { type: 'string', enum: ['off', 'thin', 'on'], description: 'With view: how the file draws tangent edges; the drawing itself is not changed.' } }, ['format']),
     exec: async (ctx, a) => {
       if (ctx.allowed && !ctx.allowed('export')) throw new Error('A drawing file needs the Export permission, which the person has not allowed.');
-      drawingOf(ctx);
+      if (a.view !== 'current') drawingOf(ctx);   // MW.1765: the 3D view needs no drawing
       if (a.path && !new RegExp('\\.' + a.format + '$', 'i').test(a.path)) bad('A ' + a.format.toUpperCase() + ' file ends in .' + a.format + '.');
       if (!ctx.files) bad('This window cannot write drawing files.');
       if (a.sheet && !sheetKnown(drawingOf(ctx), a.sheet)) bad('There is no sheet "' + a.sheet + '". drawing_describe lists them.');
       if (a.view === undefined && (a.hidden_lines !== undefined || a.tangent !== undefined)) bad('hidden_lines and tangent go with view: they change one view\'s file.');
       if (a.view !== undefined) {
         if (a.format === 'pdf') bad('A view alone is saved as svg, dxf or dwg, not as a PDF.');
-        if (!viewKnown(drawingOf(ctx), a.view)) bad('There is no view "' + a.view + '". drawing_describe lists them.');
+        if (a.view !== 'current' && !viewKnown(drawingOf(ctx), a.view)) bad('There is no view "' + a.view + '". drawing_describe lists them.');
       }
       const [f] = await ctx.files(a.format, a.sheet || 's1', a.view !== undefined ? { view: a.view, hiddenLines: a.hidden_lines, tangent: a.tangent } : undefined);
       return { format: a.format, ...(a.view !== undefined ? { view: a.view } : {}), bytes: f.bytes.length, ...(ctx.write ? await ctx.write(f, a) : {}) };

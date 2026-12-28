@@ -1,0 +1,100 @@
+% input width = 1000 in 600..2400 step 10
+% input height = 2000 in 1200..2600 step 10
+% input depth = 580 in 350..800 step 10
+% input doors = 2 in 1..6 step 1
+% input drawers = 3 in 0..6 step 1
+% input shelves = 2 in 0..8 step 1
+% input thickness = 18 in 12..30 step 1
+% A wardrobe: fixed carcase, hinged doors above a stack of drawers that slide out.
+t = thickness;
+dh = 180;                                  % height of one drawer front
+zone = drawers * dh;                       % the drawers fill the bottom
+if zone > height - 2 * t - 400
+  error('Too many drawers for this height.')
+end
+inner = width - 2 * t;
+x0 = -width / 2;
+z0 = -depth / 2;
+
+asm_part('side-left', 'Side');
+asm_box('side-left', [0 0 0], [t height depth]);
+asm_place('side-left', [x0 0 z0]);
+asm_copy('side-left', 'side-right');
+asm_place('side-right', [x0 + width - t, 0, z0]);
+
+asm_part('bottom', 'Top and bottom');
+asm_box('bottom', [0 0 0], [inner t depth]);
+asm_place('bottom', [x0 + t, 0, z0]);
+asm_copy('bottom', 'top');
+asm_place('top', [x0 + t, height - t, z0]);
+
+asm_part('back', 'Back');
+asm_box('back', [0 0 0], [inner, height - 2 * t, 6]);
+asm_place('back', [x0 + t, t, z0]);
+
+% the shelf that carries the drawers zone, then the shelves above it
+low = t + zone;
+if drawers > 0
+  asm_part('shelf-0', 'Shelf');
+  asm_box('shelf-0', [0 0 0], [inner, t, depth - 6]);
+  asm_place('shelf-0', [x0 + t, low, z0 + 6]);
+  low = low + t;
+end
+gap = (height - t - low) / (shelves + 1);
+for i = 1:shelves
+  key = sprintf('shelf-%d', i);
+  asm_part(key, 'Shelf');
+  asm_box(key, [0 0 0], [inner, t, depth - 6]);
+  asm_place(key, [x0 + t, low + i * gap - t / 2, z0 + 6]);
+end
+
+% drawers: a box of five boards on a slider, one part each
+fw = inner - 4;
+fh = dh - 4;
+box_w = inner - 26;
+box_d = depth - 40;
+for i = 1:drawers
+  key = sprintf('drawer-%d', i);
+  y = t + (i - 1) * dh;
+  if i == 1
+    asm_part(key, 'Drawer');
+    asm_box(key, [0 0 box_d], [fw fh t]);                                 % front
+    asm_box(key, [11 10 0], [12 fh - 40 box_d]);                          % left side
+    asm_box(key, [box_w - 1, 10, 0], [12 fh - 40 box_d]);                 % right side
+    asm_box(key, [23 10 0], [box_w - 24, 6, box_d]);                      % bottom
+    asm_box(key, [23 16 0], [box_w - 24, fh - 46, 12]);                   % back
+  else
+    asm_copy('drawer-1', key);
+  end
+  asm_place(key, [x0 + t + 2, y + 2, z0 + depth - box_d - t]);
+  asm_joint('slider', sprintf('slide-%d', i), 'side-left', key, 'at', [x0 + t, y + dh / 2, z0 + depth], 'axis', [0 0 1], 'min', 0, 'max', box_d - 60);
+end
+
+% doors in front of the carcase, above the drawers; they hinge on alternate sides
+dw = width / doors;
+door_bottom = t + zone;
+door_h = height - door_bottom;
+for i = 1:doors
+  key = sprintf('door-%d', i);
+  if i == 1
+    asm_part(key, 'Door');
+    asm_box(key, [1 2 0], [dw - 2, door_h - 4, t]);
+  else
+    asm_copy('door-1', key);
+  end
+  left = x0 + (i - 1) * dw;
+  asm_place(key, [left, door_bottom, z0 + depth]);
+  if mod(i, 2) == 1
+    hinge = left + 1; dir = [0 -1 0];
+  else
+    hinge = left + dw - 1; dir = [0 1 0];
+  end
+  if i == 1
+    host = 'side-left';
+  elseif i == doors
+    host = 'side-right';
+  else
+    host = 'top';
+  end
+  asm_joint('hinge', sprintf('hinge-%d', i), host, key, 'at', [hinge, door_bottom + door_h / 2, z0 + depth], 'axis', dir, 'min', 0, 'max', 110);
+end

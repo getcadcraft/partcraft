@@ -69,6 +69,18 @@ section('FX.1029: origin, names kept, member lines by name');
   await T.fails('sketch_add', { plane: 'top', entities: [{ type: 'line', from: [0, 0], to: [5, 0] }], dimensions: [{ type: 'distance', refs: ['nope', 'origin'], value: 5 }] }, /"nope" is not an entity/, 'an unknown ref still');
 }
 
+section('MW.1509: sketch3d_add takes arcs and circles');
+{
+  const T = fresh();
+  const points = [{ name: 'c', at: [0, 0, 0] }, { name: 'a', at: [10, 0, 0] }, { name: 'b', at: [0, 10, 0] }, { name: 'o', at: [0, 0, 40] }];
+  const r = await T.call('sketch3d_add', { points, arcs: [{ name: 'A', center: 'c', from: 'a', to: 'b', normal: [0, 0, 1] }], circles: [{ name: 'O', center: 'o', radius: 5, normal: [0, 0, 1] }],
+    constraints: [{ type: 'radius', refs: ['A'], value: 12 }, { type: 'normalz', refs: ['O'] }] });
+  const sk = T.s.part.features.find((f) => f.id === r.feature.id).sketch3d;
+  ok(sk.arcs.length === 1 && sk.circles.length === 1, 'an arc and a circle are added', sk);
+  await T.fails('sketch3d_add', { points, arcs: [{ center: 'c', from: 'a', to: 'o', normal: [0, 0, 1] }] }, /one distance/, 'ends at different distances');
+  await T.fails('sketch3d_add', { points, circles: [{ center: 'o', radius: -1, normal: [0, 0, 1] }] }, /radius/, 'a negative radius');
+}
+
 section('FX.1025: a structural member\'s corners are true cylinders');
 {
   const arcs = (n) => W.sectionArcs(SEC.outline(SEC.findSection(n), 4));

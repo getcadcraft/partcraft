@@ -3,7 +3,7 @@ title: Part from a code
 summary: Type an ordering code such as ISO 4017 M8x30 and get that part, with the code kept as its part number. A code template says how a code is read, and you can write one for your own generated parts.
 section: tasks
 order: 108
-keywords: ordering code, order code, designation, part number, template, code template, standard designation, spacer, generator, ISO 4017, M8x30, import, export, field, field view, code no longer matches
+keywords: add-on template, ordering code, order code, designation, part number, template, code template, standard designation, spacer, generator, ISO 4017, M8x30, import, export, field, field view, code no longer matches
 ---
 
 A designer types a standard designation such as `ISO 4017 M8x30` and gets that part at that size. A team that orders its own generated parts by a code of its own writes one small template, and the same line makes those parts too. The code is kept with the part and is its part number in the parts list and the bill of materials.
@@ -58,8 +58,19 @@ Type a test code on the test line: the fields it reads appear under it, or the m
 
 **Save in this file** keeps the template with the open part (it travels in the part file, and parts you make from a code carry it on); **Export** writes it as a file you can share, **Import** reads such a file. A saved template is listed in {{ui:Part from a code}} after the shipped ones. A file holds up to 40 templates.
 
+## Templates from an add-on
+
+An add-on that is on can bring templates of its own. The window then always shows the {{ui:Template}} list: the shipped templates and the ones saved in the file first, then a group for each add-on under the add-on's name.
+
+- Pick a template in the list and, if the line does not already hold a code it reads, a starting code is written and its fields are shown. Change the fields, then click {{ui:Make part}}.
+- A code typed in the line is read by the add-on templates too. If a shipped template or one in the file reads the same code, that one is chosen; pick the other in the list.
+- The part is made as with any template and keeps the code as its part number. The add-on's templates are not saved as templates of the file.
+- Switch the add-on off (Settings › Add-ons) and its templates leave the list. A part made earlier keeps its features and its code and still opens and rebuilds; opening {{ui:Part from a code}} on it then says no template reads the code until the add-on is on again.
+
+For add-on authors: `api.codeTemplates.add(template)` (add-on API 1.9; check that `api.codeTemplates` exists) takes the template object described above and returns a function that takes it away. The template is checked like an imported file, and a bad one is refused with the reason. The target is a standard part or a generator with its script, and every field of a generator template must name one of the script's `@input` lines. A part file target is not accepted from an add-on.
+
 ## For an assistant
 
-An assistant can list the templates (`code_templates_list`) and read a code with them (`code_parse`); both change nothing. Making the part follows the same permission rules as the other part commands.
+An assistant can list the templates, also those of add-ons that are on (`code_templates_list`), and read a code with them (`code_parse`); both change nothing. Making the part follows the same permission rules as the other part commands.
 
 See also [Open a standard part](topic:standard-parts), [Write a generator](topic:write-a-generator) and [What is not built yet](topic:not-built-yet).

@@ -135,5 +135,19 @@ section('flow: water through a duct');
   ok(r0.ready === false && r0.problems.some((p) => /outlet/i.test(p)), 'internal flow without an outlet: what is missing is said', r0.problems);
 }
 
+section('study_run report:true (MW.1763)');
+{
+  const T = await fresh(); await plate(T, 100, 20, 10);
+  const faces = T.s.regen().faces;
+  const a = faces.findIndex((f) => f.n && Math.abs(f.n[0] + 1) < 1e-6), b = faces.findIndex((f) => f.n && Math.abs(f.n[0] - 1) < 1e-6);
+  await T.call('study_setup', { kind: 'static', element_size_mm: 8, supports: [{ type: 'fixed', faces: ['F' + a] }], loads: [{ type: 'force', faces: ['F' + b], total_n: 100, direction: [0, -1, 0] }] });
+  const run = await T.call('study_run', { report: true, picture: false });
+  ok(run.ran && /^<!doctype html>/.test(run.report_html) && run.report_html.includes('data-r="reactions"') && run.report_html.includes('data:image/png;base64,') && !run.images, 'a report page with reactions and a picture', Object.keys(run));
+  ok(run.report_html.length < 360000, 'the picture is sized down: ' + run.report_html.length);
+  T.s.part.studies.simulation = { ...T.s.part.studies.simulation, kind: 'nonlinear' };
+  const nl = await T.call('study_run', { report: true, picture: false });
+  ok(nl.ran && !nl.report_html && /nonlinear/.test(nl.report_refused), 'no report for a nonlinear study from the tool', Object.keys(nl));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

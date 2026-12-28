@@ -124,7 +124,7 @@ export function partsOf(design) {
     const own = r.number ? 'n:' + r.number.toLowerCase()
       : r.sub ? 's:' + r.name + '|' + [...new Set(asm.instances.filter((i) => L.one.get(i.id)?.id === r.gids[0]).map((i) => prints(i.part)))].sort().join(',')
         : 'f:' + prints(r.pid);
-    return { key: own, number: r.number, name: r.name, description: r.description, supplier: r.supplier, material: r.material, density: r.density, volume: r.volume, massEach: r.massEach, qty: r.qty };
+    return { key: own, number: r.number, name: r.name, description: r.description, supplier: r.supplier, orderNo: r.orderNo, material: r.material, density: r.density, volume: r.volume, massEach: r.massEach, qty: r.qty };
   });
 }
 
@@ -142,10 +142,10 @@ export function combineParts(designs) {
     for (const it of d.items) {
       let r = by.get(it.key);
       if (!r) {
-        r = { key: it.key, number: it.number, names: [], descriptions: [], suppliers: [], materials: [], density: it.density, volume: it.volume, massEach: it.massEach, massTotal: 0, qty: 0, per: labels.map(() => 0) };
+        r = { key: it.key, number: it.number, names: [], descriptions: [], suppliers: [], orderNos: [], materials: [], density: it.density, volume: it.volume, massEach: it.massEach, massTotal: 0, qty: 0, per: labels.map(() => 0) };
         by.set(it.key, r);
       }
-      for (const [list, v] of [[r.names, it.name], [r.descriptions, it.description], [r.suppliers, it.supplier], [r.materials, it.material]]) if (v && !list.includes(v)) list.push(v);
+      for (const [list, v] of [[r.names, it.name], [r.descriptions, it.description], [r.suppliers, it.supplier], [r.orderNos, it.orderNo], [r.materials, it.material]]) if (v && !list.includes(v)) list.push(v);
       if (!same(r.density, it.density)) r.density = null;
       if (!same(r.volume, it.volume)) r.volume = null;
       if (!same(r.massEach, it.massEach)) r.massEach = null;
@@ -153,7 +153,7 @@ export function combineParts(designs) {
       r.qty += it.qty; r.per[at] += it.qty;
     }
   });
-  const rows = [...by.values()].map((r, i) => ({ item: i + 1, key: r.key, number: r.number, name: r.names.join(' / '), description: r.descriptions.join(' / '), supplier: r.suppliers.join(' / '), material: r.materials.join(' / '), density: r.density, volume: r.volume, massEach: r.massEach, massTotal: r.massTotal, qty: r.qty, per: r.per, usedIn: labels.filter((_, k) => r.per[k]) }));
+  const rows = [...by.values()].map((r, i) => ({ item: i + 1, key: r.key, number: r.number, name: r.names.join(' / '), description: r.descriptions.join(' / '), supplier: r.suppliers.join(' / '), orderNo: r.orderNos.join(' / '), material: r.materials.join(' / '), density: r.density, volume: r.volume, massEach: r.massEach, massTotal: r.massTotal, qty: r.qty, per: r.per, usedIn: labels.filter((_, k) => r.per[k]) }));
   const mass = rows.length && rows.every((r) => r.massTotal !== null) ? rows.reduce((s, r) => s + r.massTotal, 0) : null;
   return { labels, rows, qty: rows.reduce((s, r) => s + r.qty, 0), mass };
 }
@@ -165,10 +165,10 @@ export function combinedCsv(table) {
   const lines = [[...BOM_HEADER, 'Used in', ...table.labels.map((l) => 'Quantity: ' + l)].map((h) => csvCell(h)).join(',')];   // i18n-ignore
   for (const r of table.rows) {
     lines.push([csvCell(r.item, { text: false }), csvCell(r.qty, { text: false }), csvCell(r.number), csvCell(r.name), csvCell(r.description), csvCell(r.supplier), csvCell(r.material),
-      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }),
+      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }), csvCell(r.orderNo),
       csvCell(r.usedIn.join('; ')), ...r.per.map((q) => csvCell(q, { text: false }))].join(','));
   }
-  lines.push(['', csvCell(table.qty, { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(table.mass), { text: false }), '',   // i18n-ignore: file content
+  lines.push(['', csvCell(table.qty, { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(table.mass), { text: false }), '', '',   // i18n-ignore: file content
     ...table.labels.map((_, k) => csvCell(table.rows.reduce((s, r) => s + r.per[k], 0), { text: false }))].join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }

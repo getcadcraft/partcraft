@@ -20,8 +20,9 @@
  *   sweep   { sketch (profile), path:[PathItem], op, orient, binormal: DirRef|null, guide:[PathItem]|null, scale }
  *           PathItem = { sketch, entities?:[curve id] } | { edge: EdgeRef }; orient frenet|corrected|fixed|binormal|guide
  *   pipe    { path:[PathItem], op, d (outside diameter), wall (0 = solid), bend (center-line radius, 0 = mitered), capped }   (0.14 MW.243)
- *   loft    { sections:[{ sketch } | { face: FaceRef } | { point: PointRef }], op, ruled, rails?:[PathItem] (0.4: guide rails —
+ *   loft    { sections:[{ sketch, entities? } (MW.1716: entities name one flat loop of a 3D sketch) | { face: FaceRef } | { point: PointRef }], op, ruled, rails?:[PathItem] (0.4: guide rails —
  *           the loft is then a Gordon surface through the sketch sections and the rails, capped: surface.js gordon), railTol? }
+ *           MW.1770 match?: [[entry per section]], entry = { corner: i } | { side: i, t: 0..1 } | null (matching points, loft-match.js)
  *   draft   { faces:[FaceRef], neutral: PlaneRef, pull: DirRef|null (null = the neutral plane's normal), angle (°, ±), chain? (true = Tangent chain: the walls that meet a picked one smoothly come with it; 0.14 MW.355) }
  *   op      'add' | 'cut' | 'intersect' | 'new' (a separate body; booleans later act on every body)
  *   PointRef { kind:'sketch', sketch, entity (point id or 'O') } | { kind:'vertex', edge: EdgeRef, p } (the end of that edge
@@ -37,23 +38,35 @@ import { readHoleShape } from './hole-shape.js';   // 0.15 MW.649
 import { t as tr } from './i18n.js';
 import { inchFormOf, threadDims, THREAD_TABLES, TAPER_FORMS, gaugeLength, threadCallout as inchCallout } from './threads.js';   // 0.14 MW.254
 import { readCurveItem } from './path-joined.js';   // 0.16 MW.943: a Surfaces curve as part of a Sweep's path
+import { readToolGroove, grooveDefaults } from './toolgroove.js';   // MW.1530
 import { readSpot } from './named-spots.js';   // 0.14 MW.270
 import { goodBody, bodyFeatures } from './bodies.js';   // 0.15 MW.723
 import { SCREW_SIZES, isSize, FITS, SCREW_FIELDS, NEW_KINDS, nutDefaults, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
+import { MARK_KINDS } from './snap-marks.js';   // 0.16 MW.1327
 
 // the types' names for people, read when shown (getters: never translated at import; part.js keeps them getters)
 export const DESIGN_LABELS = {
   get plane() { return tr('model.feature.plane'); }, get axis() { return tr('model.feature.axis'); }, get point() { return tr('model.feature.point'); },
   get sweep() { return tr('model.feature.sweep'); }, get pipe() { return tr('model.feature.pipe'); }, get loft() { return tr('model.feature.loft'); }, get draft() { return tr('model.feature.draft'); },
+  get toolgroove() { return tr('toolgroove.name'); },   // MW.1530
 };
-export const DESIGN_BASE = { plane: 'Plane', axis: 'Axis', point: 'Point', sweep: 'Sweep', pipe: 'Pipe', loft: 'Loft', draft: 'Draft' };
+/** MW.1775: a section the loft crosses square (loft-through.js): written only when ticked. */
+function readThrough(s) {
+  if (s.through === undefined || s.through === false) return {};
+  const strength = s.throughStrength ?? 1;
+  if (s.through !== true || !Number.isFinite(strength) || strength < 0.1 || strength > 3) throw new Error(tr('model.design_features.ref.a_section_is_bad'));
+  return { through: true, ...(strength !== 1 ? { throughStrength: strength } : {}) };
+}
+export const DESIGN_BASE = { plane: 'Plane', axis: 'Axis', point: 'Point', sweep: 'Sweep', pipe: 'Pipe', loft: 'Loft', draft: 'Draft', toolgroove: 'ToolGroove' };
 /** Reference geometry: no solid, shown as quads / dashed lines / crosses, used as planes and directions. */
 export const REF_TYPES = new Set(['plane', 'axis', 'point']);
 /** Only OpenCascade builds these (kernel.js skips them with the reason). */
-export const DESIGN_EXACT_ONLY = ['sweep', 'pipe', 'loft', 'draft'];
-export const PLANE_MODES = ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal'];
-export const AXIS_MODES = ['2pt', 'cyl', 'planes', 'edge', 'normal'];
-export const POINT_MODES = ['at', 'center', 'xyz', 'mid', 'meet', 'planes3', 'mass'];
+export const DESIGN_EXACT_ONLY = ['sweep', 'pipe', 'loft', 'draft', 'toolgroove'];
+export const PLANE_MODES = ['offset', 'angle', '3pt', 'mid', 'tangent', 'normal', 'edgept', 'midnormal', 'fit'];
+/** 0.16 MW.1548: the most points a fitted plane takes. */
+export const FIT_MAX = 500;
+export const AXIS_MODES = ['2pt', 'cyl', 'planes', 'edge', 'normal', 'par', 'fixed'];
+export const POINT_MODES = ['at', 'center', 'xyz', 'mid', 'meet', 'planes3', 'mass', 'share', 'edges'];
 export const OPS = ['add', 'cut', 'intersect', 'new'];
 export const ORIENTS = ['frenet', 'corrected', 'fixed', 'binormal', 'guide'];
 export const EXTRUDE_ENDS = ['blind', 'mid', 'through', 'upto', 'next', 'vertex', 'offset'];
@@ -85,6 +98,8 @@ export function holeThread(size) {
     return [g.d, g.p, g.d1 - gaugeLength(form, size) / 16];
   }
   const [d, p] = THREAD_TABLES[form][size];
+  // MW.1754: an Rp pipe thread is bored at its minor diameter (the thread's depth is a standard one, no drill rule needed)
+  if (form === 'rp') return [d, p, +threadDims(form, size, false).d1.toFixed(3)];
   return [d, p, d - p];
 }
 /** Its family ('iso', 'unc', 'unf', 'bsw', 'acme') and minor diameter (mm), as the thread solid has it. */
@@ -92,6 +107,11 @@ export const holeForm = (size) => inchFormOf(size) ?? 'iso';
 export const holeMinor = (size) => (inchFormOf(size) ? threadDims(inchFormOf(size), size, false).d1 : ISO_COARSE[size][0] - 1.082532 * ISO_COARSE[size][1]);
 /** The callout of a tapped hole: "M8×1.25 - 6H, thread 12 deep" (or "through"), "1/4-20 UNC - 2B, …". */
 export function threadCallout(f, depth = null) {
+  const text = straightCallout(f, depth);
+  // 0.17 MW.1173: a tapered tapped hole says its taper once
+  return text && f.taper ? tr('hole.callout.taper', { callout: text, angle: fmt(f.taper) }) : text;
+}
+function straightCallout(f, depth) {
   const inch = inchFormOf(f.size);
   if (inch) return inchCallout(inch, f.size, { external: false, through: !!f.through && !f.threadDepth, length: f.threadDepth || depth || f.depth });
   const t = ISO_COARSE[f.size];
@@ -109,9 +129,10 @@ export const DESIGN_DEFAULTS = {
   pipe: () => ({ path: [], op: 'add', d: 10, wall: 0, bend: 0, capped: false }),
   loft: () => ({ sections: [], op: 'add', ruled: false }),
   draft: () => ({ faces: [], neutral: { kind: 'base', name: 'top' }, pull: null, angle: 3 }),
+  toolgroove: grooveDefaults,   // MW.1530
 };
 /** Extra fields the older features gained (added on read when absent, so old files stay valid as they were). */
-export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, taper2: null, regions: null, twist: 0, dir: null, depthSq: false };   // dir, depthSq: 0.14 MW.549
+export const EXTRUDE_EXTRA = { upto: null, vertex: null, offset: 0, two: false, depth2: 10, taper: 0, taper2: null, regions: null, twist: 0, dir: null, depthSq: false, taperEdges: [] };   // dir, depthSq: 0.14 MW.549
 export const HOLE_EXTRA = { csinkD: 12, csinkAngle: 90, size: 'M6', threadDepth: null };
 
 // ---------------------------------------------------------------- references (for dependsOn)
@@ -120,9 +141,10 @@ export const HOLE_EXTRA = { csinkD: 12, csinkAngle: 90, size: 'M6', threadDepth:
 export function refDeps(r, add, nameFeatures) {
   if (!r || typeof r !== 'object') return;
   if (r.kind === 'ref' || (r.kind === 'face' && r.feature) || r.kind === 'axis') add(r.feature);
+  if (r.kind === 'face' && r.face) refDeps(r.face, add, nameFeatures);   // MW.1246: a helix on a round face
   if (r.kind === 'face' && r.name) nameFeatures(r.name).forEach(add);
   if (r.kind === 'line' || r.kind === 'sketch') add(r.sketch);
-  if (r.kind === 'vertex') refDeps(r.edge, add, nameFeatures);
+  if (r.kind === 'vertex' || r.kind === 'center') refDeps(r.edge, add, nameFeatures);
   if (r.kind === 'normal') refDeps(r.face, add, nameFeatures);   // 0.16 MW.1191: an extrude's Direction: Normal to a face
   if (r.kind === 'points') { refDeps(r.a, add, nameFeatures); refDeps(r.b, add, nameFeatures); }   // ... Through two points
   if (Array.isArray(r.faces) && r.faces.every((n) => typeof n === 'string')) r.faces.forEach((n) => nameFeatures(n).forEach(add));   // EdgeRef
@@ -138,8 +160,8 @@ export function designDeps(f, nameFeatures) {
   const d = new Set();
   const add = (x) => { if (x) d.add(x); };
   const each = (v) => { if (Array.isArray(v)) v.forEach((r) => refDeps(r, add, nameFeatures)); else refDeps(v, add, nameFeatures); };
-  for (const k of ['planes', 'points', 'path', 'guide', 'sections', 'rails']) each(f[k]);
-  for (const k of ['face', 'edge', 'upto', 'vertex', 'upto2', 'vertex2', 'neutral', 'pull', 'binormal', 'startFace', 'nutSlot']) each(f[k]);   // startFace: 0.13 MW.6
+  for (const k of ['planes', 'points', 'path', 'guide', 'sections', 'rails', 'centerline']) each(f[k]);
+  for (const k of ['face', 'edge', 'edge2', 'upto', 'vertex', 'upto2', 'vertex2', 'neutral', 'pull', 'binormal', 'startFace', 'nutSlot']) each(f[k]);   // startFace: 0.13 MW.6
   if (f.type === 'plane' || f.type === 'axis' || f.type === 'point') each(f.axis);
   if (f.type === 'revolve' && f.axis && typeof f.axis === 'object') each(f.axis);
   if (f.type === 'sweep' && f.helix) add(f.helix);   // 0.14 MW.536: a Helix as the path
@@ -172,13 +194,21 @@ export function makeReaders(c) {
     if (!p || typeof p !== 'object') throw new Error(tr('model.design_features.ref.a_point_reference_is_missing'));
     if (p.kind === 'sketch' && c.types.get(p.sketch) === 'sketch' && ENT(p.entity)) return { kind: 'sketch', sketch: p.sketch, entity: p.entity };
     if (p.kind === 'vertex' && vec3(p.p)) return { kind: 'vertex', edge: edgeRef(p.edge), p: [...p.p] };
+    if (p.kind === 'center') return { kind: 'center', edge: edgeRef(p.edge) };   // 0.16 MW.1548: the center of a circular edge
     if (p.kind === 'ref' && c.types.get(p.feature) === 'point') return { kind: 'ref', feature: p.feature };
     if (p.kind === 'fixed' && vec3(p.p)) return { kind: 'fixed', p: [...p.p] };
+    if (p.kind === 'mark' && MARK_KINDS.includes(p.mark) && vec3(p.p)) {   // 0.16 MW.1327: a snap mark of Move body (snap-marks.js)
+      const out = { kind: 'mark', mark: p.mark, p: [...p.p] };
+      if (p.mark === 'body') { if (!(Array.isArray(p.bodies) && p.bodies.length && p.bodies.length <= 500 && p.bodies.every((b) => typeof b === 'string' && b.length <= 300 && /^f\d{1,16}(:\d{1,4})?(@f\d{1,16}#\d{1,4}){0,24}$/.test(b) && c.nameFeatures(b).every((x) => c.ids.has(x))))) throw new Error(tr('model.design_features.ref.a_point_reference_is_bad')); out.bodies = [...p.bodies]; }
+      else if (p.mark === 'face' || p.mark === 'onface' || (p.mark === 'onaxis' && p.face)) out.face = faceRef(p.face);
+      else out.edge = edgeRef(p.edge);
+      return out;
+    }
     throw new Error(tr('model.design_features.ref.a_point_reference_is_bad'));
   };
   const pathItem = (it) => {
     if (it && typeof it.sketch === 'string') {
-      if (c.types.get(it.sketch) !== 'sketch') throw new Error(tr('model.design_features.ref.a_path_sketch_is_bad'));
+      if (c.types.get(it.sketch) !== 'sketch' && c.types.get(it.sketch) !== 'sketch3d') throw new Error(tr('model.design_features.ref.a_path_sketch_is_bad'));
       if (it.entities !== undefined && it.entities !== null && !(Array.isArray(it.entities) && it.entities.length <= 500 && it.entities.every(ENT))) throw new Error(tr('model.design_features.ref.a_path_curve_list_is_bad'));
       return { sketch: it.sketch, ...(Array.isArray(it.entities) ? { entities: [...it.entities] } : {}) };
     }
@@ -193,14 +223,14 @@ export function makeReaders(c) {
  * 0.13 MW.6: where an extrude, cut or revolve starts (start-offset.js). Written back only when used, so an old part reads back the same.
  * `revolve` = true: a start from a face is not offered (the profile and its axis stay in one plane).
  */
-export function readStart(f, g, c, revolve = false) {
+export function readStart(f, g, c, revolve = false, open = false) {   // open (MW.1754, a Hole): From a face may wait for its face
   if (f.start === undefined || f.start === null || f.start === 'sketch') return;
   const bad = (key) => new Error(tr(key, { name: g.name }));
   if (!(f.start === 'offset' || (f.start === 'face' && !revolve))) throw bad('model.file.bad.the_start');
   if (!(typeof f.startOffset === 'number' && Number.isFinite(f.startOffset) && Math.abs(f.startOffset) <= 1e6) && f.startOffset !== undefined) throw bad('model.file.bad.the_start_offset');
   g.start = f.start;
   if (f.start === 'offset') g.startOffset = f.startOffset ?? 0;
-  else {
+  else if (!open || (f.startFace !== undefined && f.startFace !== null)) {
     try { g.startFace = c.readPlane(f.startFace, c.ids, c.types); } catch (e) { throw new Error(tr('model.file.in.its_start_face', { name: g.name, problem: e.message.replace(/\.$/, '') })); }
   }
 }
@@ -240,11 +270,14 @@ export function readDesign(f, g, c) {
       need(PLANE_MODES.includes(f.mode), 'model.file.bad.the_plane_type');
       need(num(f.d ?? 0), 'model.file.bad.the_distance'); need(num(f.angle ?? 0, -360, 360), 'model.file.bad.the_angle');
       Object.assign(g, { mode: f.mode, planes: planes(2), d: f.d ?? 0, angle: f.angle ?? 0, axis: opt(f.axis, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_axis'),
-        points: points(3), face: opt(f.face, R.faceRef, 'model.file.in.its_face'), edge: opt(f.edge, R.edgeRef, 'model.file.in.its_edge'), flip: f.flip === true });
+        points: points(f.mode === 'fit' ? FIT_MAX : 3), face: opt(f.face, R.faceRef, 'model.file.in.its_face'), edge: opt(f.edge, R.edgeRef, 'model.file.in.its_edge'), flip: f.flip === true });
+      if (f.mode === 'fit' && f.toward !== undefined) { need(vec3(f.toward), 'model.file.bad.the_coordinates'); g.toward = [...f.toward]; }
       return true;
     case 'axis':
       need(AXIS_MODES.includes(f.mode), 'model.file.bad.the_axis_type');
       Object.assign(g, { mode: f.mode, planes: planes(2), points: points(2), face: opt(f.face, R.faceRef, 'model.file.in.its_face'), edge: opt(f.edge, R.edgeRef, 'model.file.in.its_edge') });
+      if (f.axis !== undefined && f.axis !== null) g.axis = opt(f.axis, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_axis');   // MW.1246: Parallel through a point
+      if (f.mode === 'fixed') { need(vec3(f.o) && vec3(f.d) && Math.hypot(...f.d) > 1e-9, 'model.file.bad.the_coordinates'); g.o = [...f.o]; g.d = [...f.d]; }   // 0.16 MW.1489
       return true;
     case 'point':
       need(POINT_MODES.includes(f.mode), 'model.file.bad.the_point_type'); need(f.p === undefined || vec3(f.p), 'model.file.bad.the_coordinates');
@@ -254,6 +287,8 @@ export function readDesign(f, g, c) {
       if (f.axis !== undefined && f.axis !== null) g.axis = opt(f.axis, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_axis');
       if (f.face !== undefined && f.face !== null) g.face = opt(f.face, R.faceRef, 'model.file.in.its_face');
       if (f.flip === true) g.flip = true;
+      if (f.mode === 'share') { need(f.along === undefined || num(f.along, 0, 1e6), 'model.file.bad.the_distance'); g.along = f.along ?? 0.5; if (f.byLength === true) g.byLength = true; }   // 0.17 ORS4.25
+      if (f.mode === 'edges') g.edge2 = opt(f.edge2, R.edgeRef, 'model.file.in.its_edge');
       if (f.mode === 'mass' && f.body !== undefined && f.body !== null) {   // 0.15 MW.723: one body; absent = the whole part
         need(goodBody(f.body) && bodyFeatures(f.body).every((x) => c.ids.has(x)), 'model.file.bad.its_body_list');
         g.body = f.body;
@@ -268,7 +303,16 @@ export function readDesign(f, g, c) {
       Object.assign(g, { sketch: f.sketch, path: wrap(() => R.list(f.path, (it) => (it && typeof it.curve === 'string' ? readCurveItem(it) : R.pathItem(it)), 200, 'model.file.list.the_path'), 'model.file.in.its_path'), op: f.op, orient: f.orient,
         binormal: opt(f.binormal, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_direction'), guide: opt(f.guide, (v) => R.list(v, R.pathItem, 200, 'model.file.list.the_guide'), 'model.file.in.its_guide'), scale: f.scale ?? 1 });
       if (f.twist) g.twist = f.twist;   // written only when used
+      need(f.taper === undefined || num(f.taper, -89, 89), 'model.file.bad.the_taper_angle');
+      if (f.taper) g.taper = f.taper;   // 0.16 MW.1263: written only when used
       if (f.helix) g.helix = f.helix;   // 0.14 MW.536: written only when used
+      need(f.profileAt === undefined || f.profileAt === 'drawn' || f.profileAt === 'start', 'model.file.bad.the_orientation');
+      need(f.profileTurn === undefined || num(f.profileTurn, -360, 360), 'model.file.bad.the_twist');
+      if (f.profileAt === 'start') g.profileAt = 'start';   // MW.1662: written only when used
+      if (f.profileAt === 'start' && f.profileTurn) g.profileTurn = f.profileTurn;
+      return true;
+    case 'toolgroove':   // MW.1530
+      readToolGroove(f, g, { need, readPath: (v) => wrap(() => R.list(v, (it) => (it && typeof it.curve === 'string' ? readCurveItem(it) : R.pathItem(it)), 200, 'model.file.list.the_path'), 'model.file.in.its_path') });
       return true;
     case 'pipe':   // 0.14 MW.243
       need(OPS.includes(f.op), 'model.file.bad.the_operation'); need(num(f.d, 1e-6, 1e6), 'model.file.bad.the_pipe_diameter');
@@ -278,37 +322,77 @@ export function readDesign(f, g, c) {
     case 'loft':
       need(OPS.includes(f.op), 'model.file.bad.the_operation');
       g.sections = wrap(() => R.list(f.sections, (s) => {
-        if (s && typeof s.sketch === 'string') { if (c.types.get(s.sketch) !== 'sketch') throw new Error(tr('model.design_features.ref.a_section_sketch_is_bad')); return { sketch: s.sketch }; }
-        if (s && s.face) return { face: R.faceRef(s.face) };
+        if (s && typeof s.sketch === 'string') {
+          const kind = c.types.get(s.sketch), through = readThrough(s);
+          if (kind !== 'sketch' && kind !== 'sketch3d') throw new Error(tr('model.design_features.ref.a_section_sketch_is_bad'));
+          // MW.1716: a 3D sketch may name the curves of one loop
+          if (s.entities === undefined || kind === 'sketch') return { sketch: s.sketch, ...through };
+          if (!Array.isArray(s.entities) || !s.entities.length || s.entities.length > 2000 || !s.entities.every(ENT)) throw new Error(tr('model.design_features.ref.a_section_is_bad'));
+          return { sketch: s.sketch, entities: [...new Set(s.entities)], ...through };
+        }
+        if (s && s.face) return { face: R.faceRef(s.face), ...readThrough(s) };
         if (s && s.point) return { point: R.pointRef(s.point) };
         throw new Error(tr('model.design_features.ref.a_section_is_bad'));
       }, 100, 'model.file.list.the_section_list'), 'model.file.in.its_sections');
       Object.assign(g, { op: f.op, ruled: f.ruled === true });
+      need(f.closed === undefined || typeof f.closed === 'boolean', 'model.file.bad.the_loft_end');
+      if (f.closed === true) g.closed = true;   // MW.1662: written only when used
       if (f.rails !== undefined && f.rails !== null) { const r = wrap(() => R.list(f.rails, R.pathItem, 200, 'model.file.list.the_rail_list'), 'model.file.in.its_guide_rails'); if (r.length) g.rails = r; }
+      if (f.centerline !== undefined && f.centerline !== null) {   // MW.1519: the sections follow it (loft-center.js)
+        const r = wrap(() => R.list(f.centerline, (it) => { const item = R.pathItem(it); if (!item.sketch) throw new Error(tr('model.design_features.ref.a_path_piece_is_bad')); return item; }, 200, 'model.file.list.the_centerline'), 'model.file.in.its_centerline');
+        if (r.length) g.centerline = r;
+      }
       for (const k of ['startCond', 'endCond']) {   // how the loft leaves its first and last section (loft-guided.js)
         const c = f[k];
         if (c === undefined || c === null) continue;
-        need(c.kind === 'square' || c.kind === 'tangent', 'model.file.bad.the_loft_end');
+        need(c.kind === 'square' || c.kind === 'tangent' || c.kind === 'curvature', 'model.file.bad.the_loft_end');
         need(num(c.strength ?? 1, 0.05, 10), 'model.file.bad.the_loft_end');
         g[k] = { kind: c.kind, strength: c.strength ?? 1 };
       }
+      if (f.holes !== undefined && f.holes !== null) {   // MW.1771: per opening, which loop of each section (loft-openings.js); absent = paired by position
+        need(Array.isArray(f.holes) && f.holes.length <= 500 && f.holes.every((o) => Array.isArray(o) && o.length <= 100 && o.every((i) => Number.isInteger(i) && i >= 0 && i < 500)), 'model.design_features.ref.a_section_is_bad');
+        if (f.holes.length) g.holes = f.holes.map((o) => o.slice());
+      }
       if (f.railTol !== undefined) { need(num(f.railTol, 1e-7, 10), 'model.file.bad.the_rail_tolerance'); g.railTol = f.railTol; }
+      if (f.match !== undefined && f.match !== null) {   // MW.1770: matching points, one entry per section (loft-match.js)
+        need(Array.isArray(f.match) && f.match.length <= 200, 'model.file.bad.the_loft_match');
+        const lines = f.match.map((line) => {
+          need(Array.isArray(line) && line.length === g.sections.length, 'model.file.bad.the_loft_match');
+          return line.map((e, k) => {
+            if (e === null) return null;   // no point yet (a section added later): the build names it
+            need(e && !g.sections[k].point, 'model.file.bad.the_loft_match');
+            const index = e.corner !== undefined ? e.corner : e.side;
+            need(Number.isInteger(index) && index >= 0 && index < 100000, 'model.file.bad.the_loft_match');
+            if (e.corner !== undefined) return { corner: e.corner };
+            need(num(e.t, 0, 1), 'model.file.bad.the_loft_match');
+            return { side: e.side, t: e.t };
+          });
+        });
+        if (lines.length) g.match = lines;
+      }
       return true;
     case 'draft':
       need(num(f.angle, -89, 89), 'model.file.bad.the_angle');
       Object.assign(g, { faces: wrap(() => R.list(f.faces, R.faceRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces'), neutral: wrap(() => c.readPlane(f.neutral, c.ids, c.types), 'model.file.in.its_neutral_plane'),
-        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle, ...(f.chain === true ? { chain: true } : {}) });   // 0.14 MW.355: chain = Tangent chain
+        pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle, ...(f.chain === true ? { chain: true } : {}), ...(f.all === true ? { all: true } : {}) });   // 0.14 MW.355: chain = Tangent chain
+      if (f.angle2 !== undefined) { need(num(f.angle2, -89, 89), 'model.file.bad.the_angle'); g.angle2 = f.angle2; }   // MW.1773: the other side's own angle
+      if (f.kind === 'fixed' || f.kind === 'parting' || f.kind === 'move') {   // MW.1652: about fixed edges or a parting line; MW.1773: move = the far edges stay; absent = about the neutral plane
+        g.kind = f.kind;
+        g.edges = wrap(() => R.list(f.edges || [], R.edgeRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces');
+        if (f.kind !== 'fixed') g.sides = f.sides === 'one' || f.sides === 'other' ? f.sides : 'both';
+      }
       return true;
     case 'extrude': {
       need(f.offset === undefined || num(f.offset, -1e6, 1e6), 'model.file.bad.the_offset'); need(f.depth2 === undefined || num(f.depth2, 1e-6, 1e6), 'model.file.bad.the_second_depth');
       need(f.taper === undefined || num(f.taper, -89, 89), 'model.file.bad.the_taper_angle');
       need(f.taper2 === undefined || f.taper2 === null || num(f.taper2, -89, 89), 'model.file.bad.the_taper_angle');   // 0.14 MW.341: the second direction's taper
       need(f.twist === undefined || num(f.twist, -3600, 3600), 'model.file.bad.the_twist');   // 0.14 MW.226
+      need(f.taperEdges === undefined || (Array.isArray(f.taperEdges) && f.taperEdges.length <= 500 && f.taperEdges.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 64)), 'model.file.bad.the_taper_edges');   // the sketch curves whose walls lean
       need(f.depthSq === undefined || typeof f.depthSq === 'boolean', 'model.file.bad.the_direction');   // 0.14 MW.549
       need(f.regions === undefined || f.regions === null || (Array.isArray(f.regions) && f.regions.length <= 200 && f.regions.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => num(v)))), 'model.file.bad.the_picked_regions');
       const extra = { upto: opt(f.upto, (p) => c.readPlane(p, c.ids, c.types), 'model.file.in.the_face_it_goes_up_to'), vertex: opt(f.vertex, R.pointRef, 'model.file.in.its_vertex'),
         offset: f.offset ?? 0, two: f.two === true, depth2: f.depth2 ?? 10, taper: f.taper ?? 0, taper2: f.taper2 ?? null, regions: Array.isArray(f.regions) ? f.regions.map((p) => [...p]) : null, twist: f.twist ?? 0,
-        dir: opt(f.dir, (a) => (a && a.kind === 'normal' ? { kind: 'normal', ...(a.face ? { face: R.faceRef(a.face) } : {}) } : a && a.kind === 'points' ? { kind: 'points', ...(a.a ? { a: R.pointRef(a.a) } : {}), ...(a.b ? { b: R.pointRef(a.b) } : {}) } : c.readDir(a, c.ids, c.types)), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false };   // 0.14 MW.549; 0.16 MW.1191: normal to a face, through two points
+        dir: opt(f.dir, (a) => (a && a.kind === 'normal' ? { kind: 'normal', ...(a.face ? { face: R.faceRef(a.face) } : {}) } : a && a.kind === 'points' ? { kind: 'points', ...(a.a ? { a: R.pointRef(a.a) } : {}), ...(a.b ? { b: R.pointRef(a.b) } : {}) } : c.readDir(a, c.ids, c.types)), 'model.file.in.its_direction'), depthSq: f.dir ? f.depthSq === true : false, taperEdges: [...new Set(f.taperEdges || [])] };   // 0.14 MW.549; 0.16 MW.1191: normal to a face, through two points
       // only written back when used, so an old part reads back byte-for-byte the same
       for (const [k, v] of Object.entries(extra)) if (JSON.stringify(v) !== JSON.stringify(EXTRUDE_EXTRA[k])) g[k] = v;
       readStart(f, g, c);
@@ -321,11 +405,14 @@ export function readDesign(f, g, c) {
       if (f.kind === 'csink' || f.kind === 'tapped' || f.csinkD !== undefined || f.size !== undefined) Object.assign(g, { csinkD: f.csinkD ?? 12, csinkAngle: f.csinkAngle ?? 90, size: f.size ?? 'M6', threadDepth: f.threadDepth ?? null });
       readHoleScrew(f, g, need, c);
       readHoleShape(f, g, need);   // 0.15 MW.649: the Print shape
+      readStart(f, g, c, false, true);   // MW.1754
       return true;
     }
     case 'chamfer':
       need(f.mode === undefined || ['equal', 'two', 'angle', 'corner'].includes(f.mode), 'model.file.bad.the_chamfer_type'); need(f.d2 === undefined || num(f.d2, 1e-6, 1e5), 'model.file.bad.the_second_distance');
       need(f.angle === undefined || num(f.angle, 1e-3, 89.999), 'model.file.bad.the_angle');
+      need(f.cornerCut === undefined || ['flat', 'miter'].includes(f.cornerCut), 'model.file.bad.the_chamfer_type');
+      if (f.cornerCut && f.mode !== 'corner') g.cornerCut = f.cornerCut;   // MW.1623: where three or more edges meet
       if (f.mode === 'corner') {   // MW.769: one distance, or three (d, d2, d3)
         g.mode = 'corner';
         need(f.three === undefined || typeof f.three === 'boolean', 'model.file.bad.the_chamfer_type');
@@ -378,7 +465,7 @@ function readHoleScrew(f, g, need, c) {
   need(!opt(f.typed) || (Array.isArray(f.typed) && f.typed.length <= SCREW_FIELDS.length && f.typed.every((k) => SCREW_FIELDS.includes(k))), 'model.file.bad.the_typed_sizes');
   need(!opt(f.gap) || num(f.gap, 0, 5), 'model.file.bad.the_nut_gap');
   need(!opt(f.taper) || num(f.taper, -45, 45), 'model.file.bad.the_taper');   // 0.14 MW.340: a simple hole narrowing (+) or widening (−) with depth
-  if (opt(f.taper) && f.taper !== 0 && g.kind === 'simple') g.taper = f.taper;
+  if (opt(f.taper) && f.taper !== 0 && (g.kind === 'simple' || g.kind === 'tapped')) g.taper = f.taper;   // 0.17 MW.1173: tapped too
   need(!opt(f.turn) || num(f.turn, -360, 360), 'model.file.bad.the_nut_turn');
   need(!opt(f.nutAF) || num(f.nutAF, 1e-6, 1e6), 'model.file.bad.the_nut_width');
   need(!opt(f.nutDepth) || num(f.nutDepth, 1e-6, 1e6), 'model.file.bad.the_nut_depth');
@@ -389,6 +476,7 @@ function readHoleScrew(f, g, need, c) {
   if (!opt(f.screw)) return;
   g.screw = f.screw; g.fit = f.fit || 'normal';
   if (f.typed?.length) g.typed = [...new Set(f.typed)];
+  if (f.clearFrom === 'table') g.clearFrom = 'table';   // 0.17 MW.1173: before applyScrew; absent = our rule
   applyScrew(g);
 }
 
@@ -406,6 +494,7 @@ export function filletRadiusForWidth(w, alpha, n = 1) {
   if (!(alpha <= FILLET_WIDTH_MAX_ANGLE + 1e-9)) throw new Error(tr('model.fillet.width_flat', { n }));
   return w / (2 * Math.cos(alpha / 2));
 }
+export const usesCornerCut = (part) => part.features.some((f) => f.type === 'chamfer' && f.cornerCut !== undefined && f.mode !== 'corner');   // MW.1623
 export const usesCornerChamfer = (part) => part.features.some((f) => f.type === 'chamfer' && f.mode === 'corner');   // MW.769
 export const usesFullRound = (part) => part.features.some((f) => f.type === 'fillet' && Array.isArray(f.full));   // MW.891
 export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'fillet' && f.by === 'width');
@@ -414,6 +503,7 @@ export const usesFilletWidth = (part) => part.features.some((f) => f.type === 'f
 /** 0.14 MW.549: an extrude or cut along a line (an older reader would build it square to the sketch). */
 export const usesExtrudeDir = (part) => part.features.some((f) => f.type === 'extrude' && !!f.dir);
 /** 0.16 MW.1191: a direction normal to a face or through two points (an older reader would not find the line and fail the step). */
+export const usesTaperEdges = (part) => part.features.some((f) => f.type === 'extrude' && !!f.taperEdges?.length);   // a taper on picked edges only
 export const usesExtrudeDirTaken = (part) => part.features.some((f) => f.type === 'extrude' && (f.dir?.kind === 'normal' || f.dir?.kind === 'points'));
 /** 0.14 MW.536: a sweep whose path is a Helix feature (an older reader would not know the field and build the sweep along nothing). */
 export const usesSweepCurve = (part) => part.features.some((f) => f.type === 'sweep' && (f.path || []).some((it) => typeof it.curve === 'string'));   // 0.16 MW.943

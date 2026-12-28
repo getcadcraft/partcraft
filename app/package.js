@@ -14,10 +14,12 @@
  *       choices = { keys: Set of entry keys, name: the zip's file name, date: Date, version }
  *   contentsText({ name, date, version, author, files, missing }) → CONTENTS.txt
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import * as P from './part.js';
 import * as G from './gdt.js';
 import { zipStored, stlBinary, threeMf } from './export.js';
 import { assemblyMesh, assembly3mf } from './asm-drawing.js';
+import { exportCopies } from './asm-out.js';   // MW.1479: As saved view (the neutral copies; the design files stay whole)
 import { mountAsmDrawing } from './asm-drawing-ui.js';
 import { meshViews, composeSheets, partHoles, toPdf, addReferenceLines } from './drawing.js';
 import { withFaces } from './drawing-views.js';
@@ -64,16 +66,16 @@ function partText(raw) {
 
 const solid = (regen) => { if (!regen?.mesh?.indices?.length) throw new Error(t('app.export.no_solid')); return regen; };
 
-async function partPdf(part, pid, env) {
+export async function partPdf(part, pid, env) {   // MW.1788: the quote package prints the same drawing
   const regen = solid(await env.regen(pid)), d = part.drawing;
   let data;
   if (env.exactViews) data = await env.exactViews(part, { section: d.section, views: withFaces(d, regen.faces).views, breakouts: d.breakouts }, regen);
-  else data = { ...addReferenceLines(meshViews(shownMesh(part, regen, { hidden: false }), { M: env.M, section: d.section, drawing: d, faces: regen.faces }), referenceMesh(part, regen)), threads: threadNotes(regen.threads) };   // MW.248
+  else data = { ...addReferenceLines(meshViews(shownMesh(part, regen, { hidden: false }), { M: env.M, section: d.section, drawing: d, faces: regen.faces, faceBody: regen.faceBody }), referenceMesh(part, regen), d, regen.faceBody), threads: threadNotes(regen.threads) };   // MW.248
   if ((d.views || []).some((v) => v.type === 'flat')) {
     try { data.flat = await (env.flat ? env.flat(part, regen) : flatFromRegen(part, regen)); } catch (e) { data.flat = null; data.flatError = e?.message || String(e); }
   }
   const holes = partHoles(part, regen);
-  const sheets = composeSheets(data, { name: part.name, drawing: d, annotate: G.annotationGeometry, material: part.material?.name, holes, model: dimModel(part, regen, holes) });
+  const sheets = composeSheets(data, { name: part.name, drawing: d, annotate: G.annotateWith(part), material: part.material?.name, holes, model: dimModel(part, regen, holes) });
   return (await toPdf(sheets)).bytes;
 }
 
@@ -83,7 +85,7 @@ async function asmPdf(asm, env) {
   const session = mountAsmDrawing({ asm, asmBuilds: builds, asmPlace: { world: env.world }, M: env.M }, {});
   if (!session.ready()) throw new Error(t('app.export.no_solid'));
   const d = asm.drawing, data = session.views(d);
-  const sheets = composeSheets(data, { name: asm.name, drawing: d, annotate: G.annotationGeometry, material: '', holes: null, model: null, asm: session.info(d) });
+  const sheets = composeSheets(data, { name: asm.name, drawing: d, annotate: G.annotateWith(asm), material: '', holes: null, model: null, asm: session.info(d) });
   return (await toPdf(sheets)).bytes;
 }
 
@@ -114,27 +116,33 @@ export function packageList(doc) {
 
   // neutral copies: the whole thing as Export writes it, and for an assembly each part too
   const meshOf = async (pid, env) => { const r = solid(await env.regen(pid)); return pid === null ? shownMesh(doc.part, r) : shownMesh(asm.parts[pid].part, r, { hidden: false }); };   // MW.248: reference bodies stay out
+  const held = asm ? exportCopies(asm) : null;
   const whole = async (env) => {
     const builds = new Map();
     for (const pid of Object.keys(asm.parts)) { const r = solid(await env.regen(pid)); builds.set(pid, { ...r, mesh: shownMesh(asm.parts[pid].part, r, { hidden: false }) }); }
-    const s = env.split?.(asm, builds) || { a: asm, builds };   // MW.782: a copy an assembly cut changes is a part of its own
+    const s = env.split?.(held, builds) || { a: held, builds };   // MW.782: a copy an assembly cut changes is a part of its own
     return { builds: s.builds, parts: s.a.parts, items: s.a.instances.map((i) => ({ pid: i.part, name: i.name, matrix: env.world.get(i.id), mesh: s.builds.get(i.part).mesh })) };
   };
   if (asm) {
-    add('stl:whole', 'stl', 'neutral/', base, '.stl', asm.name || base, async (env) => stlBinary(assemblyMesh((await whole(env)).items), base));
+    add('stl:whole', 'stl', 'neutral/', base, '.stl', asm.name || base, async (env) => stlBinary(assemblyMesh((await whole(env)).items), base, { unit: meshUnitPref.get() }));
     add('3mf:whole', '3mf', 'neutral/', base, '.3mf', asm.name || base, async (env) => {
       const w = await whole(env);
-      return assembly3mf(asm.name, new Map(Object.entries(w.parts).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh }])), w.items);
+      const { seeThroughMesh } = await import('./export-mesh.js'), { asmAsOne } = await import('./print-colors-choice.js');   // MW.1761
+      return assembly3mf(asm.name, new Map(Object.entries(w.parts).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh, see: seeThroughMesh(p.part, w.builds.get(pid), w.builds.get(pid).mesh) }])), w.items, null, null, meshUnitPref.get(), { one: asmAsOne() });
     });
     add('step:whole', 'step', 'neutral/', base, '.step', asm.name || base, async (env) => {
       if (!env.asmStep) throw new Error(t('mw224.why.asm_step'));
       return env.asmStep();
     });
   }
-  for (const q of asm ? list : [{ pid: null, name: doc.part.name || base, stem: base }]) {
+  for (const q of asm ? list.filter((x) => held.parts[x.pid]) : [{ pid: null, name: doc.part.name || base, stem: base }]) {
     const dir = asm ? 'neutral/parts/' : 'neutral/', k = q.pid ?? 'part';
-    add('stl:' + k, 'stl', dir, q.stem, '.stl', q.name, async (env) => stlBinary(await meshOf(q.pid, env), q.stem));
-    add('3mf:' + k, '3mf', dir, q.stem, '.3mf', q.name, async (env) => threeMf(await meshOf(q.pid, env), q.stem));
+    add('stl:' + k, 'stl', dir, q.stem, '.stl', q.name, async (env) => stlBinary(await meshOf(q.pid, env), q.stem, { unit: meshUnitPref.get() }));
+    add('3mf:' + k, '3mf', dir, q.stem, '.3mf', q.name, async (env) => {   // MW.1359: with the part's support marks and kept slicer settings
+      const mesh = await meshOf(q.pid, env), own = (await import('./threemf-part.js')).part3mf(q.pid === null ? doc.part : asm.parts[q.pid].part, await env.regen(q.pid), mesh);
+      const { threeMfBodies } = await import('./export-mesh.js'), { modeEntries } = await import('./print-objects.js'), regen = await env.regen(q.pid), part = q.pid === null ? doc.part : asm.parts[q.pid].part;   // 0.16 MW.1714: an object per body
+      return threeMf(own.mesh, q.stem, { ...own.options(), objects: modeEntries(threeMfBodies(part, regen, own.mesh, q.stem), part.printObjects, q.stem), unit: meshUnitPref.get() });
+    });
     add('step:' + k, 'step', dir, q.stem, '.step', q.name, (env) => env.step(q.pid));
   }
   return { entries, missing };

@@ -5,14 +5,17 @@
  * views, several sheets, first angle and upright paper. The model is drawing-model.js; every change here is one undo step
  * through commitDrawing. mountDrawingViews(h) is called once by drawing-export-ui.js with what it already has.
  */
+import { sheetEndRows } from './drawing-ends-ui.js';   // MW.1725
+import { words as tw } from './drive-sizes.js';   // MW.1580: English here until the language files hold the keys
 import * as DU from './drawing-units.js';   // MW.256
 import * as M from './drawing-model.js';
 import { duplicateSheet } from './drawing-sheet-copy.js';   // MW.737
 import { listViews, findView } from './named-views.js';   // MW.737: saved views as view orientations
 const FONT_KEYS = M.FONT_KEYS;
-import { composeSheets, sheetLabel, scaleLabel, LINE_GROUP_THIN, SCALES_ALL as SCALES } from './drawing.js';
+import { viewHide, composeSheets, sheetLabel, scaleLabel, LINE_GROUP_THIN, SCALES_ALL as SCALES } from './drawing.js';
 import { wrongSideViews, backPlace } from './drawing-view-side.js';   // MW.897
-import { sectionSight, basisOf, turnFrame, frameFromCamera, PROJ_SIDES } from './drawing-views.js';
+import { sectionSight, basisOf, turnFrame, frameFromCamera, followSaved, PROJ_SIDES } from './drawing-views.js';
+import { exportBodies, bodyLabel } from './bodies.js';   // MW.1272
 import * as G from './gdt.js';   // 0.14 MW.405
 import { forDrawingView } from './part-annotations.js';
 import { forDrawingView as dimsForView } from './part-dimensions.js';   // 0.14 MW.456
@@ -22,6 +25,7 @@ import { snapStep, steppedOk, outlinePoly, windowRound, MAX_STEP_POINTS, MAX_OUT
 import { SHEET_KEYS, SHEET_AUTO, DETAIL_SCALES } from './part.js';
 import { customDims, customKey, CUSTOM_MIN, CUSTOM_MAX } from './drawing-papers.js';   // MW.654
 import { t } from './i18n.js';
+import { ww } from './weld-std-words.js';   // MW.1605
 import { DRAWING_LANGS, loadWords, langName, saveDefaults, readDefaults } from './drawing-lang.js';   // MW.385
 import { el } from './ui-util.js';
 
@@ -97,13 +101,14 @@ export function mountDrawingViews(h) {
   const startRename = (k) => { st().renaming = k; renderProps(); };
   /** A row of the sheet's view list: the name (double click renames), Rename and Select. */
   function viewRow(k, d) {
-    if (ctx.asm) return el('li', { dataset: { viewRow: k } }, el('span', { className: 'grow' }, viewName(k, d)), btn(t('app.btn.select'), () => selectView(k), 'pc-linkbtn'));
+    const n = hiddenCount(k, d), count = n ? el('span', { className: 'pc-muted', dataset: { viewHiddenCount: k } }, tw('mw1580.row_hidden', '{n} hidden', { n })) : null;   // MW.1580
+    if (ctx.asm) return el('li', { dataset: { viewRow: k } }, el('span', { className: 'grow' }, viewName(k, d)), count, btn(t('app.btn.select'), () => selectView(k), 'pc-linkbtn'));
     if (st().renaming === k) return renameRow(k, d);
     const word = el('span', { className: 'grow' }, viewName(k, d));
     word.addEventListener('dblclick', () => startRename(k));
     const again = btn(t('mw829.rename'), () => startRename(k), 'pc-linkbtn');
     again.dataset.viewRename = k;
-    return el('li', { dataset: { viewRow: k } }, word, again, btn(t('app.btn.select'), () => selectView(k), 'pc-linkbtn'));
+    return el('li', { dataset: { viewRow: k } }, word, count, again, btn(t('app.btn.select'), () => selectView(k), 'pc-linkbtn'));
   }
 
   const sheetName = (s, i) => (s.name ? s.name : t('draw.sheet.n', { n: i + 1 }));
@@ -297,7 +302,7 @@ export function mountDrawingViews(h) {
     let made = redraw;
     const sheet = sheetNow(d);
     if (redraw) commitDrawing(t('mw661.undo.region'), (dd) => { const q = defOf(dd, redraw); if (q) M.reshapeDetail(q, region); });
-    else if (!d.detail && !M.addedView(d, parent)) { commitDrawing(t('app.undo.detail_view'), (dd) => { dd.detail = { of: parent, ...def, scale: 2 }; }); made = 'detail'; }
+    else if (!d.detail && !M.addedView(d, parent)) { commitDrawing(t('app.undo.detail_view'), (dd) => { dd.detail = { of: parent, ...def, scale: 2 }; M.setHideBodies(dd, 'detail', M.ownHidden(dd, parent)); }); made = 'detail'; }
     else commitDrawing(t('app.undo.detail_view'), (dd) => { made = M.addView(dd, { type: 'detail', of: parent, ...def, scale: 2 }, sheet); });
     st().redraw = null;
     done(made, t(redraw ? 'mw661.status.reshaped' : 'draw.status.added', { view: viewName(made) }));
@@ -503,10 +508,10 @@ export function mountDrawingViews(h) {
   }
   /** The document whose views are saved by name (View › Views): the part, or the assembly being drawn. */
   const namedViews = () => listViews(ctx.asm ? ctx.asm.asm : ctx.part);
-  /** MW.737: a view looking the way a saved view does (what the saved view hid is not taken). */
+  /** MW.737: a view looking the way a saved view does; MW.1272: it leaves out what that view hides, and follows it unless unticked. */
   function addSaved(savedId) {
     const saved = findView(ctx.asm ? ctx.asm.asm : ctx.part, savedId);
-    if (saved) addFree(frameFromCamera(saved.cam));
+    if (saved) addFree(frameFromCamera(saved.cam), { id: saved.id, follow: true, hide: { bodies: [...(saved.hide?.bodies || [])] } });
   }
   function addStandard(kind) {
     const sheet = sheetNow();
@@ -519,10 +524,10 @@ export function mountDrawingViews(h) {
   /** The way the 3D view looks now, as a view's frame. */
   const cameraFrame = () => frameFromCamera(ctx.view.camState());
   const addFrom3d = () => addFree(cameraFrame());
-  function addFree(frame) {
+  function addFree(frame, saved = null) {
     const sheet = sheetNow();
     let made = null;
-    commitDrawing(t('draw.undo.add_view'), (d) => { made = M.addView(d, { type: 'standard', std: 'free', frame }, sheet); }, { refetch: true });
+    commitDrawing(t('draw.undo.add_view'), (d) => { made = M.addView(d, { type: 'standard', std: 'free', frame }, sheet); if (saved) M.setLayout(d, made, { saved }); }, { refetch: true });
     done(made, t('draw.status.added', { view: viewName(made) }));
     placeOnGrid(made);
   }
@@ -562,7 +567,7 @@ export function mountDrawingViews(h) {
   }
 
   function addFlat() {
-    if (!ctx.part.features.some((f) => f.type === 'sheetbase' || f.type === 'sheetconvert')) { status(t('draw.err.no_sheet_metal')); return; }   // ORS4.3: or a converted solid
+    if (!ctx.part.features.some((f) => f.type === 'sheetbase' || f.type === 'sheetloft' || f.type === 'sheetconvert' || (f.type === 'sheetroll' && f.t !== undefined))) { status(t('draw.err.no_sheet_metal')); return; }   // ORS4.3: or a converted solid
     addStandard('flat');
   }
   function addSheet() {
@@ -662,6 +667,27 @@ export function mountDrawingViews(h) {
       field(t('draw.panel.size_unit'), named('custom-unit', selectInput([['mm', 'mm'], ['in', 'in']], unit, (v) => { customUnit = v; renderProps(); })))];
   }
 
+  /** MW.1253: the four margins of the sheet shown, in the drawing's inches or in millimeters. */
+  function marginRows(d, s, sh, id) {
+    const inch = DU.isInch(DU.plain(d.units)), per = inch ? 25.4 : 1, unit = inch ? 'in' : 'mm';
+    const own = !!d.border && sh?.ownBorder === 'drawn', now = M.frameBox(s, sh?.w || 420, sh?.h || 297);
+    const wide = 'grid-column:1 / -1';
+    const box = (k) => {
+      const shown = String(Number((now[k] / per).toFixed(4)));
+      const input = el('input', { type: 'number', className: 'pc-input', min: 0, step: 'any', inputMode: 'decimal', value: own ? String(Number((M.BUILT_MARGIN / per).toFixed(4))) : shown, disabled: own || undefined, 'aria-label': t('mw1253.margins.' + k + '_aria') });
+      input.addEventListener('change', () => {
+        const v = input.value.trim() === '' || input.validity.badInput ? NaN : Number(input.value) * per;
+        if (!(v >= 0 && Number.isFinite(v))) { status(t('mw1253.margins.number')); renderProps(); return; }
+        const next = { l: now.l, r: now.r, t: now.t, b: now.b, [k]: Math.round(v * 1e6) / 1e6 };
+        if (!M.marginsFit(next, sh?.w || 420, sh?.h || 297)) { status(t('mw1253.margins.range')); renderProps(); return; }
+        commitDrawing(t('mw1253.margins.undo'), (dd) => M.setSheet(dd, id, { margins: M.readMargins(next) || null }));
+      });
+      return field(t('mw1253.margins.' + k, { unit }), named('margin-' + k, input));
+    };
+    return [el('p', { className: 'pc-note', style: wide }, el('b', {}, t('mw1253.margins.head'))), ...M.MARGIN_KEYS.map(box),
+      el('p', { className: 'pc-note', style: wide, dataset: { marginsNote: '1' } }, t(own ? 'mw1253.margins.own' : s.margins && !now.own ? 'mw1253.margins.no_fit' : 'mw1253.margins.note'))];
+  }
+
   /** The sheet being shown, the sheet list and the drawing-wide choices. */
   function sheetPanel(d) {
     const sheets = M.sheetsOf(d), id = sheetNow(d), s = sheets.find((q) => q.id === id), i = sheets.indexOf(s);
@@ -679,6 +705,8 @@ export function mountDrawingViews(h) {
         for (const k of Object.keys(dd.layout || {})) M.setLayout(dd, k, { at: null });
       })))),
     ];
+    rows.push(...marginRows(d, s, sh, id));   // MW.1253
+    rows.push(...sheetEndRows(s, { field, selectInput }, set));   // MW.1725
     // MW.737: the snap grid of the drawing
     const step = M.gridStep(d);
     const setGrid = (v) => commitDrawing(t('mw737.grid.undo'), (dd) => { if (v) dd.grid = { step: v }; else delete dd.grid; });
@@ -707,6 +735,12 @@ export function mountDrawingViews(h) {
       });
       status(t(v === 'asme' ? 'draw.settings.filled_asme' : 'draw.settings.filled_iso'));
     }))));
+    // MW.1605: the welding symbol standard is the design's (part or assembly), not the drawing's
+    const weldSelect = named('weld-standard', selectInput([['', ww('mw1605.none')], ['iso', ww('mw1605.iso')], ['aws', ww('mw1605.aws')]], ctx.part.weldStandard || '', (v) => commitDrawing(ww('mw1605.undo'), () => { if (v) ctx.part.weldStandard = v; else delete ctx.part.weldStandard; })));
+    const inFile = !!(ctx.asm && ctx.drawingFileOpen?.());
+    if (inFile) weldSelect.disabled = true;
+    rows.push(field(ww('mw1605.label'), weldSelect));
+    rows.push(el('p', { className: 'pc-note', style: wide, dataset: { weldStandardHint: '1' } }, ww(inFile ? 'mw1605.hint_file' : 'mw1605.hint')));
     const mix = (name, label, choices, value, patch) => rows.push(field(t(label), named(name, selectInput(choices, value, (v) => commitDrawing(t('draw.settings.undo'), (dd) => patch(dd, v))))));
     const asme = d.standard === 'asme';
     mix('dim-text', 'draw.settings.dim_text', [['aligned', t('draw.settings.dim_text_aligned')], ['level', t('draw.settings.dim_text_level')]], d.dimText || (asme ? 'level' : 'aligned'),
@@ -764,6 +798,108 @@ export function mountDrawingViews(h) {
         status(t('draw.status.sheet_deleted', { n: moved }));
       }, 'pc-btn btn-line btn-danger btn-xs-cc is-danger')) : null);
     return el('div', { dataset: { drawSheets: String(sheets.length) } }, grid(...rows), actions);
+  }
+
+  /** MW.1272: "Follow this saved view", for a view added from a view saved by name. */
+  function savedRows(id, saved) {
+    const doc = () => (ctx.asm ? ctx.asm.asm : ctx.part);
+    const found = !saved.gone && findView(doc(), saved.id);
+    const wide = 'grid-column:1 / -1';
+    if (!found) return [el('p', { className: 'pc-note', style: wide, dataset: { savedGone: id } }, t('mw1272.saved.gone'))];
+    const box = check(t('mw1272.saved.follow'), !!saved.follow, (on) => commitDrawing(t('mw1272.saved.undo'), (dd) => {
+      M.setLayout(dd, id, { saved: { ...M.layoutOf(dd, id).saved, follow: on } });
+      if (on) followSaved(dd, found, [id]);
+    }, { refetch: true }));
+    box.dataset.savedFollow = id;
+    box.style.gridColumn = '1 / -1';
+    return [box, el('p', { className: 'pc-note', style: wide }, t('mw1272.saved.note', { name: found.name }))];
+  }
+
+  /**
+   * MW.1272: the bodies of view `id`: a part's bodies, or an assembly's parts. MW.1580: all of them, each with `off`
+   * ('' shown, 'own' its eye is closed, 'saved' the view's saved view hides it).
+   */
+  function bodiesForView(id, d) {
+    const hide = viewHide(d, id), own = new Set(M.ownHidden(d, id));
+    const off = (b) => (own.has(b) ? 'own' : hide.has(b) ? 'saved' : '');
+    if (ctx.asm) {
+      // MW.1479: one row for each placed copy, a copy inside a sub-assembly under its name
+      const a = ctx.asm.asm, within = (i) => (i.sub ? (a.subs || []).find((g) => g.id === i.sub)?.name : '');
+      return a.instances.filter((i) => !i.out).map((i) => ({ id: i.id, part: i.part, off: off(i.id), name: (within(i) ? within(i) + ' / ' : '') + (i.name || a.parts[i.part]?.name || i.id) }));
+    }
+    const list = exportBodies(ctx.part, ctx.regen, { hidden: false }).kept.map((b) => ({ id: b.id, off: off(b.id), name: bodyLabel(ctx.part, b.id) }));
+    // a part the kernel keeps as one solid: one row, whose eye cannot close
+    return list.length || !ctx.regen?.mesh?.indices?.length ? list : [{ id: '', whole: true, off: '', name: ctx.part.name }];
+  }
+  /** MW.1580: how many of its bodies view `id` leaves out. */
+  const hiddenCount = (id, d) => (viewHide(d, id).size ? bodiesForView(id, d).filter((b) => b.off).length : 0);
+  function setEye(id, body, closed) {
+    commitDrawing((closed ? tw('mw1580.eye.hide_undo', 'Hide body in view') : tw('mw1580.eye.show_undo', 'Show body in view')), (dd) => {
+      const rest = M.ownHidden(dd, id).filter((x) => x !== body);
+      M.setHideBodies(dd, id, closed ? [...rest, body] : rest);
+    }, { refetch: true });
+  }
+  /** MW.1580: the eye of one row. The last shown body's eye cannot be closed. */
+  function eyeButton(id, b, last) {
+    const off = !!b.off, why = b.off === 'saved' ? tw('mw1580.eye.saved', 'Hidden by the saved view') : !off && last ? tw('mw1580.eye.last', 'A view needs one body.') : '';
+    const said = off ? tw('mw1580.eye.show', 'Show {body} in this view', { body: b.name }) : tw('mw1580.eye.hide', 'Hide {body} in this view', { body: b.name });
+    const eye = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title: why || said, dataset: { bodyEye: b.id }, onclick: () => setEye(id, b.id, !off) },
+      el('i', { className: 'bi ' + (off ? 'bi-eye-slash' : 'bi-eye'), 'aria-hidden': 'true' }));
+    eye.setAttribute('aria-label', said);
+    eye.setAttribute('aria-pressed', off ? 'true' : 'false');
+    eye.disabled = !!b.whole || b.off === 'saved' || (!off && last);
+    return eye;
+  }
+  /** MW.1272: the fold "Per body" (an assembly: "Per part") under a view's Hidden lines and Tangent edges. MW.1580: with an eye on each. */
+  function perBodyRows(id, d, lay) {
+    const list = bodiesForView(id, d), said = lay.perBody || {};
+    if (!list.length) return [];
+    const shown = list.filter((b) => !b.off).length, last = shown <= 1;
+    const open = (st().perBodyOpen ||= new Set());
+    const change = (label, body, patch) => commitDrawing(label, (dd) => {
+      // MW.1479: a say kept under a part's id (an earlier lab drawing) is handed to its copies before one of them changes
+      const old = body.part && dd.layout?.[id]?.perBody?.[body.part];
+      if (old) { for (const c of list.filter((x) => x.part === body.part)) M.setPerBody(dd, id, c.id, { ...old, ...(dd.layout[id].perBody[c.id] || {}) }); M.setPerBody(dd, id, body.part, { hiddenEdges: null, tangent: null }); }
+      M.setPerBody(dd, id, body.id, patch);
+    }, { refetch: true });
+    const items = list.map((b) => {
+      const mine = { ...(said[b.part] || {}), ...(said[b.id] || {}) };
+      const head = el('div', { className: 'pc-note', style: 'grid-column:1 / -1;display:flex;gap:.4rem;align-items:center' },   // i18n-ignore: CSS text
+        eyeButton(id, b, last), el('span', { className: 'grow' + (b.off ? ' pc-muted' : '') }, b.name), b.off === 'saved' ? el('span', { className: 'pc-muted', dataset: { bodySaved: b.id } }, tw('mw1580.eye.saved', 'Hidden by the saved view')) : null);
+      const rows = [head];
+      const pick = (name, label, choices, value, undo, key) => {
+        const input = selectInput(choices, value, (x) => change(t(undo), b, { [key]: x || null }));
+        input.setAttribute('aria-label', t('mw1272.body.aria', { body: b.name, what: t(label) }));
+        input.dataset[name] = b.id;
+        input.disabled = !!b.off;
+        rows.push(field(t(label), input));
+      };
+      if (!b.whole) {
+        pick('bodyHidden', 'draw.hidden.label', [['', t('mw1272.body.view')], ['on', t('mw1272.body.show')], ['off', t('mw1272.body.leave')]], mine.hiddenEdges || '', 'draw.hidden.undo', 'hiddenEdges');
+        pick('bodyTangent', 'draw.tangent.label', [['', t('mw1272.body.view')], ['on', t('mw1272.body.show')], ['thin', t('draw.tangent.thin')], ['off', t('mw1272.body.leave')]], mine.tangent || '', 'draw.tangent.undo', 'tangent');
+      }
+      return el('div', { dataset: { perBodyRow: b.id, bodyOff: b.off }, style: b.off ? 'opacity:.6' : '' }, grid(...rows));
+    });
+    const reset = btn(t('mw1272.body.reset'), () => commitDrawing(t('mw1272.body.reset_undo'), (dd) => M.setLayout(dd, id, { perBody: null }), { refetch: true }), 'pc-btn btn-line btn-xs-cc');
+    reset.dataset.draw = 'per-body-reset';
+    reset.disabled = !lay.perBody;
+    const showAll = M.ownHidden(d, id).length ? btn(tw('mw1580.show_all', 'Show all'), () => commitDrawing(tw('mw1580.eye.show_undo', 'Show body in view'), (dd) => M.setHideBodies(dd, id, []), { refetch: true }), 'pc-btn btn-line btn-xs-cc') : null;
+    if (showAll) showAll.dataset.draw = 'bodies-show-all';
+    const fold = el('details', { dataset: { perBody: id }, style: 'grid-column:1 / -1' }, el('summary', {}, t(ctx.asm ? 'mw1272.body.fold_parts' : 'mw1272.body.fold')),
+      showAll, ...items, last ? el('p', { className: 'pc-note', dataset: { bodiesLast: id } }, tw('mw1580.eye.last', 'A view needs one body.')) : null, reset);
+    fold.open = open.has(id);
+    fold.addEventListener('toggle', () => { if (fold.open) open.add(id); else open.delete(id); });
+    return [fold];
+  }
+  /** MW.1580: what kind of thing is left out. */
+  const kindWord = (k) => ({ dim: tw('mw1580.kind.dim', 'Dimension'), mark: tw('mw1580.kind.mark', 'Center mark'), ordinate: tw('mw1580.kind.ordinate', 'Ordinate dimensions'),
+    symbol: tw('mw1580.kind.symbol', 'Symbol'), leader: tw('mw1580.kind.leader', 'Leader'), balloon: tw('mw1580.kind.balloon', 'Balloon') })[k] || k;
+  /** MW.1580: what view `id` does not show because it sits on a body hidden there. */
+  function hiddenOnBodies(id, sheet) {
+    const list = (sheet?.bodyHidden || []).filter((q) => q.view === id);
+    if (!list.length) return [];
+    return [el('div', { dataset: { bodyHidden: String(list.length) } }, block(tw('mw1580.not_shown', 'Not shown: body hidden'),
+      el('ul', { className: 'pc-list' }, ...list.map((q) => el('li', { dataset: { bodyHiddenRow: q.id } }, el('span', { className: 'grow pc-muted' }, kindWord(q.kind) + (q.text ? ' ' + q.text : '')))))))];
   }
 
   const tangentNone = () => el('p', { className: 'pc-note', style: 'grid-column:1 / -1', dataset: { tangentNone: '1' } }, t('draw.tangent.none'));   // MW.161
@@ -847,9 +983,12 @@ export function mountDrawingViews(h) {
       if (st().data && !st().data.tangents) rows.push(tangentNone());
     }
     // MW.1131: hidden (dashed) edges in this view (own key: layout.hidden means the view is off the sheet)
-    if (!ctx.asm && v?.type !== 'flat' && !v?.cross) {
+    if (v?.type !== 'flat' && !v?.cross) {   // MW.1479: an assembly's views too
       rows.push(field(t('draw.hidden.label'), named('view-hidden-edges', selectInput([['', t('draw.hidden.sheet')], ['on', t('draw.hidden.on')], ['off', t('draw.hidden.off')]], lay.hiddenEdges || '', (x) => change(t('draw.hidden.undo'), (dd) => M.setLayout(dd, id, { hiddenEdges: x || null }))))));
     }
+    // MW.1272: the saved view this view uses, and what it says for each body by itself
+    if (lay.saved) rows.push(...savedRows(id, lay.saved));
+    if (v?.type !== 'flat' && !v?.cross) rows.push(...perBodyRows(id, d, lay));
     // MW.1051: shown as lines, shaded with its lines, or shaded (a part's own views; a section, a detail or a flat pattern have no such choice)
     if (!ctx.asm && M.canShade(d, id)) {
       rows.push(field(t('draw.shade.label'), named('view-shade', selectInput([['', t('draw.shade.lines')], ['lines', t('draw.shade.with_lines')], ['only', t('draw.shade.only')]], M.shadeOf(d, id) || '', (x) => change(t('draw.undo.shade'), (dd) => M.setLayout(dd, id, { shade: x || null }))))));
@@ -887,7 +1026,7 @@ export function mountDrawingViews(h) {
       const centre = [m.x + m.w / 2, m.y + m.h / 2];
       for (const [k, key] of [[0, 'draw.panel.pos_x'], [1, 'draw.panel.pos_y']]) rows.push(field(t(key), named('pos-' + 'xy'[k], numInput(r3(centre[k]), (x) => move(id, k ? 0 : x - centre[0], k ? x - centre[1] : 0)))));
     }
-    const out = [el('p', { className: 'pc-props-sub', dataset: { drawView: id } }, m ? t('draw.panel.view_is', { view: viewName(id, d), scale: scaleLabel(m.s) }) : t('draw.panel.view_not_shown', { view: viewName(id, d) })), grid(...rows)];
+    const out = [el('p', { className: 'pc-props-sub', dataset: { drawView: id } }, m ? t('draw.panel.view_is', { view: viewName(id, d), scale: scaleLabel(m.s) }) : t('draw.panel.view_not_shown', { view: viewName(id, d) })), grid(...rows), ...hiddenOnBodies(id, sheet)];
     const wrong = sheet ? wrongSideViews(d, sheet).find((f) => f.view === id) : null;   // MW.897
     if (wrong) {
       out.push(el('div', { className: 'pc-block', dataset: { sideWarnPanel: id } }, msg(sideWords(wrong, d)),

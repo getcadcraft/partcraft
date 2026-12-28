@@ -10,7 +10,8 @@
  * Picking the chain: click the faces the chain runs through, in order (start at one side of the gap, end at the other). Two
  * clicks on one part make that part's dimension; a click on another part makes the interface between them (no tolerance until
  * one is typed). Enter or Done ends, Backspace takes the last click back, Esc cancels. The direction is X, Y or Z of the
- * assembly, or the first face's normal. Every change is one undo step (Ctrl+Z), and the stack-ups are saved in the assembly.
+ * assembly, or the first face's normal. Add turn (0.16 MW.1798) puts in a link that turns everything after it: its angle is in the
+ * Nominal column, its axis (and a link's direction) is typed as X, Y, Z or taken from a clicked face's normal. Every change is one undo step (Ctrl+Z), and the stack-ups are saved in the assembly.
  */
 import * as SU from './stackup.js';
 import { describe as gdtWords } from './gdt.js';
@@ -23,7 +24,7 @@ const DIRS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
 export function createStackup(ctx) {
   const { el, btn } = ctx;
-  const st = { active: false, picking: false, picks: [], dirKey: 'x', faceDir: null, sel: null };
+  const st = { active: false, picking: false, picks: [], dirKey: 'x', faceDir: null, sel: null, dirPick: null };
   let card = null, uid = 0;
   const id = () => 'pc-stk-' + (++uid);
   const stacks = () => ctx.asm()?.stackups || [];
@@ -36,11 +37,11 @@ export function createStackup(ctx) {
   const edit = (label, fn) => commit(label, (a) => { const s = a.stackups.find((x) => x.id === (cur()?.id)); if (s) { SF.accept(s, followed(s)); fn(s, a); } });
 
   function start() { if (!ctx.asm()) { ctx.status(t('stack.needs_asm'), true); return; } st.active = true; render(); }
-  function stop() { st.active = false; endPick(false); card?.remove(); card = null; }
+  function stop() { st.active = false; st.dirPick = null; endPick(false); card?.remove(); card = null; }
   const toggle = () => (st.active ? stop() : start());
 
   // ---------------------------------------------------------------- picking the chain
-  function beginPick() { st.picking = true; st.picks = []; st.faceDir = null; ctx.status(t('stack.pick.status', { n: 0 }), true); marks(); render(); }
+  function beginPick() { st.dirPick = null; st.picking = true; st.picks = []; st.faceDir = null; ctx.status(t('stack.pick.status', { n: 0 }), true); marks(); render(); }
   function endPick(apply) {
     if (!st.picking) return;
     st.picking = false;
@@ -63,7 +64,22 @@ export function createStackup(ctx) {
     else ctx.status('');
     st.picks = []; marks(); render();
   }
+  /** A face normal in assembly coordinates, or null. */
+  const faceNormal = (h) => {
+    const M = h && h.kind === 'face' && h.inst && h.normal ? ctx.world().get(h.inst) : null, n = h?.normal;
+    return M ? SU.unit([M[0] * n[0] + M[4] * n[1] + M[8] * n[2], M[1] * n[0] + M[5] * n[1] + M[9] * n[2], M[2] * n[0] + M[6] * n[1] + M[10] * n[2]]) : null;
+  };
+  function pickDir(h) {
+    const n = faceNormal(h), linkId = st.dirPick;
+    if (!n) { ctx.status(t('stack.pick.face'), true); return true; }
+    st.dirPick = null;
+    // the typed direction is the one before the turns ahead of the link: turn the picked normal back
+    edit(t('stack.undo.edit'), (s) => { const x = s.links.find((y) => y.id === linkId); if (!x) return; const v = SU.unturn(s, linkId, n); if (x.turn) x.turn.axis = v; else x.dir = v; });
+    ctx.status('');
+    return true;
+  }
   function pick(h) {
+    if (st.dirPick) return pickDir(h);
     if (!st.picking) return false;
     if (!h || h.kind !== 'face' || !h.inst) { ctx.status(t('stack.pick.face'), true); return true; }
     const M = ctx.world().get(h.inst);
@@ -77,6 +93,7 @@ export function createStackup(ctx) {
   }
   function keydown(e) {
     if (!st.active) return false;
+    if (st.dirPick && e.key === 'Escape') { st.dirPick = null; ctx.status(''); render(); return true; }
     if (st.picking) {
       if (e.key === 'Enter') { endPick(true); return true; }
       if (e.key === 'Escape') { endPick(false); return true; }
@@ -121,12 +138,47 @@ export function createStackup(ctx) {
     if (v.startsWith('gdt:')) { const n = notesOf(l.inst).find((x) => x.id === v.slice(4)); const g = SU.fromGdt(n); if (g) { l.up = g.up; l.lo = g.lo; l.source = 'gdt'; l.ref = n.id; ctx.status(g.words.join(' '), true); } }
   }
 
+  /** A turn link at the end of the chain. A one-direction chain becomes a chain with directions: its links run along its direction. */
+  function addTurn(x) {
+    if (!SU.isVector(x)) {
+      for (const l of x.links) l.dir = x.dir.slice();
+    } else for (const l of x.links) if (!l.turn && !l.dir) l.dir = [1, 0, 0];
+    if (!x.outputs?.length) {
+      x.outputs = SU.directionsFor('xyz');
+      if (x.spec) { const o = x.outputs.find((q) => q.dir.every((v, k) => Math.abs(v - x.dir[k]) < 1e-9)); if (o) { o.spec = x.spec; x.spec = null; } }
+    }
+    x.links.push({ id: nextId(x.links, 'l'), label: t('stack.turn.label'), inst: null, sign: 1, nominal: 0, up: 0, lo: 0, sens: 1, source: 'typed', turn: { axis: [0, 0, 1], angle: 90, up: 0, lo: 0 } });
+  }
+
   // ---------------------------------------------------------------- the card
   const num = (value, onchange, attrs = {}) => { const i = el('input', { type: 'number', className: 'pc-input pc-stk-num', value: f(value), step: 'any', id: id(), ...attrs }); i.addEventListener('change', () => { const v = parseFloat(i.value); if (Number.isFinite(v)) onchange(v); else render(); }); return i; };
   const select = (opts, value, onchange, attrs = {}) => { const s = el('select', { className: 'pc-select pc-select-sm', id: id(), ...attrs }, ...opts.map(([v, l]) => el('option', { value: v, selected: v === value }, l))); s.addEventListener('change', () => onchange(s.value)); return s; };
   const labelled = (label, input) => el('label', { className: 'pc-stk-field', htmlFor: input.id }, el('span', {}, label), input);
 
-  function linkRow(l, i, res, vec, fs) {
+  /** Three number fields for a link's direction or a turn's axis, and the button that takes it from a face. */
+  function dirCell(l, i, ed) {
+    const v = l.turn ? l.turn.axis : l.dir || [1, 0, 0];
+    const set = (k, q) => ed(t('stack.undo.edit'), (x) => {
+      const w = (x.turn ? x.turn.axis : x.dir || [1, 0, 0]).slice();
+      w[k] = q;
+      if (Math.hypot(...w) < 1e-9) return;   // a direction cannot be nothing: the old one stays
+      if (x.turn) x.turn.axis = SU.unit(w); else x.dir = SU.unit(w);
+    });
+    return el('td', { className: 'pc-stk-dir' }, ...['X', 'Y', 'Z'].map((axis, k) => num(v[k], (q) => set(k, q), { 'aria-label': t('stack.dir.comp', { axis }), dataset: { stkAxis: i + '-' + k } })),
+      btn(t('stack.dir.pick'), () => { st.dirPick = l.id; ctx.status(t('stack.dir.pick_status'), true); render(); }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkFace: String(i) }, 'aria-pressed': String(st.dirPick === l.id) }));
+  }
+  /** The effect and share of this link's inputs on one output (a line each: length, then swing). */
+  function effectCell(l, table, oi) {
+    const lines = table.filter((q) => q.link.id === l.id).map((q) => {
+      const p = q.per[oi];
+      if (p.effect === null) return null;
+      const what = q.kind === 'len' ? t('stack.eff.mm', { v: f(p.effect, 4) }) : t('stack.eff.deg', { v: f(p.effect, 4) });
+      // i18n-ignore-next-line: a CSS custom property, not words
+      return el('div', { dataset: { stkEffect: q.kind } }, what, ' ', el('span', { className: 'pc-stk-bar', style: `--share:${(p.share * 100).toFixed(1)}%` }, f(p.share * 100, 1) + ' %'));
+    }).filter(Boolean);
+    return el('td', { className: 'pc-stk-share' }, ...lines);
+  }
+  function linkRow(l, i, res, vec, fs, table, outs, turns) {
     const r = res.rows.find((x) => x.link.id === l.id);
     const srcOpts = [['typed', t('stack.source.typed')]];
     if (l.inst) {
@@ -142,6 +194,26 @@ export function createStackup(ctx) {
     const srcVal = l.source === 'gdt' ? 'gdt:' + l.ref : l.source === 'general' ? 'general' : l.source === 'dim' ? 'dim:' + l.ref : 'typed';
     const markKey = !fst ? null : fst.state === 'gone' ? 'stack.follow.gone' : fst.state === 'lost' ? 'stack.follow.lost' : fst.sized ? 'stack.follow.mark' : 'stack.follow.mark_tol';
     const ed = (label, fn) => edit(label, (s) => { const x = s.links.find((y) => y.id === l.id); if (x) fn(x, s); });
+    const removeCell = () => el('td', {}, btn('×', () => edit(t('stack.undo.remove'), (s) => { s.links = s.links.filter((y) => y.id !== l.id); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { title: t('stack.link.remove'), 'aria-label': t('stack.link.remove') }));
+    const effects = () => (vec ? outs.map((o, oi) => effectCell(l, table, oi)) : [
+      el('td', {}, r ? f(r.a, 4) : ''),
+      // i18n-ignore-next-line: a CSS custom property, not words
+      el('td', { className: 'pc-stk-share' }, r ? el('span', { className: 'pc-stk-bar', style: `--share:${(r.rssShare * 100).toFixed(1)}%` }, f(r.rssShare * 100, 1) + ' %') : '')]);
+    if (l.turn) {
+      const tn = (fn) => (v) => ed(t('stack.undo.edit'), (x) => fn(x.turn, v));
+      return el('tr', { dataset: { stkLink: String(i), stkTurn: '1' } },
+        el('td', { className: 'pc-stk-rank' }, r ? String(r.rank) : ''),
+        el('td', {}, l.label || t('stack.turn.label')),
+        el('td', {}, t('stack.kind.turn')),
+        el('td', {}, num(l.turn.angle, tn((q, v) => { q.angle = Math.max(-360, Math.min(360, v)); }), { 'aria-label': t('stack.turn.nominal'), dataset: { stkNominal: String(i) } }), '°'),
+        el('td', {}, num(l.turn.up, tn((q, v) => { q.up = Math.max(-180, Math.min(180, v)); q.lo = Math.min(q.lo, q.up); }), { 'aria-label': t('stack.col.up'), dataset: { stkUp: String(i) } }), '°'),
+        el('td', {}, num(l.turn.lo, tn((q, v) => { q.lo = Math.max(-180, Math.min(180, v)); q.up = Math.max(q.up, q.lo); }), { 'aria-label': t('stack.col.lo'), dataset: { stkLo: String(i) } }), '°'),
+        dirCell(l, i, ed),
+        el('td', {}),
+        el('td', {}, t('stack.source.typed')),
+        ...effects(),
+        removeCell());
+    }
     return el('tr', { dataset: { stkLink: String(i) } },
       el('td', { className: 'pc-stk-rank' }, r ? String(r.rank) : ''),
       el('td', {}, l.label || ''),
@@ -149,17 +221,17 @@ export function createStackup(ctx) {
       el('td', {}, num(l.nominal, (v) => ed(t('stack.undo.edit'), (x) => { x.nominal = Math.max(0, v); if (x.source === 'dim') { x.source = 'typed'; delete x.ref; } }), { min: 0, 'aria-label': t('stack.col.nominal'), dataset: { stkNominal: String(i) } })),
       el('td', {}, num(l.up, (v) => ed(t('stack.undo.edit'), (x) => { x.up = v; x.lo = Math.min(x.lo, v); x.source = 'typed'; delete x.ref; }), { 'aria-label': t('stack.col.up'), dataset: { stkUp: String(i) } })),
       el('td', {}, num(l.lo, (v) => ed(t('stack.undo.edit'), (x) => { x.lo = v; x.up = Math.max(x.up, v); x.source = 'typed'; delete x.ref; }), { 'aria-label': t('stack.col.lo'), dataset: { stkLo: String(i) } })),
-      ...(vec ? [el('td', {}, num(l.ang ? (l.ang.up - l.ang.lo) / 2 : 0, (v) => ed(t('stack.undo.edit'), (x) => { if (v > 0) x.ang = { axis: x.ang?.axis || [0, 0, 1], up: v, lo: -v }; else delete x.ang; }), { min: 0, 'aria-label': t('stack.col.swing'), dataset: { stkSwing: String(i) } }))] : []),
+      ...(vec ? [dirCell(l, i, ed), el('td', {}, num(l.ang ? (l.ang.up - l.ang.lo) / 2 : 0, (v) => ed(t('stack.undo.edit'), (x) => { if (v > 0) x.ang = { axis: x.ang?.axis || [0, 0, 1], up: v, lo: -v }; else delete x.ang; }), { min: 0, 'aria-label': t('stack.col.swing'), dataset: { stkSwing: String(i) } }))] : []),
       el('td', {}, select(srcOpts, srcVal, (v) => ed(t('stack.undo.edit'), (x) => setSource(x, v)), { 'aria-label': t('stack.col.source'), dataset: { stkSource: String(i) } }),
         ...(markKey ? [el('div', { className: 'pc-props-sub pc-stk-follow', dataset: { stkFollow: fst.state } }, t(markKey))] : [])),
-      // i18n-ignore-next-line: a CSS custom property, not words
-      el('td', { className: 'pc-stk-share' }, r ? el('span', { className: 'pc-stk-bar', style: `--share:${(r.rssShare * 100).toFixed(1)}%` }, f(r.rssShare * 100, 1) + ' %') : ''),
-      el('td', {}, btn('×', () => edit(t('stack.undo.remove'), (s) => { s.links = s.links.filter((y) => y.id !== l.id); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { title: t('stack.link.remove'), 'aria-label': t('stack.link.remove') })));
+      ...effects(),
+      removeCell());
   }
 
   function render() {
     if (!st.active) { card?.remove(); card = null; return; }
     if (!card) { card = el('div', { className: 'pc-measure pc-stk', role: 'region', 'aria-label': t('stack.title'), 'data-stackup': '' }); ctx.stage.append(card); }
+    card.classList.toggle('pc-stk-wide', !!cur() && SU.isVector(cur()));
     const s = cur();
     if (s) st.sel = s.id;
     const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, t('stack.title')), btn(t('app.btn.close'), () => stop(), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkClose: '1' } }))];
@@ -183,6 +255,8 @@ export function createStackup(ctx) {
         ...(vec ? [] : [labelled(t('stack.spec.min'), num(s.spec?.min ?? NaN, (v) => edit(t('stack.undo.edit'), (x) => { x.spec = { ...(x.spec || {}), min: v }; }), { dataset: { stkMin: '1' }, value: Number.isFinite(s.spec?.min) ? f(s.spec.min) : '' })),
         labelled(t('stack.spec.max'), num(s.spec?.max ?? NaN, (v) => edit(t('stack.undo.edit'), (x) => { x.spec = { ...(x.spec || {}), max: v }; }), { dataset: { stkMax: '1' }, value: Number.isFinite(s.spec?.max) ? f(s.spec.max) : '' }))])));
       const res = vec ? (vres.outputs.find((o) => o.id === 'gap') || vres.outputs[0]) : SU.analyze(S);
+      const turns = !!vres?.turns, table = vec ? SU.inputTable(S, vres) : null;
+      const outName = (o) => (o.id === 'gap' ? t('stack.out.gap') : o.name);
       if (fs.changes.length) {
         const what = fs.changes.map((c) => (c.what === 'tol' ? t('stack.follow.what_tol', { label: c.label, was: SF.tolWords(c.was.up, c.was.lo), now: SF.tolWords(c.now.up, c.now.lo) }) : t('stack.follow.what_size', { label: c.label, was: f(c.was), now: f(c.now) }))).join('; ');
         const n = new Set(fs.changes.map((c) => c.link)).size;
@@ -192,21 +266,33 @@ export function createStackup(ctx) {
       }
       if (s.links.length) {
         kids.push(el('div', { className: 'pc-stk-wrap' }, el('table', { className: 'pc-bom pc-stk-table' },
-          el('thead', {}, el('tr', {}, ...['stack.col.rank', 'stack.col.link', 'stack.col.sign', 'stack.col.nominal', 'stack.col.up', 'stack.col.lo', ...(vec ? ['stack.col.swing'] : []), 'stack.col.source', 'stack.col.share', ''].map((k) => el('th', {}, k ? t(k) : '')))),
-          el('tbody', {}, ...S.links.map((l, i) => linkRow(l, i, res, vec, fs))))));
+          el('thead', {}, el('tr', {}, ...['stack.col.rank', 'stack.col.link', 'stack.col.sign', 'stack.col.nominal', 'stack.col.up', 'stack.col.lo', ...(vec ? ['stack.col.dir', 'stack.col.swing'] : []), 'stack.col.source'].map((k) => el('th', {}, t(k))),
+            ...(vec ? vres.outputs.map((o) => el('th', {}, t('stack.col.effect_of', { name: outName(o) }))) : [el('th', {}, t('stack.col.effect')), el('th', {}, t('stack.col.share'))]), el('th', {}, ''))),
+          el('tbody', {}, ...S.links.map((l, i) => linkRow(l, i, res, vec, fs, table, vres?.outputs, turns))))));
       } else kids.push(el('p', { className: 'pc-props-sub' }, t('stack.empty')));
-      kids.push(el('div', { className: 'pc-actions' }, btn(t('stack.link.add'), () => edit(t('stack.undo.add'), (x) => { x.links.push({ id: nextId(x.links, 'l'), label: t('stack.link.typed'), inst: null, sign: 1, nominal: 0, up: 0, lo: 0, sens: 1, source: 'typed' }); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkAdd: '1' } })));
+      kids.push(el('div', { className: 'pc-stk-row' }, btn(t('stack.link.add'), () => edit(t('stack.undo.add'), (x) => { x.links.push({ id: nextId(x.links, 'l'), label: t('stack.link.typed'), inst: null, sign: 1, nominal: 0, up: 0, lo: 0, sens: 1, source: 'typed', ...(SU.isVector(x) ? { dir: [1, 0, 0] } : {}) }); }), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkAdd: '1' } }),
+        btn(t('stack.turn.add'), () => edit(t('stack.undo.turn'), addTurn), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkAddTurn: '1' } }),
+        ...(turns ? [labelled(t('stack.margin'), num(s.margin ?? SU.MARGIN.def, (v) => edit(t('stack.undo.edit'), (x) => { x.margin = Math.min(SU.MARGIN.max, Math.max(SU.MARGIN.min, v)); }), { min: SU.MARGIN.min, max: SU.MARGIN.max, dataset: { stkMargin: '1' } }))] : [])));
       if (s.links.length && vec) {
+        if (turns) {
+          const end = el('dl', { className: 'pc-dl pc-measure-dl', dataset: { stkEnd: '1' } });
+          end.append(el('dt', {}, t('stack.r.end')), el('dd', {}, t('stack.r.end_v', { x: f(vres.end[0]), y: f(vres.end[1]), z: f(vres.end[2]) })));
+          kids.push(end);
+        }
+        const ranged = !turns && SU.hasAngles(S);
+        const gRow = (g) => t('stack.r.guaranteed_v', { tol: f((g.max - g.min) / 2), min: f(g.min), max: f(g.max), margin: f(g.margin, 2) });
         for (const o of vres.outputs) {
           const oi = s.outputs ? s.outputs.findIndex((x) => x.id === o.id) : -1;
           const dl = el('dl', { className: 'pc-dl pc-measure-dl', dataset: { stkResult: o.id } });
           const add = (k, v) => dl.append(el('dt', {}, k), el('dd', {}, v));
           add(o.id === 'gap' ? t('stack.out.gap') : t('stack.r.along', { name: o.name }), f(o.nominal) + ' mm');
           if (Math.abs(o.mean - o.nominal) > 1e-9) add(t('stack.r.mean'), f(o.mean) + ' mm');
-          add(t('stack.r.wc'), t('stack.r.range', { tol: f(o.wc.tol), min: f(o.wc.min), max: f(o.wc.max) }));
-          add(t('stack.r.rss'), t('stack.r.range', { tol: f(o.rss.tol), min: f(o.rss.min), max: f(o.rss.max) }));
+          if (turns) add(t('stack.r.guaranteed'), gRow(o.guaranteed));
+          else add(t('stack.r.wc'), t('stack.r.range', { tol: f(o.wc.tol), min: f(o.wc.min), max: f(o.wc.max) }));
+          if (ranged) add(t('stack.r.guaranteed'), gRow(SU.guaranteedRange(S, o.dir)));
+          add(t(turns ? 'stack.r.rss_first' : 'stack.r.rss'), t('stack.r.range', { tol: f(o.rss.tol), min: f(o.rss.min), max: f(o.rss.max) }));
           if (o.spec) {
-            add(t('stack.r.spec_wc'), o.spec.wcOk ? t('stack.r.ok') : t('stack.r.out'));
+            add(t(turns ? 'stack.r.spec_g' : 'stack.r.spec_wc'), o.spec.wcOk ? t('stack.r.ok') : turns && !o.spec.wcOut ? t('stack.r.unproved') : t('stack.r.out'));
             add(t('stack.r.spec_rss'), t('stack.r.ppm', { ppm: o.spec.ppm < 0.01 ? '< 0.01' : f(o.spec.ppm, 2) }));
           }
           kids.push(dl);
@@ -214,7 +300,7 @@ export function createStackup(ctx) {
             labelled(t('stack.spec.min'), num(s.outputs[oi].spec?.min ?? NaN, (v) => edit(t('stack.undo.edit'), (x) => { x.outputs[oi].spec = { ...(x.outputs[oi].spec || {}), min: v }; }), { dataset: { stkOutMin: o.id }, value: Number.isFinite(s.outputs[oi].spec?.min) ? f(s.outputs[oi].spec.min) : '' })),
             labelled(t('stack.spec.max'), num(s.outputs[oi].spec?.max ?? NaN, (v) => edit(t('stack.undo.edit'), (x) => { x.outputs[oi].spec = { ...(x.outputs[oi].spec || {}), max: v }; }), { dataset: { stkOutMax: o.id }, value: Number.isFinite(s.outputs[oi].spec?.max) ? f(s.outputs[oi].spec.max) : '' }))));
         }
-        kids.push(el('p', { className: 'pc-props-sub' }, t('stack.r.note_vector')),
+        kids.push(el('p', { className: 'pc-props-sub' }, t(turns ? 'stack.r.note_turn' : 'stack.r.note_vector')),
           el('div', { className: 'pc-actions' }, btn(t('stack.csv'), () => ctx.download(SU.csvVector(S, vres, (i) => (i ? ctx.instName(i) : '')), t('stack.csv.file', { name: ctx.fileBase(), stack: s.name }), 'text/csv'), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { stkCsv: '1' } })));
       } else if (s.links.length) {
         const dl = el('dl', { className: 'pc-dl pc-measure-dl', dataset: { stkResult: '1' } });
@@ -235,7 +321,7 @@ export function createStackup(ctx) {
   }
 
   return {
-    get active() { return st.active; }, get picking() { return st.picking; },
+    get active() { return st.active; }, get picking() { return st.picking || !!st.dirPick; },
     start, stop, toggle, pick, keydown, refresh: render,
   };
 }

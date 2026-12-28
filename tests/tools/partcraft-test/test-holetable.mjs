@@ -88,6 +88,11 @@ export async function runHoleTableTests({ ok, section, oc, skip = (m) => console
   Object.assign(hole, { through: false, depth: 5 });
   const blind = D.partHoles(plate, K.regenerate(plate, M, { checkpoints: false }));
   ok(blind.every((h) => h.callout === 'Ø6.6 DEEP 5' || !h.callout.includes('far side')), `a blind hole's callout has no far side: ${blind[0]?.callout}`);
+  // MW.1754: an Rp tapped hole that starts below its sketch plane: the table says Rp and holds the start
+  Object.assign(hole, { kind: 'tapped', size: 'Rp 1/2', d: 18, through: true, threadDepth: null, csinkD: 30, csinkAngle: 90, start: 'offset', startOffset: 3 });
+  delete hole.far; delete hole.farD; delete hole.farDepth; delete hole.farAngle;
+  const built = K.regenerate(plate, M, { checkpoints: false }), rp = D.partHoles(plate, built);
+  ok(rp?.length === 2 && rp.every((h) => /Rp 1\/2/.test(h.callout)) && built.holeAxes.get(hole.id).every((a) => Math.abs(a.o[2] - 7) < 1e-9), `Rp 1/2 from 3 below: ${JSON.stringify(rp?.[0]?.callout)}, starts at z ${built.holeAxes.get(hole.id)?.[0]?.o[2]}`);
   await inspectChecks({ ok, P, B, D, K, S, M, oc });
 }
 
@@ -151,8 +156,76 @@ async function inspectChecks({ ok, P, B, D, K, S, M, oc }) {
     const rows = HI.inspectHoles(tb.part, mesh(tb.part)), x = rows.find((r) => r.feature === th.name);
     ok(rows.length === 8 && x && x.kind === 'tapped' && x.hand === 'left' && /^M8/.test(x.thread) && x.depth === null, `a modeled left-hand Thread on a cut bore is listed, left (${x && short(x)})`);
   } else ok(false, 'the cut bore has a named face: ' + r0.faces.map((f) => f.name).join(' '));
+  await stageChecks({ ok, P, B, D, K, S, M, oc, HI });
   const csv = HI.holeCsv(['No.', 'Thread', 'Depth'], [['1', 'M8, "fine"', '-'], ['2', '=1+1', '-3.5']]);
   ok(csv === '\uFEFFNo.,Thread,Depth\r\n1,"M8, ""fine""",\'-\r\n2,\'=1+1,-3.5\r\n', `CSV quoting, and no cell read as a formula (${JSON.stringify(csv)})`);
+}
+
+/** A plate 120 × 60 × 12 (front plane) and a way to add a Hole step at (x, y) on its top face. */
+export function stagePlate({ P, S }) {
+  const part = P.newPart('Plate');
+  const sk = S.newSketch(); S.addRect(sk, [0, 0], [120, 60]);
+  const e = P.addFeature(part, 'extrude', { sketch: P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk }).id, depth: 12 });
+  const hole = (x, y, o, face = 'end') => { const s = S.newSketch(); S.addPoint(s, x, y); return P.addFeature(part, 'hole', { sketch: P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: e.id, face }, sketch: s }).id, ...o }); };
+  return { part, extrude: e, hole };
+}
+/** Two 5 mm walls 35 mm apart, joined by a strip, a blind hole in each on one axis (the start face's x runs the other way). */
+export function boxWalls({ P, S }) {
+  const part = P.newPart('Box');
+  const rect = (plane, a, b, depth) => { const s = S.newSketch(); S.addRect(s, a, b); return P.addFeature(part, 'extrude', { sketch: P.addFeature(part, 'sketch', { plane, sketch: s }).id, depth }); };
+  const front = { kind: 'base', name: 'front' };
+  const first = rect(front, [0, 0], [60, 40], 5);
+  const strip = rect({ kind: 'face', feature: first.id, face: 'end' }, [0, 0], [8, 40], 30);
+  const second = rect({ kind: 'face', feature: strip.id, face: 'end' }, [0, 0], [60, 40], 5);
+  const hole = (feature, face) => { const s = S.newSketch(); S.addPoint(s, face === 'start' ? -30 : 30, 20); return P.addFeature(part, 'hole', { sketch: P.addFeature(part, 'sketch', { plane: { kind: 'face', feature, face }, sketch: s }).id, d: 6, through: false, depth: 4 }); };
+  hole(first.id, 'start'); hole(second.id, 'end');
+  return { part, first, second };
+}
+
+/** The parts of the brief's acceptance checks (a) to (c), also used by the browser test. */
+export function stageParts(api) {
+  const a = stagePlate(api);   // a counterbore, a countersink and a thread on one blind hole (three steps)
+  a.hole(30, 30, { d: 6.8, through: false, depth: 10, kind: 'cbore', cboreD: 11, cboreDepth: 6 });
+  a.hole(30, 30, { d: 11, through: false, depth: 3, kind: 'csink', csinkD: 14, csinkAngle: 90 });
+  a.hole(30, 30, { d: 6.8, through: false, depth: 10, kind: 'tapped', size: 'M8', threadDepth: 9 });
+  const b = stagePlate(api);   // ⌀12 × 10, then ⌀6 through
+  b.hole(30, 30, { d: 12, through: false, depth: 10 });
+  b.hole(30, 30, { d: 6, through: true });
+  const c = stagePlate(api);   // four equal counterbored holes and one 0.5 mm deeper
+  for (const [x, depth] of [[15, 4], [35, 4], [55, 4], [75, 4], [95, 4.5]]) c.hole(x, 30, { d: 6.6, through: true, kind: 'cbore', cboreD: 11, cboreDepth: depth });
+  return { stepped: a.part, two: b.part, alike: c.part };
+}
+
+async function stageChecks({ ok, P, B, D, K, S, M, oc, HI }) {
+  const ST = await import(DEV + 'hole-stages.js');
+  const mesh = (part) => K.regenerate(part, M, { checkpoints: false });
+  const line = (r) => r.stages.map((s) => `${s.kind} ${+s.d.toFixed(3)}x${+s.depth.toFixed(3)}@${+s.from.toFixed(3)}${s.through ? ' thru' : ''}`).join(', ');
+  const parts = stageParts({ P, S });
+  for (const [name, build] of [['mesh', mesh], ['exact', (p) => B.regenerateBrep(p, oc)]]) {
+    const a = HI.inspectHoles(parts.stepped, build(parts.stepped));
+    ok(a.length === 1 && line(a[0]) === 'csink 14x1.5@0, cbore 11x4.5@1.5, thread 6.8x3@6, bore 6.8x1@9', `${name}: countersink, counterbore and thread of three steps are one hole (${a.map(line).join(' / ')})`);
+    ok(a[0].steps.length === 3 && a[0].kind === 'tapped' && a[0].thread === 'M8×1.25' && a[0].cbore?.d === 11 && a[0].csink?.d === 14 && a[0].tris.length > 0, `${name}: the row names its three steps (${a[0].feature})`);
+    const b = HI.inspectHoles(parts.two, build(parts.two));
+    ok(b.length === 1 && line(b[0]) === 'bore 12x10@0, bore 6x12@10 thru' && b[0].depth === null && b[0].dia === 6 && b[0].steps.length === 2, `${name}: ⌀12 × 10 then ⌀6 through is one row (${b.map(line).join(' / ')})`);
+    const c = HI.inspectHoles(parts.alike, build(parts.alike));
+    ok(c.length === 5 && c.map((r) => r.same).join('') === 'AAAAB' && line(c[0]) === 'cbore 11x4@0, bore 6.6x12@4 thru', `${name}: Same as A A A A B (${c.map((r) => r.same).join('')}; ${line(c[0])})`);
+    const d = ST.compareStages(c[0].stages, c[4].stages);
+    ok(d.length === 2 && d[0].diff.length === 1 && d[0].diff[0].what === 'depth' && Math.abs(d[0].diff[0].by - 0.5) < 1e-9 && !d[1].diff.length, `${name}: A against B differs in the counterbore depth by 0.5`);
+  }
+  // two holes in opposite walls of a box on one axis stay two
+  const { part: box, first, second } = boxWalls({ P, S });
+  const two = HI.inspectHoles(box, mesh(box));
+  ok(two.length === 2 && two.every((r) => r.stages.length === 1) , `holes in opposite walls on one axis: two rows (${two.map(line).join(' / ')})`);
+  // a through hole with a far countersink, and patterned countersunk copies
+  const f = stagePlate({ P, S });
+  const h = f.hole(30, 30, { d: 6, through: true, kind: 'csink', csinkD: 10, csinkAngle: 90, far: 'cbore', farD: 12, farDepth: 3 });
+  P.addFeature(f.part, 'lpattern', { seeds: [h.id], dir: { kind: 'world', axis: 'x' }, spacing: 20, count: 3 });
+  const fr = HI.inspectHoles(f.part, mesh(f.part));
+  ok(fr.length === 3 && fr.every((r) => line(r) === 'csink 10x2@0, bore 6x12@2 thru, fcbore 12x3@9') && fr.map((r) => r.same).join('') === 'AAA', `countersink, bore and far counterbore, patterned (${fr.map(line).join(' / ')})`);
+  const n = stagePlate({ P, S });
+  n.hole(30, 30, { d: 4.5, through: true, kind: 'nut', nutAF: 8, nutDepth: 3, nutSink: 2, gap: 0.2, turn: 0 });
+  const nr = HI.inspectHoles(n.part, mesh(n.part));
+  ok(nr.length === 1 && line(nr[0]) === 'bore 4.5x2@0, nut 8x3@2, bore 4.5x12@5 thru', `a sunk nut pocket (${nr.map(line).join(' / ')})`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

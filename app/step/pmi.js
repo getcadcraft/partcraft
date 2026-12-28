@@ -7,7 +7,7 @@
  *   readStepPmi(bytes) → {
  *     datums:     [{ letter, faces: [faceId] }],
  *     tolerances: [{ name, char, tol (mm), dia, mod: ''|'M'|'L', datums: [{ letter, mod }], faces }],
- *     dims:       [{ name, type: 'diameter'|'radius'|'distance'|'angle'|'size', value (mm or degrees), plus?, minus?, upper?, lower?, fit?, faces, faces2? }],
+ *     dims:       [{ name, type: 'diameter'|'radius'|'distance'|'angle'|'size', value (mm or degrees), plus?, minus?, upper?, lower?, fit?, basic?, ref?, faces, faces2? }],
  *     drawn:      [{ name, meaning: boolean (tied to one of the items above), strokes: [[x, y, z, …] (mm)] }],
  *     unread:     [{ kind, n }],   // entity kinds seen and not turned into anything
  *     cut:        boolean          // the drawn callouts were cut at MAX_POINTS
@@ -198,6 +198,12 @@ export function readStepPmi(input) {
     const rep = get(dcr.get(id));
     const d = { name: label, type: angular ? 'angle' : !size ? 'distance' : /diameter/.test(label) ? 'diameter' : /radius/.test(label) ? 'radius' : 'size' };
     for (const x of refs(rep?.params?.[1])) {
+      const note = get(x);
+      if (note?.type === 'DESCRIPTIVE_REPRESENTATION_ITEM' && clean(note.params[0]).toLowerCase() === 'dimensional note') {   // how AP242 files mark a basic ('theoretical') and a reference ('auxiliary') size
+        const word = clean(note.params[1]).toLowerCase();
+        if (word === 'theoretical') d.basic = true; else if (word === 'auxiliary') d.ref = true;
+        continue;
+      }
       const m = measure(x);
       if (!m) continue;
       if (/upper/.test(m.label)) d.upper = fix(m.v); else if (/lower/.test(m.label)) d.lower = fix(m.v); else if (d.value === undefined) d.value = fix(m.v);

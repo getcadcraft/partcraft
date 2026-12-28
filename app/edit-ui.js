@@ -11,13 +11,16 @@ import * as WS from './workspaces.js';
 import * as S from './sketch.js';
 import { t } from './i18n.js';
 import { looseOf } from './sketch-loose.js';   // 0.14 MW.539
+import { makeSysClip, leftOutWords } from './sketch-sysclip-ui.js';   // MW.1322: curves to and from 2D drawings
 
 export function mountEdit(ctx) {
   const { ST, ui, editor, status, editingFeature, built, commit, sketchCommit, showMarks, deleteSelected, announcePick, renderProps, renderAll, updateTools, editState, readStoredClip, focusStage } = ctx;
 
   window.addEventListener('storage', (e) => { if (e.key === C.STORAGE_KEY) { ST.clip = readStoredClip(); updateTools(); } });
+  const outside = makeSysClip();   // MW.1322
   function setClip(c) {
     ST.clip = c;
+    outside.noteCopy();
     try { localStorage.setItem(C.STORAGE_KEY, JSON.stringify(c)); } catch { /* too big (a STEP inside) or a private window: this tab keeps it */ }
     updateTools();
   }
@@ -26,8 +29,9 @@ export function mountEdit(ctx) {
   async function pastePlace(c, inPlace) {
     if (inPlace) return [...c.place];
     let build = null;
-    const want = P.toJSON(P.readPart(c.part));
-    for (const [pid, p] of Object.entries(ST.asm.parts)) if (ST.asmBuilds.get(pid)?.stats && P.toJSON(P.readPart(p.part)) === want) build = ST.asmBuilds.get(pid);
+    const same = (p) => P.toJSON({ ...P.readPart(p), workedSeconds: undefined });   // MW.1760: the time worked is no difference
+    const want = same(c.part);
+    for (const [pid, p] of Object.entries(ST.asm.parts)) if (ST.asmBuilds.get(pid)?.stats && same(p.part) === want) build = ST.asmBuilds.get(pid);
     if (!build) build = await ctx.buildPart(P.readPart(c.part));
     let minX = 0;
     if (build?.stats) {
@@ -75,17 +79,21 @@ export function mountEdit(ctx) {
     if (cmd === 'copy' || cmd === 'cut') {
       const c = C.copySketch(f.sketch, ents());
       setClip(c);
+      const written = outside.write(c);   // MW.1322: inside the key or click, so the browser allows it
+      const addRefusal = () => written.then((line) => { if (line) status(said + ' ' + line); });
+      let said = '';
       const drop = c.dropped ? t('app.clip.will_drop', { n: c.dropped }) : '';
       if (cmd === 'cut') {
         const ids = ents();
         sketchCommit(t('app.undo.cut'), (sk) => S.removeEntities(sk, ids));
         editor.sel.clear(); editor.draw(); updateTools();
-        status(t('app.clip.sketch_cut', { what: C.describeClip(c), dropped: drop }));
-      } else status(t('app.clip.sketch_copied', { what: C.describeClip(c), relations: c.sketch.constraints.length ? t('app.clip.sketch_with_relations', { n: c.sketch.constraints.length }) : '', dropped: drop }));
+        said = t('app.clip.sketch_cut', { what: C.describeClip(c), dropped: drop });
+      } else said = t('app.clip.sketch_copied', { what: C.describeClip(c), relations: c.sketch.constraints.length ? t('app.clip.sketch_with_relations', { n: c.sketch.constraints.length }) : '', dropped: drop });
+      status(said); addRefusal();
       focusStage();
       return;
     }
-    if (cmd === 'paste') { editor.startPaste(ST.clip, t('app.undo.paste')); updateTools(); focusStage(); return; }
+    if (cmd === 'paste') { pasteNewest(f.id); return; }
     if (cmd === 'paste-in-place') {
       let made = null;
       sketchCommit(t('app.undo.paste_in_place'), (sk) => { made = C.pasteSketch(sk, ST.clip, [0, 0]); });
@@ -100,6 +108,32 @@ export function mountEdit(ctx) {
     if (cmd === 'delete') { editor.deleteSelection(); return; }
     if (cmd === 'select-all') { editor.setTool('select'); editor.sel = new Set(f.sketch.entities.map((e) => e.id)); editor.draw(); renderProps(); updateTools(); status(t('app.sketch.selected_n', { n: f.sketch.entities.length })); return; }
     if (cmd === 'select-none') { editor.setTool('select'); editor.sel.clear(); editor.draw(); renderProps(); updateTools(); }
+  }
+
+  /** MW.1322: Paste in a sketch takes the newer of PartCraft's own copy and what a drawing put on the system clipboard. */
+  let reading = false;
+  async function pasteNewest(id) {
+    if (reading) return;
+    reading = true;
+    let r;
+    try { r = await outside.read(); } finally { reading = false; }
+    if (ST.mode !== 'sketch' || editingFeature()?.id !== id) return;   // the sketch was left while the browser asked
+    const sys = r.sys, start = (clip, after) => {
+      editor.startPaste(clip, t('app.undo.paste'));
+      if (after) status(t('ui.sketch.paste.where') + ' ' + after);
+      updateTools(); focusStage();
+    };
+    const trouble = r.refused ? t('app.sysclip.unreachable') : sys?.error ? t(sys.error === 'big' ? 'app.sysclip.too_big' : 'app.sysclip.unreadable') : '';
+    if (sys && !sys.error && outside.newer(sys, ST.clip)) {
+      const left = leftOutWords(sys.left);
+      if (!sys.clip) { status(t('app.sysclip.nothing') + (left ? ' ' + left + '.' : '')); focusStage(); return; }
+      start({ ...sys.clip, note: left }, left ? left + '.' : '');
+      return;
+    }
+    if (ST.clip?.kind === 'sketch') { start(ST.clip, trouble); return; }
+    const why = ST.clip ? t(ST.clip.kind === 'instance' ? 'app.edit.clip_part_to_asm' : 'app.edit.clip_features_exit_sketch', { what: C.describeClip(ST.clip) }) : t('app.edit.nothing_to_paste_sketch');
+    status(why + (trouble ? ' ' + trouble : ''));
+    focusStage();
   }
 
   async function modelEdit(cmd) {

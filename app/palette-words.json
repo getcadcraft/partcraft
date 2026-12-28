@@ -135,6 +135,12 @@
   "pull angle",
   "mold draft"
  ],
+ "feature.braille": [
+  "raised dots",
+  "tactile lettering",
+  "dot label",
+  "accessible sign"
+ ],
  "feature.qrcode": [
   "scan code",
   "link code",
@@ -296,7 +302,26 @@
  ],
  "feature.sheetconvert": [
   "convert to sheet metal",
-  "solid to sheet"
+  "solid to sheet",
+  "tube to sheet",
+  "cone flat pattern"
+ ],
+ "feature.sheetflatcut": [
+  "cut on the flat",
+  "holes on the flat pattern",
+  "cut a rolled sheet"
+ ],
+ "feature.sheetloft": [
+  "lofted sheet",
+  "square to round",
+  "transition piece",
+  "lofted bend"
+ ],
+ "feature.sheetroll": [
+  "contour roll",
+  "rolled sheet",
+  "roll a profile",
+  "cone flat pattern"
  ],
  "feature.sheetflange": [
   "edge flange",
@@ -536,6 +561,15 @@
   "physical properties",
   "volume",
   "weight"
+ ],
+ "view.quick-measure": [
+  "quick measure",
+  "edge length",
+  "length of an edge",
+  "quick",
+  "length",
+  "edge",
+  "measure"
  ],
  "view.measure": [
   "measure",

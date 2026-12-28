@@ -17,11 +17,11 @@ import { projectEdge } from './sketch-tools.js';
 import { dot3 as dot } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 
-export function faceOutline(sk, frame, edges, faceName) {
+export function faceOutline(sk, frame, edges, faceName, opts = {}) {
   let made = 0, skipped = 0;
   for (const e of edges || []) {
     if (!e || !Array.isArray(e.faces) || !e.faces.includes(faceName)) continue;
-    try { made += projectEdge(sk, frame, e).made.length; } catch { skipped++; }
+    try { made += projectEdge(sk, frame, e, opts).made.length; } catch { skipped++; }
   }
   return { made, skipped };
 }

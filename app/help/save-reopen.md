@@ -20,6 +20,10 @@ If a sketch is open, saving closes it first.
 
 The file holds every sketch, relation, dimension and feature, plus suppressed features, the rollback position, the drawing sheet's settings and GD&T notes, and the full text of any imported STEP solid. Your undo list is not saved.
 
+### If the file changed on disk
+
+In CadCraft Studio, the desktop app, {{ui:Save}} writes into the file you opened. If another program or computer has written that file since you opened or last saved it, Studio asks before it writes anything and gives the time of the change: {{ui:Save over it}} writes your part over the changed file, {{ui:Save as a new file}} keeps the changed file and asks where to save yours (suggested: the name with " (2)"), and {{ui:Cancel}} writes nothing and leaves your part unsaved. A file that nobody else touched saves without a question. In a browser {{ui:Save}} downloads a copy, so the file you opened is never written over. This is in the 0.16 lab build.
+
 ## Save an assembly
 
 In an assembly, the same {{ui:Save}} or {{key:Mod+S}} downloads `<assembly name>.partcraft-asm.json`. Every part is stored inside it: you do not need the separate part files to reopen it.

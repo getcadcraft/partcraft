@@ -43,7 +43,7 @@ exec 9>"$OUT/.lock"; flock -n 9 || { echo "another kernel-smlib build is running
 
 CFLAGS=(-O2 -std=c++17 -DNDEBUG -DNOMINMAX -DSM_NO_DEBUG_CODE -DSM_NO_GFX_OUTPUT_CODE -ffp-contract=off -fwasm-exceptions
   -Wno-everything -I"$SRC/source/SMLib/inc" -I"$SRC/source/SM_API/inc")
-LFLAGS=(-O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=8MB)
+LFLAGS=(-O2 -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sINITIAL_MEMORY=64MB -sSTACK_SIZE=8MB)
 MODFLAGS=(-lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createSmlib -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
   -sEXIT_RUNTIME=0 -sDYNAMIC_EXECUTION=0 -sMALLOC=dlmalloc)
 
@@ -55,21 +55,36 @@ check_source() {
   [ -z "$bad" ] || { echo "files without an Apache-2.0 SPDX line, not compiled:" >&2; echo "$bad" >&2; exit 2; }
 }
 
-sources() { ls "$SRC"/source/SMLib/src/*.cpp "$SRC"/source/SM_API/src/*.cpp | grep -v '/StdAfx.cpp$'; }
+# Our changes to the kernel's own source (tools/kernel-smlib/patches/*.patch, Apache-2.0 4(b): each changed file says so)
+# are applied to a copy of the checkout in <build>/src; the checkout itself stays pristine. Compiled from the copy.
+patch_source() {
+  local want; want=$({ cat "$HERE"/patches/*.patch 2>/dev/null || true; } | sha256sum | cut -d' ' -f1)
+  if [ "$want" != "$(cat "$OUT/patch.sha" 2>/dev/null)" ] || [ ! -d "$OUT/src" ]; then
+    rm -rf "$OUT/src" "$OUT"/obj/*.o; mkdir -p "$OUT/src"
+    cp -a "$SRC/source" "$OUT/src/"
+    local p; for p in "$HERE"/patches/*.patch; do [ -e "$p" ] || continue; patch -s -p1 -d "$OUT/src" < "$p" || { echo "patch does not apply: $p" >&2; exit 2; }; done
+    echo "$want" > "$OUT/patch.sha"
+  fi
+  SRCP="$OUT/src"
+}
+
+sources() { ls "$SRCP"/source/SMLib/src/*.cpp "$SRCP"/source/SM_API/src/*.cpp | grep -v '/StdAfx.cpp$'; }
 
 # a file that leans on the Windows precompiled header for a declaration (SmApiImportExport.cpp) gets one retry with StdAfx.h
 # forced in; their source is not edited
 compile() { local f=$1 o; o="$OUT/obj/$(basename "$(dirname "$(dirname "$f")")")_$(basename "${f%.cpp}").o"
   [ -s "$o" ] && [ "$o" -nt "$f" ] && return 0; mapfile -t F < "$OUT/cflags.txt"
   "$EMXX" "${F[@]}" -c "$f" -o "$o" 2>/dev/null && return 0
-  "$EMXX" "${F[@]}" -include "$(dirname "$(dirname "$f")")/inc/StdAfx.h" -c "$f" -o "$o" 2>>"$OUT/build.log" && { echo "needed StdAfx.h: ${f#$SRC/}" >>"$OUT/build.log"; return 0; }
+  "$EMXX" "${F[@]}" -include "$(dirname "$(dirname "$f")")/inc/StdAfx.h" -c "$f" -o "$o" 2>>"$OUT/build.log" && { echo "needed StdAfx.h: ${f#$OUT/src/}" >>"$OUT/build.log"; return 0; }
   echo "FAILED ${f#$SRC/}" >>"$OUT/build.log"; return 1; }
 export -f compile; export EMXX OUT SRC
 
 do_objects() {
   check_source
+  patch_source
+  CFLAGS=("${CFLAGS[@]//$SRC\//$SRCP\/}")
   printf '%s\n' "${CFLAGS[@]}" > "$OUT/cflags.txt"
-  sources | sed "s#^$SRC/##" > "$OUT/files.txt"
+  sources | sed "s#^$SRCP/##" > "$OUT/files.txt"
   : > "$OUT/build.log"
   local start; start=$(date +%s)
   sources | "${CAP[@]}" xargs -P "$JOBS" -I{} bash -c 'compile "$@"' _ {}
@@ -112,7 +127,8 @@ do_vendor() {
     echo "Commit:    $COMMIT"
     echo "License:   Apache-2.0 (LICENSE beside this file; SPDX line checked on every file compiled)"
     echo "Used:      source/SMLib, source/SM_API only. Not used: the USD layer, the OpenCASCADE converters, the Python packages,"
-    echo "           oneTBB (SM_USE_TBB undefined: single-threaded). No upstream file was edited."
+    echo "           oneTBB (SM_USE_TBB undefined: single-threaded)."
+    echo "Changed:   upstream files patched by tools/kernel-smlib/patches/: $(cd "$HERE" && ls patches/*.patch 2>/dev/null | tr '\n' ' ')"
     echo "Binding:   tools/kernel-smlib/bind/*.cpp in the CadCraft site repository (ours, Apache-2.0)"
     echo "Built:     $(date -u +%Y-%m-%d) with $("$EMXX" --version | head -1)"
     echo "Script:    tools/kernel-smlib/build.sh all"

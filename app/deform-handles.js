@@ -18,6 +18,7 @@ import { linkOf } from './params-part.js';
 import { DEFORM_AMOUNT, deformProblem, bendByRadius, syncBend } from './deform-body.js';
 import { deformPreview } from './deform-mesh.js';
 import { t } from './i18n.js';
+import { dragStep, takeNotch } from './drag-wheel.js';   // 0.16 MW.1307
 
 const TURNS = ['twist', 'bend', 'flow'], RADIAL = ['taper', 'bulge'];
 const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -31,7 +32,10 @@ export class DeformHandles {
     c.addEventListener('pointermove', (e) => this.move(e), { capture: true });
     c.addEventListener('pointerup', (e) => this.up(e), { capture: true });
     c.addEventListener('pointercancel', () => this.cancel(), { capture: true });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) { e.stopPropagation(); this.cancel(); } }, { capture: true });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) { e.preventDefault(); e.stopPropagation(); this.cancel(); this.swallow = true; } }, { capture: true });
+    window.addEventListener('blur', () => { if (this.drag) this.cancel(); });
+    // MW.1307: a notch while a marker is held is one small step
+    window.addEventListener('wheel', (e) => this.wheel(e), { capture: true, passive: false });
     // typing in a Properties box: a coarse preview; the change (Enter) restores the old value first so the undo step starts from it
     root?.addEventListener('input', (e) => this.typing(e), { capture: true });
     // the box commits on Enter, change or blur (params-panel.js numInput): in the capture phase all of them first take the preview back
@@ -147,7 +151,7 @@ export class DeformHandles {
   }
 
   down(e) {
-    this.press = null;
+    this.press = null; this.swallow = false;
     const c = this.now();
     if (e.button !== 0 || !c) return;
     this.cur = c;
@@ -164,25 +168,58 @@ export class DeformHandles {
     const c = this.cur;
     if (this.press && !this.drag && this.press.key && c) {
       if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) <= 4) return;
-      this.view.canvas.setPointerCapture?.(this.press.id);
-      const key = this.press.key;
-      this.drag = { key, old: c.f[key], now: c.f[key], angle: c.f[key] };
-      deformPreview.coarse = true;
-      this.view.canvas.style.cursor = 'grabbing';
-      this.status(t('deform.handle.dragging', { name: c.f.name }), true);
+      this.begin();
     }
     if (!this.drag || !c) return;
     e.stopImmediatePropagation();
     const v = this.value(e, this.drag.key);
-    if (v === null || v === this.drag.now) return;
+    if (v === null) return;
+    this.drag.p = v;
+    this.put(this.limit(v + this.drag.w));
+  }
+
+  /** A press becomes a drag: by 4 px of movement, or by a notch of the wheel. */
+  begin() {
+    const c = this.cur, key = this.press.key;
+    this.view.canvas.setPointerCapture?.(this.press.id);
+    this.drag = { key, old: c.f[key], now: c.f[key], angle: c.f[key], p: c.f[key], w: 0 };
+    deformPreview.coarse = true;
+    this.view.canvas.style.cursor = 'grabbing';
+    this.status(t('deform.handle.dragging', { name: c.f.name }), true);
+  }
+
+  /** `v` inside what the dragged value may be. */
+  limit(v) {
+    const c = this.cur, f = c.f, key = this.drag.key, gap = Math.max(c.length * 1e-3, 1e-6);
+    const [min, max] = key === 'lo' ? [0, f.hi - gap] : key === 'hi' ? [f.lo + gap, c.length] : [DEFORM_AMOUNT[f.kind].min, DEFORM_AMOUNT[f.kind].max];
+    return +Math.max(min, Math.min(max, v)).toFixed(3);
+  }
+
+  put(v) {
+    if (v === this.drag.now) return;
     this.drag.now = v;
-    c.f[this.drag.key] = v;   // live: the undo step is made when the drag ends
+    this.cur.f[this.drag.key] = v;   // live: the undo step is made when the drag ends
     if (!this.ST.dragRaf) this.ST.dragRaf = requestAnimationFrame(() => { this.ST.dragRaf = 0; this.rebuild(); });
+  }
+
+  /** MW.1307: a notch while a marker is held: a length step for From and To, an angle step for a turn, 0.1 for a factor. */
+  wheel(e) {
+    const held = this.drag || (this.press?.key ? this.press : null);
+    if (!held || !this.cur) return;
+    const n = takeNotch(held, e);
+    if (!n) return;
+    if (!this.drag) this.begin();
+    const g = this.drag, f = this.cur.f;
+    const kind = g.key !== 'amount' ? 'length' : TURNS.includes(f.kind) ? 'angle' : 'factor';
+    const v = this.limit(g.p + g.w + n * dragStep({ kind, size: this.cur.length, shift: e.shiftKey, ctrl: e.ctrlKey }));
+    g.w = v - g.p;   // nothing is stored past a limit
+    this.put(v);
   }
 
   up(e) {
     const c = this.cur, press = this.press;
     this.press = null;
+    if (this.swallow) { this.swallow = false; e.stopImmediatePropagation(); this.view.controls.enabled = true; return; }
     if (press?.key) this.view.controls.enabled = true;
     if (!this.drag) return;
     e.stopImmediatePropagation();

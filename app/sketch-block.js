@@ -95,6 +95,8 @@ export function instanceTexts(sk, inst) {
   return def.texts.map((r) => {
     const [x, y] = put([r.x, r.y]);
     const o = { ...r, id: `${inst.id}:${r.id}`, x, y, angle: (r.angle || 0) + (inst.angle || 0), size: r.size * inst.scale, loops: scaled(r.loops || [], inst.scale), derived: inst.id };
+    if (r.strokes) o.strokes = scaled(r.strokes, inst.scale);   // 0.16 MW.1777
+    if (o.path) { delete o.path; delete o.glyphs; delete o.placed; }   // 0.16 MW.1275: a copy of a block shows plain straight text
     if (r.stencil) o.stencil = { ...r.stencil, width: r.stencil.width * inst.scale, ...(r.stencil.height !== undefined ? { height: r.stencil.height * inst.scale } : {}) };
     return o;
   });
@@ -156,7 +158,7 @@ export function makeBlock(sk, blocks, ids, name, baseXY, removeEntities) {
   const innerIds = new Set(inner.map((c) => c.id));
   const outer = sk.constraints.filter((c) => !innerIds.has(c.id) && c.refs.some((r) => pts.has(r) || picked.some((e) => e.id === r)));
   const def = { id: uniq(blocks, 'B', blocks.length + 1), name: String(name || '').trim().slice(0, 60) || freeName(blocks, tr('model.block.default_name')), base, seq: sk.seq, entities: clone(ents), constraints: clone(inner) };
-  for (const e of def.entities) { delete e.blend; delete e.formula; delete e.proj; }   // ties to curves and edges stay behind
+  for (const e of def.entities) { delete e.blend; delete e.formula; delete e.proj; if (e.src?.sketch) delete e.src; }   // ties to curves and edges stay behind
   if (words.length) def.texts = clone(words);
   def.name = freeName(blocks, def.name);
   // the instance: its base point stays a loose point of the sketch
@@ -252,7 +254,7 @@ export function writeBack(blocks, blockId, edited, sketches) {
   if (!def) return { error: tr('model.block.missing') };
   def.entities = clone(edited.entities.filter((e) => BLOCK_TYPES.includes(e.type)));
   def.constraints = clone(edited.constraints);
-  for (const e of def.entities) { delete e.blend; delete e.formula; delete e.proj; }
+  for (const e of def.entities) { delete e.blend; delete e.formula; delete e.proj; if (e.src?.sketch) delete e.src; }
   if (edited.texts?.length) def.texts = clone(edited.texts); else delete def.texts;
   def.seq = edited.seq;
   const dropped = [];

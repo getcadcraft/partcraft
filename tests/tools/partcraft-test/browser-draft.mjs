@@ -4,8 +4,8 @@
  * browser-draft.mjs — draft analysis (0.4 P21), headless Chromium: Views › Draft analysis on the flange; the legend's three
  * shares add to 100 %; the part takes vertex colours; Reverse swaps positive and negative; a picked flat face sets the pull;
  * a rebuild keeps the colours; Esc removes them; Symmetry check (MW.729); zebra stripes (move with the view) and curvature in the same card (0.4 P22);
- * not offered outside Design. No console errors.
- *   node tools/partcraft-test/browser-draft.mjs [--state /tmp/claude-0/pc-browser-state.json] [--out dir]
+ * not offered outside Design; --parting: the Draft step's Every wall from the parting plane (goal case, edit, undo, save, hole). No console errors.
+ *   node tools/partcraft-test/browser-draft.mjs [--parting] [--state /tmp/pc-browser-state.json] [--out dir]
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,157 @@ export async function run(h) {
   await page.selectOption('[data-workspace]', 'design'); await page.waitForTimeout(300);
   await symmetry(h, views, tinted);
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
+}
+
+/** Draft, Every wall from the parting plane: a block centered on Top with a boss. */
+async function parting(h, views) {
+  const { page, ok, pc, built, shot } = h;
+  console.log('\n== draft: every wall from the parting plane');
+  const DEV = '../../public_html/assets/apps/partcraft/dev/';
+  const P = await import(DEV + 'part.js'), S = await import(DEV + 'sketch.js');
+  const block = (holes = []) => {
+    const part = P.newPart('Block'), sk = S.newSketch();
+    S.addRect(sk, [-30, -20], [30, 20]); for (const c of holes) S.addCircle(sk, c, 4);
+    const f = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(part, 'extrude', { sketch: f.id, end: 'mid', depth: 30 });
+    if (!holes.length) {
+      const c = S.newSketch(); S.addCircle(c, [0, 0], 10);
+      const g = P.addFeature(part, 'sketch', { plane: { kind: 'fixed', n: [0, 1, 0], o: [0, 15, 0] }, sketch: c });
+      P.addFeature(part, 'extrude', { sketch: g.id, depth: 10 });
+    }
+    return P.toJSON(part);
+  };
+  const open = async (text) => { await pc((t) => window.partcraft.openText(t, 'Block.partcraft.json'), text); await built(); await page.waitForTimeout(150); await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); }); };
+  const draftIt = async () => {
+    await page.click('[data-features-menu] > summary'); await page.click('[data-features-menu] [data-cmd="draft"]'); await built();
+    await page.selectOption('[data-draft-walls]', 'all'); await built(); await page.waitForTimeout(200);
+  };
+  const counts = () => page.evaluate(() => document.querySelector('[data-draft-all]')?.dataset.draftAll ?? null);
+  const state = () => pc(() => { const f = window.partcraft.part.features.at(-1), r = window.partcraft.regen.results.get(f.id); return { all: f.all === true, angle: f.angle, faces: f.faces.length, status: r.status, message: r.message || '', volume: window.partcraft.regen.stats.volume, mode: window.partcraft.mode }; });
+  /** The angles (degrees) to the Y axis of every near-upright triangle: the walls. */
+  const wallAngles = () => pc(() => {
+    const m = window.partcraft.regen.mesh, P = m.positions, I = m.indices, out = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const q = [0, 1, 2].map((k) => [0, 1, 2].map((j) => P[I[i + k] * 3 + j]));
+      const u = q[1].map((v, k) => v - q[0][k]), v = q[2].map((x, k) => x - q[0][k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], L = Math.hypot(...n);
+      if (L < 1e-2) continue;   // slivers
+      const a = Math.asin(Math.min(1, Math.abs(n[1]) / L)) * 180 / Math.PI;
+      if (a < 45) out.push(a);
+    }
+    return [Math.min(...out), Math.max(...out)];
+  });
+  await open(block());
+  const v0 = await pc(() => window.partcraft.regen.stats.volume);
+  await draftIt();
+  let s = await state();
+  ok(s.all && s.faces === 0 && s.status === 'ok' && s.mode === 'model', `More › Draft, Walls › Every wall from the parting plane: the step builds and nothing waits to be picked (${s.status} ${s.message}, ${s.mode})`);
+  ok((await counts()) === '5 4 4 0', `the panel: above 5, below 4, split 4, left alone 0 (${await counts()})`);
+  const panel = await page.textContent('[data-props]');
+  ok(/Parting plane/.test(panel) && /above 5, below 4/.test(panel) && !(await page.$('[data-draft-chain-note]')) && !/Pick faces/.test(panel), 'the panel names the Parting plane and shows no face list: ' + panel.replace(/\s+/g, ' ').slice(0, 260));
+  const w = await wallAngles();
+  ok(Math.abs(w[0] - 3) < 0.02 && Math.abs(w[1] - 3) < 0.02 && s.volume < v0, `every wall is at ${w[0].toFixed(4)}° … ${w[1].toFixed(4)}° to the pull; volume ${v0.toFixed(1)} → ${s.volume.toFixed(1)}`);
+  await shot('parting-goal');
+  await pc(() => { window.partcraft.view.view('front'); window.partcraft.view.fit(); }); await shot('parting-front');
+  await views('view-draft'); await page.waitForSelector('[data-draft]');
+  await page.selectOption('[data-draft-pull]', '+y');
+  await page.fill('[data-draft-min]', '3'); await page.press('[data-draft-min]', 'Enter'); await page.waitForTimeout(150);
+  const needs = await page.textContent('[data-draft-pct="needs"]');
+  ok(parseFloat(needs) === 0, `Draft analysis, pull +Y, minimum 3°: needs draft ${needs}`);
+  await shot('parting-analysis');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  // edit, undo, redo
+  const angle = page.locator('[data-props] label', { hasText: 'Angle' }).first().locator('xpath=following-sibling::*[1]/descendant-or-self::input[1]');
+  await angle.fill('5'); await angle.press('Enter'); await built();
+  const five = await state();
+  ok(five.angle === 5 && five.status === 'ok' && five.volume < s.volume, `the angle edits to 5° (${five.volume.toFixed(1)})`);
+  await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await built();
+  ok(Math.abs((await state()).volume - s.volume) < 1e-6, 'Undo: 3° again');
+  await page.keyboard.press('Control+y'); await built();
+  ok(Math.abs((await state()).volume - five.volume) < 1e-6, 'Redo: 5° again');
+  // saved and opened again
+  const text = await pc(() => JSON.stringify(window.partcraft.part));
+  await h.open(); await open(P.toJSON(P.readPart(JSON.parse(text))));
+  const back = await state();
+  ok(back.all && back.status === 'ok' && Math.abs(back.volume - five.volume) < 1e-6, `saved and opened again it builds the same (${back.volume.toFixed(1)})`);
+  // the bottom face as the parting plane
+  await pc(() => window.partcraft.commit('Plane', () => { const f = window.partcraft.part.features.at(-1); f.neutral = { kind: 'fixed', n: [0, -1, 0], o: [0, -15, 0] }; f.angle = 3; }));
+  await built(); await page.waitForTimeout(150);
+  await page.click(`.pc-tree [data-id="${await pc(() => window.partcraft.part.features.at(-1).id)}"]`); await built(); await page.waitForTimeout(150);
+  const wb = await wallAngles();
+  ok((await state()).status === 'ok' && / 0 0$/.test(await counts()) && (await counts()).split(' ').filter((x) => x === '0').length === 3 && Math.abs(wb[0] - 3) < 0.02 && Math.abs(wb[1] - 3) < 0.02, `parting plane on the bottom face: one way, nothing split (${await counts()})`);
+  await shot('parting-bottom');
+  await angle.fill('0'); await angle.press('Enter'); await built();
+  const zero = await state();
+  ok(zero.status === 'error' && zero.message.length > 10 && Math.abs(zero.volume - v0) < 1e-6, `angle 0: "${zero.message}", nothing changed`);
+  // MW.1480: round walls across the plane: a through hole 10 across, a boss on one side through mid height, filleted corners
+  const BR = await import(DEV + 'brep.js');
+  const round = () => {
+    const part = P.newPart('Round'), sk = S.newSketch();
+    S.addRect(sk, [-30, -20], [30, 20]); S.addCircle(sk, [0, 0], 5);
+    const f = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(part, 'extrude', { sketch: f.id, end: 'mid', depth: 30 });
+    return part;
+  };
+  const base = round();
+  await open(P.toJSON(base));
+  const upright = (await pc(() => window.partcraft.regen.edges.map((e) => ({ type: e.type, a: e.a, b: e.b, faces: e.faces, at: e.at, mid: e.mid }))));
+  const edges = await pc(() => window.partcraft.regen.edges.filter((e) => e.type === 'line' && Math.abs(e.a[0] - e.b[0]) < 1e-6 && Math.abs(e.a[2] - e.b[2]) < 1e-6).map((e) => JSON.parse(JSON.stringify(e))));
+  ok(edges.length === 4 && upright.length > 4, `four upright corner edges (${edges.length})`);
+  P.addFeature(base, 'fillet', { edges: edges.map((e) => BR.edgeRef(e)), r: 4 });
+  const bs = S.newSketch(); S.addCircle(bs, [30, 0], 6);
+  const g = P.addFeature(base, 'sketch', { plane: { kind: 'fixed', n: [0, 1, 0], o: [0, -8, 0] }, sketch: bs });
+  P.addFeature(base, 'extrude', { sketch: g.id, depth: 16 });
+  await open(P.toJSON(base));
+  const rv0 = await pc(() => window.partcraft.regen.stats.volume);
+  await draftIt();
+  const worked = (deg) => {
+    const T = Math.tan(deg * Math.PI / 180), simpson = (fn, a, b, n = 200) => { let t = fn(a) + fn(b); for (let i = 1; i < n; i++) t += (i % 2 ? 4 : 2) * fn(a + (b - a) * i / n); return t * (b - a) / n / 3; };
+    const plate = (d) => (60 - 2 * d) * (40 - 2 * d) - (4 - Math.PI) * (4 - d) ** 2 - Math.PI * (5 + d) ** 2;
+    const boss = (d) => { const q = 6 - d; return Math.PI * q * q - (q * q * Math.acos(d / q) - d * Math.sqrt(q * q - d * d)); };
+    return 2 * (simpson((u) => plate(u * T), 0, 15) + simpson((u) => boss(u * T), 0, 8));
+  };
+  const roundN = () => page.evaluate(() => document.querySelector('[data-draft-all]')?.dataset.draftRound ?? null);
+  const r3 = await state();
+  ok(r3.status === 'ok' && (await counts()).split(' ')[3] === '0' && (await roundN()) === '6', `round walls: left alone 0, round walls split 6 (${await counts()}, ${await roundN()}) ${r3.message}`);
+  ok(/Round walls split 6/.test(await page.textContent('[data-props]')), 'the panel says Round walls split 6');
+  ok(Math.abs(r3.volume - worked(3)) < 1e-3 * worked(3), `volume ${r3.volume.toFixed(1)} against the worked ${worked(3).toFixed(1)} (within 0.1 %; before ${rv0.toFixed(1)})`);
+  const hole = () => pc(() => { const Q = window.partcraft.regen.mesh.positions, out = {}; for (const y of [-15, 0, 15]) { let m = 0; for (let k = 0; k < Q.length; k += 3) { const d = Math.hypot(Q[k], Q[k + 2]); if (Math.abs(Q[k + 1] - y) < 1e-3 && d < 8) m = Math.max(m, d); } out[y] = 2 * m; } return out; });
+  const h3 = await hole(), wide = 10 + 2 * 15 * Math.tan(3 * Math.PI / 180);
+  ok(Math.abs(h3[0] - 10) < 1e-3 && Math.abs(h3[15] - wide) < 1e-3 && Math.abs(h3[-15] - wide) < 1e-3, `the hole measures ${h3[0].toFixed(3)} at the plane, ${h3[15].toFixed(3)} and ${h3[-15].toFixed(3)} at the ends (want 10.000 and ${wide.toFixed(3)})`);
+  await shot('parting-round');
+  await pc(() => { window.partcraft.view.view('front'); window.partcraft.view.fit(); }); await shot('parting-round-front');
+  await pc(() => { window.partcraft.view.view('top'); window.partcraft.view.fit(); }); await shot('parting-round-top');
+  await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); });
+  await views('view-draft'); await page.waitForSelector('[data-draft]');
+  await page.selectOption('[data-draft-pull]', '+y');
+  await page.fill('[data-draft-min]', '3'); await page.press('[data-draft-min]', 'Enter'); await page.waitForTimeout(150);
+  const need3 = await page.textContent('[data-draft-pct="needs"]');
+  ok(parseFloat(need3) === 0, `Draft analysis, minimum 3°: needs draft ${need3}`);
+  await shot('parting-round-analysis');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  await angle.fill('5'); await angle.press('Enter'); await built();
+  const r5 = await state();
+  ok(r5.status === 'ok' && Math.abs(r5.volume - worked(5)) < 1e-3 * worked(5), `5°: ${r5.volume.toFixed(1)} against ${worked(5).toFixed(1)} ${r5.message}`);
+  await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await built();
+  ok(Math.abs((await state()).volume - r3.volume) < 1e-6, 'Undo: 3° again');
+  await page.keyboard.press('Control+y'); await built();
+  ok(Math.abs((await state()).volume - r5.volume) < 1e-6, 'Redo: 5° again');
+  const rtext = await pc(() => JSON.stringify(window.partcraft.part));
+  await h.open(); await open(P.toJSON(P.readPart(JSON.parse(rtext))));
+  const rb = await state();
+  ok(rb.all && rb.status === 'ok' && Math.abs(rb.volume - r5.volume) < 1e-6, `saved and opened again (${rb.volume.toFixed(1)})`);
+  // a crossing hole on a plain block, then a hole square to the pull
+  await open(block([[18, 0]])); await draftIt();
+  ok((await counts()) === '5 5 4 0' && (await roundN()) === '1' && (await state()).status === 'ok', `a crossing hole is split and drafted (${await counts()}, ${await roundN()})`);
+  await shot('parting-hole');
+  const sq = P.newPart('Cross'), a = S.newSketch(), c = S.newSketch(); S.addRect(a, [-30, -20], [30, 20]); S.addCircle(c, [0, 0], 4);
+  const fa = P.addFeature(sq, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: a }); P.addFeature(sq, 'extrude', { sketch: fa.id, end: 'mid', depth: 30 });
+  const fc = P.addFeature(sq, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: c }); P.addFeature(sq, 'extrude', { sketch: fc.id, op: 'cut', end: 'mid', depth: 80 });
+  await open(P.toJSON(sq)); await draftIt();
+  const list = await page.textContent('[data-draft-left]');
+  ok((await state()).status === 'ok' && (await counts()).split(' ')[3] === '1' && /axis is not along the pull/.test(list), `a hole square to the pull is listed with its reason (${await counts()}): ${list}`);
+  await shot('parting-square');
 }
 
 /** 0.15 MW.729: Views › Symmetry check. */
@@ -156,7 +307,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { startHarness, cliArgs } = await import('./browser-harness.mjs');
   const args = cliArgs();
   if (!process.argv.includes('--out')) args.out = path.join(HERE, '../../tmp/shots/partcraft-draft');
-  const h = await startHarness(args);
-  try { await run(h); } catch (err) { await h.failed(err); }
+  const only = process.argv.includes('--parting');   // every wall from the parting plane: on the default kernel, as people have it
+  const h = await startHarness(only ? { ...args, exact: false } : args);
+  try {
+    if (only) { await h.open(); await parting(h, async (cmd) => { await h.page.click('details:has([data-cmd="view-section"]) > summary'); await h.page.click(`[data-cmd="${cmd}"]`); await h.page.waitForTimeout(150); }); h.ok(!h.problems.length, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : '')); }
+    else await run(h);
+  } catch (err) { await h.failed(err); }
   await h.finish();
 }

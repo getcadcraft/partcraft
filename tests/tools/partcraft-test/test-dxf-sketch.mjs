@@ -429,5 +429,54 @@ section('0.15 heights: curves in space (dxf-space.js)');
   ok(X.importSketch(arcDoc, { origin: 'nonsense' }).report.origin === 'file', 'an unknown origin means as drawn');
 }
 
+section('MW.1322: sketch curves to a drawing and back through the system clipboard');
+{
+  const SC = await import(DEV + 'sketch-sysclip.js');
+  const C = await import(DEV + 'clipboard.js');
+  const CI = await import(REPO + '/public_html/assets/apps/cadcraft/dev/clipin.js');
+  const kinds = (sk) => sk.entities.filter((e) => e.type !== 'point').map((e) => e.type).sort().join();
+  const size = (sk) => { const b = X.exactBounds(sk); return [b.x1 - b.x0, b.y1 - b.y0]; };
+  // out: a rectangle, a circle inside, an arc; through the DXF text and back
+  const a = runSketch([...L('A', 0, 0, 40, 0), ...L('A', 40, 0, 40, 20), ...L('A', 40, 20, 0, 20), ...L('A', 0, 20, 0, 0), [0, 'CIRCLE'], [8, 'CONSTRUCTION'], [10, 10], [20, 10], [40, 5], [0, 'ARC'], [8, 'A'], [10, 20], [20, 10], [40, 4], [50, 0], [51, 90]]).sketch;
+  const own = C.copySketch(a, a.entities.map((e) => e.id));
+  const text = SC.dxfTextOf(own);
+  ok(CI.looksLikeDxf(text) && SC.isDxfText(text), 'the drawing app takes the text for DXF');
+  const back = SC.readSystem({ text });
+  ok(back.kind === 'dxf' && kinds(back.clip.sketch) === 'arc,circle,line,line,line,line' && back.left.n === 0, 'same curves back: ' + kinds(back.clip.sketch));
+  ok(near(size(back.clip.sketch)[0], 40, 1e-9) && near(size(back.clip.sketch)[1], 20, 1e-9) && back.clip.sketch.entities.some((e) => e.type === 'circle' && near(e.r, 5) && e.construction), 'same sizes, radius 5 and construction');
+  ok(SC.readSystem({ text: 'just words\nmore words' }) === null && SC.readSystem({}) === null, 'plain words are not a drawing');
+  // in: a drawing's copied objects
+  const obj = (entities, more = {}) => JSON.stringify({ format: 'cadcraft-clipboard', version: 1, time: 1000, units: 'millimeters', entities, blocks: [], ...more });
+  const ents = [{ type: 'line', x1: 0, y1: 0, x2: 10, y2: 0 }, { type: 'line', x1: 10, y1: 0, x2: 10, y2: 10 }, { type: 'circle', cx: 30, cy: 5, r: 2 }, { type: 'arc', cx: 50, cy: 0, r: 5, a0: 0, a1: Math.PI },
+    { type: 'poly', closed: true, pts: [{ x: 0, y: 20, b: 0 }, { x: 10, y: 20, b: 1 }, { x: 10, y: 30, b: 0 }, { x: 0, y: 30, b: 0 }] },
+    { type: 'text', x: 0, y: 0, h: 2.5, s: '<img onerror=x>' }, { type: 'dim', kind: 'linear' }];
+  let r = SC.readSystem({ custom: obj(ents) });
+  const by = (sk, t) => sk.entities.filter((e) => e.type === t).length;
+  ok(r.kind === 'drawing' && r.time === 1000 && by(r.clip.sketch, 'line') === 5 && by(r.clip.sketch, 'arc') === 2 && by(r.clip.sketch, 'circle') === 1, 'lines, circle, arc, polyline as lines and an arc');
+  ok(r.left.n === 2 && r.left.types.sort().join() === 'dim,text', 'text and dimension left out: ' + r.left.types);
+  ok(by(r.clip.sketch, 'point') === 3 + 1 + 3 + 5, 'ends joined: ' + by(r.clip.sketch, 'point') + ' points');
+  r = SC.curvesFromDrawingClip(obj([{ type: 'line', x1: 0, y1: 0, x2: 2, y2: 0 }], { units: 'inches' }));
+  ok(near(size(r.clip.sketch)[0], 50.8, 1e-9), 'inches to millimeters');
+  r = SC.curvesFromDrawingClip(obj([{ type: 'ellipse', cx: 0, cy: 0, mx: 10, my: 0, ratio: 0.5, t0: 0, t1: Math.PI * 2 }, { type: 'spline', degree: 3, ctrl: [{ x: 0, y: 0 }, { x: 5, y: 9 }, { x: 10, y: -9 }, { x: 15, y: 0 }], knots: [0, 0, 0, 0, 1, 1, 1, 1] }]));
+  ok(by(r.clip.sketch, 'spline') === 2 && r.left.n === 0, 'ellipse and spline come as splines');
+  r = SC.curvesFromDrawingClip(obj([{ type: 'insert', block: 'B', x: 100, y: 0, sx: 2, sy: 2, rot: 0 }], { blocks: [{ name: 'B', base: { x: 0, y: 0 }, entities: [{ type: 'line', x1: 0, y1: 0, x2: 5, y2: 0 }] }] }));
+  ok(near(size(r.clip.sketch)[0], 10, 1e-9), 'a block copy comes as its curves');
+  r = SC.curvesFromDrawingClip(obj([{ type: 'text', x: 0, y: 0, h: 1, s: 'a' }]));
+  ok(r.clip === null && r.left.n === 1, 'only text: nothing to paste');
+  for (const [j, why] of [['{', 'not JSON'], [obj([{ type: 'line', x1: 0, y1: 0, x2: null, y2: 0 }]), 'a missing number'], [obj([{ type: 'line', x1: 0, y1: 0, x2: 1e30, y2: 0 }]), 'a huge number'], [obj([{ type: 'circle', cx: 0, cy: 0, r: -1 }]), 'a negative radius'], [obj([{ type: 'poly', pts: 'x' }]), 'no point list'], [JSON.stringify({ format: 'other' }), 'another format']]) ok(SC.curvesFromDrawingClip(j).error === 'bad', 'refused: ' + why);
+  const many = obj(Array.from({ length: SC.MAX_OBJECTS + 1 }, () => ({ type: 'point', x: 0, y: 0 })));
+  ok(SC.curvesFromDrawingClip(many).error === 'big' && SC.curvesFromDrawingClip('x'.repeat(SC.MAX_JSON + 1)).error === 'big', 'over the limits');
+  ok(SC.curvesFromDrawingClip(obj([{ type: 'insert', block: 'B', x: 0, y: 0 }], { blocks: [{ name: 'B', entities: [{ type: 'insert', block: 'B', x: 0, y: 0 }] }] })).error === 'bad', 'a block that holds itself');
+  // the objects inside an SVG, as the drawing app writes them
+  const meta = CI.metaFor({ format: 'cadcraft-clipboard', version: 1, id: 'a', time: 7, units: 'millimeters', entities: [{ type: 'line', x1: 0, y1: 0, x2: 3, y2: 0, layer: 'a & <b>' }], blocks: [] });
+  r = SC.readSystem({ svg: '<svg xmlns="http://www.w3.org/2000/svg">' + meta + '<path/></svg>' });
+  ok(r.kind === 'drawing' && r.time === 7 && by(r.clip.sketch, 'line') === 1, 'read from the SVG metadata');
+  // which is newer
+  const mark = { at: 500, wrote: SC.textMark(text) };
+  ok(SC.chooseSystem({ kind: 'drawing', time: 600 }, own, mark) && !SC.chooseSystem({ kind: 'drawing', time: 400 }, own, mark) && SC.chooseSystem({ kind: 'drawing', time: 400 }, null, mark), 'the newer of the two');
+  ok(!SC.chooseSystem(back, own, mark) && !SC.chooseSystem(back, null, mark) && !SC.chooseSystem({ ...back, text: text.replace(/\r/g, '') }, own, mark), 'its own text is not a drawing copy');
+  ok(SC.chooseSystem({ kind: 'dxf', text: 'other' }, own, mark) && !SC.chooseSystem({ kind: 'dxf', text: 'other' }, own, { at: 500, wrote: '' }) && SC.chooseSystem({ kind: 'dxf', text: 'other' }, null, null), 'other DXF text is newer unless the own copy never got out');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

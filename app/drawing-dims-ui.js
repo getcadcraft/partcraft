@@ -4,6 +4,9 @@
  * drawing with its part: Update drawing, Check drawing, Replace model. The engine is drawing-dims.js, drawing-dim-auto.js
  * and drawing-follow.js; every change is one undo step. mountDrawingDims(h) is called once by drawing-export-ui.js.
  */
+import { endRows, extRows, drawingEndRows } from './drawing-ends-ui.js';   // MW.1725, MW.1755
+import { ew } from './drawing-ends-words.js';
+import { bodyHideTest } from './drawing-body-hide.js';   // MW.1580
 import * as A from './drawing-anchors.js';
 import * as DD from './drawing-dims.js';
 import * as AU from './drawing-dim-auto.js';
@@ -13,8 +16,11 @@ import * as DU from './drawing-units.js';   // MW.256
 import { viewSheet, gridStep, snapTo } from './drawing-model.js';
 import { partHoles, composeSheets } from './drawing.js';
 import { mountOrdinate, ORD_TOOL } from './drawing-ordinate-ui.js';   // MW.188
+import { mountPickStack } from './drawing-pick-ui.js';   // MW.1579: one of several edges over each other
 import { readPart } from './part.js';
 import { t } from './i18n.js';
+import { newAnnotation } from './gdt.js';   // MW.1755
+import { keepPlace } from './drawing-frames.js';   // MW.1755
 import { el } from './ui-util.js';
 
 /** Tools that wait for clicks on the sheet (toolbar command 'dr-<tool>'). */
@@ -63,7 +69,13 @@ export function mountDrawingDims(h) {
   function candidates(map) {
     const m = model();
     let c = byViewCandidates.get(map);
-    if (!c) { c = A.viewCandidates(m.ix, map.basis, { cutAt: cutOf(map) }); byViewCandidates.set(map, c); }
+    if (!c) {
+      c = A.viewCandidates(m.ix, map.basis, { cutAt: cutOf(map) });
+      // MW.1580: nothing is picked on a body this view leaves out
+      const hid = bodyHideTest(drawingOf(), m);
+      if (hid.view(map.id).size) { const keep = (q) => !hid.ref(map.id, q.anchor); c = { ...c, points: c.points.filter(keep), curves: c.curves.filter(keep), axes: c.axes.filter(keep) }; }
+      byViewCandidates.set(map, c);
+    }
     return c;
   }
   const usesPoints = (map) => !map.basis || map.unfold || !model().ix.edges.length;
@@ -72,8 +84,8 @@ export function mountDrawingDims(h) {
   function pickAt(map, x, y, want = ['point', 'circle', 'line'], drawn = false) {
     const uv = map.fromSheet(x, y), tol = 2.5 / map.s;
     if (!usesPoints(map)) {
-      const hit = A.pickAnchor(candidates(map), uv, tol, want);
-      if (hit) return { ...hit, anchor: A.stored(hit.anchor) };
+      const hit = PK.choose(map, uv, tol, want);   // MW.1579
+      if (hit) return { ...hit, anchor: PK.keep(map, hit) };
     }
     const own = drawn && !ctx.asm ? drawnShapeAt(map, uv, tol, want) : null;   // MW.1057: after the part's own points, before the free snap
     if (own) return own;
@@ -198,6 +210,10 @@ export function mountDrawingDims(h) {
   const DRAWN_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline'];   // MW.1057: tools that take shapes drawn in the view
   /** A click while a dimension tool is on. */
   function click(tool, x, y) {
+    if (PK.holding()) return;   // MW.1579: the button of the held click that opened the list comes up
+    try { clickAt(tool, x, y); } finally { PK.clear(); }
+  }
+  function clickAt(tool, x, y) {
     const S = st();
     if (!model()) return;
     if (tool === 'attach') { attachClick(x, y); return; }
@@ -378,7 +394,7 @@ export function mountDrawingDims(h) {
   }
 
   // ------------------------------------------------ attaching a lost dimension again
-  const NEEDS = (m, i) => (m.refs[i].k === 'ring' ? 'ring' : m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' || m.refs[i].k === 'il' || m.refs[i].k === 'fb' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : m.refs[i].k === 'ring' ? 'ring' : 'point');
+  const NEEDS = (m, i) => (m.type === 'along' && i === m.refs.length ? 'dir' : m.refs[i].k === 'ring' ? 'ring' : m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? 'circle' : m.refs[i].k === 'l' || m.refs[i].k === 'il' || m.refs[i].k === 'fb' ? 'line' : m.refs[i].k === 'axis' ? 'axis' : m.refs[i].k === 'ring' ? 'ring' : 'point');
   /** MW.1056: what is held by an id: a dimension, center mark, ordinate series, symbol or leader note → { hd, kind, need(i) } or null. */
   function heldBy(d, id) {
     const hd = RA.holderById(d, id);
@@ -398,7 +414,7 @@ export function mountDrawingDims(h) {
   function attach(id) {
     const held = heldBy(drawingOf(), id);
     if (!held) return;
-    const lost = lostIndexes(held.hd);
+    let lost = lostIndexes(held.hd);
     st().tool = 'attach'; st().attach = { id, todo: [...lost], got: {}, total: held.hd.get().length }; st().pts = null; st().sel = null;
     composeShow(); updateTools(); renderProps();
     askAttach(held, lost[0]);
@@ -407,9 +423,73 @@ export function mountDrawingDims(h) {
     const job = st().attach;
     if (held.kind === 'ord') status(t(i === 0 ? 'draw.ord.click.attach_origin' : 'draw.ord.click.attach_point', { n: i, of: job.total - 1 }), true);
     else if (held.kind === 'note') status(t('draw.note.click.attach'), true);
+    else if (held.need(i) === 'dir') status(t('mw1253.dim.click_again'), true);
     else status(t('draw.dim.click.attach_' + held.need(i), { n: job.todo.length }), true);
   }
+
+  // ------------------------------------------------ MW.1253: along an edge, or square to it
+  /** May this dimension take its direction from an edge: two points (no edge among them), in a view that is not pictorial. */
+  function canDirect(m) {
+    const map = st().sheet?.maps?.[m.view];
+    return !ctx.asm && !!map && map.kind !== 'iso' && m.refs.length === 2 && !m.refs.some((a) => a.k === 'l' || a.k === 'il' || a.k === 'fb');
+  }
+  function pickDirection(id, square) {
+    st().tool = 'attach'; st().attach = { id, dir: true, square }; st().pts = null; st().sel = null;
+    composeShow(); updateTools(); renderProps();
+    status(t(square ? 'mw1253.dim.click_square' : 'mw1253.dim.click_along'), true);
+  }
+  /** The straight edge under a sheet point → { anchor } | { endOn: true } | null. */
+  function edgeAt(map, x, y) {
+    if (mapAt(x, y)?.id !== map.id) return null;
+    const hit = pickAt(map, x, y, ['line'], true);
+    if (hit && DD.DIR_KINDS.includes(hit.anchor.k)) return DD.edgeDir(map, hit.anchor, hit.anchor).u ? { anchor: hit.anchor } : { endOn: true };
+    if (!map.basis) return null;
+    const uv = map.fromSheet(x, y), tol = 2.5 / map.s;   // an edge seen end on draws as a point: say why it cannot be taken
+    const end = model().ix.edges.some((e) => e.type === 'line' && [e.a, e.b].every((p) => { const q = map.project(p); return Math.hypot(q[0] - uv[0], q[1] - uv[1]) <= tol; }));
+    return end ? { endOn: true } : null;
+  }
+  const sheetSeg = (map, anchor) => (anchor.k === 'l' ? [anchor.a, anchor.b].map((p) => map.project(p)) : anchor.uv).flatMap((p) => map.toSheet(...p));
+  /** The edge to light up on screen: the one under the pointer while one is being picked, else the selected dimension's own. */
+  function dirLine() {
+    const S = st();
+    if (!S?.sheet) return null;
+    if (S.tool === 'attach' && S.attach) return S.attach.lit || null;
+    const m = S.sel && DD.dimById(drawingOf(), S.sel), map = m?.type === 'along' && S.sheet.maps[m.view];
+    if (!map || !m.dir.ref || !model()) return null;
+    const r = DD.resolveRefs({ view: m.view, refs: [m.dir.ref] }, model(), map, S.data).refs[0];
+    return r ? sheetSeg(map, r) : null;
+  }
+  /** The pointer moves while an edge is being asked for. */
+  function move(x, y) {
+    PK.ensureList(); PK.move(x, y);   // MW.1579
+    const S = st(), job = S?.tool === 'attach' ? S.attach : null;
+    if (!job || !model()) return;
+    const m = DD.dimById(drawingOf(), job.id);
+    const asked = job.dir || (m?.type === 'along' && job.todo?.[0] === m.refs.length);
+    if (!asked) return;
+    const map = S.sheet.maps[m.view], hit = map && edgeAt(map, x, y);
+    job.lit = hit?.anchor ? sheetSeg(map, hit.anchor) : null;
+    ctx.sheetView.setAxis(job.lit);
+  }
+  /** A click while the edge of a direction is asked for → the anchor to keep, or null (said why). */
+  function takeEdge(map, x, y) {
+    const hit = edgeAt(map, x, y);
+    if (!hit) { status(t('mw1253.dim.need_edge'), true); return null; }
+    if (hit.endOn) { status(t('mw1253.dim.end_on'), true); return null; }
+    return hit.anchor;
+  }
+  function directionClick(x, y) {
+    const S = st(), job = S.attach, m = DD.dimById(drawingOf(), job.id), map = m && S.sheet.maps[m.view];
+    if (!map) { S.tool = null; S.attach = null; updateTools(); renderProps(); return; }
+    if (mapAt(x, y)?.id !== m.view) { status(t('draw.dim.err.attach_view', { view: h.viewName(m.view) }), true); return; }
+    const ref = takeEdge(map, x, y);
+    if (!ref) return;
+    commit(t('draw.dim.undo.edit'), (d) => { const q = DD.dimById(d, job.id); if (!q) return; q.type = 'along'; delete q.tan; q.dir = { ref, ...(job.square ? { square: true } : {}) }; });
+    S.tool = null; S.attach = null; S.sel = job.id; updateTools(); composeShow(); renderProps();
+    status(t('mw1253.dim.done', { text: S.sheet.dims.find((q) => q.id === job.id)?.text || '' }));
+  }
   function attachClick(x, y) {
+    if (st().attach?.dir) { directionClick(x, y); return; }   // MW.1253
     const S = st(), job = S.attach, d = drawingOf(), held = job && heldBy(d, job.id);
     if (!held) { S.tool = null; renderProps(); return; }
     const item = held.hd.item, map = S.sheet.maps[item.view];
@@ -420,6 +500,10 @@ export function mountDrawingDims(h) {
       const r = ref && model().ix.edges.length ? A.resolveAnchor(model().ix, ref, map.basis.dir) : null;
       if (!r) { askAttach(held, i); return; }
       job.got[i] = ref; job.at = map.project(r.pt).map((v) => Math.round(v * 1e4) / 1e4);
+    } else if (need === 'dir') {   // MW.1253: the new edge of the direction
+      const ref = takeEdge(map, x, y);
+      if (!ref) return;
+      job.got[i] = ref; job.lit = null;
     } else {
       let hit = pickAt(map, x, y, need === 'line' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' || need === 'ring' ? ['circle', 'point'] : ['point', 'circle'], held.kind === 'dim' && need !== 'axis' && need !== 'ring');
       if (need === 'line' && item.type === 'angle') hit ||= drawnAt(map, x, y);   // MW.1011: a drawn line, deleted and drawn again
@@ -438,6 +522,7 @@ export function mountDrawingDims(h) {
       const q = RA.holderById(dd, job.id);
       if (!q) return;
       q.get().forEach((a, k) => { if (job.got[k]) q.set(k, job.got[k], held.kind === 'note' ? job.at : undefined); });
+      if (q.item.type === 'along' && job.got[q.item.refs.length]) q.item.dir.ref = job.got[q.item.refs.length];   // MW.1253: also when the old one could not be read
       delete q.item.last;
     });
     S.tool = null; S.attach = null; S.sel = job.id; updateTools(); composeShow(); renderProps();
@@ -449,12 +534,51 @@ export function mountDrawingDims(h) {
   function noteRef(viewId, at) {
     const map = st().sheet.maps[viewId];
     if (!map || usesPoints(map)) return null;
-    const hit = A.pickAnchor(candidates(map), at, 0.6 / map.s, ['point', 'circle', 'line']);
+    const hit = PK.choose(map, at, 0.6 / map.s, ['point', 'circle', 'line']);   // MW.1579
     if (!hit) return null;
-    if (hit.type === 'point') return hit.anchor.k === 'q' ? null : A.stored(hit.anchor);
+    if (hit.type === 'point') return hit.anchor.k === 'q' ? null : PK.keep(map, hit);
     const ref = hit.type === 'line' ? A.onEdge(hit) : hit.face ? A.onCircle(hit.anchor, map.basis, at) : null;
-    return ref ? A.stored(ref) : null;
+    return ref ? PK.keep(map, hit, ref) : null;
   }
+
+  // ------------------------------------------------ MW.1579: edges and points over each other
+  const NOTE_TOOLS = ['datum', 'fcf', 'finish', 'edge', 'weld'];
+  /** Is the tool one that holds an edge as a symbol or leader does (and not a dimension)? */
+  function noteNow() {
+    const S = st(), tool = S?.tool;
+    if (ctx.asm || !S?.sheet) return false;
+    if (NOTE_TOOLS.includes(tool)) return true;
+    if (tool === 'leader') return !S.pend;
+    return tool === 'attach' && !!S.attach && !S.attach.dir && heldBy(drawingOf(), S.attach.id)?.kind === 'note';
+  }
+  /** What the tool on now would take at a sheet point → { map, wants: [kinds, …] } (tried in order), or null (not asking). */
+  function wantNow(x, y) {
+    const S = st(), tool = S?.tool;
+    if (ctx.asm || !S?.sheet) return null;
+    const P = S.pts, list = P?.list || [];
+    const on = (id, ...wants) => { const map = id ? S.sheet.maps[id] : mapAt(x, y); return map && mapAt(x, y)?.id === map.id ? { map, wants } : null; };
+    if (tool === 'attach') {
+      const job = S.attach, held = job && heldBy(drawingOf(), job.id), item = held?.hd.item;
+      if (!item) return null;
+      if (job.dir) return on(item.view, ['line']);
+      const need = held.need(job.todo[0]);
+      return on(item.view, need === 'line' || need === 'dir' ? ['line'] : need === 'axis' ? ['axis'] : need === 'circle' || need === 'ring' ? ['circle', 'point'] : ['point', 'circle']);
+    }
+    if (tool === ORD_TOOL) return !P ? on(null, ['point', 'circle']) : P.id ? on(P.view, ['point', 'circle'], ['line']) : null;
+    if (!DIM_TOOLS.includes(tool)) return null;
+    const view = P?.view;
+    if (tool === 'boltcircle' || tool === 'centremark') return on(view, ['circle', 'point']);
+    if (tool === 'centreline') return P ? on(view, ['point', 'circle']) : on(view, ['point'], ['axis']);
+    if (tool === 'callout' || tool === 'dimradius' || tool === 'dimdiameter') return P ? null : on(view, ['circle', 'point']);
+    if (tool === 'dimchain' || tool === 'dimbaseline') return on(view, ['point', 'circle']);
+    if (tool === 'dimangle') {
+      if (!list.length) return on(view, ['line'], ['axis'], ['point']);
+      const three = list[0].type !== 'line' && list[0].type !== 'axis';
+      return list.length >= (three ? 3 : 2) ? null : three ? on(view, ['point']) : on(view, ['line'], ['axis']);
+    }
+    return list.length >= 2 ? null : on(view, ['point', 'circle', 'line']);
+  }
+  const PK = mountPickStack({ ctx, status, model, candidates, cutOf, usesPoints, wantNow, noteNow, viewAt: (x, y) => h.viewAt(x, y), click: (x, y) => h.sheetClick(x, y) });
 
   // ------------------------------------------------ commands that act at once
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -639,21 +763,32 @@ export function mountDrawingDims(h) {
       const rows = [];
       // MW.654: this dimension's own text height (empty = the drawing's)
       rows.push(field(t('draw.dim.panel.height'), named('height', mmInput(m.th, d.textHeight || DD.TEXT_HEIGHT, DD.TEXT_HEIGHT_LIMITS, (v) => set(t('draw.dim.undo.height'), (x) => { if (v === null) delete x.th; else x.th = v; })))));
-      if (DD.LINEAR.includes(m.type)) rows.push(field(t('draw.dim.panel.direction'), named('type', selectInput(DD.LINEAR.map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
+      if (DD.LINEAR.includes(m.type) || m.type === 'along') {
+        const edge = m.type === 'along' || canDirect(m);   // MW.1253: two points in a flat view may be measured along an edge
+        const value = m.type === 'along' ? (m.dir.square ? 'square' : 'along') : m.type;
+        rows.push(field(t('draw.dim.panel.direction'), named('type', selectInput([...DD.LINEAR.map((k) => [k, t('draw.dim.type.' + k)]), ...(edge ? [['along', t('draw.dim.type.along')], ['square', t('mw1253.dim.square')]] : [])], value, (v) => {
+          if (v !== 'along' && v !== 'square') { set(t('draw.dim.undo.edit'), (x) => { x.type = v; delete x.dir; }); return; }
+          if (m.type === 'along' && m.dir.ref && !it?.lostRefs?.includes(m.refs.length)) { set(t('draw.dim.undo.edit'), (x) => { x.dir = { ref: x.dir.ref, ...(v === 'square' ? { square: true } : {}) }; }); return; }
+          pickDirection(id, v === 'square');
+        }))));
+      }
       // MW.737: beside a circle: to its center, its near side or its far side
       if (it?.tangent || m.tan) rows.push(field(t('mw737.side.label'), named('side', selectInput([['', t('mw737.side.centre')], ['near', t('mw737.side.near')], ['far', t('mw737.side.far')]], m.tan || '', (v) => set(t('mw737.side.undo'), (x) => { if (v) x.tan = v; else delete x.tan; })))));
       if (m.type === 'radius' || m.type === 'diameter') rows.push(field(t('draw.dim.panel.shows'), named('type', selectInput(['radius', 'diameter'].map((k) => [k, t('draw.dim.type.' + k)]), m.type, (v) => set(t('draw.dim.undo.edit'), (x) => { x.type = v; })))));
       if (m.type !== 'callout') {
-        const o = m.tol || {}, tolKind = m.type === 'angle' ? 'angle' : 'length';
+        // MW.1169: a dimension of the part shows the sketch's tolerance until one is given (or None chosen) here
+        const o = m.tol || (!m.noTol && it?.srcTol) || {}, tolKind = m.type === 'angle' ? 'angle' : 'length';
+        const setTol = (fn) => set(t('draw.dim.undo.tol'), (x) => { if (!x.tol) x.tol = { ...o }; delete x.noTol; fn(x.tol); });
         rows.push(field(t('draw.dim.panel.tol'), named('tol', selectInput([['', t('draw.dim.tol.none')], ...DD.TOL_KINDS.map((k) => [k, t('draw.dim.tol.' + k)])], o.kind || '', (v) => set(t('draw.dim.undo.tol'), (x) => {
-          if (!v) delete x.tol; else x.tol = v === 'sym' ? { kind: v, v: 0.1 } : v === 'fit' ? { kind: v, code: 'H7' } : { kind: v, plus: x.tol?.plus ?? 0.1, minus: x.tol?.minus ?? -0.1 };
+          delete x.noTol;
+          if (!v) { delete x.tol; if (it?.srcTol) x.noTol = true; } else x.tol = v === 'sym' ? { kind: v, v: 0.1 } : v === 'fit' ? { kind: v, code: 'H7' } : { kind: v, plus: o.plus ?? 0.1, minus: o.minus ?? -0.1 };
         })))));
-        if (o.kind === 'sym') rows.push(field(t('draw.dim.panel.tol_value'), named('tol-v', numInput(o.v, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.v = v; }), { min: 0, kind: tolKind }))));
+        if (o.kind === 'sym') rows.push(field(t('draw.dim.panel.tol_value'), named('tol-v', numInput(o.v, (v) => setTol((q) => { q.v = v; }), { min: 0, kind: tolKind }))));
         if (o.kind === 'dev' || o.kind === 'limits') {
-          rows.push(field(t('draw.dim.panel.tol_plus'), named('tol-plus', numInput(o.plus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.plus = v; }), { kind: tolKind }))));
-          rows.push(field(t('draw.dim.panel.tol_minus'), named('tol-minus', numInput(o.minus, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.minus = v; }), { kind: tolKind }))));
+          rows.push(field(t('draw.dim.panel.tol_plus'), named('tol-plus', numInput(o.plus, (v) => setTol((q) => { q.plus = v; }), { kind: tolKind }))));
+          rows.push(field(t('draw.dim.panel.tol_minus'), named('tol-minus', numInput(o.minus, (v) => setTol((q) => { q.minus = v; }), { kind: tolKind }))));
         }
-        if (o.kind === 'fit') rows.push(field(t('draw.dim.panel.tol_fit'), named('tol-fit', textInput(o.code, (v) => set(t('draw.dim.undo.tol'), (x) => { x.tol.code = v.slice(0, 12); }), { max: 12 }))));
+        if (o.kind === 'fit') rows.push(field(t('draw.dim.panel.tol_fit'), named('tol-fit', textInput(o.code, (v) => setTol((q) => { q.code = v.slice(0, 12); }), { max: 12 }))));
         if (!(DU.unitsOfDim(d, m).units?.style === 'fraction')) rows.push(field(t('draw.dim.panel.decimals'), named('dec', selectInput([['', t(DU.isInch(DU.unitsOfDim(d, m).units) ? 'draw.units.decimals_auto' : 'draw.dim.panel.decimals_auto')], ...[0, 1, 2, 3, 4].map((n) => [String(n), String(n)])], m.dec === undefined ? '' : String(m.dec), (v) => set(t('draw.dim.undo.edit'), (x) => { if (v === '') delete x.dec; else x.dec = Number(v); })))));
       }
       // MW.256: this dimension's own unit, or the drawing's (not an angle; an assembly drawing stays in millimeters)
@@ -670,12 +805,26 @@ export function mountDrawingDims(h) {
         }
       }
       for (const [k, key] of [['pre', 'draw.dim.panel.before'], ['post', 'draw.dim.panel.after']]) rows.push(field(t(key), named(k, textInput(m[k] || '', (v) => set(t('draw.dim.undo.edit'), (x) => { if (v.trim()) x[k] = v.trim().slice(0, 40); else delete x[k]; }), { max: 40 }))));
-      const paren = check(t('draw.dim.panel.brackets'), !!m.paren, (v) => set(t('draw.dim.undo.edit'), (x) => { if (v) x.paren = true; else delete x.paren; }));
+      const paren = check(t('draw.dim.panel.brackets'), !!m.paren, (v) => set(t('draw.dim.undo.edit'), (x) => { if (v) { x.paren = true; delete x.basic; } else delete x.paren; }));
       paren.dataset.dim = 'paren';
       rows.push(paren);
-      out.push(grid(...rows));
+      if (m.type !== 'callout') {   // MW.1244: a driven dimension keeps its brackets by rule, so it cannot be boxed
+        const basic = check(t('draw.dim.panel.basic'), !!m.basic && !it?.driven, (v) => set(t('draw.dim.undo.edit'), (x) => { if (v) { x.basic = true; delete x.paren; } else delete x.basic; }));
+        basic.dataset.dim = 'basic';
+        if (it?.driven) basic.querySelector('input').disabled = true;
+        rows.push(basic);
+      }
+      rows.push(...endRows(d, [id], { field, selectInput, commit: commitDrawing }, () => it?.shape));   // MW.1725
+      rows.push(...extRows(d, [id], { field, selectInput, commit: commitDrawing }, () => it?.shape));   // MW.1755
+      const box = grid(...rows);
+      if (m.type === 'along') out.push(el('p', { className: 'pc-note', dataset: { dimDirection: '1' } }, t(!m.dir.ref || it?.lostRefs?.includes(m.refs.length) ? 'mw1253.dim.line_lost' : m.dir.square ? 'mw1253.dim.line_square' : 'mw1253.dim.line_along')));
+      const boxed = !!m.basic && !it?.driven && m.type !== 'callout';
+      if (boxed) for (const c of box.querySelectorAll('[data-dim^="tol"]')) for (const i of c.matches('input, select') ? [c] : c.querySelectorAll('input, select')) i.disabled = true;   // MW.1244
+      out.push(box);
+      if (boxed) out.push(el('p', { className: 'pc-note', dataset: { dimBasic: '1' } }, t('draw.dim.panel.basic_note')));
+      else if (it?.driven && m.type !== 'callout') out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.basic_driven')));
       if (it?.rounded) out.push(el('p', { className: 'pc-note', dataset: { dimExact: '1' } }, t('draw.units.exact', it.rounded)));
-      if (m.tol && m.tol.kind !== 'fit' && DU.isInch(DU.unitsOfDim(d, m).units)) out.push(el('p', { className: 'pc-note' }, t('draw.units.tol_note')));
+      { const q = DD.tolOfDim(m, { tol: it?.srcTol }); if (q && !boxed && q.kind !== 'fit' && DU.isInch(DU.unitsOfDim(d, m).units)) out.push(el('p', { className: 'pc-note' }, t('draw.units.tol_note'))); }
       if (m.type === 'model') out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.from_part', { name: ctx.part.features.find((f) => f.id === m.src.f)?.name || m.src.f })));
       else if (m.refs.some((a) => a.k === 'uv' || (a.k === 'il' && !a.item))) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.free')));
       else if (m.refs.some((a) => a.k === 'sk' || (a.k === 'il' && a.item))) out.push(el('p', { className: 'pc-note' }, t('draw.dim.panel.drawn')));   // MW.1057
@@ -688,6 +837,7 @@ export function mountDrawingDims(h) {
     }
     const actions = [named('delete', btn(t('app.btn.delete'), () => remove(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))];
     if (m?.type === 'angle') actions.push(named('flip', btn(t('draw.dim.flip'), () => flip(id), 'pc-btn btn-line btn-xs-cc')));   // MW.1011
+    if (m && it?.box) actions.push(named('add-frame', btn(t('mw1755.add_frame'), () => addFrame(id), 'pc-btn btn-line btn-xs-cc')));   // MW.1755
     if (q.type !== 'model') actions.push(named('attach', btn(t('draw.dim.panel.attach'), () => attach(id), it?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc')));
     actions.push(named('done', btn(t('app.btn.done'), () => { st().sel = null; composeShow(); renderProps(); })));
     out.push(el('div', { className: 'pc-block pc-actions' }, ...actions));
@@ -749,7 +899,8 @@ export function mountDrawingDims(h) {
         named('autocallouts', btn(t('draw.dim.menu.autocallouts'), () => action('autocallouts'), 'pc-btn btn-line btn-xs-cc')),
         named('automarks', btn(t('draw.dim.menu.automarks'), () => action('automarks'), 'pc-btn btn-line btn-xs-cc')),
         named('tidy', btn(t('draw.dim.menu.tidy'), () => action('tidy'), 'pc-btn btn-line btn-xs-cc'))),
-      grid(...height, ...labelHeight, overall),
+      grid(...height, ...labelHeight, overall, ...drawingEndRows(d, { field, selectInput, commit: commitDrawing })),
+      el('p', { className: 'pc-note', dataset: { endsNote: '1' } }, ew('mw1725.ends_note')),
       el('p', { className: 'pc-note' }, t('draw.dim.height_note')),
       el('p', { className: 'pc-note' }, t('draw.label.height_note')),
       items.length ? el('details', { open: items.length <= 8 || undefined }, el('summary', {}, t('draw.dim.panel.count', { n: items.length })), el('ul', { className: 'pc-list' }, ...items)) : el('p', { className: 'pc-note' }, t('draw.dim.panel.none')))));
@@ -762,5 +913,50 @@ export function mountDrawingDims(h) {
 
   const startTool = (tool) => { if (tool === ORD_TOOL) { ORD.startTool(); return; } st().pts = null; st().attach = null; status(t(CLICK_KEY[tool]), true); };
 
-  return { ord: ORD, model, commit, click, action, startTool, attach, noteRef, picked, itemPanel, mainPanel, remove, select, stale, problems, replaceWith };
+  // ------------------------------------------------ MW.1755: a tolerance frame on a dimension
+  /** The dimensions of one view that a frame can hang on → [[id, words]]. */
+  function frameDims(viewId) {
+    const d = drawingOf();
+    return (st()?.sheet?.dims || []).filter((it) => it.view === viewId && it.box).map((it) => { const m = DD.dimById(d, it.id); return [it.id, (m ? kindWord(m) + ' ' : '') + (it.text || '')]; });
+  }
+  /** Where a frame hung on `it` would be if it were let go at once: under the dimension. */
+  const placeUnder = (it) => ({ anchor: it.s?.[0] || it.target || it.ref, place: [it.box[0], it.box[1] - 6] });
+  function hang(q, it) {
+    q.dim = it.id; delete q.ref; delete q.on; delete q.t; delete q.head;
+    keepPlace(q, placeUnder(it), st().sheet.maps[it.view]);
+  }
+  function addFrame(dimId) {
+    const it = st()?.sheet?.dims?.find((q) => q.id === dimId);
+    if (!it?.box) return;
+    const used = new Set((drawingOf().notes || []).map((n) => n.id));
+    let k = 1; while (used.has('g' + k)) k++;
+    const note = newAnnotation('fcf', { id: 'g' + k, view: it.view });
+    hang(note, it);
+    commitDrawing(t('app.undo.add_fcf'), (d) => { d.notes = [...(d.notes || []), note]; });
+    st().sel = note.id; st().also = []; st().view = null; st().tool = null;
+    composeShow(); updateTools(); renderProps();
+    status(t('mw1755.frame_added'));
+  }
+  function attachFrame(noteId, dimId) {
+    const it = st()?.sheet?.dims?.find((q) => q.id === dimId);
+    if (!it?.box) return;
+    commitDrawing(t('mw1755.undo.attach'), (d) => { const q = d.notes.find((x) => x.id === noteId); if (q && q.view === it.view) hang(q, it); });
+    status(t('mw1755.frame_added'));
+  }
+  /** Let go: a free frame with a leader, where it is drawn now; it holds the edge of the part under its leader's end. */
+  function detachFrame(noteId) {
+    const entry = st()?.sheet?.notes?.find((x) => x.id === noteId), n = drawingOf()?.notes?.find((x) => x.id === noteId);
+    if (!n) return;
+    const map = st().sheet.maps[n.view], trial = { ...n };
+    keepPlace(trial, entry, map);
+    const held = ctx.asm ? null : noteRef(n.view, trial.at);
+    commitDrawing(t('mw1755.undo.detach'), (d) => {
+      const q = d.notes.find((x) => x.id === noteId);
+      if (!q) return;
+      q.at = trial.at; q.off = trial.off; delete q.dim;
+      if (held) q.ref = held;
+    });
+  }
+
+  return { frameDims, addFrame, attachFrame, detachFrame, ord: ORD, model, commit, click, move, dirLine, action, startTool, attach, noteRef, stackKey: PK.key, holding: PK.holding, picked, itemPanel, mainPanel, remove, select, stale, problems, replaceWith };
 }

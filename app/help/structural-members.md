@@ -3,7 +3,7 @@ title: Frames from steel sections
 summary: Put steel sections along the lines of one or more sketches to make a welded frame: mitered, butt or coped corners, members cut to fit where they meet, end caps, gussets and a cut list with lengths and end angles.
 section: tasks
 order: 93
-keywords: weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, joint plate, gusset plate, node plate, truss, cut list
+keywords: weld gap, corner clearance, weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, joint plate, gusset plate, node plate, truss, cut list
 ---
 
 A **Structural member** puts a steel section along every line of the sketches you choose. Draw the frame as lines (each line is one member), then choose the section: the members are built, their corners trimmed and extended, and a cut list says how long to cut each piece and at what angle.
@@ -17,6 +17,10 @@ A **Structural member** puts a steel section along every line of the sketches yo
 ### A frame in 3D
 
 Lines from several sketches make one frame: a top rectangle sketched on a plane above, and the legs sketched on planes that stand upright, meet at their ends in 3D. Under **Along the lines of** in the panel, tick each sketch whose lines the members follow. Ends that meet within a micrometer are joined.
+
+## A section of your own
+
+In the lab. When the standard tables do not have your profile, draw its cross-section in a sketch of its own (or import a drawing into a sketch), one closed outline with holes if it is hollow. Select the member, open {{ui:Your own section from a sketch}}, choose the sketch, type a name and press {{ui:Make section and use it}}. The section is centered on its box, so the position on the line works as for any other. It is kept inside the part, and this browser remembers it for your other parts, under the family {{ui:Your own}}. A section of your own has no published area or mass, so {{ui:Check this frame}} leaves those members out; the cut list and the measured volume include them.
 
 ## Set the section on its line
 
@@ -34,6 +38,25 @@ Lines from several sketches make one frame: a top rectangle sketched on a plane 
 | Three or more end at one point | The first runs on square past the others; the others are cut to fit against it |
 
 The first member is the one whose line comes first: lines keep the order they were drawn in, sketch by sketch in the order the sketches were ticked.
+
+## Corners one by one
+
+In the lab. The **Corners** select above sets every corner of the frame. To give some corners their own setting, use the list below it. The frame also has a **Weld gap** and a **Coped clearance** of its own: every corner without its own setting follows them.
+
+The list has one row for each place two members meet, with a tick box, the member numbers and the settings in force, and whether they are the frame's or the corner's own. Tick rows, or click a member near a corner in the view while the panel is open: the corner on the nearer half of that member is ticked (Ctrl or Shift and click adds another). A ring marks each ticked corner. Pointing at a member names its corner in the status line.
+
+Above the list, set **Type** (Mitered, Butt or Coped), **Runs through** (which member runs on at a butt or coped corner; **As now** leaves it), **Weld gap** and **Coped clearance**, then press **Apply to ticked**. **Tick all**, **Tick none** and **Back to the frame's setting** do what they say.
+
+| Setting | What it does |
+|---|---|
+| Mitered, weld gap | Each member is cut back half the gap, square to the miter plane |
+| Butt, weld gap | The member that stops is shortened by the gap |
+| Coped, clearance | The other member's outline is grown by the clearance before the coped end is cut to fit it |
+| Coped, weld gap | The coped end is also moved back along its own member by the gap |
+
+A T joint (a member ending on another's middle) can be **Butt** or **Coped** with a gap and clearance; a miter cannot be cut there. A point where three or more ends meet follows the frame's setting and is listed as not settable. Each setting stays with its two sketch lines, so moving a sketch corner keeps it. If a line is deleted, or the two no longer meet, the row reads **no longer a corner** and has a **Remove** button; a member whose line is gone is left out.
+
+With a gap the members no longer touch, so the frame can be several loose pieces in one body; measuring and export work on them as they are. Slotted aluminium frames do not have these settings. A file that uses them opens only in a PartCraft that knows them.
 
 ## End caps and gussets
 
@@ -96,11 +119,28 @@ The tap is a note (a cosmetic thread): it is in the cut list, not cut into the s
 
 Changing a sketch (a height from 500 to 600) rebuilds everything: lengths, panels and counts follow.
 
+## Drives on the frame
+
+In the lab build. A frame of slotted profile has a block **Drives** under its panels. It holds {{ui:Add a belt drive…}}, {{ui:Add a pair of gears…}} and a list of the drives on this frame.
+
+In the dialog choose the **Member** by its number, the **Distance from its start** (where the first wheel stands; the middle of the member to begin with) and the **Face**. The first face offered is the one that looks out of the frame. A face of the frame picked in the 3D view before you press Add chooses the member and the face for you.
+
+- A **belt drive** takes the teeth of both pulleys (20 and 20), the belt pitch (2) and the distance between centers (100). The belt is always a whole number of teeth: the centers are set to the nearest distance such a belt allows, and the dialog shows it. It makes one step, a [toothed pulley](topic:printed-hardware#a-toothed-pulley-for-a-timing-belt) with its belt drive, with a belt 6 wide.
+- A **pair of gears** takes the module (1), the teeth (20 and 40) and the face width (8). It makes one [Gear](topic:gear-and-knurl) step with **Pair** on; the centers are as far apart as the two gears need.
+
+The second wheel stands further along the member. Each drive stands 0.5 mm off the face, so it stays a body of its own, and stays with its member when the sketch changes: the same distance from the member's start. **Edit** opens the step's own panel, where every size can be changed; **Remove** takes the step away. Each is one Undo step. A pulley or gear step that you made yourself on a face of a member is listed too. A face of a slotted member that you pick in the view now belongs to that member: a sketch, a hole or a part you put on it moves with the member.
+
+A drive longer than what is left of the member is refused, with the longest distance between centers that fits. A face that a panel or a connector covers at that place gets a warning, and the drive is built all the same. Suppressing the frame leaves its drive steps saying that the frame is not there.
+
+**In the cut list** and its CSV, after the rows above: each pulley with its teeth, pitch and bore, the belt with its teeth, pitch, length and width, and each gear with its module, teeth and face width. {{ui:Parts list}} on a drawing places this cut list for a frame with drives. A table already on a sheet keeps the rows it was placed with: after adding a drive, delete it and place it again.
+
+Not built: shafts, bearings, a motor plate, a tensioning slot and chains.
+
 ## Limits
 
 - Members follow straight lines only; arcs and splines in the sketch are left out.
 - The joints are cut, not welded: the frame is one solid and no beads are made along its joints. [Weld beads](topic:bodies#weld-beads-015-in-the-lab) are made between separate bodies of a part.
-- The sections are drawn from the table's dimensions: W shapes with their root fillet, S and channels with parallel flanges, tubes with corner radii; holes, end preparations and weld gaps are not made for you.
+- The sections are drawn from the table's dimensions: W shapes with their root fillet, S and channels with parallel flanges, tubes with corner radii; holes and end preparations are not made for you. A weld gap is left only where you ask for one (see [Corners one by one](topic:structural-members#corners-one-by-one)).
 - Structural members are built by the mesh kernel. With the exact kernel on (developers only), they say so and are not built.
 
 ### Put a part on a member

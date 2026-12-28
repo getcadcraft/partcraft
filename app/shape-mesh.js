@@ -19,7 +19,7 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { shapeProblem, shapeSweep, shapeTubeSweep, tubeProfiled, shapeFlares, flareOutline, flareLevels } from './shape.js';
+import { shapeProblem, shapeProblemVars, shapeSweep, shapeTubeSweep, tubeProfiled, shapeFlares, flareOutline, flareLevels } from './shape.js';
 import { tubeSpecs, tubeOutline, tubePoints, tubeSides, tubeRounded, tubeLoop } from './tube-profile.js';   // 0.15 MW.667
 import { t } from './i18n.js';
 
@@ -28,7 +28,7 @@ export function installShapeMesh(FEATURES, lib) {
 
   FEATURES.shape = (f, ctx) => {
     const prob = shapeProblem(f);
-    if (prob) fail(t(prob));
+    if (prob) fail(t(prob, shapeProblemVars(f)));
     let op = f.op;
     if (op === 'new') { if (ctx.hasBody()) fail(t('kernel.mesh.new_body')); op = 'add'; }
     const frame = resolvePlane(f.plane, ctx);
@@ -113,10 +113,16 @@ export function installShapeMesh(FEATURES, lib) {
       if (ends) for (const s of tubeLoop(f)) if (s.id === 'cut0' || s.id === 'cut1') surfs.push(MF.cylinder(`${f.id}.${s.id}`, at(s.c[0], s.c[1], 0), up, s.r)); // i18n-ignore: mesh face-group identifier, not shown
       for (const s of tubeSides(f, { O, ex, ey, n }, dirSign)) {
         if (s.axis) surfs.push(MF.cylinder(`${f.id}.${s.name}`, s.axis.o, up, s.axis.r)); // i18n-ignore: mesh face-group identifier, not shown
+        else if (s.seg.type === 'ellipse') { const pts = tubePoints([s.seg], res); surfs.push(MF.extruded(`${f.id}.${s.name}`, O, ex, ey, [...pts, pts[0]])); } // i18n-ignore: mesh face-group identifier, not shown
         else { surfs.push(MF.plane(`${f.id}.${s.name}`, s.plane.n, s.plane.p)); if (s.outer) { fo.sides.push({ n: s.plane.n, p: s.plane.p }); flat('side', s.plane.n, s.plane.p, s.entity); } } // i18n-ignore: mesh face-group identifier, not shown
       }
       surfs.push(MF.plane(`${f.id}.start`, V.mul(up, -1), base), MF.plane(`${f.id}.end`, up, top)); // i18n-ignore: mesh face-group identifier, not shown
       flat('start', V.mul(up, -1), base); flat('end', up, top);
+      if (outer.kind === 'ellipse' && !inner) rings[0].forEach((a, i) => {   // 0.17 MW.1184: each facet's normal, so a flare reads as one face
+        const b = rings[0][(i + 1) % rings[0].length], du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv);
+        fo.sides.push({ n: V.add(V.mul(ex, dv / l), V.mul(ey, -du / l)), p: at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0) });
+      });
+      if (outer.kind === 'slot' && !inner) fo.ends = tubeOutline(outer, 'side').filter((s) => s.type === 'arc');
     } else if (f.kind === 'tube') {
       const ro = f.diameter / 2, ri = ro - f.wall, H = f.height;
       m = place(T(T(M.Manifold.revolve([[[ri, 0], [ro, 0], [ro, H], [ri, H]]], res, shapeSweep(f))).rotate([0, 0, f.start || 0])), dirSign < 0 ? -H : 0);   // 0.14 MW.458: sweep < 360 keeps the wall section
@@ -215,6 +221,7 @@ export function installShapeMesh(FEATURES, lib) {
         else surfs.push({ ...MF.torus(name, V.add(floor, V.mul(inward, spec.size)), n, R + spec.size, spec.size), join: name }); // i18n-ignore: mesh face-group identifier, not shown
       } else {   // box and bar: each flat side's flare is its profile run along the side; corners join their neighbors
         const prof = lv.map((l) => [l.d, l.z]);
+        for (const e of fo.ends || []) surfs.push({ ...MF.revolved(name, at(e.c[0], e.c[1], which === 'foot' ? 0 : H * dirSign), inward, lv.map((l) => [e.r + l.d, l.z])), join: name });   // a slot's half-round ends
         for (const sd of fo.sides) { const o = V.sub(sd.p, V.mul(up, V.dot(V.sub(sd.p, at(0, 0, 0)), up))); surfs.push({ ...MF.extruded(name, which === 'foot' ? o : V.add(o, V.mul(up, H * dirSign)), sd.n, inward, prof), join: name }); } // i18n-ignore: mesh face-group identifier, not shown
       }
     }

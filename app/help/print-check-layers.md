@@ -59,3 +59,7 @@ Tick **Keep with the part** to save the list in the part file. An older PartCraf
 
 - **Other heights or areas**: check the sketch's sizes, and that it is on the **Front** plane. A sketch on the **Top** plane lies flat and has nothing in mid-air.
 - **No findings at all**: a limit you typed earlier in this browser may be higher. The usual **Bridge longer than** is 10 mm and **Weakest layer: warn under** is 0.3.
+
+## How far it may lift
+
+The layer check flags a long first layer as a rule of thumb. For an estimate of the bend itself, use **Work it out** under [Warp estimate](topic:print-warp-estimate) in the same window.

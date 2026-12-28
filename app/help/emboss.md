@@ -3,7 +3,7 @@ title: Emboss and engrave: raise or sink a sketch or text on a face
 summary: Raise a sketch or text from a face, or sink it into the face, on a flat face, wrapped round a cylinder or a cone, or laid over a free-form face. Wrapping keeps lengths along the surface, so a 20 mm letter is 20 mm of arc. The pattern is a sketch, so editing the sketch or the words rebuilds the part.
 section: tasks
 order: 67
-keywords: emboss, engrave, free-form face, dome, ellipsoid, curved surface, sphere, torus, ring, ball, tangent chain, mirrored, mirror writing, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length
+keywords: sketch on a round face, sketch on a cylinder, sketch on a cone, flat view, seam, emboss, engrave, free-form face, dome, ellipsoid, curved surface, sphere, torus, ring, ball, tangent chain, mirrored, mirror writing, deboss, wrap, wrap onto face, text on cylinder, lettering, logo, label, name plate, raised text, sunk text, cylinder, cone, curved face, unroll, develop, arc length, cut off, trim, rim, hole, vase
 ---
 
 An **Emboss** is a feature in the history, like Extrude. You pick the faces, choose a sketch (closed shapes, text, or both) and a depth, and PartCraft raises the pattern out of the face or sinks it into the face. This page walks through a plate, a cylinder and a cone first, then lists every setting. In the lab build only. The pictures were taken in the lab.
@@ -31,6 +31,19 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 
 10. A {{ui:Cone}} (base 40, top 30, height 100) is wrapped the same way. A cone cannot be rolled out as a sheet without bending, so PartCraft uses its developed (flat pattern) shape: lengths along the surface stay true, so a letter 8 mm high is 8 mm high along the slant, and a word narrows or widens a little in angle as the cone narrows. Nothing is projected from the axis, so the letters do not stretch.
 
+## A sketch on the round face itself (in the lab)
+
+Instead of drawing on a plane and placing the pattern afterwards, you can draw straight on a cylinder or a cone, with the face laid flat.
+
+1. Make a {{ui:Cylinder}} (diameter 60, height 80, Ready shapes).
+2. Click the round side and choose {{ui:Sketch}}. The face is shown laid flat: a rectangle 188.50 by 80 mm with the **Seam** marked at both ends (the line where the face was cut open, opposite the point you clicked). The status line gives the size. The middle of the rectangle, the sketch's origin, is the point of the face round from where you clicked, half way up.
+3. Draw as on any plane: all the sketch tools, relations and dimensions work. Draw a circle 20 mm across and a text in the middle, then exit the sketch. In the 3D view the curves are laid on the face, within 0.01 mm of the true wrapped shape.
+4. With the sketch selected choose {{ui:Emboss}}. The face and the place come from the sketch, so there is nothing to pick or place: choose **Raised** or **Cut** and the depth. Lengths are kept along the surface, so the 20 mm circle is 20 mm measured round the cylinder, and the cut is where the sketch shows. A letter drawn inside the circle counts as a hole in it, so here the circle is sunk and the letters are left standing.
+5. Change the cylinder's diameter or height: the sketch stays at its flat distances from the middle, and the emboss follows.
+6. Try a cone ({{ui:Cone}}, base 60, top 30, height 60). It is laid flat as part of a ring (a ring sector): the status line gives its two radii, measured from the cone's tip (61.85 and 123.69 mm), and its angle (87.31 degrees). A shape drawn there is raised or cut square to the cone's surface.
+
+The sketch is for Emboss. {{ui:Extrude}}, {{ui:Revolve}} and the other features that need a flat sketch refuse it in words. {{ui:Project}} and snapping to other sketches are not available on a round face. Flush lettering is for flat faces only. A part with such a sketch is built by the mesh kernel, also with Exact Solids on. Not built: other curved faces (spheres, tori, free-form and oval faces), a pattern that wraps past a full turn, and moving an existing sketch onto a round face.
+
 ## The settings
 
 | Setting | What it does |
@@ -43,6 +56,7 @@ The sketch does not have to lie on the face. The pattern is cut out along the sk
 | Depth | How far the pattern stands out of the face or sinks into it, along the face's normal (on a round face, along the radius or the cone's normal). |
 | Angle, Shift (wrap) | Where the pattern sits on a round face: degrees round the axis and mm along the axis or slant from the middle of the face. |
 | Mirrored (0.14, in the lab) | Writes the pattern as mirror writing: it is flipped across its own middle line before it is placed. The result and the preview show the flipped pattern. It works on flat faces, round faces, spheres, tori and tangent chains. |
+| Cut off at the face edges (in the lab) | Cylinders, cones, spheres, tori and the sides a spline makes with Revolve: the part of the pattern past the edges and holes of the face is left out instead of the whole feature being refused (see below). Off unless you tick it. |
 | Center the pattern | On: the middle of the pattern's box is at that place. Off: the sketch's own origin is. |
 | On a torus, keep lengths | **Round the tube** or **Along the ring** (spheres and tori only; see below). |
 | Tangent chain (0.14, in the lab) | Takes the picked flat or cylinder face together with the faces that meet it smoothly, and lays one pattern across them (see below). |
@@ -76,9 +90,27 @@ On a box with rounded vertical edges a label can run round the corner. Pick a si
 
 Set **Mode** to Flush on a flat face and pick a **Fill color**. The pocket is the same as Cut. The volume it removed is kept as its own closed piece (the inlay), drawn in the fill color with its top on the face. The inlay is not part of the part's solid, so later features do not cut it. Change the words in the sketch and both the pocket and the fill rebuild. {{ui:Export}} to 3MF writes the part and the inlay as two objects with their own colors that touch with no gap or overlap; GLB and OBJ write the inlay as a second colored piece; STL and STEP leave it out and the status line says so. The Print stage's own 3MF writer does not carry the inlay yet.
 
+### Cut off at the face edges (turned faces, in the lab)
+
+A pattern that runs past the rim of a cup or over a hole in its wall is cut off there when you tick **Cut off at the face edges** in the panel. It works on turned faces: a cylinder, a cone, a sphere, a torus, and the side a spline makes with {{ui:Revolve}} (a vase). The face's real outline is followed: a level, slanted or notched rim, holes in the wall, and the side edges of a face that is only part of a turn. Following the real outline, and the tick on spheres, tori and spline-revolved sides, come with the 0.17 lab build.
+
+1. Make a {{ui:Tube}} (diameter 60, wall 3, height 80, Ready shapes) and a sketch with a few slanted bars, the upper ones reaching past the top.
+2. Click the outer side and choose {{ui:Emboss}}. Untick **Center the pattern** so the bars stay where you drew them, measured from the middle of the face (or leave it on and push the pattern up with **Shift along the axis**). PartCraft says the pattern runs off the end of the face and names the tick.
+3. Tick **Cut off at the face edges**. The ribs are made and stop at the rim. With **Mode** Cut the grooves run out through the rim.
+
+The status line and the panel say what share of the pattern was kept, for example "80 % of the pattern is kept". Where the pattern is cut, the end of a rib or groove follows the edge itself, carried straight out at right angles to the wall. On a slanted rim or round a hole the end is therefore square to the wall, not flat in one plane, and where the wall leans (near the top of a vase) a raised rib can stand a little above the rim.
+
+Small clearances keep the solid clean. A cut runs 0.01 mm past every edge so that no skin is left. A raised rib stops 0.02 mm short of an edge that is slanted, notched or round a hole, and 0.02 mm short of the rim plane of a cone with level rims. On a cylinder with level rims raised ribs end in the rim's own plane.
+
+**A vase.** Click the side where you want the pattern, choose {{ui:Emboss}} and tick the box. The pattern is then laid round the axis from the point you clicked: its width is kept at the height of that point (it is narrower where the vase is narrower and wider where it is wider) and lengths up the wall are kept along the curve. It may go nearly all the way round. Without the tick the pattern is laid along the surface as on any free-form face (above), and one that does not fit is refused with a sentence that names the tick.
+
+The tick is saved with the part. Editing the sketch, the rim or the hole rebuilds the trimmed pattern. A pattern that is wholly off the face is refused. A pattern wider than one turn is still refused, with or without the tick. Without the tick a cylinder or cone only checks how high and how low the face reaches and its side angles, so a raised pattern can pass over a hole.
+
+Not followed: flat faces (a cut there may already run past the edge), free-form faces that are not turned (an ellipsoid, a dome, the side of a spline extrusion: the panel says so) and tangent chains. If the edges of a cylinder or cone face cannot be read, the panel says so and the pattern is cut at the lowest and highest points only.
+
 ## When PartCraft says no
 
-- **The pattern does not fit once round the face.** A wrapped pattern wider than the circumference is refused, with the width and the circumference in the message. A pattern that would run off the end of the face is refused too, and one that runs off the edge of a face that is only part of a turn.
+- **The pattern does not fit once round the face.** A wrapped pattern wider than the circumference is refused, with the width and the circumference in the message. A pattern that would run off the end of the face is refused too, and one that runs off the edge of a face that is only part of a turn or of a vase, unless **Cut off at the face edges** is ticked. With the tick, a pattern that is wholly off the face is refused.
 - **A raised pattern runs off a flat face.** It would float in the air. Make it smaller or move the sketch. A cut may run past the edge: it makes a notch.
 - **The sketch plane is edge-on to the face.** A pattern cannot be projected along a direction that lies in the face's plane.
 
@@ -89,7 +121,7 @@ Set **Mode** to Flush on a flat face and pick a **Fill color**. The pocket is th
 - The print check reads the part as closed (no open or shared edges, one shell). On a densely wrapped pattern it can also list a few self-crossing triangles, up to about 25 in the checks we ran: they are thin slivers on the round face, one rounding step apart in the stored numbers, and the part itself is still one closed solid.
 - Naming: the raised tops (or sunk floors) and the walls are named faces, so a later fillet or sketch can find them.
 - Not built: the faces of a Loft or a Sweep (the default kernel does not build those features, and with Exact Solids on a part with an Emboss is built by the default kernel, so the face is not there to emboss); a spline's side made with a twist, a taper or a lean, which cannot be selected; Flush on a free-form face; the inside of a sphere or a torus; a tangent chain that holds a cone, a sphere or a torus, or whose lines do not all run the same way; a pattern wrapped past a full turn; color in STL and STEP files (the Flush fill is left out of those, the pocket stays, and the status line says so); several fill colors in one Emboss; Flush on a round face (refused in words, use Cut); embossing without a face (use Extrude); an exact (not faceted) wrap with Exact Solids.
-- A pattern comes from a sketch: closed shapes or text. A drawing in a DXF file comes in as a sketch through the DXF sketch import (see [Open a DXF as a sketch](topic:open-dxf-sketch)), and can then be the pattern. An SVG drawing comes into a sketch with {{ui:More}} › {{ui:SVG drawing}} (see [SVG drawings, airfoils and formula curves](topic:sketch-from)); turn its text into paths first.
+- A pattern comes from a sketch: closed shapes or text. A drawing in a DXF file comes in as a sketch through the DXF sketch import (see [Open a DXF as a sketch](topic:open-dxf-sketch)), and can then be the pattern. An SVG drawing comes into a sketch with {{ui:More}} › {{ui:SVG, PDF, EPS or STEP curves}} (see [SVG drawings, STEP curves, airfoils and formula curves](topic:sketch-from)); turn its text into paths first.
 - A file with an Emboss needs this version or a later one: an older version refuses the file instead of opening it without the emboss.
 
 See also [Text in a sketch](topic:sketch-text), [Features](topic:features) and [What is not built yet](topic:not-built-yet).

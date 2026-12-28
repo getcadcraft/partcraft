@@ -10,6 +10,7 @@
  *   assemblyClashes(asm, builds, world, M)            assembly.js interference (the app's Clash check) behind its filters
  */
 import * as ME from './measure.js';
+import * as MP from './measure-points.js';   // MW.1252
 import * as A from './assembly.js';
 import { checkClearance, viewClearance, clearanceOf, goodGap, closestPoints, MAX_GAP } from './asm-clearance.js';   // 0.14 MW.174
 import { nearParts } from './asm-near.js';   // 0.16 MW.1196
@@ -103,6 +104,24 @@ export function measureOf(regen, a, b) {
   return out;
 }
 
+/** 0.16 MW.1252: the rows of Points against a body. body: a body's id, name or number (1 = the first); exact(faces, points)
+ *  → the exact worker's distances, or null. */
+export async function pointsOf(regen, part, { points, body } = {}, exact = null) {
+  if (!regen?.mesh) bad('The part has no solid yet.');
+  if (!Array.isArray(points) || !points.length || !points.every((p) => Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1e9))) bad('points: a list of [x, y, z] in millimeters.');
+  if (points.length > MP.MAX_POINTS) bad('points: at most ' + MP.MAX_POINTS + ' at a time.');
+  const bodies = MP.bodiesOf(part, regen);
+  const names = () => bodies.map((b, i) => (i + 1) + ' "' + b.name + '" (' + b.id + ')').join(', ');
+  const found = body === undefined || body === null ? (bodies.length === 1 ? bodies[0] : null)
+    : typeof body === 'number' ? bodies[body - 1] : bodies.find((b) => b.id === body) || bodies.find((b) => b.name === body);
+  if (!found) bad('body: give one of ' + (names() || 'the bodies (there is none)') + '.');
+  let dist = null;
+  if (exact) { try { dist = await exact(MP.facesOf(regen, found.tris), points); } catch { dist = null; } }
+  const rows = MP.signedDistances(regen, points, { tris: found.tris, exact: dist });
+  return { units: 'mm; distance is negative inside the body; model Y up', body: { id: found.id, name: found.name },
+    points: rows.map((r) => ({ point: vec(r.p), distance: num(r.d), where: r.d === 0 ? 'surface' : r.inside ? 'inside' : 'outside', nearest: vec(r.near), ...(r.approximate ? { approximate: true } : {}) })) };
+}
+
 /** The figures between two picks (the part tool's and the assembly tool's alike). */
 function betweenOf(picks, infos, geos) {
   const [pa, pb] = picks, points = ME.isPointPick(pa) && ME.isPointPick(pb);
@@ -119,15 +138,21 @@ function betweenOf(picks, infos, geos) {
   if (r.planeGap !== undefined) t.planeGap = num(r.planeGap);
   if (r.centre !== undefined) t.centerToCenter = num(r.centre);
   if (r.axisGap !== undefined) t.axisToAxis = num(r.axisGap);
+  if (r.round) Object.assign(t, { nearest: num(r.round.nearest), centerDistance: num(r.round.centre), farthest: num(r.round.farthest) });   // MW.1252
   return t;
 }
 
 const THING = { type: ['string', 'object', 'array'], maxLength: 400, maxItems: 3, items: { type: 'number' } };
 export const LOOK_TOOL_DEFS = [
   { name: 'measure', group: 'read', untrusted: true, title: 'Measure faces, edges and points',
-    description: 'Measure in the built part, as the Measure tool does. a alone: its area or length, radius and diameter if round, normal or direction, and bounding box. With b too: the least distance and the closest points, the angle (between two flat faces: between their outward normals, 0 to 180 degrees, so opposite faces of a block read 180; edges and axes: 0 to 90), the gap between parallel planes, center to center for circles, axis to axis for parallel round faces. Millimeters and degrees. Changes nothing.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['a'], properties: { a: { ...THING, description: WHAT }, b: { ...THING, description: 'The second thing, given the same ways. Leave it out to size a alone.' } } },
-    exec: async (ctx, args) => { ctx.check?.(); await ctx.built(); return measureOf(ctx.regen(), args.a, args.b); } },
+    description: 'Measure in the built part, as the Measure tool does. a alone: its area or length, radius and diameter if round, normal or direction, and bounding box. With b too: the least distance and the closest points, the angle (between two flat faces: between their outward normals, 0 to 180 degrees, so opposite faces of a block read 180; edges and axes: 0 to 90), the gap between parallel planes, center to center for circles, axis to axis for parallel round faces; for two round things with parallel axes also nearest, centerDistance and farthest (square to the axes). With points instead of a: how far each point lies inside (negative) or outside a body and the nearest point on it. Millimeters and degrees. Changes nothing.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { a: { ...THING, description: WHAT }, b: { ...THING, description: 'The second thing, given the same ways. Leave it out to size a alone.' }, points: { type: 'array', maxItems: MP.MAX_POINTS, items: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'number' } }, description: 'Points [x, y, z] in mm (model Y up) to test against a body.' }, body: { type: ['string', 'number'], description: 'With points: the body by id, name or number (1 is the first). Leave out when there is one body.' } } },
+    exec: async (ctx, args) => {
+      ctx.check?.(); await ctx.built();
+      if (args.points !== undefined) return pointsOf(ctx.regen(), ctx.part?.(), args, ctx.exactPoints || null);
+      if (args.a === undefined || args.a === null) bad('Give a (and b), or points.');
+      return measureOf(ctx.regen(), args.a, args.b);
+    } },
 ];
 
 // ---------------------------------------------------------------- the assembly
@@ -156,6 +181,7 @@ function groupsOf(asm, id) {
 }
 
 export function describeAssembly(asm, place, { offset = 0, limit = 200 } = {}) {
+  const about = { created: asm.created || null, description: asm.description || null };   // 0.16 MW.1490
   const free = A.freeIds(asm), world = place?.world;
   const names = new Map(asm.instances.map((i) => [i.id, i.name]));
   const joined = new Set(asm.joints.flatMap((j) => [j.a.inst, j.b.inst]));
@@ -178,9 +204,9 @@ export function describeAssembly(asm, place, { offset = 0, limit = 200 } = {}) {
     const values = {}, limits = {};
     for (const key of [...A.dofOf(j), ...A.setupOf(j)]) values[key] = num(j[key] ?? 0, 6);
     for (const key of A.dofOf(j)) { const l = A.limitOf(j, key); if (l) limits[key] = { ...l }; }
-    return { id: j.id, name: j.name, type: j.type, a: end(j.a), b: end(j.b), values, ...(Object.keys(limits).length ? { limits } : {}) };
+    return { id: j.id, name: j.name, type: j.type, ...(j.level ? { level: true } : {}), ...(A.centeredFaces(j) ? { centered: true } : {}), a: end(j.a), b: end(j.b), values, ...(Object.keys(limits).length ? { limits } : {}) };
   });
-  return {
+  return { ...about,
     name: asm.name, units: 'mm, degrees; model Y up',
     counts: { parts: asm.instances.length, partDefinitions: Object.keys(asm.parts).length, joints: asm.joints.length },
     definitions: Object.entries(asm.parts).map(([pid, p]) => ({ part: pid, name: p.name, count: counts.get(pid) || 0, ...sourceOf(pid) })),

@@ -7,18 +7,21 @@
  */
 import * as Arcs from './arcs/arcs.js';
 import * as S from './sketch.js';
-import { tangentFrom } from './sketch-coords.js';
+import { tangentFrom, startOnCurve, aim, startPick } from './sketch-coords.js';
 import { addSolvedArc } from './sketch-arcs.js';
 import { t } from './i18n.js';
 
 const SNAP = 10, DRAG = 5;   // px, × the finger's reach: how near the last point to press, and how far to drag before it is an arc
 export const KEY = 'g';
 
-/** What the next arc starts from: the end of the chain's last segment (needs one), or null. */
+/** What the next arc starts from: the end of the chain's last segment, or (MW.1764) the chain's first point when it was put along
+ *  a curve; else null. */
 export function startOf(ed) {
   const st = ed.step;
-  if (ed.tool !== 'line' || !st?.exclude || !st.a?.ref || !S.byId(ed.sk, st.a.ref)) return null;
-  return tangentFrom(ed.sk, st.a.ref);
+  if (ed.tool !== 'line' || !st?.a || (st.a.ref && !S.byId(ed.sk, st.a.ref))) return null;
+  if (st.exclude) return st.a.ref ? tangentFrom(ed.sk, st.a.ref) : null;
+  // the first point of a chain: a curve's end, or along a curve
+  return (st.a.ref && tangentFrom(ed.sk, st.a.ref)) || startOnCurve(ed.sk, st.a);
 }
 
 /** A chain whose last segment was undone away goes back to the point before it (the step remembers it). */
@@ -39,7 +42,7 @@ export function down(ed, e, x, y) {
   return true;
 }
 
-const resultAt = (ed, cur) => { const from = startOf(ed); if (!from) return null; try { return Arcs.drag('CON', [], { x: cur[0], y: cur[1] }, { from }); } catch { return null; } };
+const resultAt = (ed, cur) => { const from = startOf(ed); if (!from) return null; try { return Arcs.drag('CON', [], { x: cur[0], y: cur[1] }, { from: aim(from, cur) }); } catch { return null; } };
 
 /** Pointer move: true while the arc drag is on (the preview follows; the viewer's own pan does not start). */
 export function move(ed, x, y) {
@@ -53,11 +56,11 @@ export function move(ed, x, y) {
 
 /** Place the arc ending at the snap `sn` (a click after G, or the end of a drag). True when it was placed. */
 export function place(ed, sn) {
-  const from = startOf(ed);
-  if (!from) return false;
-  const res = Arcs.solve('CON', [{ x: sn.xy[0], y: sn.xy[1] }], { from });
+  const start = startOf(ed);
+  if (!start) return false;
+  const from = aim(start, sn.xy), res = Arcs.solve('CON', [{ x: sn.xy[0], y: sn.xy[1] }], { from });
   if (!res.arc) { ed.host.status(t('ui.sketch.arc.err.' + res.error)); return false; }
-  const picks = [{ xy: [from.x, from.y], ref: from.ref }, { xy: sn.xy, ref: sn.ref, on: sn.on }];
+  const picks = [startPick(from), { xy: sn.xy, ref: sn.ref, on: sn.on }];
   const back = ed.step;
   let made = null;
   ed.host.commit(t('ui.sketch.op.tarc'), (sk) => { made = addSolvedArc(sk, res.arc, picks, { auto: ed.autoRelations, tangentTo: from.entity }); });
@@ -65,7 +68,7 @@ export function place(ed, sn) {
   const newEnd = made && Math.hypot(...S.pointXY(ed.sk, made.e).map((v, i) => v - [from.x, from.y][i])) > Math.hypot(...S.pointXY(ed.sk, made.s).map((v, i) => v - [from.x, from.y][i])) ? made.e : made?.s;
   if (made) ed.step = { a: { xy: S.pointXY(ed.sk, newEnd), ref: newEnd }, exclude: new Set([made.id, made.e, made.c, made.s]), back };
   ed.hideInput?.();
-  ed.host.status(t('ui.sketch.linearc.done'));
+  ed.host.status(made?.failed || t('ui.sketch.linearc.done'));
   ed.draw();
   return !!made;
 }

@@ -47,6 +47,7 @@ ok(!doc.entities.some((e) => /BORDER|TEXT|STAMP/.test(e.layer)), 'no border, tit
 r = cli('drawing', box, '--out', 'default.dxf'); ok(r.code === 0 && fs.readFileSync(path.join(TMP, 'default.dxf')).equals(fs.readFileSync(path.join(TMP, 'front.dxf'))), 'no --view is front');
 r = cli('drawing', box, '--view', 'top', '--out', 'top.dxf'); b = box2(dxf('top.dxf')); ok(r.code === 0 && Math.abs(b[0] - 80) < 1e-6 && Math.abs(b[1] - 40) < 1e-6, 'top: 80 by 40');
 r = cli('drawing', box, '--view', 'right', '--out', 'right.dxf'); b = box2(dxf('right.dxf')); ok(r.code === 0 && Math.abs(b[0] - 40) < 1e-6 && Math.abs(b[1] - 20) < 1e-6, 'right: 40 by 20');
+r = cli('drawing', box, '--view', 'current', '--out', 'current.dxf'); ok(r.code !== 0 && /no screen/.test(r.err) && !fs.existsSync(path.join(TMP, 'current.dxf')), 'MW.1765: --view current is refused in words: ' + r.err.trim());
 for (const v of ['left', 'back', 'bottom', 'iso']) { r = cli('drawing', box, '--view', v, '--out', v + '.dxf'); ok(r.code === 0 && dxf(v + '.dxf').entities.length >= 4, v + ' view written ' + r.err); }
 b = box2(dxf('left.dxf')); ok(Math.abs(b[0] - 40) < 1e-6 && Math.abs(b[1] - 20) < 1e-6, 'left: 40 by 20');
 r = cli('drawing', box, '--view', 'front', '--out', 'front.svg'); const svg = fs.readFileSync(path.join(TMP, 'front.svg'), 'utf8');

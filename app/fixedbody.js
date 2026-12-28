@@ -21,6 +21,7 @@ import { encodeMesh, sealedMesh } from './meshimport.js';
 import { cleanBodyName, setBodyMaterial } from './bodies.js';
 import { listBodies, makerOf, sub, cross, dot, pt } from './body-shells.js';
 import { materialOfBody } from './body-material.js';   // 0.15 MW.798
+import { recordOfFace, fits, FREE_TYPES } from './part-free.js';   // 0.16 MW.1508
 
 export { listBodies };
 const MESH_DATA = new Set(['import', 'generated', 'addonfeature']);   // features whose own data are triangles
@@ -84,7 +85,7 @@ function liesOn(q, m, tris, size, resolution) {
   return true;
 }
 
-const keyOf = (q) => q.type + ':' + (q.type === 'plane' ? [...q.n, dot(q.n, q.o)] : [...(q.o || q.c), ...(q.d || []), q.r ?? 0, q.R ?? 0, q.k ?? 0]).map((x) => (Math.abs(x) < 1e-9 ? 0 : x).toPrecision(12)).join(',');
+const keyOf = (q) => (FREE_TYPES.includes(q.type) ? JSON.stringify(q) : q.type + ':' + (q.type === 'plane' ? [...q.n, dot(q.n, q.o)] : [...(q.o || q.c), ...(q.d || []), q.r ?? 0, q.R ?? 0, q.k ?? 0]).map((x) => (Math.abs(x) < 1e-9 ? 0 : x).toPrecision(12)).join(','));
 
 /** The body's own triangles with their corners shared. `weld`: also join corners at one spot (an exact build tessellates face by face). */
 function cut(m, tris, weld) {
@@ -101,7 +102,7 @@ function cut(m, tris, weld) {
   return { positions: Float32Array.from(pos), indices };
 }
 
-export function captureBody(part, regen, body) {
+export function captureBody(part, regen, body, { free = false } = {}) {
   const m = regen.mesh, faces = regen.faces || [];
   const lo = body.bbox.min, hi = body.bbox.max, size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   const maker = (t) => part.features.find((f) => f.id === (m.featIds && m.triFeature ? m.featIds[m.triFeature[t]] : null));
@@ -111,10 +112,14 @@ export function captureBody(part, regen, body) {
   for (const [k, list] of byFace) {
     let q = k >= 0 ? exactSurfaceOf(faces[k]) : null;
     if (q && !liesOn(q, m, list, size, part.resolution)) q = null;
+    if (!q && free && k >= 0) {   // 0.16 MW.1508: a link carries a free-form face's own exact record
+      const corners = list.flatMap((t) => [0, 1, 2].map((i) => pt(m, m.indices[t * 3 + i]))), rec = recordOfFace(faces[k], corners);
+      if (rec && fits(rec, corners, size, part.resolution)) q = rec;
+    }
     if (!q) {
       const mesh = list.every((t) => MESH_DATA.has(maker(t)?.type));
       if (k >= 0 && faces[k] && faces[k].type !== 'thread') q = flatPlane(m, list, size);
-      if (!q && !mesh) return { ok: false, why: faces[k]?.type === 'thread' ? 'thread' : 'curved', name: body.name };
+      if (!q && !mesh) return { ok: false, why: faces[k]?.type === 'thread' ? 'thread' : 'curved', name: body.name, ...(faces[k]?.name ? { face: faces[k].name } : {}) };
     }
     let j = -1;
     if (q) { const key = keyOf(q); j = ix.get(key); if (j === undefined) { j = surfs.length; ix.set(key, j); surfs.push(q); } }
@@ -183,8 +188,8 @@ export function addFixedBody(part, cap, fileName = cap.name, { alone = false } =
 
 /** Keys of the part that stay: they name no step, or are cleaned against the steps when the file is read. */
 const KEEP = new Set(['format', 'version', 'name', 'units', 'resolution', 'seq', 'rollback', 'features', 'props', 'material', 'drawing', 'sizeUnits', 'measureUnits', 'ownUnit',
-  'printClearance', 'nozzle', 'printChoice', 'attachments', 'refpics', 'refpicData', 'addonData', 'addonBodies', 'notes', 'bimLink', 'stdPart', 'exportVisibleOnly', 'fileColours',
-  'webPage', 'homeView', 'exportOnSave', 'stock', 'bodyInfo', 'combView', 'filaments']);
+  'printClearance', 'nozzle', 'printChoice', 'supportMarks', 'supportOnlyMarked', 'print3mfKept', 'attachments', 'refpics', 'refpicData', 'addonData', 'addonBodies', 'notes', 'bimLink', 'stdPart', 'exportVisibleOnly', 'exportSavedView', 'fileColours',
+  'webPage', 'paramForm', 'homeView', 'exportOnSave', 'exportRecord', 'exportDesigns', 'keepExportDesigns', 'stock', 'bodyInfo', 'combView', 'filaments', 'printObjects']);
 
 /** What a person loses, as keys (the confirm dialog words them). Only what the part really has. */
 export function whatGoes(part) {
@@ -214,7 +219,8 @@ export function planDrop(part, regen) {
     if (r && (r.status === 'error' || r.status === 'skipped')) return { ok: false, why: 'failing', name: f.name };
   }
   if (part.features.every((f) => f.type === 'import' && (f.fixed || f.reference === true))) return { ok: false, why: 'already' };
-  const list = listBodies(part, regen);
+  const linked = new Set(part.features.filter((f) => f.lk && !f.suppressed).map((f) => f.id));   // 0.16 MW.1451: linked bodies stay as their own step
+  const list = listBodies(part, regen).filter((b) => !linked.has(String(b.id).split(':')[0]));
   if (!list.length) return { ok: false, why: 'nothing' };
   const bodies = [];
   for (const b of list) { const c = captureBody(part, regen, b); if (!c.ok) return c; bodies.push(c); }
@@ -222,12 +228,12 @@ export function planDrop(part, regen) {
 }
 
 export function applyDrop(part, plan) {
-  const refs = part.features.filter((f) => f.type === 'import' && f.reference === true && !f.suppressed);   // reference bodies are fixed already
+  const refs = part.features.filter((f) => f.type === 'import' && (f.reference === true || f.lk) && !f.suppressed);   // reference bodies are fixed already
   const oldInfo = part.bodyInfo || {};
   part.features = [...refs];
   part.rollback = null;
   for (const k of Object.keys(part)) if (!KEEP.has(k)) delete part[k];
   delete part.bodyInfo;
-  for (const f of refs) if (oldInfo[f.id]) (part.bodyInfo || (part.bodyInfo = {}))[f.id] = oldInfo[f.id];
+  for (const [id, e] of Object.entries(oldInfo)) if (refs.some((f) => f.id === id.split(':')[0])) (part.bodyInfo || (part.bodyInfo = {}))[id] = e;
   for (const cap of plan.bodies) addFixedBody(part, cap);
 }

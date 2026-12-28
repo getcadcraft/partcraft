@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * test-partcraft-joint-plate.mjs — joint plates of a Structural member (MW.1743; joint-plate.js, weldment.js, part.js version 159).
+ * test-partcraft-joint-plate.mjs — joint plates of a Structural member (MW.1743; joint-plate.js, weldment.js, part.js version 272; the public source wrote it as 159).
  * HSS2X2X1/4 members on the front plane, reach 120, margin 10 (a strip 70.8 wide, h = 35.4 each side of the line):
  *   - a T (a post landing on a chord): area 4Rh + 2h(R − h), smallest rectangle 240 × 155.4; a plate against the + face adds
  *     exactly area × thickness to the part, one against the − face the same, one on the middle plane overlaps the members;
@@ -11,7 +11,7 @@
  *     and that largest one keeps the plates whole;
  *   - equal joints, mirrored ones too, are one line of the cut list; joints picked one by one, a joint's own thickness;
  *     members not in one plane, all in one line, or whose strips do not meet are skipped with the reason; overlaps are told;
- *   - the file (version 159, read back, tampering refused, a sketch placed on a plate face), the CSV and the parameters.
+ *   - the file (version 272, read back, tampering refused, a sketch placed on a plate face), the CSV and the parameters.
  *   node bin/test-partcraft-joint-plate.mjs
  */
 import fs from 'node:fs';
@@ -146,7 +146,8 @@ ok(plates(truss.info).length === 1 && plates(truss.info)[0].members.join() === '
 // the file, the CSV, the parameters
 const f = frame(T_LINES, JP({ over: { '0,0,0': { margin: 12 } } }));
 const text = P.toJSON(f.part), saved = JSON.parse(text);
-ok(saved.version === 159 && P.VERSION >= 159, 'a part with joint plates saves as version 159, so an older PartCraft refuses it', String(saved.version));
+ok(saved.version === 272 && P.VERSION >= 272, 'a part with joint plates saves as version 272, so an older PartCraft refuses it', String(saved.version));
+{ const pub = JSON.parse(text); pub.version = 159; const back = P.readPart(JSON.stringify(pub)); ok(!!back.features.find((f) => f.type === 'member')?.jointPlates, 'a file the public source saved as version 159 opens with its joint plates'); }
 const back = P.readPart(text).features.find((x) => x.type === 'member');
 ok(JSON.stringify(back.jointPlates) === JSON.stringify(f.m.jointPlates), 'read back the same', JSON.stringify(back.jointPlates));
 const bad = (fn) => { const q = JSON.parse(text); fn(q.features.find((x) => x.type === 'member').jointPlates); try { P.readPart(JSON.stringify(q)); return false; } catch (e) { return /bad/.test(e.message); } };

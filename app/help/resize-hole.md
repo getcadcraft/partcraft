@@ -42,9 +42,13 @@ With the step selected, a ring is drawn on each end of the wall. Drag it to move
 Each refusal is said in words and changes nothing.
 
 - A rim that is filleted, countersunk or chamfered. Put this step before that one in the history, or suppress or remove that one.
-- A round face that does not go all the way round, such as a rounded edge.
+- A round face that does not go all the way round, such as a rounded edge. To give a rounded edge another radius, or a chamfer instead, use [Replace a round](topic:defeature#replace-a-round).
 - A wall that a cross hole or a slot cuts into, and a rim on a slanted or curved face.
 - A size or place too near the edge of the face, onto another opening, or where the wall would cut through or touch another face.
 - With the Exact Solids add-on on, this step is built by the default kernel and the history says so.
+
+To change several round walls in one step, or to grow or shrink a wall by a distance, use [Offset face](topic:offset-face#the-round-wall-of-a-hole-or-a-boss).
+
+To give a hole or boss a factor instead of a diameter, to flare one end, or to make it oval, use [Scale face](topic:scale-face).
 
 Not built: several walls in one step, a round face imported as flat facets only (an STL file), and moving a hole from one face to another. Parts with more than 5 000 faces are not tested yet.

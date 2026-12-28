@@ -71,6 +71,7 @@ M373.setSubMark(asm, g2.id, 'out', false);
 // -- file round trip and an old file
 const back = A.readAssembly(A.toJSON(asm));
 ok(back.parts[lid.part].bomOut === true && back.subs.every((g) => g.bomOne === true), 'save and reopen keeps both marks');
+ok(BOM.bomRows(asm, builds).every((r) => r.orderNo === '') && SUB.bomTreeCsv(SUB.bomTree(asm, builds, 'indented')).split('\r\n')[0].endsWith('Order number'), 'MW.1774: no order number typed; the level-by-level CSV ends with the column');
 const rows2 = BOM.bomRows(back, new Map(Object.keys(back.parts).map((pid) => [pid, { stats: { volume: 1000, exact: true } }])));
 ok(rows2.length === 3 && rows2.find((r) => r.sub)?.qty === 2, 'the reopened list is the same');
 const old = JSON.parse(A.toJSON(asm)); delete old.parts[lid.part].bomOut; for (const g of old.subs) { delete g.bomOne; delete g.bomOut; }

@@ -23,7 +23,7 @@ export function createMeasurer(h) {
   function measure(part, build) {
     const d = part.drawing || {};
     const mesh = exportBodies(part, build, { hidden: false }).mesh;
-    const data = meshViews(mesh, { M: h.M(), section: d.section, drawing: d, faces: build.faces });
+    const data = meshViews(mesh, { M: h.M(), section: d.section, drawing: d, faces: build.faces, faceBody: build.faceBody });
     Object.assign(data, addReferenceLines(data, referenceMesh(part, build)), { threads: threadNotes(build.threads) });
     const holes = partHoles(part, build), model = dimModel(part, build, holes);
     const sheets = composeSheets(data, { name: part.name, drawing: d, annotate: undefined, material: part.material?.name, holes, model });

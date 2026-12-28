@@ -5,7 +5,7 @@
  * the headless CLI (tools/cli/headless/tools.mjs) call the same `exec`; the checks are make-check.js, the rule sets make-rules.js.
  *
  *   MAKE_TOOL_DEFS: [{ name, group: 'read', title, description, inputSchema, exec(ctx, args) }]
- *   ctx = { part(), regen(), built(): Promise }      Nothing is changed in the part and nothing is painted.
+ *   ctx = { part(), regen(), built(): Promise, manifold?() }      Nothing is changed in the part and nothing is painted.
  */
 import * as MC from './make-check.js';
 import { t } from './i18n.js';
@@ -40,5 +40,21 @@ export const MAKE_TOOL_DEFS = [
       return { kind, rule_set: name, limits: r.limits, tolerance: r.tolerance, problems: r.failed, estimates: r.estimates, sampled: r.sampled, setups: r.setups ? { count: r.setups.count, list: r.setups.list.map((s) => ({ dir: s.dir, area_mm2: s.area })), note: r.setups.note } : undefined,
         findings: r.findings.map((f) => ({ rule: f.rule, state: f.state, place: f.place, value: f.value, limit: f.limit, unit: f.unit, estimate: f.estimate, area_mm2: f.area, advice: t(f.advice.key, f.advice.params) })),
         note: 'Advice on shape, not a quote or a process plan. Radii are estimates read from facets.' };
+    } },
+  { name: 'quote_package_check', group: 'read', title: 'What the machining quote package would say, and what stops or warns',
+    description: 'For the choice "For a machining quote" of Save a package: the fields of the one-page summary (material, finish, quantity, overall size in mm, mass, threads, general tolerance, toleranced dimensions tightest first, geometric tolerances, Check for machining) and the list checked before saving (level stop or warn). Nothing is saved or sent. A quantity is only what is given here.',
+    inputSchema: obj({ quantity: { type: 'integer', minimum: 1, description: 'How many parts the quote is for.' }, rule_set: { type: 'string', maxLength: 80, description: 'A machining rule set from make_rules_list. Without it, the starting set.' } }),
+    exec: async (ctx, a) => {
+      await ctx.built();
+      const Q = await import('./quote-pack.js'), part = ctx.part(), regen = ctx.regen();
+      let set = null;
+      if (a.rule_set) { set = MC.setByName(part, 'machining', a.rule_set); if (!set) bad('No machining rule set called "' + a.rule_set + '". make_rules_list gives the names.'); }
+      if (!regen?.mesh?.indices?.length) return { summary: null, preflight: Q.quotePreflight(part, regen).map((l) => ({ id: l.id, level: l.level, text: t(l.key, l.params) })) };
+      let stepError = null, flatError = null;
+      try { const { stepExact } = await import('./step-exact.js'), { exportRegen } = await import('./bodies.js'); stepExact(exportRegen(part, regen), part.name || 'part'); } catch (e) { stepError = e?.message || String(e); }
+      if (Q.isSheetPart(part)) { try { await Q.flatText(part, regen); } catch (e) { flatError = e?.message || String(e); } }
+      const M = ctx.manifold?.(), sheets = M ? await Q.drawingSheets(part, regen, M) : [];
+      const summary = Q.quoteSummary(part, regen, { qty: a.quantity, set, sheets });
+      return { summary, preflight: Q.quotePreflight(part, regen, { summary, stepError, flatError }).map((l) => ({ id: l.id, level: l.level, text: t(l.key, l.params) })), note: 'Nothing was saved. Advice from the part\'s shape, not a price.' };
     } },
 ];

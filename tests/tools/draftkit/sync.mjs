@@ -20,7 +20,7 @@ const FILES = ['hatch.js', 'tables.js', 'expr.js', 'mtext.js', 'dxf-decode.js', 
 const SHIMS = ['geom.js', 'i18n.js', 'font.js', 'pdf-textfont.js'];
 // Which of them each host carries. MW.658: BimCraft takes only the hatch pattern code (.pat files), not tables or fonts.
 const WANTS = {
-  partcraft: ['hatch.js', 'tables.js', 'expr.js', 'mtext.js', 'dxf-decode.js', 'font-list.js', 'font-picker.js', ...SHIMS],
+  partcraft: ['hatch.js', 'tables.js', 'expr.js', 'mtext.js', 'dxf-decode.js', 'font-list.js', 'font-picker.js', 'patfile.js', ...SHIMS],   // patfile.js: ORS4.42, pattern files on a drawing
   bimcraft: ['hatch.js', 'patfile.js', 'hatch-lib.js', 'hatch-real.js', 'geom.js'],
 };
 const HOSTS = Object.keys(WANTS);

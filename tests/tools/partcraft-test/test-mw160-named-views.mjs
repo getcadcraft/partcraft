@@ -178,5 +178,60 @@ const SH = await import(DEV + 'sketch-hide.js');
   ok(!P.toJSON(plate()).includes('savedViews'), 'an older part is unchanged');
 }
 
+// ---- MW.1272: an export holds what a saved view shows
+{
+  const part = P.newPart('Two');
+  const sketchOf = (draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk }); };
+  P.addFeature(part, 'extrude', { sketch: sketchOf((sk) => S.addRect(sk, [0, 0], [20, 20])).id, depth: 10 });
+  P.addFeature(part, 'extrude', { sketch: sketchOf((sk) => S.addRect(sk, [40, 0], [50, 10])).id, depth: 10, op: 'new' });
+  const regen = await (await (await import('./mw1272-bodies.mjs')).exactBuilder())(part), [one, two] = regen.bodies.map((b) => b.id);
+  const view = V.addView(part, { name: 'Inside', cam: cam(), hide: { bodies: [one], sketches: [], planes: false } });
+  const all = B.exportBodies(part, regen);
+  const out = B.exportBodies(part, regen, { savedView: view.id });
+  ok(all.kept.length === 2 && out.kept.length === 1 && out.kept[0].id === two && out.skip.join() === one, 'savedView: that view\'s hidden body stays out');
+  ok(out.mesh.indices.length < all.mesh.indices.length && part.exportVisibleOnly === undefined && part.exportSavedView === undefined, 'and nothing on the part changes');
+  part.exportSavedView = view.id;
+  ok(B.exportBodies(part, regen).kept.length === 1, 'the choice beside the tick is followed by every export');
+  ok(B.exportBodies(part, regen, { hidden: false }).kept.length === 2, 'mass and drawings still take every body');
+  ok(P.readPart(P.toJSON(part)).exportSavedView === view.id, 'the choice is kept in the file');
+  V.removeView(part, view.id);
+  ok(part.exportSavedView === undefined && B.exportBodies(part, regen).kept.length === 2, 'a deleted view: the choice goes, every body leaves');
+}
+
+// ---- MW.1385: show one view in every open part: the name match and the answer count
+{
+  const d = {};
+  const a = V.addView(d, { name: 'Front work', cam: cam(), hide: {} });
+  V.addView(d, { name: 'Inside', cam: cam(), hide: {} });
+  ok(V.findViewByName(d, 'Front work') === a && V.findViewByName(d, '  FRONT WORK ') === a, 'a view is found by name, spaces and capitals apart');
+  ok(V.findViewByName(d, 'Front') === null && V.findViewByName(d, '') === null && V.findViewByName({}, 'Front work') === null, 'no part of a name, no empty name, no list: nothing');
+  ok(JSON.stringify(V.countAnswers(['shown', 'camera', 'busy', 'camera', 'x', undefined])) === JSON.stringify({ own: 1, camera: 2, busy: 1 }), 'answers are counted; unknown ones are not');
+  ok(JSON.stringify(V.countAnswers([])) === JSON.stringify({ own: 0, camera: 0, busy: 0 }), 'no other part');
+}
+
+// ---- MW.1479: the placed copies an assembly's export holds
+{
+  const O = await import(DEV + 'asm-out.js');
+  const box = (n) => { const part = P.newPart(n), sk = S.newSketch(); S.addRect(sk, [0, 0], [10, 10]); const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk }); P.addFeature(part, 'extrude', { sketch: s1.id, depth: 5 }); return part; };
+  const asm = A.newAssembly('Set');
+  const b1 = A.insertPart(asm, box('Box')), pin = A.insertPart(asm, box('Pin')), cover = A.insertPart(asm, box('Cover'));
+  ok(O.exportCopies(asm) === asm, 'All: the assembly itself');
+  const view = V.addView(asm, { name: 'Inside', cam: cam(), hide: { bodies: [cover.id], sketches: [], planes: false } });
+  ok(O.exportCopies(asm) === asm, 'a saved view that is not chosen changes nothing');
+  asm.exportSavedView = view.id; b1.hidden = true;
+  const before = A.toJSON(asm), held = O.exportCopies(asm);
+  ok(held.instances.map((i) => i.id).join() === [b1.id, pin.id].join(), 'the view\'s hidden copy stays out');
+  ok(Object.keys(held.parts).length === 2 && !held.parts[cover.part], 'and its part definition');
+  ok(held.instances.every((i) => !i.hidden) && b1.hidden === true && A.toJSON(asm) === before, 'what the screen hides does not count; the assembly is not changed');
+  ok(O.exportCopies(asm, view.id).instances.length === 2 && O.asmExportView(asm, 'v99') === null, 'asked by id; an unknown one is All');
+  ok(O.findExportView(asm, 'inside').id === view.id && O.findExportView(asm, view.id).id === view.id, 'found by name or id');
+  let said = ''; try { O.findExportView(asm, 'Outside'); } catch (e) { said = e.message; }
+  ok(said.includes('"Outside"') && said.includes('"Inside"'), 'an unknown name is refused naming the views: ' + said);
+  const read = A.fromJSON ? A.fromJSON(A.toJSON(asm)) : A.readAssembly(JSON.parse(A.toJSON(asm)));
+  ok((read.asm || read).exportSavedView === view.id, 'the choice is kept in the file');
+  V.removeView(asm, view.id);
+  ok(asm.exportSavedView === undefined && O.exportCopies(asm).instances.length === 3, 'a deleted view: All again');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

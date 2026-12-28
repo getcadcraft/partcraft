@@ -20,6 +20,11 @@
  *   alignBySizeAndCentre(a, b, { tol }) → { r: [9] row-major, t: [3], turned, shift: [3], distance } | null
  *     a rigid move of b onto a: its bounding box's centre onto a's, after one of the 24 axis-aligned turns when the box
  *     sizes match with the axes swapped. Never scales. null when the box sizes do not match in any turn.
+ *   alignBestFit(a, b, { tol, progress, stop }) → { r, t, angle, axis, shift, distance, rms, kept, far, tries } | null   (0.16 MW.1493)
+ *     a rigid move of b onto a from any angle: point-to-plane closest-point steps from b's samples to a's surface, the closest
+ *     85 percent of the pairs kept, from several starting poses. Never mirrors (det r = +1), never scales. r, t as moveMesh takes
+ *     them; angle in degrees about axis; shift = how b's box centre moved; rms of the kept pairs; far = share of all the pairs
+ *     farther than 20 tolerances; tries = starting poses. progress(f, tried, of). null for an empty mesh or when stop() is true.
  *   facetTolerance(mesh) → mm            finerResolution(now, facet, tol) → segments per turn to rebuild with, or null
  *   moveMesh(mesh, move) → mesh          placeMesh(mesh, scale, up) → mesh   ('z' = the file is Z up, PartCraft is Y up)
  *   surfaceOf(mesh) → { nearest(p) → { d, point }, inside(p) → bool, closed }
@@ -125,11 +130,11 @@ export function surfaceOf(mesh, closed = null) {
   const tree = new BoxTree(boxes);
   const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], tri = [A, B, C], stack = new Int32Array(256), sd = new Float64Array(256);
   const load = (t) => { for (let k = 0; k < 3; k++) { A[k] = P[I[t * 3] * 3 + k]; B[k] = P[I[t * 3 + 1] * 3 + k]; C[k] = P[I[t * 3 + 2] * 3 + k]; } };
-  const best = { d2: Infinity, x: 0, y: 0, z: 0, tri: 0 };
+  const best = { d2: Infinity, x: 0, y: 0, z: 0, tri: 0, hit: 0 };
   const take = (t, p) => {
     load(t);
     const q = pointTri(p, tri), dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2], d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < best.d2) { best.d2 = d2; best.x = q[0]; best.y = q[1]; best.z = q[2]; best.tri = t; }
+    if (d2 < best.d2) { best.d2 = d2; best.x = q[0]; best.y = q[1]; best.z = q[2]; best.tri = t; best.hit = t; }
   };
   const boxD2 = (arr, o, p) => {
     let s = 0;
@@ -184,7 +189,7 @@ export function surfaceOf(mesh, closed = null) {
     tree, closed,
     inside,
     d(p) { return Math.sqrt(distance2(p)); },
-    nearest(p) { const d = Math.sqrt(distance2(p)); return { d, point: [best.x, best.y, best.z] }; },
+    nearest(p) { const d = Math.sqrt(distance2(p)); return { d, point: [best.x, best.y, best.z], tri: best.hit }; },
   };
 }
 
@@ -354,4 +359,244 @@ export function alignBySizeAndCentre(a, b, { tol = DEFAULT_TOL } = {}) {
   const shift = [ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]];
   const turned = best.r !== TURNS[0];
   return { r: best.r, t: best.t, turned, shift, distance: Math.hypot(...shift) };
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1493: best fit at any angle
+export const FIT_KEEP = 0.85;       // share of the closest pairs a step and the fit's rms keep
+export const FIT_POOR = 10;         // the fit is poor when its rms is beyond this many tolerances
+export const FIT_FAR = 0.005;       // … or more than this share of all pairs lies beyond 20 tolerances
+export const poorFit = (fit, tol) => fit.rms > FIT_POOR * tol || fit.far > FIT_FAR;
+const FIT_SAMPLES = 20000;
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+const mul = (a, b) => { const o = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]; return o; };
+const transpose = (r) => [r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]];
+export const det3 = (r) => r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6]);
+
+/** n points spread over the faces by area, the same points every time: { p: Float64Array(3n), n }. */
+function samplesOf(mesh, count) {
+  const P = mesh.positions, I = mesh.indices, nt = I.length / 3, sum = new Float64Array(nt);
+  let total = 0;
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const ar = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    if (ar > 0) total += ar;
+    sum[t] = total;
+  }
+  if (!(total > 0)) return { p: new Float64Array(0), n: 0 };
+  const p = new Float64Array(count * 3);
+  for (let i = 0, t = 0; i < count; i++) {
+    const at = (i + 0.5) / count * total;
+    while (t < nt - 1 && sum[t] < at) t++;
+    let u = (0.5 + i * 0.7548776662466927) % 1, v = (0.5 + i * 0.5698402909980532) % 1;
+    if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
+    for (let k = 0; k < 3; k++) p[i * 3 + k] = P[a + k] + u * (P[b + k] - P[a + k]) + v * (P[c + k] - P[a + k]);
+  }
+  return { p, n: count };
+}
+
+/** Eigenvectors of a symmetric 3×3 (Jacobi), as the columns of a turn, largest spread first. */
+function principal(s) {
+  const n = s.n, p = s.p, c = [0, 0, 0];
+  for (let i = 0; i < n * 3; i++) c[i % 3] += p[i] / n;
+  const m = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) m[j][k] += (p[i * 3 + j] - c[j]) * (p[i * 3 + k] - c[k]) / n;
+  for (let sweep = 0; sweep < 30; sweep++) {
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(m[i][j]) < 1e-12) continue;
+      const th = (m[j][j] - m[i][i]) / (2 * m[i][j]), t = Math.sign(th || 1) / (Math.abs(th) + Math.hypot(th, 1)), cs = 1 / Math.hypot(t, 1), sn = t * cs;
+      for (let k = 0; k < 3; k++) { const a = m[k][i], b = m[k][j]; m[k][i] = cs * a - sn * b; m[k][j] = sn * a + cs * b; }
+      for (let k = 0; k < 3; k++) { const a = m[i][k], b = m[j][k]; m[i][k] = cs * a - sn * b; m[j][k] = sn * a + cs * b; }
+      for (let k = 0; k < 3; k++) { const a = V[k][i], b = V[k][j]; V[k][i] = cs * a - sn * b; V[k][j] = sn * a + cs * b; }
+    }
+  }
+  const order = [0, 1, 2].sort((a, b) => m[b][b] - m[a][a]);
+  const R = [0, 1, 2].flatMap((row) => order.map((col) => V[row][col]));
+  if (det3(R) < 0) { R[2] = -R[2]; R[5] = -R[5]; R[8] = -R[8]; }
+  return { frame: R, centre: c };
+}
+
+/** Lowest and highest of the samples along the three columns of a frame. */
+function extents(s, R) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < s.n; i++) for (let k = 0; k < 3; k++) {
+    const v = R[k] * s.p[i * 3] + R[3 + k] * s.p[i * 3 + 1] + R[6 + k] * s.p[i * 3 + 2];
+    if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v;
+  }
+  return { lo, hi };
+}
+
+/** Turns spread evenly over all turns (for a part of a shape, whose own axes say little). */
+function spread(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const s = i + 0.5, u = s / n, a = 2 * Math.PI * ((s * 0.7071067811865476) % 1), b = 2 * Math.PI * ((s * 0.6529183026) % 1);
+    const r1 = Math.sqrt(1 - u), r2 = Math.sqrt(u), x = r1 * Math.sin(a), y = r1 * Math.cos(a), z = r2 * Math.sin(b), w = r2 * Math.cos(b);
+    out.push([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]);
+  }
+  return out;
+}
+
+/** Solves the 6×6 system in place (Gauss, pivoting); null when it cannot. */
+function solve6(M, v) {
+  for (let i = 0; i < 6; i++) {
+    let p = i;
+    for (let k = i + 1; k < 6; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+    if (!(Math.abs(M[p][i]) > 1e-30)) return null;
+    [M[i], M[p]] = [M[p], M[i]]; [v[i], v[p]] = [v[p], v[i]];
+    for (let k = i + 1; k < 6; k++) { const f = M[k][i] / M[i][i]; for (let j = i; j < 6; j++) M[k][j] -= f * M[i][j]; v[k] -= f * v[i]; }
+  }
+  for (let i = 5; i >= 0; i--) { for (let j = i + 1; j < 6; j++) v[i] -= M[i][j] * v[j]; v[i] /= M[i][i]; }
+  return v;
+}
+
+/** The turn by |w| radians about w. */
+function turnOf(w) {
+  const a = Math.hypot(...w);
+  if (!(a > 0)) return IDENTITY.slice();
+  const [x, y, z] = w.map((q) => q / a), c = Math.cos(a), s = Math.sin(a), k = 1 - c;
+  return [c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k];
+}
+
+export function alignBestFit(a, b, { tol = DEFAULT_TOL, progress = () => {}, stop = () => false } = {}) {
+  if (!a?.indices?.length || !b?.indices?.length) return null;
+  const surf = surfaceOf(a, false), P = a.positions, I = a.indices, nt = I.length / 3, N = new Float64Array(nt * 3);
+  for (let t = 0; t < nt; t++) {
+    const i = I[t * 3] * 3, j = I[t * 3 + 1] * 3, k = I[t * 3 + 2] * 3;
+    const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2], vx = P[k] - P[i], vy = P[k + 1] - P[i + 1], vz = P[k + 2] - P[i + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+    N[t * 3] = x / l; N[t * 3 + 1] = y / l; N[t * 3 + 2] = z / l;
+  }
+  const count = Math.min(DEFAULT_SAMPLES, FIT_SAMPLES);
+  const full = samplesOf(b, count), mine = samplesOf(a, count);
+  if (!full.n || !mine.n) return null;
+  const small = samplesOf(b, 500), middle = samplesOf(b, 3000);
+  const diag = Math.hypot(...sizeOf(boxOf(a.positions))) || 1, cap = Math.max(20 * tol, 0.02 * diag);
+
+  /** Closest-point steps from a pose; → { r, t, rms, mean, far, score }. r, t: b's point x goes to r·x + t. */
+  function refine(start, s, steps, share = FIT_KEEP, within = Infinity) {
+    let r = start.r.slice(), t = start.t.slice();
+    const n = s.n, q = new Float64Array(n * 3), near = new Float64Array(n * 3), nor = new Float64Array(n * 3), d = new Float64Array(n), x = [0, 0, 0];
+    const keep = Math.max(6, Math.floor(n * share));
+    let cut = Infinity;
+    const pairs = () => {
+      for (let i = 0; i < n; i++) {
+        const px = s.p[i * 3], py = s.p[i * 3 + 1], pz = s.p[i * 3 + 2];
+        for (let k = 0; k < 3; k++) x[k] = q[i * 3 + k] = r[k * 3] * px + r[k * 3 + 1] * py + r[k * 3 + 2] * pz + t[k];
+        const hit = surf.nearest(x);
+        for (let k = 0; k < 3; k++) { near[i * 3 + k] = hit.point[k]; nor[i * 3 + k] = N[hit.tri * 3 + k]; }
+        d[i] = hit.d;
+      }
+      cut = Math.min(within, Float64Array.from(d).sort()[keep - 1]);
+    };
+    for (let step = 0; step < steps; step++) {
+      if (stop()) return null;
+      pairs();
+      const c = [0, 0, 0];
+      let used = 0;
+      for (let i = 0; i < n; i++) if (d[i] <= cut) { used++; for (let k = 0; k < 3; k++) c[k] += q[i * 3 + k]; }
+      if (used < 6) break;
+      for (let k = 0; k < 3; k++) c[k] /= used;
+      const M = [0, 1, 2, 3, 4, 5].map(() => [0, 0, 0, 0, 0, 0]), v = [0, 0, 0, 0, 0, 0], J = [0, 0, 0, 0, 0, 0];
+      let reach = 0;
+      for (let i = 0; i < n; i++) {
+        if (d[i] > cut) continue;
+        const ax = q[i * 3] - c[0], ay = q[i * 3 + 1] - c[1], az = q[i * 3 + 2] - c[2], nx = nor[i * 3], ny = nor[i * 3 + 1], nz = nor[i * 3 + 2];
+        J[0] = ay * nz - az * ny; J[1] = az * nx - ax * nz; J[2] = ax * ny - ay * nx; J[3] = nx; J[4] = ny; J[5] = nz;
+        const e = (near[i * 3] - q[i * 3]) * nx + (near[i * 3 + 1] - q[i * 3 + 1]) * ny + (near[i * 3 + 2] - q[i * 3 + 2]) * nz;
+        for (let j = 0; j < 6; j++) { v[j] += J[j] * e; for (let k = j; k < 6; k++) M[j][k] += J[j] * J[k]; }
+        reach = Math.max(reach, ax * ax + ay * ay + az * az);
+      }
+      // a shape that can slide or spin on itself (a sphere, a rod) leaves a direction free: a little damping holds it still
+      for (let j = 0; j < 6; j++) { for (let k = 0; k < j; k++) M[j][k] = M[k][j]; M[j][j] += 1e-6 * used * (j < 3 ? Math.max(reach, 1e-12) : 1); }
+      const sol = solve6(M, v);
+      if (!sol) break;
+      const w = sol.slice(0, 3), R = turnOf(w), move = [sol[3], sol[4], sol[5]];
+      const o = turn(R, [t[0] - c[0], t[1] - c[1], t[2] - c[2]]);
+      t = [o[0] + c[0] + move[0], o[1] + c[1] + move[1], o[2] + c[2] + move[2]];
+      r = mul(R, r);
+      if (Math.hypot(...move) + Math.hypot(...w) * Math.sqrt(reach) < tol / 100) break;
+    }
+    pairs();
+    cut = Float64Array.from(d).sort()[Math.max(6, Math.floor(n * FIT_KEEP)) - 1];
+    let sum2 = 0, used = 0, all = 0, far = 0;
+    for (let i = 0; i < n; i++) { if (d[i] <= cut) { sum2 += d[i] * d[i]; used++; } all += Math.min(d[i], cap); if (d[i] > 20 * tol) far++; }
+    const rms = Math.sqrt(sum2 / used), mean = all / n;
+    // the kept rms, with the whole mean beside it: a pose that is wrong only where the trimmed pairs are (a hole, a chamfer) loses
+    return { r, t, rms, mean, far: far / n, kept: used / n, score: rms + mean };
+  }
+
+  // starting poses: as it lies, and b's principal axes turned onto a's in every one of the 24 ways, centroid on centroid
+  const A = principal(mine), B = principal(full), ea = extents(mine, A.frame);
+  const starts = [{ r: IDENTITY.slice(), t: [0, 0, 0] }];
+  const pose = (r, extra = [0, 0, 0]) => { const c = turn(r, B.centre); return { r, t: [0, 1, 2].map((k) => A.centre[k] - c[k] + extra[k]) }; };
+  for (const T of TURNS) {
+    const r = mul(A.frame, mul(T, transpose(B.frame)));
+    starts.push(pose(r));
+    // a part of the shape (a scan seen from one side): also flush with the near and far end along each of a's axes
+    const c = turn(r, B.centre), moved = { n: full.n, p: new Float64Array(full.n * 3) };
+    for (let i = 0; i < small.n; i++) { const q = turn(r, [small.p[i * 3], small.p[i * 3 + 1], small.p[i * 3 + 2]]); for (let k = 0; k < 3; k++) moved.p[i * 3 + k] = q[k] + A.centre[k] - c[k]; }
+    moved.n = small.n;
+    const eb = extents(moved, A.frame), off = [0, 1, 2].map((k) => [ea.lo[k] - eb.lo[k], ea.hi[k] - eb.hi[k]]);
+    const short = [0, 1, 2].filter((k) => (ea.hi[k] - ea.lo[k]) - (eb.hi[k] - eb.lo[k]) > 0.05 * diag);
+    const along = (k, v) => [A.frame[k] * v, A.frame[3 + k] * v, A.frame[6 + k] * v];
+    for (const k of short) for (const v of off[k]) starts.push(pose(r, along(k, v)));
+    if (short.length > 1) for (let m = 0; m < 1 << short.length; m++) starts.push(pose(r, short.reduce((e, k, i) => { const x = along(k, off[k][m >> i & 1]); return e.map((y, j) => y + x[j]); }, [0, 0, 0])));
+  }
+
+  let tried = 0, total = starts.length;
+  const tell = (f) => progress(Math.min(1, f), tried, total);
+  const angleOf = (r) => Math.acos(Math.max(-1, Math.min(1, (r[0] + r[4] + r[8] - 1) / 2))) * 180 / Math.PI;
+  // best first; among poses as good as each other (a cube has many) the one that turns least
+  const rank = (list) => {
+    const out = list.sort((x, y) => x.score - y.score), tie = out.filter((x) => x.score <= out[0].score + tol * 0.02).sort((x, y) => angleOf(x.r) - angleOf(y.r));
+    return tie.concat(out.slice(tie.length));
+  };
+  /* A feature smaller than the share left out (a chamfer, a hole) cannot pull a trimmed fit into place, so with `polish` each
+     pose is also run over every pair near enough, then trimmed again, and the better of the two is kept. */
+  const stage = (list, s, steps, from, to, polish = false) => {
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      let x = refine(list[i], s, steps);
+      if (x && polish) {
+        const all = refine(x, s, steps, 1, 0.05 * diag), y = all && refine(all, s, steps);
+        if (!y) return null;
+        if (y.score < x.score) x = y;
+      }
+      if (!x) return null;
+      out.push(x);
+      if (s === small && steps < 6) tried++;
+      tell(from + (to - from) * (i + 1) / list.length);
+    }
+    return rank(out);
+  };
+  let first = stage(starts, small, 4, 0, 0.45);
+  if (!first) return null;
+  let next = stage(first.slice(0, 32), small, 20, 0.45, 0.6, true);
+  if (!next) return null;
+  // nothing near yet: the principal axes of a part of a shape can point anywhere, so turns spread over all of them are tried too
+  if (next[0].rms > 5 * tol) {
+    const more = spread(160).map((r) => pose(r));
+    total += more.length;
+    const got = stage(more, small, 4, 0.6, 0.68), best = got && stage(got.slice(0, 16), small, 20, 0.68, 0.72, true);
+    if (!best) return null;
+    next = rank(next.concat(best));
+  }
+  const some = stage(next.slice(0, 8), middle, 40, 0.72, 0.85, true);
+  if (!some) return null;
+  const last = stage(some.slice(0, 3), full, 60, 0.85, 1, true);
+  if (!last) return null;
+  const best = last[0];
+  if (!(det3(best.r) > 0.999 && det3(best.r) < 1.001)) throw new Error('compare: the fit is not a turn');   // i18n-ignore: programmer guard, a turn is built from turns only
+  const angle = angleOf(best.r);
+  let axis = [best.r[7] - best.r[5], best.r[2] - best.r[6], best.r[3] - best.r[1]], len = Math.hypot(...axis);
+  if (len < 1e-6) {   // no turn, or a half turn: the axis is the column of r + 1 with the most in it
+    const cols = [0, 1, 2].map((k) => [0, 1, 2].map((j) => best.r[j * 3 + k] + (j === k ? 1 : 0)));
+    axis = cols.sort((x, y) => Math.hypot(...y) - Math.hypot(...x))[0]; len = Math.hypot(...axis);
+  }
+  const box = boxOf(b.positions), cb = [0, 1, 2].map((k) => (box.min[k] + box.max[k]) / 2), moved = turn(best.r, cb);
+  const shift = [0, 1, 2].map((k) => moved[k] + best.t[k] - cb[k]);
+  return { r: best.r, t: best.t, angle, axis: axis.map((v) => v / len), shift, distance: Math.hypot(...shift), rms: best.rms, kept: best.kept, far: best.far, tries: total };
 }

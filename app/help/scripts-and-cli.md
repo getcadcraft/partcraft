@@ -3,7 +3,7 @@ title: Scripts and the command line
 summary: The PartCraft script format (.pcscript) that writes a whole part as readable text, the grammar of that format for a language model, and the partcraft command line tool that builds, changes, rolls back and checks parts without the screen.
 section: reference
 order: 60
-keywords: script, pcscript, one line, one-line chain, pipe, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output, script guides, craftscript examples
+keywords: package, npm, @getcadcraft/partcraft, Node, web worker, edit a part from a program, script, pcscript, one line, one-line chain, pipe, text, command line, cli, terminal, batch, automate, check, lint, build, export, version control, diff, parametric script, grammar, gbnf, json schema, language model, constrained output, script guides, craftscript examples, measure every configuration, mass of each size, volume table
 ---
 
 Careful modeling is more about discipline than about buttons. A part written as text can be read, reviewed, compared line by line and rebuilt by a script. PartCraft goes both ways: any part can be written as a script, and a script builds the part. If you write parts as code in another tool, see [Coming from other code CAD](topic:coming-from-code-cad).
@@ -102,12 +102,25 @@ The rules:
 - `#` starts a comment (at the start of a line or after a space). Names with spaces go in "double quotes".
 - Feature ids count from f1 in the order written. Edge and face references use them, for example `edge f2.side:l3 f2.end [at 50, 0, 10]`.
 - Settings the format has no words for are written `json` and a value; they are read back as they are.
-- Sketch text is a line: `text t1 "FRONT" sans 10 5, 20 [angle 15; align center; bold; italic; kern; tracking 5; tabular; stencil 1.5 2 45 3]` is the id, the words in quotes (a line break is `\n`), the font, the size, and where it sits; only the settings that are on are written. A font from the computer or a font file adds `family "Name"` or `file <id> "name.ttf"`.
+- Sketch text is a line: `text t1 "FRONT" sans 10 5, 20 [angle 15; align center; bold; italic; kern; tracking 5; tabular; stencil 1.5 2 45 3]` is the id, the words in quotes (a line break is `\n`), the font, the size, and where it sits; only the settings that are on are written. A font from the computer or a font file adds `family "Name"` or `file <id> "name.ttf"`, and a text with a color of its own adds `color d93a3a` (six hex digits, without the #). A text along a curve adds `path l1 a1 l2 at start side 1 across above offset 0 upright fit`: the curves' names in the order the text runs (one name for one curve), then where it starts (`start`, `middle`, `end`), the side (`1` or `-1`), `above`, `center` or `below`, the lift in millimeters, and `upright` and `fit` when they are on. Its data lines also say where each letter sits.
 - The letters' outlines follow a text as data lines, `#@loops t1 …`, cut into short lines. The app writes them for every text, so a script opens as the same part with no font needed. Change the words, the font, the style, the size or the alignment in the text and the data no longer fits: the app then makes the letters again when it applies or opens the script. Moving or turning a text keeps them.
 - A linked pattern is a line after the geometry it copies: `pattern n1 linear 5 20, 0 of l1 p1 p2 -> l2 p3 p4 | l3 p5 p6 | …` (count, step, the originals, then the copies of each step, `-` for a missing one), `pattern n2 circular 6 O 360 of … -> …` (a center point or `x, y`, then the angle), `pattern n3 curve 5 path1 of … -> … [at 0.25; rev; spacing 4; align]`. A grid adds `grid <count2> <dx2>, <dy2>` after the step. The copies stay listed as ordinary geometry above; the pattern line links them again, so they follow the originals.
 - In the text you can change a pattern's step, center, angle or path and it is applied. A changed **count** is not: the copies' own lines would be missing, so the line is refused with a note to change the count in the pattern's own dialog.
 
 Saved from the app, the script includes every setting, so it opens as the same part. An imported STEP solid is written inside the script from the app, and as a separate `.step` file named by `step-file` from the command line.
+
+## Ribs and webs
+
+A rib or web step names its sketch (`sketch Sketch2`) and its settings. The line `join no` is what keeps a wall as a body of its own; a rib that joins the part has no `join` line.
+
+```
+rib Divider
+  sketch Sketch2
+  t 2
+  side mid
+  flip no
+  join no
+```
 
 ## One-line chains
 
@@ -272,25 +285,165 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 |---|---|
 | `info <part>` | Features, parameters, rollback bar, the built solid's volume and size, and each `expect` line met or not |
 | `params <part>` | Every parameter and equation with its value |
+| `measure <part> [--each-config] [--each-step]` | Volume, area, mass, center of mass and size as one table, a line per configuration or step (see [Measure every configuration and step](topic:scripts-and-cli#measure-every-configuration-and-step)) |
+| `history <file> [--no-build]` | The steps in order, each with its kind, its state and what it is built on; for an assembly its parts and joints ([below](topic:scripts-and-cli#ask-a-part-what-depends-on-what)) |
+| `deps <file> <name>` | What depends on a step or a parameter, or on a part of an assembly ([below](topic:scripts-and-cli#ask-a-part-what-depends-on-what)) |
 | `set <part> width=150 Base.depth==thick` | Forward: change parameters, link numbers (`==` or an expression), set plain numbers |
 | `drive <part> Base.depth=12` | Backward: solve the parameter behind a driven number (`--prefer width` picks one) |
-| `build <part> --out x.step` | Writes `.step`, `.stl`, `.3mf`, `.glb`, `.json`, `.pcscript` or a macro (`.swb`) |
-| `run part.py --out x.step` | Runs a [Python part script](topic:craftscript-python) and writes `.step`, `.stl`, `.3mf`, `.glb` (meters, Y up), `.json` or `.pcscript`; repeat `--out` for several files. Several scripts at once: `run a.py b.py --out-dir d --format step,stl` (Python is loaded once). `--part file` starts from a part, `--kernel` picks the kernel |
+| `build <part> --out x.step` | Writes `.step`, `.stl`, `.3mf`, `.glb`, `.usdz`, `.usda`, `.usdc`, `.json`, `.pcscript` or a macro (`.swb`). For USD, `--up y` or `--up z` sets the file's up axis; without it `.usdz` is Y up (viewers on phones) and `.usda` and `.usdc` are Z up |
+| `run part.py --out x.step` | Runs a [Python part script](topic:craftscript-python) and writes `.step`, `.stl`, `.3mf`, `.glb` (meters, Y up), `.usdz`, `.usda`, `.usdc` (`--up y|z`), `.json` or `.pcscript`; repeat `--out` for several files. Several scripts at once: `run a.py b.py --out-dir d --format step,stl` (Python is loaded once). `--part file` starts from a part, `--kernel` picks the kernel |
 | `build <part> --table sizes.csv --out-dir sizes [--strict-rules]` | One file per design table row. Each row is checked against the part's [rules](topic:design-tables); with `--strict-rules` a row that breaks one fails instead of being built |
 | `variants <part> --out-dir d` or `--zip f.zip` | Every configuration as STEP, IFC, DWG and a preview, a variants table and a library item (`--only "A,B"`, `--formats step,ifc,dwg,preview`, `--no-item`); see [Make a variant pack](topic:variant-pack) |
 | `script <in.pcscript> -o part.json` | Script to part |
 | `to-script <part> -o part.pcscript` | Part to script |
 | `grammar --out-dir d` | Writes `pcscript.gbnf` and `pcscript.schema.json`, the same two files as {{ui:Save the grammar…}} |
+| `schema [--out-dir d]` | Writes `partcraft-part.schema.json` and `partcraft-assembly.schema.json`, the JSON Schema of the two files; without `--out-dir` prints the part schema. See [The part file format](topic:part-file-format) |
+| `schema --check <file> [--json]` | Does a part or assembly file follow the format? Names up to 20 places that do not (exit 1) |
 | `guides [<name>]` | Four short guides for writing a script: profile and extrude, patterns, holes and rounds, checking the result. With no name it lists them; with a name it prints the advice and an example script. Save that output as a `.craft` file and `run` it |
+| `run part.ts --new --out x.partcraft.json` | Adds the steps a TypeScript script makes with `part` to a new or saved part ([below](topic:scripts-and-cli#build-a-part-from-a-typescript-script)) |
 | `run <script.craft>` | Runs a [CraftScript](topic:craftscript) file without the screen (`--part <file>` opens a part for it). `.lua` and [`.ts`](topic:craftscript-typescript) files run the same way (a TypeScript file is type-checked first; `--no-check` skips that); several files run one after another in one workspace; `--lang craft`, `lua` or `ts` names the language when the ending does not |
 | `rollback <part> [<feature>]`, `forward <part> [--end]` | Move the rollback bar in the file |
 | `report <file> [--json]` | The [Open report](topic:open-report) of any file PartCraft opens (see [the formats](topic:scripts-and-cli#formats-the-command-line-reads-and-writes)), with the format's support level: what was read, what was left out, what is wrong with the result. For a part file, the report kept in it. Exits 1 when there are errors, 0 otherwise. `--json` carries the report and `support` |
 | `drawing <part> --out <file> [--view front] [--no-hidden] [--tangent on\|thin\|off] [--overwrite]` | One view of the part's drawing alone, at the part's true size, with no border, title block or dimensions, as `.dxf`, `.svg` or `.dwg` (the ending of `--out`). `--view` is front (the default), top, right, left, back, bottom, iso or a view of the part's own drawing; a part with no drawing gets the standard views. `--no-hidden` leaves the dashed edges out and `--tangent` sets the tangent edges, for this file only. Built with the mesh kernel. Exits 1, with one line saying why, when the part has no solid, the view is unknown or the file exists and `--overwrite` is not given |
-| `convert <in> <out>` | Writes a readable part file as `.step`, `.stl`, `.3mf`, `.glb`, `.3dm` or `.partcraft.json`; the ending of `<out>` names the format. Exits 1 when the file cannot be read or has no body to write, 2 for an ending it does not write |
+| `convert <in> <out>` | Writes a readable part file as `.step`, `.stl`, `.3mf`, `.glb`, `.usdz`, `.usda`, `.usdc`, `.3dm` or `.partcraft.json`; the ending of `<out>` names the format. A `.partcraft-asm.json` is written to `.usdz`, `.usda` or `.usdc` with its parts placed. USD takes `--up y` or `--up z` (default: `.usdz` Y up, the others Z up). Exits 1 when the file cannot be read or has no body to write, 2 for an ending it does not write |
 | `formats [--json]` | Every format with its support level, for reading and writing |
+| `diff <a> <b> [--ids]` | What differs between the designs of two files, step by step (see [Compare two part files](topic:scripts-and-cli#compare-two-part-files)) |
 | `check <part> [--strict] [--report dir]` | The discipline check (below), including the part's `expect` lines. With `--report dir` it also writes a report, four pictures and a STEP file (see [The report](topic:scripts-and-cli#the-report)) |
 
-`build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong. A script is never rewritten in place: give `-o` to save a changed copy.
+| `run --fresh <script…>` | Each script in a new process of its own with limits on time (`--time`, seconds, 60), memory (`--memory`, MB, 512), files (`--allow-read <folder>`, `--allow-write <folder>`) and no network ([below](topic:scripts-and-cli#run-someone-else-s-script-safely)). `check --fresh` runs checks the same way |
+| `pack <script…> -o job.pcpack` | One file with the scripts, the files they load (`--load name=file`), their parameters and limits (`--name`, `--version`, `--time`, `--memory`) |
+| `run job.pcpack [name=value …]`, `check job.pcpack`, `info job.pcpack` | Run, check or list a pack |
+
+`build` writes a STEP file with the part's number and revision and its see-through bodies; `--bodies-as-products` writes each body of a part with two or more as its own product.
+
+`build` also takes `--set name=value` (for this build only) and `--upto <feature>`. Every command takes `--json`. Exit codes: 0 fine, 1 a problem was found, 2 the command was typed wrong, 3 a script was stopped by a limit (`--fresh` and packs). A script is never rewritten in place: give `-o` to save a changed copy.
+
+## Measure every configuration and step
+
+In the lab, 0.16. `measure <part>` prints one table with the number of bodies, volume, surface area, mass, center of mass (x, y, z) and overall size (x, y, z). Y is up. With no option there is one line, for the part as saved: its active configuration and its rollback bar. If the sizes were changed after that configuration was applied, its name is followed by (changed).
+
+- `--each-config` gives a line for every configuration, and `--config <name>` one configuration. A configuration is applied as the app applies it, with its values, the steps it switches off and the part's rules.
+- `--each-step` gives a line after each step of the history, including steps past the rollback bar, and `--upto <step>` one step. Suppressed steps and steps a configuration switches off get no line. Before the first solid, a line shows 0 bodies. `--each-config --each-step` gives a block for each configuration.
+- Lengths, areas and volumes are in the part's unit, or the one named with `--unit mm|m|in`. Mass is in grams; in kilograms for meters, and in pounds for inches and feet. The mass column is empty where a part or body has no [material](topic:measure#mass-properties). Where bodies have their own materials, the center of mass is weighted by them.
+- `--csv` writes a header line and plain numbers, with the unit in the column names. `--json` writes the same numbers as `{ unit, rows }`.
+- `--kernel exact` measures true surfaces. On the mesh kernel round shapes are facets, and a note under the table says so.
+- A state that does not build has its step and the reason in its line, the other lines are still measured, and the exit code is 1. An unknown configuration or step exits 2 and lists the names that exist.
+- The part file is only read.
+
+For example, `node tools/partcraft-cli/partcraft.mjs measure bracket.partcraft.json --each-config --csv > bracket.csv`.
+
+**Try it.** Make a plate 100 × 50 × 10 mm with one 10 mm hole through it, and two [configurations](topic:design-tables), short and long, that set the length to 60 and 200. Save the part as `plate.partcraft.json`.
+
+1. `measure plate.partcraft.json --each-config --kernel exact` gives two lines: a volume of about 29214.6 mm³ for short and 99214.6 mm³ for long.
+2. Set the length back to 100, save again and run `measure plate.partcraft.json --each-step --kernel exact`. The line after the extrude shows 50000 mm³ and the line after the hole about 49214.6 mm³.
+
+## Compare two part files
+
+In the lab, 0.16. `diff <a> <b>` lists what differs between the designs of two files. Steps are matched by kind, name and place, not by their internal numbers, so a part rebuilt by hand in another file compares step for step. References between steps, such as the sketch a hole uses or the steps a pattern copies, are compared through that matching. A renamed step is matched by its kind and order, and the new name is listed.
+
+- Each side can be a `.partcraft.json` file, a `.pcscript` or a file that opens as a part with its history. A file that is read as bodies only, such as STEP, is refused.
+- One line names each step that differs (changed, added, removed or moved), then each value as it is in the first file and in the second. Named values and equations, materials and colors, configurations and other settings follow, then a line with the counts.
+- Sketches are compared curve by curve in the order they were drawn. When two sketches cannot be lined up this way, one line says how many curves each has.
+- The name of the part itself is not compared, and numbers that differ only beyond the ninth digit count as the same.
+- `--ids` matches steps by their internal numbers instead, for two states of one part: it lists what [Compare a restore point](topic:restore-points#compare-a-restore-point) lists.
+- Exit code 0 means the designs are the same, 1 that they differ or a file could not be read, 2 that the command was typed wrong. `--json` carries the whole comparison.
+
+## Ask a part what depends on what
+
+In the lab. `history <file>` lists the steps in order: number, name, kind, state and, after `on:`, the steps each one is built on. A step is built on the sketch it uses and on the steps that made the faces and edges it refers to. A hole has a position sketch of its own, so it is listed on that sketch and on the step whose face the sketch sits on.
+
+- The state is built, suppressed, after the bar (below the rollback bar) or failed with its message. The part is built once to find it, and the command exits with 1 when a step fails. `--no-build` skips the build and leaves only suppressed and after the bar.
+- A sketch line also counts its curves, dimensions and relations, and says whether it is fully defined, over defined or how many degrees of freedom are left.
+
+`deps <file> <step or parameter>` answers for one name:
+
+- For a step: everything it is built on (all the way up), the steps that use it directly, and everything downstream, in the order of the history.
+- For a parameter: the equations that use it, the steps whose numbers it drives and what is downstream of them. Other uses, such as a configuration or a script, are listed after that.
+- When a step and a parameter have the same name, add `--step` or `--param`. An unknown name lists the nearest ones and exits with 2.
+
+For an assembly file, `history` lists the parts (name, file, copies, fixed or free), then the joints with the two parts each one ties, then the sub-assemblies, indented. `deps <file> <part>` lists the joints and other links that use a part (couplings, rigid groups, patterns, mirrors, hole sets, a linked file) and the parts they tie it to.
+
+A file of another program that opens with its steps works like a part. When only names were read, `history` prints those names and says that the steps themselves were not read, and `deps` stops with the same sentence. `--json` gives the same facts from both commands.
+
+## Build a part from a TypeScript script
+
+A [TypeScript script](topic:craftscript-typescript) that uses `part` adds its steps to a part with no window open.
+
+```
+partcraft run plate.ts --new --out plate.partcraft.json
+partcraft run boss.ts --part plate.partcraft.json --out boss.step
+```
+
+`--new`, or no `--part`, starts from an empty part. `--part` adds the new steps after the ones the part has; the file you name there is changed only if `--out` names it too. `--out` saves a `.partcraft.json` or writes any format `build` writes (`.step`, `.stl`, `.3mf`, `.glb`, `.usdz`, `.usda`, `.usdc`), and can be given more than once. Without `--out` the steps are checked and listed, and nothing is saved.
+
+The run lists the steps it added. Opened in PartCraft they are ordinary steps in the history. With several scripts, each one's steps are in the part before the next script starts.
+
+If a step is refused (a fillet too large for the part), the message names the script and the line, the exit code is 1 and no file is written. The same holds for a script with a type finding or an error.
+
+The steps are checked on the mesh kernel, as in the app, unless `--kernel exact` or the part's own `kernel` line asks for the exact one. A file such as `.step` is then built on the kernel `build` would use, and nothing is written if a step fails there.
+
+A script can also change and remove the steps of a saved part (see
+[Change the steps that are there](topic:craftscript-typescript#change-the-steps-that-are-there)):
+
+```
+partcraft run edit.ts --part in.partcraft.json --out out.partcraft.json
+```
+
+The run says how many changes it made. If one is refused, nothing is written.
+
+The checks `part.expect.…` ([TypeScript scripts](topic:craftscript-typescript)) work here too: a failed one keeps none of the script's steps.
+
+## Use PartCraft from your own program
+
+The package `@getcadcraft/partcraft` gives a program the same `part` calls, with no window: `openPart(bytes)` or `newPart(name)`,
+then read, change, add and remove steps, `await part.build()` (volume, bodies and the errors by step), `part.toJSON()`,
+`await part.export('step')` (also `'stl'`, `'3mf'`, `'glb'`) and `await runScript(text, { part })` for a TypeScript script.
+It has three entries: the package itself for Node, `/browser` for a web page and `/worker` for a web worker. It reads and writes
+no files and makes no network calls of its own. The package is not on a public registry; it is installed from its `.tgz` file
+(`npm install ./getcadcraft-partcraft-0.16.0.tgz`), which holds a README with the examples. You make the file from a copy of the
+CadCraft source with `node tools/partcraft-cli/package/pack.mjs`; it is written to the `tmp` folder. The package is in the lab.
+
+```js
+const part = await openPart(fs.readFileSync('block.partcraft.json'));
+part.step('Block').set({ depth: 30 });
+fs.writeFileSync('block.step', await part.export('step'));
+```
+
+- Changes wait until `await part.apply()`, `build()` or `export()`, then go in all together or not at all. `toJSON()` refuses
+  while changes wait. A refused change throws an error that names the step and why; take your step handles again after it.
+- The package holds the mesh kernel and Exact Solids. `build()` uses Exact Solids unless you pass `{ kernel: 'mesh' }`; a step
+  Exact Solids cannot build is built with the mesh kernel, and `note` in the result says so.
+- `runScript` checks the script's types only when you pass it the TypeScript compiler.
+
+## Run someone else's script safely
+
+```
+partcraft run --fresh job.craft --time 30 --memory 256
+partcraft run --fresh plate.ts boss.ts --new --out plate.step --allow-read data
+```
+
+With `--fresh` every script gets a new process. It starts clean: one script does not see another's variables. A TypeScript script's part is handed to the next one, so the part comes out as without `--fresh`, and nothing is written to `--out` unless every script passed. `--save-ws` saves the last script's workspace.
+
+What is limited:
+
+- **Time** (`--time`, default 60 seconds): the script's own time, counted once the program has loaded. Over it, the process is ended and the line says `job.craft: stopped: over 30 s`.
+- **Memory** (`--memory`, default 512 MB): the whole process is measured about five times a second, so a fast script can pass the number for a moment before it is stopped. The program itself needs about 200 MB of it.
+- **Files**: a script reads its own folder, the files named on the command line and the `--allow-read` folders. It writes only to `--out`, `--out-dir`, `--save-ws` and the `--allow-write` folders. A link that leads outside is refused. A Python script cannot see the computer's files at all: what it writes stays inside its interpreter.
+- **Network**: none. The script languages have no call for it, and the script's process has the web calls and network modules taken away.
+
+The exit code of the whole run is 0 when all passed, 1 when a script failed, 2 when the command was typed wrong and 3 when a limit stopped a script (3 wins over 1). `--json` gives one record for each script: name, process number, exit code, seconds, peak MB and the limit that stopped it.
+
+:::note
+These are limits set by this program on one computer, using Node's permission switch and our own checks. They are not a container or a separate user account. For a script you have reason to distrust, run it on a computer or in a virtual machine that holds nothing you care about.
+:::
+
+### Packs
+
+`partcraft pack sizes.pcscript report.craft --load t=table.csv -o job.pcpack` puts the scripts (`.pcscript`, `.craft`, `.lua`, `.ts`, `.py`), the loaded files and their SHA-256 sums into one file. Only the files you name go in; `pack` warns when a script reads a file by a name that is not there. The same files give the same bytes.
+
+`partcraft run job.pcpack width=2in --out part.step` unpacks it, refuses a changed file by name, sets the parameters and runs the scripts in order, always as `--fresh` with the pack's limits. A part script builds the part the later scripts work on. A value outside a parameter's slider range, with the wrong unit, or one the part cannot be built with is refused before anything runs. `--out-dir <folder>` writes `<pack name>.step` (or `--format`), and files a script saves go there.
+
+You may lower a pack's limits. Raising them, or `--allow-read` and `--allow-write`, needs `--trust`. A pack states its own limits, so read them with `partcraft info job.pcpack` first. `partcraft check job.pcpack` checks the file, its sums and every script; a script other than a part script is checked by running it with nothing saved.
 
 ## Formats the command line reads and writes
 
@@ -323,7 +476,7 @@ The tool runs on a computer with Node.js 24, from a copy of the CadCraft source:
 | NX part | `.prt` | Bodies only | Early |  |
 | Alibre part | `.ad_prt` | Bodies only | Early |  |
 | IGES | `.igs` `.iges` | Bodies only | Partial |  |
-| OpenUSD | `.usd` `.usda` `.usdc` `.usdz` | Bodies only | Partial |  |
+| OpenUSD | `.usd` `.usda` `.usdc` `.usdz` | Bodies only | Partial | Triangles (not `.usd`) |
 | ACIS / ShapeManager | `.sat` `.sab` `.smt` `.smb` | Bodies only | Early |  |
 | Parasolid transmit | `.x_t` `.x_b` `.xmt_txt` `.xmt_bin` | Bodies only | Early |  |
 | IronCAD | `.ics` | Bodies only | Early |  |
@@ -370,3 +523,7 @@ The exit code is 1 when a feature fails, an `expect` line is not met, the solid 
 :::note
 The `.swb` macro output is for the part modeler most shops use: run inside that program, it builds the part there. It has not been run in that program here (it is not available on our servers), so treat it as untested.
 :::
+
+## An assembly from a script
+
+`partcraft generate` writes an assembly file from a sub-assembly script and values: see [A sub-assembly from a script](topic:sub-assembly-from-a-script).

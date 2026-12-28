@@ -102,6 +102,7 @@ export async function run(h) {
   const markers = await pc(() => { const o = window.partcraft.view.overlays.get('simulation-markers'); let cones = 0, arrows = 0; o?.traverse((x) => { if (x.type === 'ArrowHelper') arrows++; else if (x.isMesh && x.geometry.type === 'ConeGeometry') cones++; }); return { cones, arrows }; });
   ok(markers.cones > 0 && markers.arrows > 0, `supports and loads are drawn in the view (${markers.cones} cones, ${markers.arrows} arrows)`);
   await shot('sim-setup');
+  ok(await page.locator('[data-sim-report]').count() === 0, 'no report block before a result');
 
   console.log('\n== simulation: solve, results, plots');
   ok(!(await page.isDisabled('.pc-tools [data-cmd="simulation-solve"]')), 'Solve is on once the study has a support and a load');
@@ -122,6 +123,7 @@ export async function run(h) {
   ok(near(got.d, eb, 0.01), `and PL³/3EI = ${eb.toFixed(5)} mm within 1 % (${((got.d / eb - 1) * 100).toFixed(2)} %)`);
   ok(Math.abs(got.r[1] - 100) < 1e-4 && Math.abs(got.r[0]) < 1e-4, `reactions in the panel: ${got.r.map((v) => v.toFixed(4)).join(', ')} N (= the load)`);
   ok(near(got.sf, 250 / got.vm, 1e-9), 'safety factor = yield / max von Mises');
+  ok(await page.isVisible('[data-sim-save-report]') && await page.isVisible('[data-sim-keep]'), 'Save report and Keep this result under the results (browser-MW.1763.mjs opens them)');
   const col = await pc(() => { const o = window.partcraft.view.overlays.get('simulation-plot'); return o && o.userData.simPlot === 'plot' && o.geometry.getAttribute('color') ? { tris: o.geometry.index.count / 3, part: window.partcraft.view.partVisible, partTris: window.partcraft.regen.mesh.indices.length / 3 } : null; });
   ok(col && col.part && col.tris > 100 * col.partTris, `the von Mises plot colours the part: per-vertex colours on its mesh split to the element size (${col && col.tris} triangles from ${col && col.partTris}), drawn over the part, which stays pickable`);
   await page.selectOption('[data-sim-plot]', 'disp');

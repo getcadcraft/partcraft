@@ -108,7 +108,7 @@ export function valuesKey(part, f) {
 export function renameInValues(features, from, to) {
   for (const f of features) {
     // 0.15 MW.648: a QR code's {name}: renamed with the parameter; written out as its value, the braces go
-    if (f.type === 'qrcode') { f.text = f.text.split(`{${from}}`).join(to.startsWith('(') ? to.slice(1, -1) : `{${to}}`); continue; }
+    if (f.type === 'qrcode' || f.type === 'braille') { f.text = f.text.split(`{${from}}`).join(to.startsWith('(') ? to.slice(1, -1) : `{${to}}`); continue; }
     if (f.type !== 'pointpattern' || !f.values) continue;
     for (const row of Object.values(f.values)) for (const k of Object.keys(row)) row[k] = renameIn(row[k], from, to);
   }

@@ -8,6 +8,7 @@
  *   piece  { kind:'line', a, b }
  *        | { kind:'arc',  a, b, c, r, n, sweep }              turns about the unit axis n through c by `sweep` (rad, 0 < sweep <= 2π)
  *        | { kind:'curve', a, b, bs, frame }                  a flat B-spline bs in the plane frame { o, x, y } (sketch-spline.js form)
+ *        | { kind:'curve3', a, b, curve }                     a spline in space (nurbs/curve.js form), MW.1492
  *   pipeLine3(pieces, { d, bend, closed }) → { segs, length, bends, closed } | { error, vars }   (the caller words model.pipe.<error>)
  *   trimEnds3(segs, cut)                   → the same line with `cut` taken off both ends, or null when nothing is left
  *
@@ -17,6 +18,7 @@
  */
 import * as V from './vec.js';
 import * as SP from './sketch-spline.js';
+import * as CRV from './nurbs/curve.js';
 
 const TAU = 2 * Math.PI, DEG = 180 / Math.PI;
 const ANGLE_TOL = 1e-7;   // rad: two straight pieces that turn less than this run straight on
@@ -30,16 +32,24 @@ const turnBetween = (u, v) => Math.atan2(V.len(V.cross(u, v)), V.dot(u, v));
 export function tangent3(s, end) {
   if (s.kind === 'line') return V.norm(V.sub(s.b, s.a));
   if (s.kind === 'arc') return V.norm(V.cross(s.n, V.sub(end ? s.b : s.a, s.c)));
+  if (s.kind === 'curve3') return CRV.tangent(s.curve, CRV.domain(s.curve)[end ? 1 : 0]);
   const [lo, hi] = SP.domain(s.bs), d = SP.derivsAt(s.bs, end ? hi : lo, 1)[1];
   return V.norm(V.add(V.mul(s.frame.x, d[0]), V.mul(s.frame.y, d[1])));
 }
 export function pieceLength3(s) {
   if (s.kind === 'line') return V.len(V.sub(s.b, s.a));
   if (s.kind === 'arc') return s.r * s.sweep;
+  if (s.kind === 'curve3') return CRV.arcLength(s.curve);
   return SP.arcLength(s.bs);
 }
 /** The smallest radius of curvature of a spline piece (sampled). */
 export function minRadius(s) {
+  if (s.kind === 'curve3') {
+    const [a, b] = CRV.domain(s.curve), ks = [...new Set(s.curve.knots.filter((v) => v >= a && v <= b))];
+    let c = 0;
+    for (let q = 0; q + 1 < ks.length; q++) for (let i = 0; i <= 24; i++) c = Math.max(c, CRV.curvature(s.curve, ks[q] + (ks[q + 1] - ks[q]) * i / 24));
+    return c > 0 ? 1 / c : Infinity;
+  }
   const [lo, hi] = SP.domain(s.bs);
   let k = 0;
   for (const [u0, u1] of SP.spans(s.bs)) for (let i = 0; i <= 24; i++) k = Math.max(k, Math.abs(SP.curvatureAt(s.bs, u0 + (u1 - u0) * i / 24)));
@@ -51,6 +61,7 @@ function pointAlong(s, at) {
   if (s.kind === 'arc') return V.add(s.c, rot(V.sub(s.a, s.c), s.n, at / s.r));
   return null;
 }
+const curve3Piece = (curve) => { const e = CRV.endsOf(curve); return { kind: 'curve3', curve, a: e.start, b: e.end }; };
 const curveTo = (s, at) => {   // the spline's parameter at arc length `at`
   const [lo, hi] = SP.domain(s.bs);
   let a = lo, b = hi;
@@ -73,7 +84,7 @@ export function pipeLine3(pieces, { d, bend, closed = false }) {
   if (closed && legs.length > 1 && joins(legs[legs.length - 1], legs[0])) { const l = legs.pop(); legs[0] = { ...legs[0], a: l.a, no: l.no }; }
   for (const s of legs) {
     if (s.kind === 'arc' && s.r <= R + tol) return { error: 'arc_small', vars: { n: s.no, r: s.r, min: R } };
-    if (s.kind === 'curve') { const r = minRadius(s); if (r <= R + tol) return { error: 'curve_tight', vars: { n: s.no, r, min: R } }; }
+    if (s.kind === 'curve' || s.kind === 'curve3') { const r = minRadius(s); if (r <= R + tol) return { error: 'curve_tight', vars: { n: s.no, r, min: R } }; }
   }
   const m = legs.length, nc = closed ? m : m - 1;   // corner i: between leg i and leg (i + 1) % m
   const turn = [];
@@ -104,6 +115,7 @@ export function pipeLine3(pieces, { d, bend, closed = false }) {
   for (let i = 0; i < m; i++) {
     const s = legs[i];
     if (s.kind === 'arc') { segs.push({ kind: 'arc', a: s.a, b: s.b, c: s.c, r: s.r, n: s.n, sweep: s.sweep }); bends.push(s.sweep * DEG); }
+    else if (s.kind === 'curve3') segs.push({ kind: 'curve3', a: s.a, b: s.b, curve: s.curve });
     else if (s.kind === 'curve') segs.push({ kind: 'curve', a: s.a, b: s.b, bs: s.bs, frame: s.frame });
     else {
       const u = tangent3(s, true), pre = i > 0 || closed ? T((i - 1 + m) % m) : 0, post = i < nc ? T(i) : 0;
@@ -133,7 +145,10 @@ export function trimEnds3(segs, cut) {
     if (!(hi - lo > eps)) continue;
     if (s.kind === 'line') out.push({ kind: 'line', a: lo > 0 ? pointAlong(s, lo) : s.a, b: hi < len ? pointAlong(s, hi) : s.b });
     else if (s.kind === 'arc') out.push({ ...s, a: lo > 0 ? pointAlong(s, lo) : s.a, b: hi < len ? pointAlong(s, hi) : s.b, sweep: (hi - lo) / s.r });
-    else {
+    else if (s.kind === 'curve3') {
+      const [d0, d1] = CRV.domain(s.curve);
+      out.push(curve3Piece(CRV.segment(s.curve, lo > 0 ? CRV.paramAtLength(s.curve, lo) : d0, hi < len ? CRV.paramAtLength(s.curve, hi) : d1)));
+    } else {
       const [d0] = SP.domain(s.bs), ua = lo > 0 ? curveTo(s, lo) : d0, ub = hi < len ? curveTo(s, hi) : SP.domain(s.bs)[1];
       out.push(curvePiece(SP.segment(s.bs, ua, ub), s.frame));
     }
@@ -143,8 +158,17 @@ export function trimEnds3(segs, cut) {
 }
 export { curvePiece };
 
+const curvePoints = (c) => {
+  const [a, b] = CRV.domain(c), ks = [...new Set(c.knots.filter((v) => v >= a && v <= b))], out = [];
+  for (let q = 0; q + 1 < ks.length; q++) for (let i = q ? 1 : 0; i <= 24; i++) out.push(CRV.point(c, ks[q] + (ks[q + 1] - ks[q]) * i / 24));
+  return out;
+};
 /** Points along a piece (arcs every 4°, splines 24 per span): [point, length from the piece's start]. */
 function samples(s) {
+  if (s.kind === 'curve3') {
+    let run = 0, prev = null;
+    return curvePoints(s.curve).map((p) => { if (prev) run += V.len(V.sub(p, prev)); prev = p; return [p, run]; });
+  }
   if (s.kind === 'line') return [[s.a, 0], [s.b, V.len(V.sub(s.b, s.a))]];
   if (s.kind === 'arc') { const n = Math.max(2, Math.ceil(s.sweep / (4 * Math.PI / 180))); return Array.from({ length: n + 1 }, (_, i) => [V.add(s.c, rot(V.sub(s.a, s.c), s.n, s.sweep * i / n)), s.r * s.sweep * i / n]); }
   const out = [];

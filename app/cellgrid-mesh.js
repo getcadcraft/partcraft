@@ -17,8 +17,8 @@
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile, insideLoops } from './sketch.js';
-import { cellgridProblem, hasCounts, pitchOf, cellReach, cellShape, wallOf, MAX_CELLS, poissonPoints, voronoiPolys, pointedTop } from './cellgrid.js';
-import { panelLocal } from './sheet-mesh.js';
+import { cellgridProblem, hasCounts, cellGap, tc, pitchOf, cellReach, cellShape, wallOf, MAX_CELLS, poissonPoints, voronoiPolys, pointedTop } from './cellgrid.js';
+import { panelPoint, panelLocal } from './sheet-mesh.js';
 import { t } from './i18n.js';
 
 const NAME_CAP = 600;       // more wall surfaces than this and the cell walls are left unnamed (matching them is the slow part)
@@ -58,7 +58,7 @@ export function loopsCross(loops) {
 export function cellOutlines(M, loops, f, opts = {}) {
   const T = opts.T || ((o) => o);
   const res = Math.max(8, Math.min(720, Math.round(opts.res || 64)));
-  const fail = opts.fail || ((key, vals) => { throw new Error(t(key, vals || {})); });
+  const fail = opts.fail || ((key, vals) => { throw new Error(tc(key, vals)); });
   const outline = T(new M.CrossSection(loops, 'EvenOdd'));
   const outlineArea = outline.area();
   if (outline.isEmpty() || !(outlineArea > 1e-12)) fail('cellgrid.err.no_outline');
@@ -81,8 +81,10 @@ export function cellOutlines(M, loops, f, opts = {}) {
     const k = opts.wrapU / wrapN / pu; pu *= k; off *= k;
   }
   const typed = hasCounts(f);   // 0.16 MW.1107: a block of Holes per row x Rows, not the whole outline
-  if (typed && opts.wrapU) fail('cellgrid.err.count_wrap');
-  const est = opts.wrapU || typed ? 0 : Math.round(insetArea / (pu * pv));
+  // 0.16 MW.1590: on a round wall, typed counts or a row spacing lay the block out by their own rule (below)
+  const walled = !!opts.wall && (typed || f.rowPitch > 0);
+  if (!opts.wall && f.rowPitch > 0) fail('cellgrid.err.row_pitch_flat');
+  const est = opts.wrapU || typed || walled ? 0 : Math.round(insetArea / (pu * pv));
   if (est > 4 * MAX_CELLS) fail('cellgrid.err.too_many', { n: est.toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
 
   // the middle of the area is the grid's centre; the lattice is turned by angle about it
@@ -100,7 +102,8 @@ export function cellOutlines(M, loops, f, opts = {}) {
   const jlo = Math.ceil((y0 - rc) / pv), jhi = Math.floor((y1 + rc) / pv);
   const rowOff = (j) => ((((j % 2) + 2) % 2) ? off : 0);
   let nCand = 0;
-  if (opts.wrapU) nCand = wrapN * Math.max(0, jhi - jlo + 1);
+  if (walled) nCand = 0;
+  else if (opts.wrapU) nCand = wrapN * Math.max(0, jhi - jlo + 1);
   else if (!typed) for (let j = jlo; j <= jhi; j++) { const o = rowOff(j); nCand += Math.max(0, Math.floor((x1 + rc - o) / pu) - Math.ceil((x0 - rc - o) / pu) + 1); if (nCand > CAND_CAP) break; }
   if (nCand > CAND_CAP) fail('cellgrid.err.too_many', { n: Math.max(est, nCand).toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
 
@@ -156,7 +159,56 @@ export function cellOutlines(M, loops, f, opts = {}) {
     del(inter); del(cs);
   };
   const upDir = (f.point ?? 90) + (f.angle || 0);
-  if (f.layout === 'voronoi') {
+  let layoutInfo = null;
+  if (walled) {
+    // 0.16 MW.1590: perRow holes round the wall (the step closes the turn) or across the band (spread evenly), rowCount rows rowPitch apart
+    // centred in the height; every row holds the full count, staggered rows 2, 4 ... half a step on. A count left out is as many as fit.
+    const wall = wallOf(f), tol = 1e-9 * Math.max(1, rc), stag = off > 0, wrap = !!opts.wrapU;
+    const xs = shape.poly.map((p) => p[0]), ys = shape.poly.map((p) => p[1]);
+    const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys), wc = xmax - xmin, hc = ymax - ymin;
+    const Wi = bb.max[0] - bb.min[0], Hi = bb.max[1] - bb.min[1];
+    const P0 = f.perRow > 0 ? f.perRow : 0, R0 = f.rowCount > 0 ? f.rowCount : 0, typedPv = f.rowPitch > 0;
+    const rowStep = typedPv ? f.rowPitch : pv;
+    const fitsGap = (dx, dy) => cellGap(f, dx, dy, res) >= wall - tol;
+    const stepFor = (n) => (wrap ? opts.wrapU / n : Wi / (n + (stag ? 0.5 : 0)));
+    const rowOk = (u) => fitsGap(u, 0);
+    const mostInRow = () => { for (let n = Math.min(MAX_CELLS, Math.floor((wrap ? opts.wrapU : Wi) / wc + 1e-9)); n >= 1; n--) if (rowOk(stepFor(n))) return n; return 0; };
+    let P = P0, step = pu;
+    if (P0) {
+      step = stepFor(P0);
+      if (!rowOk(step)) fail(wrap ? 'cellgrid.err.wall_around' : 'cellgrid.err.wall_across', { perRow: P0, wall: +wall.toPrecision(6), max: mostInRow() });
+    } else if (wrap) P = wrapN;
+    else P = Math.max(0, Math.floor((Wi - wc - (stag ? step / 2 : 0)) / step + 1e-9) + 1);
+    const shift = stag ? step / 2 : 0;
+    const rowsFit = Hi + tol >= hc ? Math.floor((Hi - hc) / rowStep + 1e-9) + 1 : 0;
+    const R = R0 || rowsFit;
+    if (!(P >= 1 && R >= 1)) fail('cellgrid.err.none_fit');
+    if (R > rowsFit) fail('cellgrid.err.wall_rows', { rows: R, max: rowsFit });
+    if (P * R > MAX_CELLS) fail('cellgrid.err.too_many', { n: (P * R).toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
+    // neighbours between rows: beside, above and below (and two rows on, when staggered)
+    const between = [];
+    if (R > 1) { if (stag) { between.push([shift, rowStep], [shift - step, rowStep]); if (R > 2) between.push([0, 2 * rowStep]); } else between.push([0, rowStep]); }
+    const rowsOk = (v) => between.every(([dx, dy]) => fitsGap(dx, dy * v / rowStep));
+    if (!rowsOk(rowStep)) {
+      let lo = rowStep, hi = 2 * (hc + wall);
+      for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (rowsOk(m)) hi = m; else lo = m; }
+      fail('cellgrid.err.wall_row_close', { pitch: +rowStep.toPrecision(6), wall: +wall.toPrecision(6), min: +(Math.ceil(hi * 1000) / 1000).toFixed(3) });
+    }
+    const inBand = (p) => p[0] >= bb.min[0] - 1e-6 && p[0] <= bb.max[0] + 1e-6 && p[1] >= bb.min[1] - 1e-6 && p[1] <= bb.max[1] + 1e-6;
+    for (let j = 0; j < R; j++) for (let i = 0; i < P; i++) {
+      const sh = j % 2 ? shift : 0;
+      // local (x, y) about the grid's centre (ax, ay); round a full turn ax is the angle origin plus the shift
+      const x = wrap ? i * step + sh : P0 ? -Wi / 2 + step * (i + 0.5) + sh - (xmin + xmax) / 2
+        : (i - (P - 1) / 2) * step - shift / 2 + sh - (xmin + xmax) / 2;
+      const y = (j - (R - 1) / 2) * rowStep - (ymin + ymax) / 2;
+      const c = [ax + x * ca - y * sa, ay + x * sa + y * ca];
+      const poly = shape.poly.map((p) => toWorld(c, p));
+      if (!poly.every((p) => wrap ? p[1] >= bb.min[1] - 1e-6 && p[1] <= bb.max[1] + 1e-6 : inBand(p))) fail('cellgrid.err.wall_block');
+      cells.push({ i, j, c, loops: [poly], whole: true, walls: wallsAt(c), area: shapeArea });
+    }
+    const gaps = [...(P > 1 || wrap ? [[step, 0]] : []), ...between].map(([dx, dy]) => cellGap(f, dx, dy, res));
+    layoutInfo = { around: P, rows: R, gap: gaps.length ? Math.min(...gaps) : wall };
+  } else if (f.layout === 'voronoi') {
     // seeds as for random, the Voronoi cell of each clipped to the area (grown by half a wall), then taken in by half a wall: the walls are even
     const D = f.size + wallOf(f), w2 = wallOf(f) / 2, bx = inset.bounds();
     const seeds = poissonPoints({ seed: f.seed ?? 1, box: [bx.min[0], bx.max[0], bx.min[1], bx.max[1]], D, max: MAX_CELLS, accept: (q) => place(q[0], q[1]).inside });
@@ -246,7 +298,13 @@ export function cellOutlines(M, loops, f, opts = {}) {
   cells.forEach((q, k) => { q.k = k; });
   if (!cells.length) fail('cellgrid.err.none_fit');
   if (cells.length > MAX_CELLS) fail('cellgrid.err.too_many', { n: cells.length.toLocaleString('en-US'), max: MAX_CELLS.toLocaleString('en-US') });
-  return { cells, insetArea, outlineArea, candidates: nCand, clipped, inset: polys };
+  if (opts.wrapU && !walled && cells.length) {   // the same facts for a plain grid all the way round
+    const rows = new Set(cells.map((q) => q.j)).size;
+    const g = [cellGap(f, pu, 0, res)];
+    if (rows > 1) g.push(cellGap(f, off, pv, res), cellGap(f, off - pu, pv, res));
+    layoutInfo = { around: wrapN, rows, gap: Math.min(...g) };
+  }
+  return { cells, insetArea, outlineArea, candidates: nCand, clipped, inset: polys, ...(layoutInfo ? { layout: layoutInfo } : {}) };
 }
 
 /** Just the centres, [x, y] in order of row then column (for the tests and the panel's count). */
@@ -387,6 +445,7 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
     const outline = T(new M.CrossSection(loops, 'EvenOdd')), metal = T(new M.CrossSection(face, 'EvenOdd'));
     const to2 = (q) => { const d = V.sub(q, frame.o); return [V.dot(d, frame.x), V.dot(d, frame.y)]; };
     const tol = 1e-3 * Math.max(1, st.t);
+    const across = [];   // ORS4.30: the bends the outline runs over, laid flat (the sheet is read unrolled past the bend line)
     for (const b of st.pieces) {
       if (b.k !== 'bend' || b.virtual || !b.sec || b.sec.arc) continue;
       for (const ln of bendLines(b)) {
@@ -398,10 +457,114 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
         let quad = [ln.a, ln.b, V.add(ln.b, far), V.add(ln.a, far)].map(to2);
         if (shoelace(quad) < 0) quad = quad.reverse();
         const over = T(T(outline.intersect(T(new M.CrossSection([quad], 'Positive')))).subtract(metal));
-        if (!over.isEmpty() && over.area() > 1e-5 * V.len(V.sub(ln.b, ln.a))) fail(t('cellgrid.err.in_bend'));
+        if (!over.isEmpty() && over.area() > 1e-5 * V.len(V.sub(ln.b, ln.a))) across.push(unrolled(st, b, ln, to2, frame));
       }
     }
-    return { ...out, clip: face };
+    if (!across.length) return { ...out, clip: face };
+    // the metal laid flat: the face, each bend the outline runs over (as long as its bend allowance), and the flat part beyond it
+    let flat = metal;
+    for (const a of across) {
+      flat = T(flat.add(T(new M.CrossSection([a.strip], 'Positive'))));
+      for (const lp of a.beyond) flat = T(flat.add(T(new M.CrossSection(lp, 'EvenOdd'))));
+    }
+    // a second bend past that flat part is not crossed
+    for (const a of across) {
+      for (const q of a.stops) {
+        const over = T(T(outline.intersect(T(new M.CrossSection([q], 'Positive')))).subtract(T(new M.CrossSection(face, 'EvenOdd'))));
+        if (!over.isEmpty() && over.area() > 1e-3) fail(t('cellgrid.err.in_bend'));
+      }
+    }
+    return { ...out, clip: flat.toPolygons(), across, th: st.t, eps: e };
+  }
+
+  /**
+   * ORS4.30: one bend beside the face a sketch outline is drawn on, unrolled into that face's plane. ln = the bend's line on the face's
+   * side ({ a, b, into }), to2 = a 3D point in the outline's own axes. → { strip (the bend, as wide as its allowance), beyond (the loops
+   * of the flat part past it), stops (strips of the bends past that part), line2, into2, along2, s0, s1, bend, from: 'start' | 'end' }
+   */
+  function unrolled(st, b, ln, to2, frame) {
+    const { o, e, u, v } = b.sec;
+    const fromStart = V.dot(ln.into, u) > 0.99999;
+    const tan = V.add(V.mul(u, Math.cos(b.theta)), V.mul(v, Math.sin(b.theta)));
+    const radial = V.sub(V.mul(u, Math.sin(b.theta)), V.mul(v, Math.cos(b.theta)));
+    const C = V.add(o, V.mul(v, b.r3));
+    const end = V.add(C, V.mul(radial, b.r3));
+    const flatAt = (along, dist) => to2(V.add(V.add(ln.a, V.mul(e, along - b.s0)), V.mul(ln.into, dist)));
+    const ccw = (q) => (shoelace(q) < 0 ? [...q].reverse() : q);
+    const strip = ccw([flatAt(b.s0, 0), flatAt(b.s1, 0), flatAt(b.s1, b.ba), flatAt(b.s0, b.ba)]);
+    // the flat part past the bend: the leg for a bend reached from its start, the panel the bend grew from for one reached from its end
+    const past = st.pieces.filter((p) => p.k === 'panel' && (fromStart ? p.parent === b.id : p.id === b.parent));
+    const dist = (q) => b.ba + (fromStart ? V.dot(V.sub(q, end), tan) : -V.dot(V.sub(q, o), u));
+    const beyond = past.map((p) => (p.region || []).map((l) => l.map(([x, y]) => { const q = panelPoint(p, x, y); return flatAt(V.dot(V.sub(q, o), e), dist(q)); })));
+    const stops = [];
+    for (const p of past) for (const c of st.pieces) {
+      if (c.k !== 'bend' || c === b || c.virtual || !c.sec || c.sec.arc || (c.parent !== p.id && p.parent !== c.id)) continue;
+      for (const l2 of bendLines(c)) {
+        if (Math.abs(V.dot(l2.into, p.nB)) > 1e-5 || !onPanel([p], V.sub(V.mul(V.add(l2.a, l2.b), 0.5), V.mul(l2.into, 1e-3 * st.t)))) continue;
+        const reach = c.r3 + st.t;
+        stops.push(ccw([l2.a, l2.b, V.add(l2.b, V.mul(l2.into, reach)), V.add(l2.a, V.mul(l2.into, reach))].map((q) => flatAt(V.dot(V.sub(q, o), e), dist(q)))));
+      }
+    }
+    return { strip, beyond, stops, ln, fromStart, b, o, e, u, v, C, end, tan, radial };
+  }
+
+  /**
+   * ORS4.30: the cells that run over a bend, as solids wrapped round it. The prism is cut into strips at the bend's own segment lines
+   * (so its faces lie on the bend's facets) and each strip is mapped from the flat onto the sheet: the face part unmoved, the bend at
+   * the angle (distance past the line ÷ allowance) × the bend's angle, the part beyond on its own plane. → a Manifold
+   */
+  function wrapCells(ctx, a, loops, frame, th, eps) {
+    const M = ctx.M, T = ctx.T, { b, ln, fromStart } = a;
+    const X = frame.x, Y = frame.y;
+    const to2 = (q) => { const d = V.sub(q, frame.o); return [V.dot(d, X), V.dot(d, Y)]; };
+    const i2 = [V.dot(ln.into, X), V.dot(ln.into, Y)], a2 = to2(ln.a);
+    const past = (x, y) => (x - a2[0]) * i2[0] + (y - a2[1]) * i2[1];   // distance past the bend line, in the flat
+    const n = Math.max(1, b.nseg || 8), step = b.ba / n;
+    /** A place s along the developed strip from the bend's start, at the radius rho → the point, on the bend's own facets. */
+    const rim = (k, rho) => { const f = (b.theta * k) / n; return V.add(a.C, V.mul(V.sub(V.mul(a.u, Math.sin(f)), V.mul(a.v, Math.cos(f))), rho)); };
+    const at = (s, rho) => {
+      if (s <= 0) return V.add(V.add(a.C, V.mul(a.v, -rho)), V.mul(a.u, s));
+      if (s >= b.ba) return V.add(rim(n, rho), V.mul(a.tan, s - b.ba));
+      const k = Math.min(n - 1, Math.floor(s / step)), f = s / step - k;
+      return V.add(V.mul(rim(k, rho), 1 - f), V.mul(rim(k + 1, rho), f));
+    };
+    const place = (x, y, h) => {
+      const p = V.add(V.add(frame.o, V.mul(X, x)), V.mul(Y, y));
+      const along = V.dot(V.sub(p, a.o), a.e), d = past(x, y), s = fromStart ? d : b.ba - d;
+      return V.add(at(s, b.r3 - eps + h * (th + 2 * eps)), V.mul(a.e, along));
+    };
+    // which way up keeps the solid right side out: the handedness of the map on the flat part
+    const x0 = a2[0] - i2[0], y0 = a2[1] - i2[1], p0 = place(x0, y0, 0);
+    const flip = V.dot(V.cross(V.sub(place(x0 + 1, y0, 0), p0), V.sub(place(x0, y0 + 1, 0), p0)), V.sub(place(x0, y0, 1), p0)) < 0;
+    const cross = T(new M.CrossSection(loops, 'Positive'));
+    const bb = cross.bounds(), far = 2 * [bb.min[0], bb.max[0]].reduce((m, x) => Math.max(m, ...[bb.min[1], bb.max[1]].map((y) => Math.hypot(x - a2[0], y - a2[1]))), 0) + 4 * b.ba + 10;
+    const side = [-i2[1], i2[0]];
+    const band = (d0, d1) => {
+      const q = [[d0, -1], [d0, 1], [d1, 1], [d1, -1]].map(([d, k]) => [a2[0] + i2[0] * d + side[0] * k * far, a2[1] + i2[1] * d + side[1] * k * far]);
+      return T(new M.CrossSection([shoelace(q) < 0 ? q.reverse() : q], 'Positive'));
+    };
+    const cuts = [-far];
+    for (let k = 0; k <= n; k++) cuts.push(k * step);
+    cuts.push(b.ba + far);
+    const lap = 2e-5 * Math.max(1, th);
+    const solids = [];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const part = T(cross.intersect(band(cuts[k] - lap, cuts[k + 1] + lap)));
+      if (part.isEmpty()) continue;
+      // straight pieces of a strip stay straight; only the corners move (every strip is one flat face of the sheet)
+      solids.push(T(T(part.extrude(1)).warp((q) => {
+        let d = past(q[0], q[1]);
+        const near = Math.round(d / step) * step;
+        let x = q[0], y = q[1];
+        if (Math.abs(d - near) <= 2 * lap && near >= -lap && near <= b.ba + lap) { x += i2[0] * (near - d); y += i2[1] * (near - d); }
+        const w = place(x, y, flip ? 1 - q[2] : q[2]);
+        q[0] = w[0]; q[1] = w[1]; q[2] = w[2];
+      })));
+    }
+    if (!solids.length) return null;
+    const out = solids.length === 1 ? solids[0] : T(M.Manifold.union(solids));
+    if (out.status() !== 'NoError' || out.isEmpty() || !(out.volume() > 0)) fail(t('cellgrid.err.not_solid'));
+    return out;
   }
 
   /** The one flat face's loops (all of them: the outer outline and its holes) in its own 2D axes, and the frame; fails in words. */
@@ -436,6 +599,8 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
    * of the part) or to the pocket depth. Walls of cells are left unnamed.
    */
   function cutWall(f, ctx, B, fi) {
+    if (f.perRow > 0 || f.rowCount > 0 || f.rowPitch > 0) f.onWall = true;   // 0.16 MW.1590: the file version reads it (part.js)
+    else delete f.onWall;
     const fc = B.faces[fi], M = ctx.M, T = ctx.T;
     const d = V.norm(fc.axis.d), o = fc.axis.o, r = fc.r;
     if (!(r > 1e-9)) fail(t('cellgrid.err.face_curved'));
@@ -478,7 +643,7 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
     const u0 = wrap ? -4 * C : a0 * Math.PI / 180 * r, u1 = wrap ? 4 * C : a1 * Math.PI / 180 * r;
     const res = Math.max(8, Math.min(720, Math.round(ctx.part.resolution || 64)));
     const t0 = Date.now();
-    const L = cellOutlines(M, [[[u0, h0], [u1, h0], [u1, h1], [u0, h1]]], f, { T, res, wrapU: wrap ? C : 0, fail: (key, vals) => fail(t(key, vals || {})) });
+    const L = cellOutlines(M, [[[u0, h0], [u1, h0], [u1, h1], [u0, h1]]], f, { T, res, wrapU: wrap ? C : 0, wall: true, fail: (key, vals) => fail(tc(key, vals)) });
     const { cells } = L;
     // the radial reach of the cut
     const goIn = f.side === 'in' || f.side === 'both';
@@ -535,16 +700,20 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
       if (after > before) fail(t('cellgrid.err.splits', { n: after }));
     }
     const openArea = cells.reduce((a, c) => a + c.area, 0);
+    // round a full turn the rectangle above is several turns long: the open share is of one turn's area
+    const bandArea = wrap ? C * (L.insetArea / (u1 - u0 - 2 * f.margin)) : L.insetArea;
+    const between = L.layout ? L.layout.gap : wallOf(f);
     const info = {
-      cells: cells.length, sheet: false, open: +(100 * openArea / L.insetArea).toPrecision(6), openArea, insetArea: L.insetArea, clipped: L.clipped,
-      wall: f.margin > 0 ? Math.min(wallOf(f), f.margin) : wallOf(f), named: false, source: 'wall', wrapped: wrap, ms: Date.now() - t0,
+      cells: cells.length, sheet: false, open: +(100 * openArea / bandArea).toPrecision(6), openArea, insetArea: bandArea, clipped: L.clipped,
+      wall: f.margin > 0 ? Math.min(between, f.margin) : between, named: false, source: 'wall', wrapped: wrap, ms: Date.now() - t0,
+      ...(L.layout ? { around: L.layout.around, rows: L.layout.rows, gap: L.layout.gap } : {}),
     };
     return { info, tools: [{ m: warped, op: 'cut', surfs: [] }] };
   }
 
   FEATURES.cellgrid = (f, ctx) => {
     const prob = cellgridProblem(f);
-    if (prob) fail(t(prob[0], prob[1] || {}));
+    if (prob) fail(tc(prob[0], prob[1]));
     if (!ctx.body) fail(t('cellgrid.err.no_body'));
     const hasFace = Array.isArray(f.faces) && f.faces.length === 1;
     if (!f.sketch && !hasFace) fail(t('cellgrid.err.no_source'));
@@ -555,6 +724,7 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
       if (fi0 >= 0 && B0.faces[fi0].type === 'cone') fail(t('cellgrid.err.face_cone'));
       if (fi0 >= 0 && B0.faces[fi0].type !== 'plane') fail(t('cellgrid.err.face_curved'));
     }
+    delete f.onWall;   // not on a round wall
     const t0 = Date.now();
     const M = ctx.M, T = ctx.T;
     const res = Math.max(8, Math.min(720, Math.round(ctx.part.resolution || 64)));
@@ -568,7 +738,7 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
       loops = pr.loops; frame = s.frame;
     } else ({ loops, frame, sample } = faceLoops(f, ctx));
     const sheet = f.sheet ? onSheet(f, ctx, loops, frame, sample) : null;   // 0.14 MW.144
-    const L = cellOutlines(M, loops, f, { T, res, clip: sheet?.clip, fail: (key, vals) => fail(t(key, vals || {})) });
+    const L = cellOutlines(M, loops, f, { T, res, clip: sheet?.clip, fail: (key, vals) => fail(tc(key, vals)) });
     const { cells } = L;
 
     // the height of the cut: through the part (measured from the plane) or the typed depth
@@ -584,12 +754,31 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
     const zIn = sheet ? sheet.zIn : goIn ? (through ? Math.max(0, -lo) + 1 : f.depth) : 0;
     const zOut = sheet ? sheet.zOut : goOut ? (through ? Math.max(0, hi) + 1 : f.depth) : 0;
 
+    // ORS4.30: which cells run over a bend (one bend each), and past which of its flat parts they lie
+    const over = new Map(), flatCells = [];
+    for (const c of cells) {
+      let hit = null;
+      for (const a of sheet?.across || []) {
+        const d = c.loops.flat().map(([x, y]) => { const p = V.add(V.add(frame.o, V.mul(frame.x, x)), V.mul(frame.y, y)); return [V.dot(V.sub(p, a.ln.a), a.ln.into), V.dot(V.sub(p, a.o), a.e)]; });
+        if (!d.some(([past, along]) => past > 1e-6 && along > a.b.s0 - 1e-6 && along < a.b.s1 + 1e-6)) continue;
+        if (hit) fail(t('cellgrid.err.in_bend'));
+        hit = a;
+      }
+      if (hit) (over.get(hit) || over.set(hit, []).get(hit)).push(c); else flatCells.push(c);
+    }
     const all = [];
-    for (const c of cells) for (const lp of c.loops) all.push(lp);
-    const cross = T(new M.CrossSection(all, 'Positive'));
-    if (cross.isEmpty()) fail(t('cellgrid.err.none_fit'));
-    const prism = T(T(T(cross.extrude(zIn + zOut)).translate([0, 0, -zIn])).transform(V.frameMatrix(frame)));
-    if (prism.status() !== 'NoError' || prism.isEmpty()) fail(t('cellgrid.err.not_solid'));
+    for (const c of flatCells) for (const lp of c.loops) all.push(lp);
+    let prism = null;
+    if (all.length) {
+      const cross = T(new M.CrossSection(all, 'Positive'));
+      if (cross.isEmpty()) fail(t('cellgrid.err.none_fit'));
+      prism = T(T(T(cross.extrude(zIn + zOut)).translate([0, 0, -zIn])).transform(V.frameMatrix(frame)));
+    }
+    for (const [a, list] of over) {
+      const wrapped = wrapCells(ctx, a, list.flatMap((c) => c.loops), frame, sheet.th, sheet.eps);
+      if (wrapped) prism = prism ? T(prism.add(wrapped)) : wrapped;
+    }
+    if (!prism || prism.status() !== 'NoError' || prism.isEmpty()) fail(t('cellgrid.err.not_solid'));
 
     // one cut; the part must stay one piece (a through grid can set a middle free)
     if (through) {
@@ -605,17 +794,17 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
     // names: the cell walls (while there are few enough to match), and the bottom of a pocket
     const at3 = (p, z = 0) => V.toWorld(frame, p[0], p[1]);
     const surfs = [];
-    const wallCount = cells.reduce((n, c) => n + c.walls.length, 0);
+    const wallCount = flatCells.reduce((n, c) => n + c.walls.length, 0);
     // on a sheet the walls are always named: the flat pattern reads a round hole's circle from its wall (0.14 MW.144)
     const named = wallCount <= NAME_CAP || !!ctx.sheetmetal?.size;
     if (named) {
-      for (const c of cells) c.walls.forEach((w, s) => {
+      for (const c of flatCells) c.walls.forEach((w, s) => {
         const nm = c.walls.length === 1 && w.cyl ? `${f.id}.cell:${c.k}` : `${f.id}.cell:${c.k}:${s}`;   // i18n-ignore: face names (identifiers)
         if (w.seg) { const a = at3(w.seg[0]), b = at3(w.seg[1]); if (V.len(V.sub(b, a)) > 1e-9) surfs.push(MF.span(MF.plane(nm, V.cross(V.sub(b, a), frame.n), a), a, b)); }
         else surfs.push(MF.cylinder(nm, at3(w.cyl), frame.n, w.r));
       });
     }
-    if (named && wallCount > NAME_CAP) surfs.near = nearLookup(cells, frame, cellReach(f));
+    if (named && wallCount > NAME_CAP) surfs.near = nearLookup(flatCells, frame, cellReach(f));
     if (!through) {
       if (zIn > 0) surfs.push(MF.plane(`${f.id}.cellfloor`, frame.n, V.add(frame.o, V.mul(frame.n, -zIn))));   // i18n-ignore: a face name (identifier)
       if (zOut > 0) surfs.push(MF.plane(`${f.id}.cellceil`, frame.n, V.add(frame.o, V.mul(frame.n, zOut))));   // i18n-ignore: a face name (identifier)
@@ -624,6 +813,7 @@ export function installCellgridMesh(FEATURES, { fail, sketchOf, bodyFaces, findF
     const info = {
       cells: cells.length, sheet: !!sheet, open: +(100 * openArea / L.insetArea).toPrecision(6), openArea, insetArea: L.insetArea, clipped: L.clipped,
       wall: f.margin > 0 ? Math.min(wallOf(f), f.margin) : wallOf(f), named, source: f.sketch ? 'sketch' : 'face', ms: Date.now() - t0,
+      ...(over.size ? { across: cells.length - flatCells.length, bends: over.size } : {}),
     };
     return { info, tools: [{ m: prism, op: 'cut', surfs }] };
   };

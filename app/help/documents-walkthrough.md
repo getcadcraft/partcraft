@@ -3,7 +3,7 @@ title: Documents and revisions (the vault)
 summary: A step-by-step walk through one real job: put a project folder of parts and assemblies under control, check a part out, change it, check it in with a note, release it, see what uses it and the bill of materials, what a second person sees while it is locked, and how it works with cloud folders.
 section: tasks
 order: 118
-keywords: project policy, design policy, project defaults, team defaults, required settings, move to folder, move files, copy to another project, copy files, new folder, select several, organize, back up, backup, restore, zip, copy of the project, archive, archived, put away, bring back, find a file, search, filter, vault, documents, walkthrough, tutorial, check out, check in, revision, release, approve, lock, history, where used, bill of materials, bom, assembly, cloud folder, project folder, two people, shared folder, file list, list of files, file register, csv, spreadsheet
+keywords: project policy, design policy, project defaults, team defaults, required settings, move to folder, move files, copy to another project, copy files, new folder, select several, organize, back up, backup, automatic backup, back up automatically, backup folder, restore, zip, copy of the project, archive, archived, put away, bring back, find a file, search, filter, vault, documents, walkthrough, tutorial, check out, check in, revision, release, approve, lock, history, where used, bill of materials, bom, assembly, cloud folder, project folder, two people, shared folder, file list, list of files, file register, csv, spreadsheet
 ---
 
 ## What you will do
@@ -104,15 +104,32 @@ With a project folder chosen, the panel can put the whole folder into one zip an
 
 If the folder already holds a different history, the history in the backup is left out, so two histories are never mixed. A zip with a path that would leave the folder is refused as a whole. A backup can hold up to 1 GB and 60,000 files; a larger folder gets a message and no zip. Restore reads the uncompressed zips that {{ui:Back up folder…}} writes: a zip that was unpacked and packed again with compression is refused. A cloud folder has no backup button. In the desktop apps an empty folder is not recreated by a restore.
 
+### Back up automatically
+
+*In the lab, 0.16.*
+
+The panel can back the project folder up by itself into a second folder, keeping dated copies.
+
+1. Choose {{ui:Back up automatically…}}, then {{ui:Choose…}} beside {{ui:Backup folder:}}. Pick a folder outside the project. A folder inside the project is refused.
+2. Set {{ui:How often}} (every 15 minutes, every hour or once a day) and {{ui:Keep the newest}} (3 to 100, 10 at first), then tick {{ui:On}}. A first zip named after the project with the date and time appears at once.
+3. From then on a new zip is written when a turn is due and something changed. Only the names, sizes and dates of the files are compared. When a new one is written, the oldest ones made this way beyond the number you keep are removed. Your own files in that folder are never touched.
+4. The list shows the backups, newest first. {{ui:Restore…}} opens the same restore plan as above, for the project folder: nothing that is already there is overwritten, so to get an older version of a file back, tick {{ui:Into a new subfolder}}.
+
+It runs only while the app is open with this project folder: after opening the app again, choose the project folder in Documents to carry on. A browser may then ask you to allow the backup folder again: press {{ui:Click to allow the backup folder}}; nothing is written before that. A backup folder that is missing or full is reported in the panel, the project is not touched, and it tries again on the next turn. The copies leave your computer only if the folder you choose is a synced or network folder. The 1 GB and 60,000 file limits above apply.
+
+**Try it:** choose an empty folder for the backups, turn it on, change a file in the project, and after the next turn look at the two dated copies.
+
 ## Save a list of the files
 
 *In the lab, 0.16.*
 
 With a project folder chosen, {{ui:Save file list…}} saves `<folder>-files-YYYY-MM-DD.csv`: a file register with one line for every file in the folder and its subfolders, to open in a spreadsheet. A vault is not needed; a cloud folder has no such button.
 
-The columns are Name, Folder, Kind, Size (bytes), Last changed, Added to Documents, Revision, State, Checked out by, Note, Objects and Sheets. Dates are in your computer's local time. The `.ccvault` folder and lock files are not listed. A file the vault tracks shows its revision, state, who holds it, and the note of its last revision, and archived files are listed with the state archived; a file that is not tracked leaves those cells empty. **Added to Documents** is the time of the file's first revision; it is empty for a file with no history, because the first-made time of a file is not known here.
+The columns are Name, Folder, Kind, Size (bytes), Last changed, Created, Added to Documents, Revision, State, Checked out by, Note, Description, Objects, Sheets, Sheet names, Plates and Plate names. Dates are in your computer's local time. The `.ccvault` folder and lock files are not listed. A file the vault tracks shows its revision, state, who holds it, and the note of its last revision, and archived files are listed with the state archived; a file that is not tracked leaves those cells empty. **Added to Documents** is the time of the file's first revision; it is empty for a file with no history, because the first-made time of a file is not known here.
 
-**Objects** is filled for PartCraft's own files: the number of steps in a part's history, or the number of placed parts in an assembly. **Sheets** stays empty for them. A file that cannot be read, or one over 20 MB, still has its line, with those cells empty, and the notice says how many were not read. A name or note that starts with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet does not run it as a formula. The file starts with a byte order mark so accents and other letters read right. Some folders in desktop apps give no size or time; those cells are then empty.
+**Created** is the date the file itself keeps where this app can read one; otherwise it is the time of the file's first record in the folder's history (the same as Added to Documents); with neither it is empty. The time a file was last changed is never used for it. **Sheets** is how many sheets a file has, and **Sheet names** lists them in order, separated by semicolons, in one cell. PartCraft reads its own parts and assemblies: **Objects** is the number of steps in a part's history, or of placed parts in an assembly, and the sheets are those of its drawings (with several drawings, each sheet name starts with the drawing's name; a part without a drawing has 0). A new part or assembly keeps the date it was made, shown as **Created** in its properties; it stays the same through every save and copy. A file made before this keeps none, and nothing is guessed for it. An app reads only its own kind of file; the other files of the folder keep these cells empty. A file that cannot be read, or one over 20 MB, still has its line, with those cells empty, and the notice says how many were not read. While a long list is made, a card shows how far it is; **Stop** ends it and nothing is saved. A name or note that starts with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet does not run it as a formula. The file starts with a byte order mark so accents and other letters read right. Some folders in desktop apps give no size or time; those cells are then empty.
+
+**Description** is the text typed in the properties of the part or assembly (two thousand characters, line breaks kept in one cell). A part with no such text gives its own property named Description, if it has one. **Plates** and **Plate names** are those of the last print layout you downloaded with {{ui:Several copies on a plate…}} or Parts for printing (**Plates** layout); a file with no downloaded layout has both cells empty, and a change to the part does not lay the plates again until you download again. An older PartCraft opens such a file, but drops the creation date, the description and the plate count when it saves it.
 
 ## Move files into a folder
 
@@ -146,6 +163,20 @@ The copy is the last check-in. A file checked out to you is copied as it is in t
 History, revisions and check-outs do not travel. The project you copy from is not changed. Copying works between project folders on this computer only, not cloud folders.
 
 Limits: the folder you copy from needs a vault (Documents history), and you cannot copy into that same folder. A file not yet added to Documents is copied as it is in the folder. A part of an assembly is found by its part number, so a part with no number in the assembly, or one not added to this project, is not brought along.
+
+## The project file
+
+*In the lab, 0.16.*
+
+A project folder can carry one readable file, `partcraft-project.json`, that names the project's designs and STEP files. It sits at the top of the folder, travels with it, and suits version control: the files are listed by path, one value to a line. It has the project's name, a note, and for each file its path inside the folder, its kind, its size, its SHA-256 fingerprint and when it was named.
+
+Choose the project folder, then select nothing in a part: the block {{ui:Project file}} is in Properties, under the design policy. {{ui:Make the project file}} asks for the project's name (the folder's name to start with) and writes the file. After that the name and the note can be changed in place, and the block counts the designs and the STEP files.
+
+- {{ui:Add files to the project…}} copies the files you choose into the folder (or into a subfolder you type) and names them in the project file. A file that is already there is never replaced: a taken name, also one that differs only in capital letters, gets ` (2)`, ` (3)` and so on, and the list says so.
+- {{ui:Check the project}} shows what is named but gone, what has changed since the file was written, and what is in the folder but not named. {{ui:Bring the file up to date}} writes what is there now and keeps the name and note.
+- {{ui:Open the STEP files as one assembly}} opens [Open many STEP files](topic:open-many-step-files) with the project's STEP files.
+
+The file is read and fingerprinted only when you make, check, add or open, with a progress line and {{ui:Stop}}. Up to 5,000 files of up to 200 MB each get a fingerprint; others are named by size alone. A `.json` file that is not a PartCraft design is not named. A project file written by a newer build is only read. Documents treats the project file as an ordinary file: it is in the file list, the backup and a copy to another project when you tick it. A cloud folder has no project file.
 
 ## 7. What Ben sees while you hold the file
 

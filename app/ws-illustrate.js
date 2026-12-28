@@ -37,6 +37,7 @@ import * as VID from './illustrate/video.js';
 import * as VD from './illustrate/viewer-data.js';
 import { CSS } from './illustrate/style.js';
 import { t } from './i18n.js';
+import { orderWords } from './asm-order-words.js';   // MW.1588
 import * as SH from './render-shelf.js';   // 0.12 ORS4.21: pictures the Render workspace made
 
 const S = {
@@ -728,6 +729,18 @@ export function scriptDesk(getHost, show) {
       }
     },
     mark: () => ({ doc: S.doc, depth: S.doc ? S.doc.undoStack.length : 0 }),
+    // MW.1803: the manual's history, and its newest n steps taken back as one (Stop in the Ask box)
+    stack: () => (S.doc ? S.doc.undoStack : []),
+    rollback(n, label) {
+      const s = S.doc?.undoStack;
+      if (!s || n < 1 || n > s.length) return false;
+      const host = getHost();
+      stopPlay(host); S.animTime = null;
+      s.length = s.length - n + 1; s[s.length - 1].label = label;
+      S.doc.undo();
+      try { drawScene(host); host.renderAll(); } catch { /* the workspace is not open: it draws when it opens */ }
+      return true;
+    },
     fold(mark, label) {
       if (!S.doc) return;
       const d = S.doc === mark.doc ? mark.depth : 0;
@@ -859,7 +872,7 @@ async function renderPicture(host, target, px) {
 /** The instructions' fixed words in the reader's language. */
 const docWords = () => ({
   page: (n, total) => t('illustrate.doc.page', { n, total }), step: (n) => t('illustrate.doc.step', { n }), warning: t('illustrate.doc.warning'),
-  parts: t('illustrate.doc.parts'), tools: t('illustrate.doc.tools'), partsList: t('illustrate.doc.parts_list'), coverLine: (s, p) => t('illustrate.doc.cover_line', { steps: s, parts: p }),
+  parts: t('illustrate.doc.parts'), added: orderWords('mw1588.added_list'), tools: t('illustrate.doc.tools'), partsList: t('illustrate.doc.parts_list'), coverLine: (s, p) => t('illustrate.doc.cover_line', { steps: s, parts: p }),
 });
 async function saveInstructions(host, kind) {
   const m = S.doc.m;
@@ -879,6 +892,23 @@ async function saveInstructions(host, kind) {
       host.status(t('illustrate.saved', { file: name + '.html' }), true);
     }
   } catch (e) { host.status(t('illustrate.export.failed', { error: e.message }), true); }
+}
+/** MW.1588: open a manual made elsewhere (the Assemble view's build order) in this workspace. */
+export async function openMade(host, made) {
+  if (S.busy || !(await leaveDirty(host))) return false;
+  start(host, made, '');
+  S.open.add('ins');
+  host.renderAll();
+  return true;
+}
+/** MW.1588: the instructions of a manual written straight to a PDF file, without opening it here. → { file, pages } */
+export async function savePdfOf(host, made) {
+  const { m, meshes } = made;
+  const file = safeName(m.instructions.title || m.name) + '.pdf';
+  const pages = IN.pages(m, meshes, { words: docWords(), labels: columnLabel });
+  const { bytes } = await PDF.toPdf(pages, { title: m.instructions.title || m.name });
+  host.downloadBlob(file, new Blob([bytes], { type: 'application/pdf' }), 'application/pdf');
+  return { file, pages: pages.length };
 }
 /** A PNG or JPEG file as a data: URL (checked by its first bytes), or null with a message. */
 async function pictureUrl(host, f) {

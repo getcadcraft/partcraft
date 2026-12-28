@@ -81,4 +81,21 @@ OBJ and PLY files carry each field as a header line (`# property Part number: 10
 
 ## Not built
 
-One field takes one pick, not several. Fields do not fill the built-in title block fields (they do fill your own border's `{prop:Name}` and drawing notes), are not written to STEP or IFC, and cannot be set on an assembly as a whole. An older PartCraft opens the part without the fields and leaves them out when it saves.
+One field takes one pick, not several. On a part's drawing the built-in title block takes its drawing number from the {{ui:Part number}} property and its revision from the {{ui:Revision}} property when you have typed none for the drawing and no revision is listed (in the lab); other fields fill your own border's `{prop:Name}` and drawing notes. Fields are not written to STEP or IFC, and cannot be set on an assembly as a whole. An older PartCraft opens the part without the fields and leaves them out when it saves.
+
+## Description and creation date
+
+*In the lab, 0.16.*
+
+With nothing selected, {{ui:Properties}} has a **Description** box for the part, and for an assembly its own. It takes up to two thousand characters on as many lines as you like; each change is one undo step. **Created** beside it is the date and time the part or assembly was made (New, a new assembly, or an opened STEP or mesh file taken as a new part). You cannot change it, and it stays through every save and copy. A file made with an earlier version shows "Not recorded". The [Documents file list](topic:documents-walkthrough#save-a-list-of-the-files) writes both. The assistant can read them and set the description. An older PartCraft opens the file but drops both when it saves it.
+
+## Time worked {#time-worked}
+
+*In the lab, 0.16.*
+
+Turn on **Keep the time worked on a part** in Settings (off at the start). With nothing selected, {{ui:Properties}} of a part or an assembly then shows **This visit**, the time worked since you opened the page, and **Total**, which is kept in the file. Time counts while that document is the one shown, the window is visible and you have used the pointer or keyboard in the last two minutes. A part edited inside an assembly counts for the assembly.
+
+Counting does not mark the part as changed. The total is written when you save, so time after the last save is lost if you close without saving; undo, restore points and Revert never lower it. {{ui:Clear total}} asks once, sets it to zero and marks the part changed. The total travels with the file, so anyone you send the file to can see it. With the setting off nothing is counted or added, and a total already in a file stays there. An older PartCraft opens the file and drops the total when it saves.
+
+This is not the same as a property you add with the name Description: that one is a single line, and the title block and part lists use it. The file list uses it only when the box above is empty.
+

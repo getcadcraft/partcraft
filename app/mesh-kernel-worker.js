@@ -15,6 +15,10 @@ import { regenerate, clearCheckpoints } from './kernel.js';
 import { setWorkerSizes } from './thread-sizes.js';   // 0.14 MW.508
 import { previewAnswer } from './step-preview-data.js';
 import { setComponentReuse, clearComponentCache } from './script-components-cache.js';
+import { unpacker } from './mesh-carry.js';   // MW.1534
+import { lightMesh } from './mesh-light.js';   // MW.1534
+import { featureSegs, OUTLINE_TRIS } from './mesh-edges.js';   // MW.1534
+import { shapePreviewParts } from './shape-preview-parts.js';   // MW.1534
 
 let M = null, loading = null;
 async function manifold(url) {
@@ -23,6 +27,7 @@ async function manifold(url) {
   return loading;
 }
 
+const unpack = unpacker();
 let clears = 0;   // 0.16 MW.934: how often the page has asked to clear the component cache
 export async function meshRegen({ part, upTo = null, manifoldUrl, threadSizes = [], components = null }, ctx = { progress() {}, transfer() {} }) {
   const m = await manifold(manifoldUrl);
@@ -32,8 +37,9 @@ export async function meshRegen({ part, upTo = null, manifoldUrl, threadSizes = 
     if (components.clears !== clears) { clears = components.clears; clearComponentCache(); clearCheckpoints(); }
   }
   let last = 0;
-  const r = regenerate(part, m, { upTo, progress: (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } } });
-  if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'triStyle', 'edgeSegs', 'segEdge']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);
+  const r = regenerate(unpack(part), m, { upTo, step: (id, n, count) => ctx.progress({ step: id, n, count }), progress: (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } } });   // step (0.16 MW.1349): for Stop
+  if (r.mesh && !(r.mesh.edgeSegs && r.mesh.segEdge) && r.mesh.indices.length / 3 > OUTLINE_TRIS) r.mesh.featureSegs = featureSegs(r.mesh.positions, r.mesh.indices);   // MW.1534
+  if (r.mesh) for (const k of ['positions', 'indices', 'triFeature', 'triFace', 'triStyle', 'edgeSegs', 'segEdge', 'featureSegs']) if (r.mesh[k]?.buffer) ctx.transfer(r.mesh[k].buffer);
   return r;
 }
 
@@ -44,4 +50,26 @@ export async function meshPreview({ part, upTo, ms, manifoldUrl }) {
   return previewAnswer(r);
 }
 
-addOps({ meshRegen, meshPreview });
+/** MW.1534: the pieces a large part's ready shape takes away or keeps, drawn from lighter copies (the part's result is never made
+ *  from them). `before`: the prefix before the shape; `after`: the page's built mesh. */
+export async function meshShapePreview({ part, upTo, after, op, budget, manifoldUrl }) {
+  const m = await manifold(manifoldUrl);
+  const before = regenerate(unpack(part), m, { upTo, checkpoints: 'read' }).mesh;
+  if (!before || !before.indices.length) return { removed: null, kept: null, simplified: false };
+  const half = Math.floor(budget * 0.45);
+  const b = lightMesh(m, before, half), a = lightMesh(m, after, half);
+  const r = shapePreviewParts(m, b, a, op, { budget });
+  return { removed: r.removed, kept: r.kept, tooLarge: r.tooLarge, simplified: b.moved > 0 || a.moved > 0 };
+}
+
+/** MW.1534: "Open with fewer triangles" in the open box of a very large mesh file. */
+export async function meshReduce({ positions, indices, target, manifoldUrl }, ctx = { transfer() {} }) {
+  const r = lightMesh(await manifold(manifoldUrl), { positions, indices }, target);
+  ctx.transfer(r.positions.buffer, r.indices.buffer);
+  return r;
+}
+
+/** 0.16 MW.1349: starts the worker and loads the engine ahead of the first build that needs it. */
+export async function meshWarm({ manifoldUrl }) { await manifold(manifoldUrl); return {}; }
+
+addOps({ meshRegen, meshPreview, meshWarm, meshShapePreview, meshReduce });

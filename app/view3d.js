@@ -14,16 +14,26 @@
  *   setFaceColors(Float32Array|null) (result plots on the part; cleared by setMesh; null brings back the part's own colours, mesh.styles + mesh.triStyle, 0.12), setPartVisible(bool).
  *   Base planes: setPlanesVisible(bool), setPlanesFaint(bool) (0.6 PU.4: faint planes are drawn but never picked).
  */
-import { makeRenderer } from './gfx-card.js';
+import { makeRenderer, PAGE_CHOICE, cardName } from './gfx-card.js';
+import { safe3d } from './safe3d.js';   // MW.1278: safe graphics
 import * as THREE from 'three';
+import { boxFaces } from './pen-pc.js';   // MW.1664
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BASE_PLANES, toWorld } from './vec.js';
+import { belowAmount, belowFade, cleanBelow } from './view-below.js';   // MW.1551
 import { planarGroups } from './faces.js';
 import { accelerate, warm } from './raycast-bvh.js';   // PERF.81: hover / click picking through a box tree, not a walk over every triangle and edge segment
+import { featureSegs, OUTLINE_TRIS } from './mesh-edges.js';   // MW.1534
+import { smoothEdges, facesKnown } from './tangent-edges.js';   // MW.1545
 import { applyThreeView, toCube } from './viewcube-three.js';
 import { camFrame, blendFrame } from './named-views.js';   // 0.14 MW.160
 import { onMouse } from './input-mouse.js';   // 0.5 IP.3: the menu style's buttons and wheel (input-partcraft.js)
-import { cleanView, holdShift, mouseMap, chordAction, dragTurn, qFromVector, qMul, qRotate, qSnap, snapAngle } from './view-turn.js';   // 0.14 MW.185: how the view turns
+import { cleanView, holdShift, mouseMap, chordAction, dragTurn, qFromVector, qMul, qRotate, qSnap, snapAngle, levelKey } from './view-turn.js';   // 0.14 MW.185: how the view turns
+import * as VH from './view-hold.js';   // 0.16 MW.1249: the view held flat on a side
+import { surfaceCorners, SURFACE_VERTEX, SURFACE_FRAGMENT_HEAD, SURFACE_FRAGMENT_BODY } from './weld-surface.js';   // 0.16: weld bead surfaces
+import { resolveLights, isAimed, cleanAllLights, lightDirection, AIMED } from './view-lights.js';   // MW.1729: Light sources
+import { LOOK_SETS, DEFAULT_LOOK, cleanLook3d, gradientColors, plainDrawing, contactWanted } from './view-style-set.js';   // MW.1679: Settings › 3D look
+import { studioEnvironment, gradientTexture, ContactShade } from './view-contact.js';
 
 const tv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 /** 0.15 MW.856: the hover width setting → whole pixels added, 0 … 14. */
@@ -59,9 +69,11 @@ export class View3D {
     this.onPick = onPick;
     this.onHover = onHover;
     // stencil: section caps; 0.16 MW.995: the graphics card asked for in Settings (gfx-card.js; 'auto' adds no attribute)
-    this.renderer = makeRenderer((p) => new THREE.WebGLRenderer(p), { canvas, antialias: true, preserveDrawingBuffer: true, stencil: true });
+    safe3d.begin();   // MW.1278; with safe graphics on no graphics card is asked for either
+    // MW.1618: the step in use; a refused one goes down, at last to the view drawn by the processor
+    this.renderer = safe3d.renderer({ canvas, antialias: true, preserveDrawingBuffer: true, stencil: true }, (p) => makeRenderer((q) => new THREE.WebGLRenderer(q), p, safe3d.safe().on ? 'auto' : PAGE_CHOICE));
     this.renderer.localClippingEnabled = true;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(safe3d.safe().on ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10000);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -70,6 +82,8 @@ export class View3D {
     this.controls.zoomToCursor = true;
     this.prefs = cleanView(null);   // 0.14 MW.185: Settings › PartCraft › Moving the view (setViewPrefs)
     this.stepOn = false;            // the touch bar's Step key
+    this.held = null;               // 0.16 MW.1249: { side, before } while the view is held (holdView)
+    this.onHoldChange = null; this.onHeldTurn = null;
     this.setOrbitButton('left');
     // the menu style's mouse (Settings › PartCraft › Menus, keys and mouse): its buttons win over the orbit setting when it
     // sets them (orbit3d), else the setting's; the wheel's speed and direction (a pinch, ctrl+wheel, is never turned round)
@@ -92,17 +106,30 @@ export class View3D {
       e.preventDefault(); e.stopPropagation();
       const k = e.deltaMode === 1 ? 16 : 1, r = canvas.getBoundingClientRect();
       const ps = this.prefs.panSpeed, ts = this.prefs.turnSpeed;
-      if (e.shiftKey) this.panBy(-e.deltaX * k * ps / Math.max(r.width, 1), -e.deltaY * k * ps / Math.max(r.height, 1));
+      // MW.1778: the Touchpad set with free turning: Alt + scroll rolls (scroll down = clockwise)
+      if (e.altKey && this.map.pad && this.prefs.turnStyle === 'free') this.rollBy(e.deltaY * k * 0.25 * ts);
+      else if (e.shiftKey) this.panBy(-e.deltaX * k * ps / Math.max(r.width, 1), -e.deltaY * k * ps / Math.max(r.height, 1));
       else this.orbitBy(-e.deltaX * k * 0.25 * ts, -e.deltaY * k * 0.25 * ts);
     }, { capture: true, passive: false });
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x7d838c, 2.0));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+    this.look3d = DEFAULT_LOOK;   // MW.1679: the look in use (setLook); every number of it comes from view-style-set.js
+    this.lookSet = LOOK_SETS[DEFAULT_LOOK];
+    this.hemi = new THREE.HemisphereLight(this.lookSet.hemi.sky, this.lookSet.hemi.ground, this.lookSet.hemi.intensity);
+    this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(this.lookSet.sun.color, this.lookSet.sun.intensity);
     this.sun = sun;
     this.scene.add(sun);
     this.camera.add(sun);
-    sun.position.set(0.4, 0.8, 1);
+    sun.position.set(...this.lookSet.sun.position);
     this.scene.add(this.camera);
+    // MW.1729: a fill and a back light (off until switched on); lights3d holds what the person changed, per look
+    this.lights3d = {};
+    this.originTarget = sun.target;
+    this.camTarget = new THREE.Object3D();
+    this.camera.add(this.camTarget);
+    this.fillLight = new THREE.DirectionalLight(this.lookSet.sun.color, 0);
+    this.backLight = new THREE.DirectionalLight(this.lookSet.sun.color, 0);
+    for (const l of [this.fillLight, this.backLight]) { l.visible = false; this.camera.add(l); }
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -118,6 +145,7 @@ export class View3D {
     this.partVisible = true;
     this.displayStyle = 'shaded';   // 0.16 ORS4.33: shaded | plain | hidden | wire | see (setDisplayStyle)
     this.mesh = null; this.edges = null; this.hl = null; this.hover = null;
+    this.hideTangent = false; this.fullEdges = null;   // MW.1545: Tangent edges hidden (setTangentHidden); fullEdges = every edge line, for picking
     this.hoverHidden = false; this.peek = null; this.peekBody = null;   // 0.16 MW.898: the hidden edges under the pointer
     this.groups = null;
     this.size = 100;
@@ -147,14 +175,14 @@ export class View3D {
     this.tintAxes();
     const dark = document.documentElement.getAttribute('data-space') === 'model';
     this.dark = dark;
-    this.scene.background = this.colors.bg;
+    this.applyBackground();
     // a light grey part on paper, a mid grey on the dark model space
     this.bodyColor = new THREE.Color(dark ? '#8c96a3' : '#c8ced6');
     if (this.mesh && !this.mesh.material.vertexColors) this.mesh.material.color.copy(this.bodyColor);
     else if (this.mesh && this.baseColors && !this.plotted) this.paintBase();   // 0.12: the part's own colours; the triangles with none take the new body colour
     this.syncClear();
     this.wireLines?.material.color.copy(this.colors.ink);
-    if (this.edges) this.edges.material.color.copy(this.colors.ink);
+    if (this.edges) this.edges.material.color.copy(this.edgeColor());
     this.peek?.material.color.copy(this.colors.ink);
     if (this.batches?.length) this.paintInstances();
     for (const p of this.planes.children) this.tintPlane(p);
@@ -170,6 +198,11 @@ export class View3D {
     this.w = w; this.h = h;
     this.renderer.setSize(w, h, false);
     this.updateFrustum();
+    // MW.1220: a changed canvas height would change the scale: actual size is kept (not after a browser zoom: press it again)
+    if (this.actual && !this.sketchFrame && this.actual.dpr === (window.devicePixelRatio || 1)) {
+      this.camera.zoom = this.actual.ppu * (this.camera.top - this.camera.bottom) / h;
+      this.camera.updateProjectionMatrix();
+    }
     this.onResize?.();
     this.render();
   }
@@ -189,17 +222,143 @@ export class View3D {
   }
 
   render() {
-    if (this._raf) return;
-    this._raf = requestAnimationFrame(() => { this._raf = 0; const t0 = performance.now(); this.followSection(); this.renderer.render(this.scene, this.camera); this.onRender?.(); if (this.moving) this.timeFrame(t0); });
+    if (this._raf || this._held) return;
+    this._raf = requestAnimationFrame(() => { this._raf = 0; const t0 = performance.now(); this.followSection(); this.followBelow(); if (this.actual) this.checkActual(); this.drawScene(); safe3d.drawn(); this.onRender?.(); if (this.moving) this.timeFrame(t0); });
   }
   /** ORS4.46: from the start of a frame drawn while moving to the browser's next one: the drawing and any wait for the card. */
   timeFrame(t0) {
     if (this._timing) return;
     this._timing = true;
+    const shaded = this.canvas.dataset.contactShade === 'on';
     // counted even when the pause ran out meanwhile: that is just what happens when frames are very slow
-    requestAnimationFrame(() => { this._timing = false; this.noteFrameCost(performance.now() - t0); });
+    requestAnimationFrame(() => {
+      this._timing = false;
+      const ms = performance.now() - t0;
+      // MW.1679: frames with contact shading that are slow while the view moves: it waits for the view to rest
+      if (shaded && (this.frameCostForTest ?? ms) > LOD_SLOW_MS) this._aoSlow = true;   // timed only for frames drawn while moving
+      if (this.instTris) this.noteFrameCost(ms);
+    });
   }
-  renderNow() { this.followSection(); this.renderer.render(this.scene, this.camera); }
+  renderNow() { this.followSection(); this.followBelow(); this.drawScene(); safe3d.drawn(); }
+
+  // ---------------------------------------------------------------- the 3D look (MW.1679)
+  /** 'classic' | 'soft' (anything else: classic). Applied at once; kept across rebuilds. */
+  setLook(name) {
+    const look = cleanLook3d(name);
+    if (look === this.look3d) return look;
+    this.look3d = look;
+    const set = (this.lookSet = LOOK_SETS[look]);
+    if (set.hemi) { this.hemi.color.set(set.hemi.sky); this.hemi.groundColor.set(set.hemi.ground); this.hemi.intensity = set.hemi.intensity; }
+    this.hemi.visible = !!set.hemi;
+    this.sun.color.set(set.sun.color); this.sun.intensity = set.sun.intensity; this.sun.position.set(...set.sun.position);
+    this.applyEnvironment();
+    this.applyLights();
+    for (const o of this.litObjects()) { o.material.roughness = set.roughness; o.material.metalness = set.metalness; }
+    if (!set.contact) this.contact?.dropTargets();
+    this._aoSlow = false;
+    this.applyBackground();
+    if (this.edges) this.edges.material.color.copy(this.edgeColor());
+    for (const b of this.batches || []) b.edges.material.color.copy(this.edgeColor());
+    this.canvas.dataset.look3d = look;
+    this.render();
+    return look;
+  }
+  litObjects() {
+    return [this.mesh, ...(this.clearParts || []), ...(this.batches || []).flatMap((b) => [b.mesh, b.paint])].filter((o) => o?.material?.isMeshStandardMaterial);
+  }
+  /** The material numbers of the look in use, for a body's MeshStandardMaterial. */
+  surface() { return { roughness: this.lookSet.roughness, metalness: this.lookSet.metalness }; }
+  applyEnvironment() {
+    const env = this.lookSet.env;
+    if (!env || this.renderer.isCpuView) { this.scene.environment = null; if (env) this.cpuFill(); return; }
+    try {
+      if (!this.envTarget) this.envTarget = studioEnvironment(this.renderer);
+      this.scene.environment = this.envTarget.texture;
+      this.scene.environmentIntensity = env.intensity;
+    } catch (e) { console.warn('3D look: no surround light', e?.message || e); this.scene.environment = null; this.cpuFill(); }
+    if (!this._lookLost) {
+      this._lookLost = () => { this.envTarget?.dispose(); this.envTarget = null; this.contact?.dropTargets(); this.applyEnvironment(); this.applyLights(); this.render(); };
+      this.canvas.addEventListener('webglcontextrestored', this._lookLost);
+    }
+  }
+  /** MW.1729: the stored light adjustments (all looks, untrusted); applied at once. */
+  setLights(all) {
+    const next = cleanAllLights(all), sig = JSON.stringify(next);
+    if (sig === (this._lightSig || '{}')) return;
+    this._lightSig = sig;
+    this.lights3d = next;
+    this.applyLights();
+    this.render();
+  }
+  /** All four lights from the look in use and its adjustments. The safe view (drawn by the processor) keeps its own light. */
+  applyLights() {
+    if (this.renderer.isCpuView) return;
+    const set = this.lookSet, cfg = resolveLights(this.look3d, this.lights3d[this.look3d]);
+    const lamps = { main: this.sun, fill: this.fillLight, back: this.backLight };
+    for (const name of AIMED) {
+      const l = lamps[name], c = cfg[name];
+      l.intensity = c.on ? c.strength : 0;
+      l.visible = c.on && c.strength > 0;
+      // the main light's direction left alone stays exactly the look's own (a point on the camera, aimed at the origin)
+      const own = name === 'main' && !isAimed(this.look3d, cfg, name);
+      const holder = own || c.follow === 'view' ? this.camera : this.scene;
+      if (l.parent !== holder) holder.add(l);
+      l.position.set(...(own ? set.sun.position : lightDirection(c.az, c.el)));
+      l.target = !own && c.follow === 'view' ? this.camTarget : this.originTarget;
+    }
+    const around = cfg.around.on ? cfg.around.strength : 0;
+    if (set.hemi) this.hemi.intensity = around;
+    else if (this.scene.environment) this.scene.environmentIntensity = around;
+    else { this.cpuFill(); this.hemi.intensity *= around / set.env.intensity; }
+  }
+  /** Where no surround can be made (the view drawn by the processor), Classic's two-color light stands in for it. */
+  cpuFill() {
+    const h = LOOK_SETS.classic.hemi;
+    this.hemi.color.set(h.sky); this.hemi.groundColor.set(h.ground); this.hemi.intensity = h.intensity * 0.9; this.hemi.visible = true;
+  }
+  applyBackground() {
+    this.gradient?.dispose(); this.gradient = null;
+    if (this.lookSet.background !== 'gradient' || this.renderer.isCpuView) { this.scene.background = this.colors.bg; return; }
+    const rgb = (c) => { const n = c.getHex(); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    const g = gradientColors({ sheet: rgb(this.colors.bg), ink: rgb(this.colors.ink), dark: this.dark });
+    this.gradient = gradientTexture(g.top, g.bottom);
+    this.scene.background = this.gradient;
+  }
+  /** The ink of the body edges: lighter in a look that says so, where shaded faces are drawn under them. */
+  edgeColor() {
+    const fade = this.lookSet.edgeFade, st = this.displayStyle;
+    if (!fade || st === 'hidden' || st === 'wire') return this.colors.ink;
+    return this.colors.ink.clone().lerp(this.bodyColor, fade);
+  }
+  /** Contact shading is left out on the plain drawing path and where the processor draws (the settings line says so). */
+  lookIsPlain() {
+    if (this.contactForTest !== undefined) return !this.contactForTest;
+    if (this._softName === undefined) this._softName = this.renderer.isCpuView ? '' : cardName(this.renderer.getContext());
+    return plainDrawing({ safe: safe3d.safe().on, cpu: !!this.renderer.isCpuView, rendererName: this._softName });
+  }
+  /** One frame of the view, with the contact shading of the look when it is wanted. Classic is renderer.render and nothing else. */
+  drawScene() {
+    const want = contactWanted({ look: this.look3d, plain: !!this.lookSet.contact && this.lookIsPlain(), style: this.displayStyle }) && this.partVisible;
+    if (want && !this.contact) this.contact = new ContactShade();
+    // every body material carries the hook while the shading is wanted, and none otherwise
+    for (const o of this.litObjects()) if (!!o.material.userData.contact !== want && !o.material.transparent) { o.material.userData.contact = want; this.hookShader(o.material, o.geometry); }
+    let made = false;
+    if (want && !(this.moving && this._aoSlow)) {
+      const bodies = [this.mesh, ...(this.batches || []).flatMap((b) => [b.mesh, b.proxy])].filter((o) => o?.visible);
+      if (bodies.length) {
+        const c = this.lookSet.contact;
+        this.scene.updateMatrixWorld();   // the camera hangs in the scene, the depth picture is drawn from the part alone
+        try {
+          this.contact.render(this.renderer, this.camera, this.root, bodies, this.section ? [this.sectionPlane()] : [], Math.max(this.size, 1e-6) * c.radius, c.strength);
+          made = true;
+        } catch (e) { console.warn('3D look: no contact shading', e?.message || e); }
+      }
+    }
+    if (this.contact) this.contact.uniforms.uAoOn.value = made ? 1 : 0;
+    this.canvas.dataset.contactShade = made ? 'on' : 'off';
+    this.renderer.render(this.scene, this.camera);
+    if (this.contact) this.contact.uniforms.uAoOn.value = 0;   // other drawings of this scene (side views) go without
+  }
 
   // ---------------------------------------------------------------- base planes
   buildPlanes() {
@@ -243,7 +402,10 @@ export class View3D {
     const sel = this.selectedPlane === g.userData.plane, hov = this.hoverPlane === g.userData.plane;
     const col = sel ? this.colors.pick : hov ? this.colors.hover : this.colors.plane;
     g.children[0].material.color.copy(col);
-    g.children[0].material.opacity = sel || hov ? 0.22 : this.planesFaint ? 0.015 : 0.07;
+    // MW.1551: from underneath only the ground (Top) plane's fill fades; a selected or pointed-at plane keeps its highlight
+    const fade = sel || hov || g.userData.plane !== 'top' ? 1 : belowFade(this._below || 0, this.gridBelow ?? 100);
+    g.children[0].material.opacity = (sel || hov ? 0.22 : this.planesFaint ? 0.015 : 0.07) * fade;
+    g.children[0].material.visible = fade > 0.001;   // gone, not drawn at 0 (it stays pickable)
     g.children[1].material.color.copy(col);
     g.children[1].material.opacity = this.planesFaint && !sel ? 0.18 : 0.6;
   }
@@ -251,6 +413,22 @@ export class View3D {
     this.selectedPlane = selected; this.hoverPlane = hover;
     for (const g of this.planes.children) this.tintPlane(g);
     this.render();
+  }
+  /** MW.1551: Settings > Grid and ground from below (0 … 100 %). */
+  setGridBelow(percent) {
+    const v = cleanBelow(percent);
+    if (v === (this.gridBelow ?? 100)) return;
+    this.gridBelow = v;
+    for (const g of this.planes.children) this.tintPlane(g);
+    this.render();
+  }
+  /** MW.1551: just before a frame: how far this camera looks at the ground from underneath. Nothing is built again. */
+  followBelow() {
+    const d = this.camera.getWorldDirection(this._viewDir || (this._viewDir = new THREE.Vector3()));
+    const a = belowAmount([d.x, d.y, d.z], [0, 1, 0]);
+    if (Math.abs(a - (this._below || 0)) < 1e-4 && (a > 0) === ((this._below || 0) > 0) && (a < 1) === ((this._below || 0) < 1)) return;
+    this._below = a;
+    for (const g of this.planes.children) this.tintPlane(g);
   }
   setPlanesVisible(on) { this.showPlanes = on; this.planes.visible = on; this.render(); }
 
@@ -291,6 +469,7 @@ export class View3D {
     this.clearLook(); this._hidden = null; this._look = null;
     this.dropPeek();
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.dropFullEdges();
     this.mesh = this.edges = null;
     this.setHighlight(null); this.setHover(null); this.setMarks?.(null); this.setPinMarks?.(null);
     this.data = mesh;
@@ -299,24 +478,27 @@ export class View3D {
     if (!mesh) { this.applySection(); this.render(); return; }
     // flat shading: one vertex per triangle corner
     const P = mesh.positions, I = mesh.indices, nt = I.length / 3;
-    const pos = new Float32Array(nt * 9);
-    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) pos[t * 9 + k * 3 + c] = P[I[t * 3 + k] * 3 + c];
+    const pos = new Float32Array(nt * 9), own = mesh.cornerNormals && mesh.cornerNormals.length === pos.length;
+    // MW.1534: a large mesh's corners, flat normals and box in one pass (the page is held while this runs)
+    const flat = !own && nt > 100000 ? new Float32Array(nt * 9) : null;
+    if (flat) cornersAndNormals(P, I, pos, flat);
+    else for (let t = 0, o = 0; t < nt * 3; t++, o += 3) { const v = I[t] * 3; pos[o] = P[v]; pos[o + 1] = P[v + 1]; pos[o + 2] = P[v + 2]; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     // the exact kernel sends OpenCascade's surface normals per corner: curved faces shade smooth
-    if (mesh.cornerNormals && mesh.cornerNormals.length === pos.length) geo.setAttribute('normal', new THREE.BufferAttribute(mesh.cornerNormals, 3));
+    if (own) geo.setAttribute('normal', new THREE.BufferAttribute(mesh.cornerNormals, 3));
+    else if (flat) geo.setAttribute('normal', new THREE.BufferAttribute(flat, 3));
     else geo.computeVertexNormals();
-    geo.computeBoundingBox(); geo.computeBoundingSphere();
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.bodyColor, roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    if (nt > 100000) setBounds(geo, pos); else { geo.computeBoundingBox(); geo.computeBoundingSphere(); }   // MW.1534
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: this.bodyColor, ...this.surface(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
     accelerate(this.mesh);   // PERF.81: same hits as three.js's walk, found through a box tree on big parts
     this.root.add(this.mesh);
-    const eg = edgeGeometry(mesh);
-    this.edgeOfSeg = eg.edgeOfSeg;
-    this.edges = new THREE.LineSegments(eg.geo, new THREE.LineBasicMaterial({ color: this.colors.ink }));
+    this.edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: this.edgeColor() }));
+    this.drawEdges(null);
     accelerate(this.edges);   // PERF.81
     this.root.add(this.edges);
     // PERF.81: build the trees in an idle moment after the rebuild, so the first hover does not pay for them
-    { const m = this.mesh, e = this.edges; (window.requestIdleCallback || setTimeout)(() => { try { warm(m); warm(e); } catch { /* the first hover builds them */ } }); }
+    if (nt < 1000000) { const m = this.mesh, e = this.edges; (window.requestIdleCallback || setTimeout)(() => { try { warm(m); warm(e); } catch { /* the first hover builds them */ } }); }   // MW.1534: above that the trees wait for the first hover: built unasked they hold the page as the result arrives
     this.mesh.visible = this.edges.visible = this.partVisible;
     this.applyDisplayStyle();
     this.plotted = false;
@@ -327,7 +509,8 @@ export class View3D {
     this.applySection();
     const sz = this.box.getSize(new THREE.Vector3()).length();
     if (Math.abs(sz - this.size * 1.4) > this.size * 0.5 || !this.sizedOnce) { this.size = Math.max(10, sz / 1.4); this.sizedOnce = true; this.buildPlanes(); }
-    this.render();
+    if (nt > 1000000 && !this._held) { cancelAnimationFrame(this._raf); this._raf = 0; this._held = setTimeout(() => { this._held = 0; this.render(); }, 60); }   // MW.1534: the page answers between preparing a very large mesh and sending it to the card
+    else this.render();
   }
 
   planarGroups() { if (!this.groups && this.data) this.groups = planarGroups(this.data); return this.groups; }
@@ -347,9 +530,9 @@ export class View3D {
   /** 0.14 MW.187: a flat colored ring drawn over the part: { o (centre, mm), x, y (unit axes of its plane), r (inner radius), color }; null removes it. */
   setRing(id, ring) {
     if (!ring) { if (this.overlays.has(id)) this.setOverlay(id, null); return; }
-    const w = Math.max(0.5, ring.r * 0.22), pts = [], idx = [], n = 64;
+    const w = Math.max(0.5, ring.r * 0.22), pts = [], idx = [], n = ring.sides || 64, a0 = (ring.turn || 0) * Math.PI / 180;   // MW.1552: sides and turn draw a six-sided ring
     for (let i = 0; i <= n; i++) {
-      const a = 2 * Math.PI * i / n;
+      const a = a0 + 2 * Math.PI * i / n;
       for (const r of [ring.r, ring.r + w]) pts.push(tv(ring.o.map((v, k) => v + r * (Math.cos(a) * ring.x[k] + Math.sin(a) * ring.y[k]))));
       if (i < n) { const j = 2 * i; idx.push(j, j + 1, j + 3, j, j + 3, j + 2); }
     }
@@ -359,6 +542,39 @@ export class View3D {
     mesh.renderOrder = 19;
     mesh.userData.ring = ring;
     this.setOverlay(id, mesh);
+  }
+  /** MW.1519: faint closed loops in space (world mm), drawn over the part: a loft's outlines along its centerline; [] removes them. */
+  setLoops(id, loops) {
+    if (!loops.length) { if (this.overlays.has(id)) this.setOverlay(id, null); return; }
+    const pts = [];
+    for (const l of loops) for (let i = 0; i < l.length; i++) pts.push(tv(l[i]), tv(l[(i + 1) % l.length]));
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#2b6cb0', depthTest: false, transparent: true, opacity: 0.35 }));
+    lines.renderOrder = 17;
+    lines.userData.loops = loops.length;
+    this.setOverlay(id, lines);
+  }
+  /** MW.1770: a loft's matching points over the part: { segs: [{ a, b, color }], points: [{ p, color }] } (world mm); null removes them.
+   *  The dots keep their size on screen. The overlay stays while there is nothing to draw, so the panel knows it is shown. */
+  setMatchMarks(id, marks) {
+    if (!marks) { if (this.overlays.has(id)) this.setOverlay(id, null); return; }
+    const group = new THREE.Group(), tint = new THREE.Color();
+    const geo = (list) => {
+      const g = new THREE.BufferGeometry().setFromPoints(list.map((x) => tv(x.p)));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(list.flatMap((x) => tint.set(x.color).toArray()), 3));
+      return g;
+    };
+    if (marks.segs.length) {
+      const lines = new THREE.LineSegments(geo(marks.segs.flatMap((s) => [{ p: s.a, color: s.color }, { p: s.b, color: s.color }])), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }));
+      lines.renderOrder = 20;
+      group.add(lines);
+    }
+    if (marks.points.length) {
+      const dots = new THREE.Points(geo(marks.points), new THREE.PointsMaterial({ vertexColors: true, size: 11 * (window.devicePixelRatio || 1), sizeAttenuation: false, depthTest: false, transparent: true }));
+      dots.renderOrder = 21;
+      group.add(dots);
+    }
+    group.userData.marks = marks;
+    this.setOverlay(id, group);
   }
   /** 0.14 MW.183: small axis triads (x red, y green, z blue), drawn over the part: frames [{ o, x, y, z, scale? }]; [] removes them. */
   setTriads(id, frames) {
@@ -416,6 +632,7 @@ export class View3D {
   setFaceColors(c) {
     if (!this.mesh) return;
     const geo = this.mesh.geometry, mat = this.mesh.material;
+    if (this._beadOn) this._beadOn.value = c ? 0 : 1;
     if (!c) {
       this.plotted = false;
       if (this.ownTri || (this.baseColors && this.data.triStyle)) { this.paintBase(); this.render(); return; }
@@ -432,6 +649,61 @@ export class View3D {
     } else throw new Error(`setFaceColors: ${c.length} values for ${this.data.positions.length / 3} vertices / ${nt} triangles.`);   // i18n-ignore: a programming error (wrong colour array), never shown to a person
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     mat.vertexColors = true; mat.color.set(0xffffff); mat.needsUpdate = true;
+    this.syncClear();
+    this.render();
+  }
+  /**
+   * Faces of two bodies that lie on each other (flush-faces.js depthSteps): each corner of a body earlier in the list is drawn a
+   * few steps of the depth buffer farther back, so the same face always wins. Only ever farther than the plain face depth, so
+   * edges, decals and highlights keep their places. null = the drawing as it was. setMesh starts over.
+   */
+  setBodyDepth(steps) {
+    const m = this.mesh;
+    if (!m) return;
+    const geo = m.geometry, mat = m.material;
+    if (!steps) {
+      if (!geo.getAttribute('bodyBack')) return;
+      geo.deleteAttribute('bodyBack');
+    } else geo.setAttribute('bodyBack', new THREE.BufferAttribute(steps, 1));
+    this.hookShader(mat, geo);
+    this.syncClear();
+    this.render();
+  }
+  /** The part material's one shader hook: the depth steps of flush faces and the surfaces of weld beads, as the geometry carries them. */
+  hookShader(mat, geo) {
+    const back = !!geo.getAttribute('bodyBack'), bead = !!geo.getAttribute('beadUv'), shade = mat.userData.contact ? this.contact : null;   // MW.1679
+    const key = (back ? 'bodyBack' : '') + (bead ? '+bead' : '') + (shade ? '+contact' : '');
+    delete mat.onBeforeCompile; delete mat.customProgramCacheKey;
+    if (key) {
+      const on = (this._beadOn ||= { value: this.plotted ? 0 : 1 });
+      mat.onBeforeCompile = (sh) => {
+        shade?.hook(sh);
+        if (back) sh.vertexShader = 'attribute float bodyBack;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += bodyBack * 4.0e-6 * gl_Position.w;');
+        if (!bead) return;
+        sh.uniforms.uBeadOn = on;
+        sh.vertexShader = SURFACE_VERTEX.head + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SURFACE_VERTEX.body);
+        sh.fragmentShader = SURFACE_FRAGMENT_HEAD + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE_FRAGMENT_BODY);
+      };
+      mat.customProgramCacheKey = () => key;
+    }
+    mat.needsUpdate = true;
+  }
+  /**
+   * 0.16: draw weld beads with the surface of their process (weld-surface.js). `beadOf(t)` gives the bead of mesh triangle t
+   * or null; null for all of it = every bead plain. Shading only: the mesh, picks, volumes and exports are untouched.
+   * A result plot (setFaceColors) is drawn plain. setMesh starts over.
+   */
+  setBeadSurface(beadOf) {
+    const m = this.mesh;
+    if (!m) return;
+    const geo = m.geometry, got = beadOf ? surfaceCorners(geo.getAttribute('position').array, beadOf) : null;
+    if (!got && !geo.getAttribute('beadUv')) { this.canvas.dataset.weldSurface = '0'; return; }
+    if (got) {
+      geo.setAttribute('beadUv', new THREE.BufferAttribute(got.uv, 4));
+      geo.setAttribute('beadHalf', new THREE.BufferAttribute(got.half, 1));
+    } else { geo.deleteAttribute('beadUv'); geo.deleteAttribute('beadHalf'); }
+    this.canvas.dataset.weldSurface = String(got?.count || 0);   // how many triangles carry a surface
+    this.hookShader(m.material, geo);
     this.syncClear();
     this.render();
   }
@@ -460,10 +732,61 @@ export class View3D {
     this._hidden = h || null;
     this._look = look || null;
     this.applyLook();
-    const eg = edgeGeometry(this.data, h?.edges?.size ? h.edges : null);
     this.dropPeek();
-    this.edges.geometry.dispose(); this.edges.geometry = eg.geo; this.edgeOfSeg = eg.edgeOfSeg;
+    this.drawEdges(h?.edges?.size ? h.edges : null);
     this.render();
+  }
+
+  /**
+   * MW.1545: the edge lines of the part. `hidden` = the edges of hidden bodies, left out of everything. With Tangent edges hidden the smooth
+   * edges are left out of the drawn lines only: `fullEdges` (never in the scene) keeps them for picking, hover and corner points.
+   */
+  drawEdges(hidden) {
+    const all = edgeGeometry(this.data, hidden);
+    const smooth = this.hideTangent && all.edgeOfSeg ? smoothEdges(this.data) : null;
+    const drawn = smooth?.size ? edgeGeometry(this.data, hidden, smooth) : all;
+    this.dropFullEdges();
+    this.edges.geometry.dispose(); this.edges.geometry = drawn.geo; this.edgeOfSeg = drawn.edgeOfSeg;
+    if (drawn !== all) {
+      this.fullEdges = new THREE.LineSegments(all.geo, this.edges.material);
+      this.fullEdges.userData.edgeOfSeg = all.edgeOfSeg;
+      accelerate(this.fullEdges);
+    }
+    this.canvas.dataset.tangentEdges = this.hideTangent ? 'hidden' : 'shown';
+  }
+  dropFullEdges() {
+    if (!this.fullEdges) return;
+    this.fullEdges.geometry.dispose();
+    this.fullEdges = null;
+  }
+  /** MW.1545: the lines a pointer can meet: every edge, drawn or not → { lines, of (segment → edge number, or null) }. */
+  pickLines() {
+    const f = this.fullEdges;
+    if (!f) return { lines: this.edges, of: this.edgeOfSeg };
+    f.matrixWorld.copy(this.edges.matrixWorld);
+    return { lines: f, of: f.userData.edgeOfSeg };
+  }
+  /** MW.1545: View > Tangent edges. A view setting: nothing in the part, nothing hidden from picking. */
+  setTangentHidden(on) {
+    on = !!on;
+    if (this.hideTangent === on) return;
+    this.hideTangent = on;
+    this.canvas.dataset.tangentEdges = on ? 'hidden' : 'shown';
+    if (this.mesh && this.edges && this.data) { this.dropPeek(); this.drawEdges(this._hidden?.edges?.size ? this._hidden.edges : null); }
+    for (const b of this.batches || []) b.edges.geometry = this.batchEdges(b.data);
+    this.render();
+  }
+  /** MW.1545: false when a shown body's faces are not known (the setting changes nothing for it). */
+  tangentFacesKnown() {
+    if (this.instMode && this.batches?.length) return this.batches.every((b) => facesKnown(b.data));
+    return !this.data || facesKnown(this.data);
+  }
+  /** An assembly batch's edge lines, made once per build and per setting (geoCache). */
+  batchEdges(data) {
+    const g = this.geoCache.get(data);
+    const smooth = this.hideTangent ? smoothEdges(data) : null;
+    if (!smooth?.size) return g.edges;
+    return (g.sharp ||= edgeGeometry(data, null, smooth).geo);
   }
 
   /**
@@ -502,7 +825,7 @@ export class View3D {
     for (const c of clear) {
       const g = new THREE.BufferGeometry();
       g.setIndex(this.triIndex((f) => shown(f) && (!c.faces || c.faces.has(f))).index);
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05, transparent: true, opacity: c.opacity, side: THREE.DoubleSide, depthWrite: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...this.surface(), transparent: true, opacity: c.opacity, side: THREE.DoubleSide, depthWrite: false }));
       m.renderOrder = 4; m.raycast = () => {};
       m.userData.seeThrough = c.opacity;
       if (c.tint) m.userData.tint = this.token('--layer-ochre', '#b7791f');   // MW.248: a reference body's fixed tint (the same see-through material)
@@ -528,7 +851,8 @@ export class View3D {
     if (!this.mesh) return;
     const src = this.mesh.geometry.attributes, from = this.mesh.material;
     for (const m of this.clearParts || []) {
-      for (const k of ['position', 'normal', 'color']) { if (src[k]) m.geometry.setAttribute(k, src[k]); else m.geometry.deleteAttribute(k); }
+      for (const k of ['position', 'normal', 'color', 'bodyBack', 'beadUv', 'beadHalf']) { if (src[k]) m.geometry.setAttribute(k, src[k]); else m.geometry.deleteAttribute(k); }
+      this.hookShader(m.material, m.geometry);
       m.material.vertexColors = from.vertexColors && !m.userData.tint; if (m.userData.tint) m.material.color.set(m.userData.tint); else m.material.color.copy(from.color); m.material.needsUpdate = true;
     }
   }
@@ -609,6 +933,7 @@ export class View3D {
     mat.opacity = st === 'see' ? 0.32 : 1;
     mat.depthWrite = st !== 'see';
     mat.needsUpdate = true;
+    this.edges?.material.color.copy(this.edgeColor());   // MW.1679
     if (this.partVisible) {
       m.visible = st !== 'wire';
       if (this.edges) this.edges.visible = st !== 'plain';
@@ -676,27 +1001,28 @@ export class View3D {
   }
 
   /**
-   * 0.16 MW.1152: the Combine / ready-shape preview: parts = [{ kind: 'added'|'removed'|'kept'|'tool', positions, indices, outline? }] drawn over the scene
+   * 0.16 MW.1152: the Combine / ready-shape preview: parts = [{ kind: 'added'|'removed'|'kept'|'tool'|'original', positions, indices, outline? }] drawn over the scene
    * (green, red, blue; the tool as a thin outline). Display only: not picked, saved, exported or measured. null takes it away.
    * this.previewInfo = { tris, kinds } is what a test reads.
    */
   setCombinePreview(parts) {
     for (const o of this.previewObjs || []) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
     this.previewObjs = []; this.previewInfo = { tris: 0, kinds: {} };
-    const look = { added: ['--layer-green', '#2e9b4e', 0.5], removed: ['--layer-red', '#c0392b', 0.82], kept: ['--layer-blue', '#1e48c8', 0.62], tool: ['--layer-ochre', '#b7791f', 0.0] };
+    const look = { added: ['--layer-green', '#2e9b4e', 0.5], removed: ['--layer-red', '#c0392b', 0.82], kept: ['--layer-blue', '#1e48c8', 0.62], tool: ['--layer-ochre', '#b7791f', 0.0], original: ['--ink-3', '#6b7280', 0.14] };   // original (MW.1779): the kept target, a ghost
     for (const p of parts || []) {
       if (!p?.indices?.length) continue;
       const [tok, fb, op] = look[p.kind] || look.added;
       const color = this.token(tok, fb);
+      const depthTest = !p.through;   // MW.1582: a mirrored hollow lies inside the body and is drawn through it
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(p.positions), 3));
       geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(p.indices), 1));
       const add = (o, order) => { o.renderOrder = order; o.raycast = () => {}; o.frustumCulled = false; o.userData.combinePreview = p.kind; this.scene.add(o); this.previewObjs.push(o); };
       if (op > 0) {
-        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: p.through ? Math.min(op, 0.4) : op, side: THREE.DoubleSide, depthWrite: false, depthTest, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
         add(m, 13);
       }
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op > 0 ? 1 : 0.9 }));
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op > 0 ? 1 : 0.9, depthTest }));
       add(edges, 14);
       this.previewInfo.tris += p.indices.length / 3;
       this.previewInfo.kinds[p.kind] = (this.previewInfo.kinds[p.kind] || 0) + p.indices.length / 3;
@@ -846,7 +1172,7 @@ export class View3D {
     if (!pos.length) return;
     const geo = new THREE.BufferGeometry();
     for (const [name, a] of [['position', pos], ['normal', nor], ['color', col]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
-    const paint = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }), batch.mesh.count);
+    const paint = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, ...this.surface() }), batch.mesh.count);
     paint.instanceMatrix = batch.mesh.instanceMatrix; paint.raycast = () => {};
     paint.frustumCulled = false; paint.matrixAutoUpdate = false;
     batch.paint = paint; this.root.add(paint);
@@ -866,6 +1192,7 @@ export class View3D {
     this.clearLook(); this._hidden = null; this._look = null;
     this.dropPeek();
     for (const o of [this.mesh, this.edges]) if (o) { o.geometry.dispose(); o.material.dispose(); o.removeFromParent(); }
+    this.dropFullEdges();
     this.mesh = this.edges = null; this.data = null; this.groups = null;
     this.setHighlight(null); this.setHover(null);
     const cur = this.instances;
@@ -897,8 +1224,8 @@ export class View3D {
         this.geoCache.set(data, g);
       }
       const n = b.recs.length;
-      const mesh = new THREE.InstancedMesh(g.geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), n);
-      const edges = new THREE.InstancedMesh(g.edges, new THREE.LineBasicMaterial({ color: this.colors.ink }), n);
+      const mesh = new THREE.InstancedMesh(g.geo, new THREE.MeshStandardMaterial({ color: 0xffffff, ...this.surface(), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), n);
+      const edges = new THREE.InstancedMesh(this.batchEdges(data), new THREE.LineBasicMaterial({ color: this.edgeColor() }), n);
       edges.isMesh = false; edges.isLine = true; edges.isLineSegments = true;   // three draws any InstancedMesh-flagged object once per copy: here as lines
       edges.raycast = () => {};
       // the lightweight stand-in: the part's bounding box, in the same places and colours (shared buffers), drawn while the view moves
@@ -945,7 +1272,7 @@ export class View3D {
         b.mesh.setColorAt(r.slot, c);
       }
       if (b.mesh.instanceColor) { b.mesh.instanceColor.needsUpdate = true; b.proxy.instanceColor = b.mesh.instanceColor; }
-      b.edges.material.color.copy(this.colors.ink);
+      b.edges.material.color.copy(this.edgeColor());
     }
   }
 
@@ -978,6 +1305,19 @@ export class View3D {
     this.render();
   }
 
+  /** MW.1266: every copy drawn paler (the overlaps of an interference check are drawn over them), or as usual. */
+  setInstancePale(on) {
+    for (const b of this.batches || []) {
+      for (const o of [b.mesh, b.proxy, b.paint]) {
+        if (!o || !!o.userData.pale === !!on) continue;
+        o.userData.pale = !!on;
+        o.material.transparent = !!on; o.material.opacity = on ? 0.35 : 1; o.material.depthWrite = !on; o.material.needsUpdate = true;
+      }
+    }
+    this.instPale = !!on;
+    this.render();
+  }
+
   /** 0.14 MW.551: the placed parts the pointer goes through (a Set of instance ids, or null): still drawn, never picked or hovered. */
   setInstNoPick(ids) { this.instNoPick = ids && ids.size ? new Set(ids) : null; }
 
@@ -993,7 +1333,7 @@ export class View3D {
    */
   setLod(mode) { this.lodMode = ['full', 'light'].includes(mode) ? mode : 'auto'; this.updateLod(); this.render(); }
   noteMoving() {
-    if (!this.instTris || this.lodMode === 'full') return;
+    if ((!this.instTris && !this.lookSet.contact) || this.lodMode === 'full') return;   // MW.1679: contact shading watches a single part too
     const now = performance.now();
     if (!this.moving) {
       // after a real pause, a machine that fell back to boxes gets to try the real shapes again
@@ -1030,7 +1370,7 @@ export class View3D {
   }
   /** Half the resolution (never under 0.6) while a slow machine moves the view; the display's own otherwise. */
   movingResolution(low) {
-    const base = Math.min(window.devicePixelRatio || 1, 2), want = low ? Math.max(0.6, base * 0.5) : base;
+    const base = safe3d.safe().on ? 1 : Math.min(window.devicePixelRatio || 1, 2), want = low ? Math.max(0.6, base * 0.5) : base;
     if (this.renderer.getPixelRatio() !== want) this.renderer.setPixelRatio(want);
   }
 
@@ -1084,7 +1424,7 @@ export class View3D {
     const bodies = this.instMode && this.batches?.length ? this.batches.map((b) => [b.mesh, b.edges]) : this.mesh ? [[this.mesh, this.edges]] : [];
     for (const [m, e] of bodies) for (const o of [m, e]) if (o) { o.material.clippingPlanes = planes; o.material.needsUpdate = true; }
     for (const b of this.batches || []) { b.proxy.material.clippingPlanes = planes; b.proxy.material.needsUpdate = true; if (b.paint) { b.paint.material.clippingPlanes = planes; b.paint.material.needsUpdate = true; } }
-    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), ...(this.cutMarks || []), this.wireLines, this.peek]) this.clipSection(o);
+    for (const o of [this.hl, this.hover, ...(this.marks || []), ...(this.clearParts || []), ...(this.cutMarks || []), this.wireLines, this.peek, this.overlays.get('flushHatch')]) this.clipSection(o);
     if (!plane || !this.section.caps || !bodies.length) return;
     // stencil writers: same geometry and placement as each body, colour and depth untouched
     const writer = (side, op) => new THREE.MeshBasicMaterial({ side, clippingPlanes: planes, colorWrite: false, depthWrite: false, depthTest: false,
@@ -1158,6 +1498,7 @@ export class View3D {
       const l = new THREE.Line(geo, mat);
       if (s.dashed) l.computeLineDistances();
       if (s.sketch) l.userData.sketch = s.sketch;
+      if (s.curve) l.userData.curve = s.curve;   // MW.1571
       if (s.nopick) l.userData.nopick = true;   // 0.14 MW.551: drawn, but the pointer goes through it
       l.renderOrder = 15;
       this.extra.add(l);
@@ -1186,6 +1527,35 @@ export class View3D {
       }
     }
     return best;
+  }
+
+  /** MW.1571: the sketch curve shown within `tol` pixels of the pointer, the nearest in depth first → { sketch, id } or null. */
+  curveAt(clientX, clientY, tol = 10, allows = null) {
+    const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(), x = clientX - r.left, y = clientY - r.top;
+    this.camera.updateMatrixWorld();
+    const found = [];
+    for (const l of this.extra.children) {
+      const sketch = l.userData.sketch, id = l.userData.curve;
+      if (!sketch || !id || l.userData.nopick || (allows && !allows(sketch))) continue;
+      const a = l.geometry.attributes.position;
+      let px = 0, py = 0, pz = 0, best = null;
+      for (let i = 0; i < a.count; i++) {
+        v.fromBufferAttribute(a, i).applyMatrix4(this.camera.matrixWorldInverse);
+        const depth = -v.z;
+        v.applyMatrix4(this.camera.projectionMatrix);
+        const sx = (v.x + 1) / 2 * r.width, sy = (1 - v.y) / 2 * r.height;
+        if (i) {
+          const dx = sx - px, dy = sy - py, k = Math.max(0, Math.min(1, ((x - px) * dx + (y - py) * dy) / (dx * dx + dy * dy || 1)));
+          const d = Math.hypot(x - px - k * dx, y - py - k * dy);
+          if (d <= tol && (!best || d < best.d)) best = { d, depth: pz + k * (depth - pz) };
+        }
+        px = sx; py = sy; pz = depth;
+      }
+      if (best) found.push({ sketch, id, ...best });
+    }
+    const same = Math.max(this.size || 1, 1) * 2e-3;   // two curves this close in depth are told apart on the screen
+    found.sort((a, b) => (Math.abs(a.depth - b.depth) > same ? a.depth - b.depth : a.d - b.d));
+    return found.length ? { sketch: found[0].sketch, id: found[0].id } : null;
   }
 
   // ---------------------------------------------------------------- camera
@@ -1222,6 +1592,56 @@ export class View3D {
     }
   }
 
+  // ---- held flat on a side (0.16 MW.1249, view-hold.js): no turning, by any hand; pan, zoom and another side go on
+  /** The camera as view-hold.js keeps it. */
+  holdState() {
+    const s = this.camState();
+    return { dir: s.target.map((x, i) => x - s.eye[i]), up: s.up, persp: false, target: s.target, zoom: s.half };
+  }
+  /** Hold the side looked from. → its name, or null (the view is not on a side). */
+  holdView() {
+    if (this.sketchFrame) return null;
+    this.stopMove();
+    const h = VH.hold(this.holdState());
+    if (!h) return null;
+    this.held = h;
+    this.controls.enableRotate = false;
+    this.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+    this.onHoldChange?.();
+    return h.side;
+  }
+  /** Let go of the view. back = turn back to where it was before the hold, in `ms`. → whether it was held. */
+  releaseView({ back = false, ms = 300 } = {}) {
+    const h = this.held;
+    if (!h) return false;
+    this.held = null;
+    this.controls.enableRotate = true;
+    this.controls.touches.TWO = this.prefs.touchTwo === 'turn' ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN;
+    this.onHoldChange?.();
+    if (back) {
+      const v = VH.release(h), l = Math.hypot(...v.dir) || 1;
+      this.moveTo({ eye: v.target.map((x, i) => x - v.dir[i] / l * 100), target: v.target, up: v.up, half: v.zoom, lens: 'parallel' }, ms);
+    }
+    return true;
+  }
+  /** After a move by a command: on a side the hold goes with it, anywhere else it ends (without the turn back). */
+  keepHold(dir) {
+    if (!this.held) return;
+    const side = VH.sideOfDir(dir);
+    if (!side) this.releaseView(); else this.heldTo(side);
+  }
+  heldTo(side) {
+    if (!this.held || this.held.side === side) return;
+    this.held = { ...this.held, side };
+    this.onHoldChange?.();
+  }
+  /** Something tried to turn a held view. → true when it is held (the caller does not turn). */
+  turnRefused() {
+    if (!this.held) return false;
+    this.onHeldTurn?.();
+    return true;
+  }
+
   // ---- saved views (0.14 MW.160, named-views.js)
   /** The camera as a saved view keeps it: { eye, target, up (screen up), half (half the height shown, mm), lens }. */
   camState() {
@@ -1253,6 +1673,7 @@ export class View3D {
     this.viewHalf = f.half;
     this.updateFrustum();
     if (last) this.controls.update();
+    if (last) this.keepHold(f.dir);
     this.render();
   }
   /** Go to a saved camera, in `ms` (0 = at once), turning the short way round. Any other move of the view ends it. */
@@ -1271,12 +1692,28 @@ export class View3D {
   }
   stopMove() { if (this._move) { cancelAnimationFrame(this._move); this._move = 0; } }
 
+  /** MW.1266: turn to nothing, slide and zoom so the box (min and max, mm) fills the view with some room around it. */
+  frameBox(min, max, ms = 300) {
+    const s = this.camState(), mid = min.map((v, k) => (v + max[k]) / 2), r = Math.hypot(...max.map((v, k) => v - min[k])) / 2;
+    this.moveTo({ eye: s.eye.map((v, k) => v - s.target[k] + mid[k]), target: mid, up: s.up, half: Math.max(r * 1.25, 1e-3) }, ms);
+  }
+
+  /** MW.1385: turn to look along dir (from the eye into the model) with `up` up, fitted to what this document shows. */
+  lookFrom(dir, up, ms = 300) {
+    if (this.sketchFrame) return;
+    const own = this.mesh || this.instances?.length ? this.box : null;
+    const box = own && this.extraBox ? own.clone().union(this.extraBox) : own || this.extraBox || new THREE.Box3(new THREE.Vector3(-this.size * 0.6, -this.size * 0.6, -this.size * 0.6), new THREE.Vector3(this.size * 0.6, this.size * 0.6, this.size * 0.6));
+    const mid = box.getCenter(new THREE.Vector3()).toArray(), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
+    this.moveTo({ eye: mid.map((v, k) => v - dir[k] * r * 4), target: mid, up, half: r * 1.1 }, ms);
+  }
+
   /** Look at the model from direction d (towards the viewer), fitted. */
   lookAlong(d, up = new THREE.Vector3(0, 1, 0)) {
     if (this.sketchFrame) return;
     this.stopMove();
     this.aim(d, up);
     this.controls.update();
+    this.keepHold([-d.x, -d.y, -d.z]);
     this.render();
   }
   aim(d, up) {
@@ -1313,6 +1750,7 @@ export class View3D {
     c.zoomSpeed = (this._inputMouse?.zoomSpeed ?? 1) * p.zoomSpeed;
     c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: p.touchTwo === 'turn' ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN };
     this.setOrbitButton(this.orbitButton);
+    if (this.held) c.touches.TWO = THREE.TOUCH.DOLLY_PAN;
     if (was.turnStyle === 'free' && p.turnStyle === 'upright') this.levelView();
   }
   // ---------------------------------------------------------------- turn about the selection (0.14 MW.467)
@@ -1410,7 +1848,7 @@ export class View3D {
     const c = this.controls, canvas = this.canvas;
     const mouseStart = c._handleMouseDownRotate.bind(c), mouseMove = c._handleMouseMoveRotate.bind(c);
     const touchStart = c._handleTouchStartRotate.bind(c), touchMove = c._handleTouchMoveRotate.bind(c);
-    c._handleMouseDownRotate = (e) => { this._turn = null; mouseStart(e); };
+    c._handleMouseDownRotate = (e) => { this._turn = null; this._levelDown = false; mouseStart(e); };
     c._handleTouchStartRotate = (e) => { this._turn = null; touchStart(e); };
     const drag = (x, y, step) => {
       const r = canvas.getBoundingClientRect();
@@ -1419,7 +1857,16 @@ export class View3D {
       return done;
     };
     // Shift pressed during a turn steps it; Shift held at the press keeps its old meaning (it swaps turn and pan)
+    // 0.16 MW.1249: with the level key down, free turning is upright turning, after levelling the view once
     c._handleMouseMoveRotate = (e) => {
+      if (this.prefs.turnStyle === 'free') {
+        if (levelKey(e)) {
+          if (!this._levelDown) { this._levelDown = true; this._turn = null; this.levelView(); }
+          mouseMove(e);
+          return;
+        }
+        if (this._levelDown) { this._levelDown = false; this._turn = null; }   // free turning goes on from here
+      }
       if (drag(e.clientX, e.clientY, e.shiftKey && !this._shiftAtPress ? this.prefs.turnStep : 0)) c.update(); else mouseMove(e);
     };
     c._handleTouchMoveRotate = (e) => {
@@ -1429,6 +1876,32 @@ export class View3D {
       const done = this.turnDrag([c._rotateStart.x - sx - r.left, c._rotateStart.y - sy - r.top], [x - sx - r.left, y - sy - r.top], this.stepOn ? this.prefs.turnStep : 0);
       if (done) c._rotateStart.set(x, y); else touchMove(e);
     };
+
+    const press = c._onMouseDown;
+    c._onMouseDown = (e) => {
+      if (e.pointerType === 'pen' && e.button === 0 && this.penStill?.()) {   // MW.1664: the pen never turns the view
+        const keep = c.mouseButtons;
+        c.mouseButtons = { ...keep, LEFT: null };
+        press(e);
+        c.mouseButtons = keep;
+        return;
+      }
+      const act = [c.mouseButtons.LEFT, c.mouseButtons.MIDDLE, c.mouseButtons.RIGHT][e.button];
+      const mod = e.ctrlKey || e.metaKey || e.shiftKey;
+      if (this.held) this._heldPress = (act === THREE.MOUSE.ROTATE && !mod) || (act === THREE.MOUSE.PAN && mod) ? [e.clientX, e.clientY] : null;
+      else if (act === THREE.MOUSE.ROTATE && this.prefs.turnStyle === 'free' && levelKey(e)) {
+        press({ button: e.button, clientX: e.clientX, clientY: e.clientY, pageX: e.pageX, pageY: e.pageY, ctrlKey: false, metaKey: false, shiftKey: false, altKey: true });
+        return;
+      }
+      press(e);
+    };
+    const heldMove = (e) => {   // the hint comes when a turn is really tried (the pointer moved), not on a click that picks
+      const p = this._heldPress;
+      if (p && this.held && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 4) { this._heldPress = null; this.turnRefused(); }
+    };
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this._heldPress = this.held && fingers.size === 0 ? [e.clientX, e.clientY] : null; }, { capture: true });
+    canvas.addEventListener('pointermove', heldMove);
+    for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { this._heldPress = null; });
 
     let held = 0, chorded = false;
     const fingers = new Map();
@@ -1481,7 +1954,7 @@ export class View3D {
   }
   /** Keyboard navigation: turn about the target (degrees), pan (fractions of the view), zoom (factor). */
   orbitBy(yawDeg, pitchDeg) {
-    if (this.sketchFrame) return;
+    if (this.sketchFrame || this.turnRefused()) return;   // 0.16 MW.1249: held
     this.holdBegin();
     clearTimeout(this._markT); this._markT = setTimeout(() => this.turnMark(false), 700);
     if (this.prefs.turnStyle === 'free') {   // 0.14 MW.185: about the screen's own axes (freeStep turns the model: the reverse of the camera)
@@ -1503,6 +1976,14 @@ export class View3D {
     this.controls.update();
     this.render();
   }
+  /** Free turning: roll the picture about the line of sight by deg (positive = clockwise). */
+  rollBy(deg) {
+    if (this.sketchFrame || this.turnRefused()) return;
+    this.holdBegin();
+    clearTimeout(this._markT); this._markT = setTimeout(() => this.turnMark(false), 700);
+    this.freeStep(this.turnBase(), [0, 0, -deg * Math.PI / 180]);
+    this.controls.update(); this.render();
+  }
   panBy(fx, fy) {
     if (this.sketchFrame) return;
     const w = (this.camera.right - this.camera.left) / this.camera.zoom, h = (this.camera.top - this.camera.bottom) / this.camera.zoom;
@@ -1522,11 +2003,32 @@ export class View3D {
   }
 
   fit() { const d = this.camera.position.clone().sub(this.controls.target).normalize(); this.lookAlong(d, this.camera.up.clone()); }
+  /** MW.1220: CSS pixels per model unit across the view now (the same up and across: the camera is parallel). */
+  pxPerUnit() { const c = this.camera; return this.h * c.zoom / (c.top - c.bottom); }
+  /** MW.1220: zoom so one model unit covers pxPerMm × mmPerUnit CSS px; the target and the direction stay. */
+  actualSize(pxPerMm, mmPerUnit = 1) {
+    if (this.sketchFrame) return;
+    this.stopMove();
+    const ppu = pxPerMm * mmPerUnit, c = this.camera;
+    c.zoom = ppu * (c.top - c.bottom) / this.h;
+    c.updateProjectionMatrix();
+    this.markActual(ppu);
+    this.controls.update();
+    this.render();
+  }
+  /** MW.1220: remember that the view is at actual size, until something changes the zoom (checkActual → onActualEnd). */
+  markActual(ppu) { this.actual = { ppu, dpr: window.devicePixelRatio || 1 }; }
+  checkActual() {
+    if (Math.abs(this.pxPerUnit() - this.actual.ppu) <= this.actual.ppu * 1e-6) return;
+    this.actual = null;
+    this.onActualEnd?.();
+  }
   normalTo(frame) { this.lookAlong(tv(frame.n), tv(frame.y)); }
 
   /** Enter / update / leave sketch mode. view = { cx, cy, s } */
   setSketch(frame, view) {
     this.stopMove();
+    if (frame) this.releaseView();   // 0.16 MW.1249: starting a sketch ends a hold, without the turn back
     this.sketchFrame = frame;
     this.sketchView = view;
     if (frame) this.hidePeek();   // MW.898: the sketch canvas owns the pointer
@@ -1548,13 +2050,61 @@ export class View3D {
     this.render();
   }
 
+  // ---------------------------------------------------------------- a sketch in the view as it is (MW.1429, sketch-keep.js)
+  /** The whole camera, to put back exactly. */
+  saveCam() {
+    const c = this.camera;
+    return { pos: c.position.toArray(), quat: c.quaternion.toArray(), up: c.up.toArray(), target: this.controls.target.toArray(), zoom: c.zoom, half: this.viewHalf, near: c.near, far: c.far };
+  }
+  restoreCam(s) {
+    if (!s) return;
+    this.stopMove();
+    const c = this.camera;
+    c.position.fromArray(s.pos); c.quaternion.fromArray(s.quat); c.up.fromArray(s.up);
+    this.controls.target.fromArray(s.target);
+    c.zoom = s.zoom; this.viewHalf = s.half; c.near = s.near; c.far = s.far;
+    this.updateFrustum();
+    this.render();
+  }
+  /** The camera as sketch-map.js takes it, its picture placed on the canvas whose box is `over`. */
+  mapCamera(over) {
+    const c = this.camera, r = this.canvas.getBoundingClientRect();
+    c.updateMatrixWorld();
+    const e = c.matrixWorld.elements;
+    return { camera: { eye: c.position.toArray(), right: [e[0], e[1], e[2]], up: [e[4], e[5], e[6]], fwd: [-e[8], -e[9], -e[10]], ppu: r.height * c.zoom / (c.top - c.bottom), ppux: r.width * c.zoom / (c.right - c.left), offset: [r.left - over.left, r.top - over.top] }, w: r.width, h: r.height };
+  }
+  /** Slide the picture by dx, dy CSS px. */
+  screenPan(dx, dy) { const r = this.canvas.getBoundingClientRect(); this.panBy(dx / r.width, dy / r.height); }
+  /** Zoom by k about (x, y) on the canvas whose box is `over`: what is under that place stays there. */
+  screenZoom(k, x, y, over) {
+    const r = this.canvas.getBoundingClientRect(), z = this.camera.zoom;
+    this.zoomBy(k);
+    const by = 1 - this.camera.zoom / z;
+    this.screenPan((x - (r.left - over.left) - r.width / 2) * by, (y - (r.top - over.top) - r.height / 2) * by);
+  }
+  /** Turn the view as a drag of dx, dy CSS px does (a full turn is about the canvas's height). */
+  screenTurn(dx, dy) { const k = 360 / Math.max(this.canvas.clientHeight, 1); this.orbitBy(-dx * k, dy * k); }
+
   // ---------------------------------------------------------------- picking
+  /** MW.1664: the faces wholly inside a box dragged on screen ({ x0, y0, x1, y1 } client px) that face the viewer. */
+  facesIn(rect) {
+    const m = this.data;
+    if (!m?.triFace || !this.mesh) return [];
+    const r = this.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+    this.camera.updateMatrixWorld(); this.mesh.updateMatrixWorld();
+    const project = (x, y, z) => {
+      v.set(x, y, z).applyMatrix4(this.mesh.matrixWorld).project(this.camera);
+      return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+    };
+    return boxFaces(m.positions, m.indices, m.triFace, project, rect, this._hidden?.faces);
+  }
+
   ray(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect();
     const p = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.params.Line.threshold = (this.camera.right - this.camera.left) / this.camera.zoom / r.width * 5;
-    ray.setFromCamera(p, this.camera);
+    if (this.setRay) this.setRay(ray, p); else ray.setFromCamera(p, this.camera);   // 0.17 ORS4.33: perspective (view-look.js)
     return ray;
   }
 
@@ -1631,19 +2181,20 @@ export class View3D {
     if (this.refPickOn?.()) {   // 0.14 MW.248: an imported reference body (see-through, drawn apart from the solid) can be picked, nearest first
       const objs = this.overlayRoot.children.filter((o) => o.userData.refImport !== undefined && o.visible);
       const h = objs.length ? this.keptHit(ray.intersectObjects(objs, false)) : null;
-      if (h) hits.push({ d: h.distance, hit: { kind: 'refbody', id: h.object.userData.refImport, point: h.point.toArray() } });
+      if (h) hits.push({ d: h.distance, hit: { kind: 'refbody', id: h.object.userData.refImport, point: h.point.toArray(), tri: h.faceIndex } });   // tri: MW.1648, the triangle of the body clicked
     }
     if (edges && this.edges && this.partVisible && ok('edges') && this._look?.nopick !== 'all') {
-      const no = this._look?.noEdges, rawEdges = ray.intersectObject(this.edges, false).filter((h) => !no || !this.edgeOfSeg || !no.has(this.edgeOfSeg[h.index / 2]));
+      const { lines, of } = this.pickLines();   // MW.1545: a tangent edge that is not drawn is still picked
+      const no = this._look?.noEdges, rawEdges = ray.intersectObject(lines, false).filter((h) => !no || !of || !no.has(of[h.index / 2]));
       const edgeHits = all ? this.keptHits(rawEdges) : [this.keptHit(rawEdges)];
       const seenEdge = new Set();
       for (const h of edgeHits) {
         if (!h || (!all && F && h.distance - this.camera.far * 1e-4 > faceD)) continue;   // filtered: an edge behind a face is not there (clarify lists it)
-        if (all) { const k = this.edgeOfSeg ? 'e' + this.edgeOfSeg[h.index / 2] : 's' + h.index; if (seenEdge.has(k)) continue; seenEdge.add(k); }
+        if (all) { const k = of ? 'e' + of[h.index / 2] : 's' + h.index; if (seenEdge.has(k)) continue; seenEdge.add(k); }
         const a = h.object.geometry.attributes.position;
         const i = h.index;
         const A = [a.getX(i), a.getY(i), a.getZ(i)], B = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)];
-        const edge = this.edgeOfSeg ? this.edgeOfSeg[i / 2] : undefined;
+        const edge = of ? of[i / 2] : undefined;
         if (!this._under) this._under = { edge };
         // an edge wins over the face it bounds when the pointer is right on it
         hits.push({ d: h.distance - (this.camera.far * 1e-4), hit: { kind: 'edge', a: A, b: B, edge } });
@@ -1675,17 +2226,18 @@ export class View3D {
    * mesh part every end of a feature edge. Cached for the edge lines in use.
    */
   vertexPoints() {
-    const g = this.edges?.geometry;
+    const { lines, of } = this.pickLines();
+    const g = lines?.geometry;
     if (!g) return [];
     const no = this._look?.noEdges || null;
     if (this._vtx?.g === g && this._vtx.no === no) return this._vtx.pts;
     const pos = g.attributes.position, n = pos.count, q = Math.max(this.size || 1, 1e-9) * 1e-6;
     const key = (i) => Math.round(pos.getX(i) / q) + ',' + Math.round(pos.getY(i) / q) + ',' + Math.round(pos.getZ(i) / q);
     const pts = [];
-    if (this.edgeOfSeg) {
+    if (of) {
       const per = new Map();   // exact edge → Map(key → { p, n }): a chain's two ends are the points met once
       for (let i = 0; i < n; i++) {
-        const e = this.edgeOfSeg[i >> 1];
+        const e = of[i >> 1];
         if (no?.has(e)) continue;   // a not-pickable body's corners
         let m = per.get(e); if (!m) per.set(e, m = new Map());
         const k = key(i), r = m.get(k);
@@ -1747,14 +2299,16 @@ export class View3D {
       mid = null;
       if (m && e.button === 1 && this.map.middleClick === 'center') this.centerAt(m.x, m.y);
     });
-    this.canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
+    this.canvas.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; this.skipPick = false; });
     this.canvas.addEventListener('pointerup', (e) => {
       if (this.sketchFrame) return;
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
       down = null;
       if (this.clarifyHolding?.()) return;   // 0.13 MW.12: this click opened the clarify list; it picks nothing
+      if (this.skipPick) { this.skipPick = false; return; }   // 0.16 MW.1307: the release of a handle moved by the wheel alone is not a click
       this.onPick(this.pickAt(e.clientX, e.clientY), e);
     });
+    this.canvas.addEventListener('pointercancel', () => { down = null; mid = null; });   // MW.1664: a dropped press is no click
     // Hover picking ray-casts the whole model (no BVH), so it must not run once per pointer event: a 1000 Hz mouse over a
     // big part, or a large full-screen canvas, kept the main thread busy and the pointer stalled until Esc left full screen.
     // One pick per animation frame with the latest position, and the next one waits as long as the last one took.
@@ -1797,10 +2351,10 @@ function mouseAct(a) { return a === 'orbit' ? THREE.MOUSE.ROTATE : a === 'pan' ?
  * Lines for a part's edges: the exact kernel's own edge polylines (`edgeSegs`, minus seams), else the
  * mesh's feature edges (> 25°). → { geo, edgeOfSeg: Int32Array | null } (segment → exact edge index)
  */
-function edgeGeometry(mesh, hidden = null) {
+function edgeGeometry(mesh, hidden = null, smooth = null) {
   if (mesh.edgeSegs && mesh.segEdge) {
     const keep = [];
-    for (let k = 0; k < mesh.segEdge.length; k++) if (mesh.segEdge[k] >= 0 && !(hidden && hidden.has(mesh.segEdge[k]))) keep.push(k);
+    for (let k = 0; k < mesh.segEdge.length; k++) if (mesh.segEdge[k] >= 0 && !(hidden && hidden.has(mesh.segEdge[k])) && !(smooth && smooth.has(mesh.segEdge[k]))) keep.push(k);
     const pos = new Float32Array(keep.length * 6);
     const edgeOfSeg = new Int32Array(keep.length);
     keep.forEach((k, j) => { pos.set(mesh.edgeSegs.subarray(k * 6, k * 6 + 6), j * 6); edgeOfSeg[j] = mesh.segEdge[k]; });
@@ -1808,12 +2362,47 @@ function edgeGeometry(mesh, hidden = null) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return { geo, edgeOfSeg };
   }
+  if (mesh.featureSegs || mesh.indices.length / 3 > OUTLINE_TRIS) {   // MW.1534: a large mesh's outline, found by the kernel's worker (here when the worker did not)
+    mesh.featureSegs ||= featureSegs(mesh.positions, mesh.indices);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(mesh.featureSegs, 3));
+    return { geo, edgeOfSeg: null };
+  }
   const ig = new THREE.BufferGeometry();
   ig.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
   ig.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
   const geo = new THREE.EdgesGeometry(ig, 25);
   ig.dispose();
   return { geo, edgeOfSeg: null };
+}
+
+/** MW.1534: fills `pos` with each triangle's corners and `out` with its normal at each of them (what computeVertexNormals gives a
+ *  mesh with a corner per triangle), in one pass with nothing allocated per triangle. */
+function cornersAndNormals(P, I, pos, out) {
+  for (let t = 0, i = 0; t < I.length; t += 3, i += 9) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    pos[i] = P[a]; pos[i + 1] = P[a + 1]; pos[i + 2] = P[a + 2]; pos[i + 3] = P[b]; pos[i + 4] = P[b + 1]; pos[i + 5] = P[b + 2]; pos[i + 6] = P[c]; pos[i + 7] = P[c + 1]; pos[i + 8] = P[c + 2];
+    // from the stored (32-bit) corners, as three.js reads them
+    const ux = pos[i + 6] - pos[i + 3], uy = pos[i + 7] - pos[i + 4], uz = pos[i + 8] - pos[i + 5], vx = pos[i] - pos[i + 3], vy = pos[i + 1] - pos[i + 4], vz = pos[i + 2] - pos[i + 5];
+    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l = Math.sqrt(x * x + y * y + z * z) || 1;
+    x /= l; y /= l; z /= l;
+    out[i] = out[i + 3] = out[i + 6] = x; out[i + 1] = out[i + 4] = out[i + 7] = y; out[i + 2] = out[i + 5] = out[i + 8] = z;
+  }
+}
+
+/** MW.1534: the box and ball around the corners (what computeBoundingBox / computeBoundingSphere give), read straight from the array. */
+function setBounds(geo, pos) {
+  let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z;
+  }
+  const cx = (ax + bx) / 2, cy = (ay + by) / 2, cz = (az + bz) / 2;
+  let r = 0;
+  for (let i = 0; i < pos.length; i += 3) { const x = pos[i] - cx, y = pos[i + 1] - cy, z = pos[i + 2] - cz, d = x * x + y * y + z * z; if (d > r) r = d; }
+  geo.boundingBox = new THREE.Box3(new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r));
 }
 
 /** A triangle's geometric normal (picking reports this, not the smoothed shading normal). */

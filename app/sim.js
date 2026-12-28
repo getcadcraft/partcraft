@@ -8,6 +8,7 @@
  *   h (element size mm | null = auto), elem 'h8i'|'h8', modes 1–10, seq,
  *   constraints: [{id, type 'fixed'|'frictionless', faces:[FaceRef]}], loads: [{id, type 'force', faces, total N,
  *   dir 'normal'|[x,y,z]} | {id, type 'pressure', faces, p MPa} | {id, type 'gravity', dir:[x,y,z]}] }
+ *   + optional cases [{id, name, loads}] and caseShown: several load cases, `loads` = the shown one's (sim-cases.js, MW.1799)
  *   + kind 'thermal' | 'buckling' and the optional heat / thermal / thermalLoad fields: sim-thermal.js
  *   + kind 'flow' and the optional flow block (laminar CFD): flow-study.js
  *   + mesher 'tet' | 'voxel' | 'hex' (hex = curved hexahedra, hexgen.js / hexfea.js, static studies only: file version 8; tetmesh.js / tetfea.js quadratic tets, or the voxel cubes; absent = 'voxel', what files
@@ -24,6 +25,7 @@ import { NAME_RE } from './brep.js';
 import { THERMAL_KINDS, HEAT_LABEL, readThermalFields, describeHeat, thermalJob } from './sim-thermal.js';
 import { newEnv, envProblems } from './env/env.js';
 import { readFlow } from './flow-study.js';   // kind 'flow': settings in study.flow (flow-study.js)
+import { readCases, hasCases, studyForCase, caseList } from './sim-cases.js';   // MW.1799: several load cases
 import { NL_KINDS, readNlFields, nlJob } from './nlstudy.js';   // 0.8 SU.891: kinds 'nonlinear' | 'contact' (nlstudy.js, part_PART_3's mount)
 
 export const LIMITS = { simElements: 300000, genElements: 60000, tetElements: 150000, hexElements: 12000, refs: 64, items: 32 };
@@ -83,7 +85,7 @@ const readAdaptive = (a) => (a && typeof a === 'object' && !Array.isArray(a) ? {
 /** part.studies.simulation from a file (untrusted) → a clean copy, or throws. */
 export function readSimStudy(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.v !== 1) bad(t('study.sim.err.bad_study'));
-  return {
+  const out = {
     v: 1, kind: ['static', 'modal', ...THERMAL_KINDS, 'flow', ...NL_KINDS].includes(raw.kind) ? raw.kind : bad(t('study.sim.err.unknown_kind')),
     material: material(raw.material), h: size(raw.h), elem: ['h8i', 'h8'].includes(raw.elem) ? raw.elem : bad(t('study.sim.err.unknown_elem')),
     // the mesher right after elem (where newSimStudy has it), only when present: older files read back unchanged
@@ -96,6 +98,7 @@ export function readSimStudy(raw) {
     ...(raw.kind === 'flow' || raw.flow !== undefined ? { flow: readFlow(raw.flow) } : {}),   // flow settings (flow-study.js)
     ...readNlFields(raw, { faceRefs, id, num, items }),   // nonlinear, contacts (only when present: nlstudy.js)
   };
+  return Object.assign(out, readCases(raw, out.loads, { id, items, load: (l) => load(l, true), bad }));   // only when present
 }
 /** part.studies.generative from a file (untrusted) → a clean copy, or throws. */
 export function readGenStudy(raw) {
@@ -159,7 +162,8 @@ function resolve(list, faces, what, gone) {
 export const meshForJob = (mesh) => ({ positions: Float32Array.from(mesh.positions), indices: Uint32Array.from(mesh.indices), triFace: mesh.triFace ? Int32Array.from(mesh.triFace) : null });
 
 /** Simulation study + exact build → { job, problems: [text] } (problems: nothing to solve yet, faces gone, …); check: no mesh copy. */
-export function simJob(st, regen, { check = false, env = null } = {}) {
+export function simJob(st, regen, { check = false, env = null, caseId = null } = {}) {
+  if (caseId !== null) st = studyForCase(st, caseId);   // without it, `loads` is the shown case
   const problems = [];
   if (!regen || !(regen.exact || regen.named) || !regen.mesh || !regen.faces || !regen.stats) return { job: null, problems: [t('study.sim.need_exact')] };
   const gone = [];
@@ -198,6 +202,24 @@ export function simJob(st, regen, { check = false, env = null } = {}) {
   const envNotes = envProblems(job.env || null, { gravityLoads: loads.filter((l) => l.type === 'gravity').length, absolutePressure: loads.filter((l) => l.absolute).length, material: materialOf(st.material) });
   return { job, problems, h, estimate: est, envProblems: envNotes };
 }
+
+/**
+ * MW.1799: one job for several load cases of a static study. The job of the first case plus `loadSets` [{ id, loads }]: a worker
+ * meshes once (with automatic refinement: as the first case needs) and solves each set on that mesh. → { job, jobs, problems, ids }:
+ * the problems of every case asked for (a case's own carry its name). `ids`: the cases, default all of them.
+ */
+export function simCasesJob(st, regen, { env = null, check = false, ids = null } = {}) {
+  const list = caseList(st).filter((c) => !ids || ids.includes(c.id));
+  const jobs = list.map((c, i) => simJob(st, regen, { env, check: check || i > 0, caseId: hasCases(st) ? c.id : null }));
+  const problems = [];
+  for (const p of jobs.length ? jobs[0].problems : []) if (jobs.every((j) => j.problems.includes(p))) problems.push(p);   // shared by all: said once
+  jobs.forEach((j, i) => { for (const p of j.problems) if (!problems.includes(p)) problems.push(hasCases(st) ? t('study.cases.problem', { name: list[i].name, problem: p }) : p); });
+  const job = jobs[0]?.job || null;
+  if (job && jobs.every((j) => j.job)) job.loadSets = list.map((c, i) => ({ id: c.id, loads: jobs[i].job.bcs.loads }));
+  return { job, jobs, problems, ids: list.map((c) => c.id), names: list.map((c) => c.name) };
+}
+/** Workers that can take `loadSets` (static, no thermal load); other static studies are solved one case at a time. */
+export const takesLoadSets = (op, job) => ['simSolve', 'tetSolve', 'hexSolve'].includes(op) && job.kind === 'static' && !(job.thermalLoad && job.thermalLoad.mode && job.thermalLoad.mode !== 'none');
 
 /** EG.32: the environment's own Problems for the shell (no solve needed): part.studies → [problem]. Empty when the part sets no environment. */
 export function simEnvProblems(studies) {

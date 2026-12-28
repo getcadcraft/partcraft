@@ -16,6 +16,8 @@
  * tangent): krn-build.js falls back to the mesh kernel and says so.
  */
 import { prism, revolved, mergeTopo, moveTopo as moveRows, ShapeRefuse, boxOf } from './kernel/shapes.js';
+import { useShapes } from './weld-joints.js';
+useShapes(prism);
 
 export { prism, revolved, mergeTopo, boxOf };
 export const Refuse = ShapeRefuse;
@@ -29,6 +31,16 @@ function inside(poly, p) {
     if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
   }
   return c;
+}
+/** Is loop `q` inside loop `poly`? Loops of one profile do not cross, so any point of q answers — except a point where the two
+ *  TOUCH (two circles that touch: the first point of one lies on the other, and was read as inside: one circle became the other's
+ *  hole; s-3329). Three points spread round q are asked and two must agree. */
+function within(poly, q) {
+  const n = q.length;
+  if (n < 3) return inside(poly, q[0]);
+  let yes = 0;
+  for (const k of [0, Math.floor(n / 3), Math.floor(2 * n / 3)]) if (inside(poly, q[k])) yes++;
+  return yes >= 2;
 }
 /** A loop's segments the other way round. */
 export function reverseSegs(segs) {
@@ -46,7 +58,7 @@ export function orientLoops(loops) {
   L.forEach((x, i) => {
     let best = -1;
     L.forEach((m, j) => {
-      if (i === j || !inside(m.l.poly, x.l.poly[0])) return;
+      if (i === j || !within(m.l.poly, x.l.poly)) return;
       x.depth++;
       if (best < 0 || Math.abs(m.area) < Math.abs(L[best].area)) best = j;
     });

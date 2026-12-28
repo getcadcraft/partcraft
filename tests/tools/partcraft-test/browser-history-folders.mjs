@@ -9,7 +9,7 @@
  * rules: version unchanged, key ignored); the Filter menu (Suppressed, Uses parameter wall, with text, Esc); delete a folder (asks), Undo.
  * 0.14 MW.257: drag a step by the pointer (drop line, one undo step, refused or failing, folder joins) and the step preview under the pointer.
  * 0.15 MW.802: the steps of one body on two bodies built by Exact Solids (the body list, the view's menu, the Filter menu, a join).
- *   PC_EXACT=0 node tools/partcraft-test/browser-history-folders.mjs [--state <file>] [--out <dir>] [--bodies]
+ *   PC_EXACT=0 node tools/partcraft-test/browser-history-folders.mjs [--state <file>] [--out <dir>] [--bodies | --several | --nested | --nested2]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ import { startHarness, cliArgs } from './browser-harness.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const { state, out } = cliArgs();
-const h = await startHarness({ state, out: process.argv.includes('--out') ? out : path.join(REPO, 'tmp/mw20/shots'), exact: false });
+const h = await startHarness({ state, out: process.argv.includes('--out') ? out : path.join(REPO, 'tmp/mw20/shots'), exact: false, ...(process.argv.some((a) => a.startsWith('--nested')) ? { height: 1400 } : {}) });   // the whole nested history on screen: a drag cannot scroll the list
 fs.mkdirSync(h.OUT, { recursive: true });
 const { page, ok, pc, built, shot } = h;
 await h.ctx.addInitScript(() => { try { localStorage.setItem('cc-autofocus', 'off'); } catch { /* no storage */ } });
@@ -238,6 +238,96 @@ if (process.argv.includes('--several')) {
   try { await severalBodies(); quietErrors(); } catch (e) { await h.failed(e); }
   await h.finish();
 }
+// 0.16 MW.1604: folders inside folders (mesh kernel). `--nested` runs this part alone.
+async function nestedFolders(half) {
+  console.log('\n== MW.1604 folders inside folders');
+  const part10 = mk(); part10.features.length = 10; part10.seq = 11;
+  const tree = () => pc(() => { const P = window.partcraft.part, ids = P.features.map((f) => f.id); return (P.folders || []).map((x) => x.name + ':' + ids.slice(ids.indexOf(x.first), ids.indexOf(x.last) + 1).map((i) => i.slice(1)).join(',')).join('|'); });
+  const head = (name) => page.locator('.pc-tree .pc-folder-row').filter({ has: page.locator('.pc-node-name', { hasText: new RegExp('^' + name + '$') }) });
+  const node = (name) => head(name).locator('.pc-node');
+  const level = (loc) => loc.evaluate((e) => { let n = 0; for (let p = e.parentElement; p; p = p.parentElement) if (p.classList.contains('pc-fgroup')) n++; return n; });
+  const nameIt = async (name) => { const inp = page.locator('.pc-tree .pc-node-edit'); await inp.fill(name); await inp.press('Enter'); await page.waitForTimeout(250); };
+  const drag = async (from, to, where) => { const b = await to.boundingBox(); await from.dragTo(to, { targetPosition: { x: b.width / 2, y: where === 'top' ? 3 : b.height - 3 } }); await settle(); };
+  const sup = () => pc(() => window.partcraft.part.features.filter((f) => f.suppressed).map((f) => f.id.slice(1)).join());
+  const allOk = () => pc(() => [...window.partcraft.regen.results.values()].every((r) => r.status === 'ok' || r.status === 'suppressed'));
+  const bar = page.locator('.pc-hbar [data-act="group"]');
+  // on a loaded server the background build worker takes a minute and more to load its modules; without it the page builds itself (its own fallback)
+  await page.route('**/mesh-kernel-worker.js*', (r) => r.abort());
+  if (half === 2) {   // the same three levels, straight from a file
+    part10.folders = [{ id: 'd1', name: 'A', first: 'f2', last: 'f7' }, { id: 'd2', name: 'B', first: 'f3', last: 'f5' }, { id: 'd3', name: 'C', first: 'f4', last: 'f4' }];
+    await open(part10); await settle();
+  } else {
+  await open(part10); await settle();
+  await step(2).click(); await step(7).click({ modifiers: ['Shift'] }); await bar.click(); await nameIt('A');
+  ok((await tree()) === 'A:2,3,4,5,6,7', 'folder A from steps 2 to 7');
+  await step(3).click(); await step(5).click({ modifiers: ['Shift'] });
+  ok((await bar.textContent()) === 'New folder' && !(await bar.isDisabled()), 'picking 3 to 5 inside A: the button says New folder');
+  await bar.click(); await nameIt('B');
+  ok((await tree()) === 'A:2,3,4,5,6,7|B:3,4,5' && (await level(node('B'))) === 1 && (await head('A').locator('.pc-fcount').textContent()) === '6' && (await head('B').locator('.pc-fcount').textContent()) === '3', 'B inside A, indented; A shows 6, B 3');
+  await step(4).click(); await step(4).click({ modifiers: ['Control'] });
+  ok(await bar.isVisible() && (await bar.textContent()) === 'New folder', 'Ctrl+click one step inside B: the bar offers New folder');
+  await bar.click(); await nameIt('C');
+  ok((await tree()) === 'A:2,3,4,5,6,7|B:3,4,5|C:4' && (await level(node('C'))) === 2 && (await level(step(4))) === 3, 'C inside B: ' + await tree());
+  await shot('mw1604-1-three-levels');
+  const full = await rows();
+  await head('A').locator('.pc-twist').click(); await page.waitForTimeout(200);
+  ok((await rows()) === 'Box1|[A]|Box8|Box9|Box10', 'close A: all hidden: ' + await rows());
+  await head('A').locator('.pc-twist').click(); await page.waitForTimeout(200);
+  ok((await rows()) === full, 'open A: B and C as they were');
+  await head('B').locator('.pc-f-sup').click(); await settle();
+  ok((await sup()) === '3,4,5', 'Suppress B: 3, 4, 5 off, 2, 6, 7 not: ' + await sup());
+  await undo(); ok((await sup()) === '', 'undo suppress');
+  
+  const t1 = await tree();
+  await drag(step(9), node('B'), 'bottom');
+  ok((await tree()) === 'A:2,3,4,5,9,6,7|B:3,4,5,9|C:4' && await allOk(), 'drag step 9 onto B: B has 4, A has 7, part builds: ' + await tree());
+  await shot('mw1604-2-nine-in-b');
+  await drag(step(3), step(7), 'top');
+  ok((await tree()) === 'A:2,4,5,9,6,3,7|B:4,5,9|C:4', 'drag step 3 between 6 and 7: in A, not in B: ' + await tree());
+  await undo(); await undo();
+  ok((await tree()) === t1 && (await order()) === 'f1,f2,f3,f4,f5,f6,f7,f8,f9,f10', 'undo both drags');
+    return;
+  }
+  const t0 = await tree();
+  ok(t0 === 'A:2,3,4,5,6,7|B:3,4,5|C:4' && (await level(node('C'))) === 2, 'three levels read from a file: ' + t0);
+  await drag(node('B'), step(7), 'bottom');
+  ok((await order()) === 'f1,f2,f6,f7,f3,f4,f5,f8,f9,f10' && (await tree()) === 'A:2,6,7,3,4,5|B:3,4,5|C:4' && await allOk(), 'drag folder B below step 7: steps moved, still in A: ' + await order() + ' ' + await tree());
+  await shot('mw1604-3-b-moved');
+  await undo(); ok((await tree()) === t0 && (await order()) === 'f1,f2,f3,f4,f5,f6,f7,f8,f9,f10', 'undo the folder drag');
+  await head('B').locator('.pc-f-ung').click(); await settle();
+  ok((await tree()) === 'A:2,3,4,5,6,7|C:4' && (await level(node('C'))) === 1, 'Ungroup B: its steps and C are in A: ' + await tree());
+  await undo(); ok((await tree()) === t0, 'undo ungroup');
+  await step(4).click(); await page.keyboard.press('Delete'); await page.waitForTimeout(600);
+  const dlg = page.locator('dialog[open] button', { hasText: /Delete/ });
+  if (await dlg.count()) await dlg.last().click();
+  await settle();
+  ok((await tree()) === 'A:2,3,5,6,7|B:3,5' && (await node('C').count()) === 0, 'delete step 4: C is gone: ' + await tree());
+  await undo(); ok((await tree()) === t0, 'undo delete');
+  await head('B').locator('.pc-twist').click(); await page.waitForTimeout(200);
+  const json = await pc(() => window.partcraft.P.toJSON(window.partcraft.part));
+  await open(JSON.parse(json)); await settle();
+  ok((await tree()) === t0 && (await node('B').getAttribute('aria-expanded')) === 'false' && (await node('A').getAttribute('aria-expanded')) === 'true', 'save and reopen: the same folders and open state');
+  await head('B').locator('.pc-twist').click(); await page.waitForTimeout(200);
+  const focused = () => pc(() => document.activeElement?.querySelector('.pc-node-name')?.textContent || '');
+  const press = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(200); return focused(); };
+  await node('A').focus();
+  const walk = [await press('ArrowRight'), await press('ArrowDown'), await press('ArrowRight'), await press('ArrowDown'), await press('ArrowRight'), await press('ArrowRight')];
+  ok(walk.join() === 'Box2,B,Box3,C,Box4,Box4', 'Right and Down walk in to every level: ' + walk.join());
+  const back = [await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowLeft')];
+  ok(back.join() === 'C,C,B,B,A', 'Left closes, then goes to the folder around: ' + back.join());
+  await node('B').focus(); await press('ArrowRight'); await node('B').focus(); await page.keyboard.press('F2'); await page.waitForTimeout(200);
+  await nameIt('Bee');
+  ok((await tree()).includes('Bee:3,4,5'), 'F2 renames an inner folder');
+  await undo();
+  await head('A').locator('.pc-twist').click(); await page.waitForTimeout(200);
+  await pc(() => window.partcraft.commit('Roll back', () => { window.partcraft.part.rollback = 3; })); await settle();
+  ok((await node('A').getAttribute('aria-expanded')) === 'true' && (await node('B').getAttribute('aria-expanded')) === 'true' && (await node('C').getAttribute('aria-expanded')) === 'true' && await page.locator('.pc-rollbar').count() === 1, 'rolled back to a step in C with A closed: A, B and C open, the bar shown: ' + await rows());
+  await shot('mw1604-4-rollback');
+}
+if (process.argv.includes('--nested') || process.argv.includes('--nested2')) {
+  try { await nestedFolders(process.argv.includes('--nested2') ? 2 : 1); quietErrors(); } catch (e) { await h.failed(e); }
+  await h.finish();
+}
 if (process.argv.includes('--bodies')) {
   try { await bodySteps(); quietErrors(); } catch (e) { await h.failed(e); }
   await h.finish();
@@ -359,6 +449,21 @@ try {
   ok((await pc(() => window.partcraft.part.features.length)) === n0 - 4 && (await folders()) === '[]', 'the four steps and the folder are gone');
   await undo();
   ok((await pc(() => window.partcraft.part.features.length)) === n0 && /"first":"f3"/.test(await folders()), 'Undo brings all back');
+
+  // 0.16 MW.1542: the arrow keys on a folder, F2 and Shift+F2 on the rows (all the lists: browser-tree-keys.mjs)
+  console.log('\n== MW.1542 keys in the history');
+  await open({ ...mk(), folders: [{ id: 'd1', name: 'Mounting holes', first: 'f3', last: 'f6', open: false }] }); await settle();
+  const focused = () => pc(() => { const a = document.activeElement; return a.classList.contains('pc-row-rename') ? 'rename:' + a.value : a.dataset.folder || a.dataset.id || a.tagName; });
+  const press = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(150); };
+  await page.locator('.pc-tree [data-folder="d1"]').focus();
+  await press('ArrowRight'); await press('ArrowRight'); ok(await focused() === 'f3', 'Right, Right: the first step inside the folder');
+  await press('ArrowLeft'); ok(await focused() === 'd1', 'Left: back on the folder');
+  await press('ArrowLeft'); ok(await focused() === 'd1' && !(await pc(() => window.partcraft.part.folders[0].open)), 'Left: closed, focus kept');
+  await press('End'); ok(await focused() === 'f12', 'End: the last row'); await press('Home');
+  await step(1).focus(); await press('F2'); ok(await focused() === 'rename:Box1', 'F2 on a step without a number renames it in the row');
+  await press('Escape'); await step(1).focus(); await press('Shift+F2'); await page.locator('.pc-row-rename').fill('Left pad'); await press('Enter'); await settle();
+  ok((await rows()).startsWith('Left pad|') && await focused() === 'f1', 'Shift+F2 and Enter: renamed, the focus on the row');
+  await undo(); ok((await rows()).startsWith('Box1|'), 'one Undo: the old name');
 
   // 6. 0.14 MW.257: drag a step to a new place; point at a step to see the part as that step left it
   console.log('\n== MW.257 drag to reorder, step preview');

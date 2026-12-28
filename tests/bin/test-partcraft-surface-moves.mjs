@@ -153,12 +153,13 @@ ok(set.ok && loose.studies.nurbs.items[0].surface.cvs[1][1][2] === 11 && loose.s
 
 section('the part file and the script keep the equation');
 const file = P.toJSON(part);
-ok(JSON.parse(file).version >= 159, 'a part with an equation on a kept move says a newer version');
+ok(JSON.parse(file).version === 273, 'a part with an equation on a kept move says a newer version (273 here; the public source wrote 160)', String(JSON.parse(file).version));
+{ const pub = JSON.parse(file); pub.version = 160; const back = P.readPart(JSON.stringify(pub)); ok(back.params?.links?.some((l) => l.target === key && l.expr === 'h*2'), 'a file the public source saved as version 160 opens with its equation'); }
 const again = P.readPart(file);
 ok(again.params?.links?.some((l) => l.target === key && l.expr === 'h*2') && again.studies.nurbs.items[0].moves.list.length === 2, 'read back with the link and the list');
 const plain = P.newPart('Plain');
 plain.studies = { nurbs: JSON.parse(N.doc.toJSON(doc)) };
-ok(JSON.parse(P.toJSON(plain)).version < 159, 'kept moves with plain numbers do not raise the version (an older reader keeps the shape)');
+ok(JSON.parse(P.toJSON(plain)).version < 272, 'kept moves with plain numbers do not raise the version (an older reader keeps the shape)');
 const gone = JSON.parse(file);
 delete gone.studies;
 let opened = null;

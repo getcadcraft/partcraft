@@ -3,12 +3,14 @@
  * usd-partcraft.js — a part or an assembly as OpenUSD (0.7 XF.8, session `usd`; docs/USD-CONVENTIONS.md § 10). DOM-free.
  * The library is cc-usd (./usd/, a copy of lib/usd written by tools/usd/sync.mjs).
  *
- *   partUsd(part, regen, { format = 'usdz', name }) → { data, report: { parts, instances } }
- *   assemblyUsd(asm, builds, world, { format = 'usdz', name }) → same
+ *   partUsd(part, regen, { format = 'usdz', name, up }) → { data, report: { parts, instances, up } }
+ *   assemblyUsd(asm, builds, world, { format = 'usdz', name, up }) → same
+ *     up = 'y' | 'z' (MW.1695): the file's up axis; default the Up axis setting (mesh-up.js: auto = .usdz Y, .usda / .usdc Z).
+ *     The data below is always handed to the builder Z up; with 'y' the builder turns it back, so nothing is turned twice.
  *     builds = Map(part id → regenerate() result with .mesh {positions, indices}, .stats), world = Map(instance id → 4×4
  *     column-major, PartCraft's millimetres, Y up) — the same inputs as ifc-export.js
  *
- * PartCraft works in millimetres with Y up; USD gets metres with Z up ((x, y, z) mm → (x, −z, y) / 1000 m; placements
+ * PartCraft works in millimetres with Y up; the builder gets metres with Z up ((x, y, z) mm → (x, −z, y) / 1000 m; placements
  * turned the same way). A part is one Xform (kind component) with its built mesh as `Body`. An assembly writes each part
  * once as a prototype under the class `/Prototypes` and each instance as an instanceable reference to it, placed where the
  * assembly puts it. On each part (the prototype in an assembly): `cadcraft:partNumber`, `cadcraft:material`,
@@ -16,6 +18,7 @@
  */
 import { UsdBuilder, V } from './usd/index.js';
 import { weightMaterial } from './body-material.js';   // 0.15 MW.798
+import { upFor } from './mesh-up.js';   // MW.1695
 
 const A = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];   // Y up → Z up as a column-major matrix: (x, y, z) → (x, −z, y)
 const AI = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
@@ -49,17 +52,21 @@ function partData(b, prim, part, stats, weight = part.material) {
 }
 const material = (b, part) => b.material(part.material ? 'm_' + part.material.name : 'Part', { base_color: [0.6, 0.62, 0.65], base_metalness: part.material && /steel|alum|iron|brass|copper|metal/i.test(part.material.name) ? 1 : 0, specular_roughness: 0.4 }, { displayName: part.material ? part.material.name : 'Part' });
 
-export function partUsd(part, regen, { format = 'usdz', name = 'Part' } = {}) {
+const axisOf = (up, format) => (up === 'y' || up === 'z' ? up : upFor(format));
+
+export function partUsd(part, regen, { format = 'usdz', name = 'Part', up } = {}) {
   if (!regen?.mesh) throw new Error('partUsd: the part has no solid');   // i18n-ignore: the caller checks first
-  const b = new UsdBuilder({ app: 'PartCraft', source: name, doc: part.name || name });
+  const axis = axisOf(up, format);
+  const b = new UsdBuilder({ app: 'PartCraft', source: name, doc: part.name || name, upAxis: axis.toUpperCase() });
   const p = b.group(b.root, part.name || 'Part', { kind: 'component', displayName: part.name || 'Part' });
   partData(b, p, part, regen.stats, weightMaterial(part, regen));
   body(b, p, regen.mesh, material(b, part));
-  return { data: format === 'usdz' ? b.usdz() : b.write(format), report: { parts: 1, instances: 1 } };
+  return { data: format === 'usdz' ? b.usdz() : b.write(format), report: { parts: 1, instances: 1, up: axis } };
 }
 
-export function assemblyUsd(asm, builds, world, { format = 'usdz', name = 'Assembly' } = {}) {
-  const b = new UsdBuilder({ app: 'PartCraft', source: name, doc: asm.name || name });
+export function assemblyUsd(asm, builds, world, { format = 'usdz', name = 'Assembly', up } = {}) {
+  const axis = axisOf(up, format);
+  const b = new UsdBuilder({ app: 'PartCraft', source: name, doc: asm.name || name, upAxis: axis.toUpperCase() });
   const protos = new Map();
   let root = null;
   for (const [pid, entry] of Object.entries(asm.parts)) {
@@ -84,5 +91,5 @@ export function assemblyUsd(asm, builds, world, { format = 'usdz', name = 'Assem
     b.attr(ip, 'cadcraft:instance', 'string', String(inst.id), { custom: true, uniform: true });
     instances++;
   }
-  return { data: format === 'usdz' ? b.usdz() : b.write(format), report: { parts: protos.size, instances } };
+  return { data: format === 'usdz' ? b.usdz() : b.write(format), report: { parts: protos.size, instances, up: axis } };
 }

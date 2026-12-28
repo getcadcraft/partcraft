@@ -76,6 +76,19 @@ const T = 0.016;
   ok(r.removed && vol(r.removed) > 0, 'two large bodies still compute');
   ok(!!CP.previewParts(M, a, [b], 'cut').tooLarge === (n > CP.PREVIEW_BUDGET), 'default budget decides by the triangles handed in (' + n + ')');
 }
+{   // MW.1779: several targets
+  const B2 = box(40, 40, 20, [100, 0, 0]), far = box(10, 10, 10, [300, 0, 0]);
+  const C2 = cyl(20, 40, [100, 0, 0]), both = [C, C2];
+  const c = CP.previewCombine(M, [B, B2], both, 'cut');
+  const sum = (r, k) => r.parts.filter((p) => p.kind === k).reduce((n, p) => n + vol(p), 0);
+  ok(near(sum(c, 'removed'), 2 * vIn, T) && c.parts.filter((p) => p.kind === 'removed').length === 2 && c.parts.filter((p) => p.kind === 'tool').length === 2 && !c.empty, 'two targets, cut: each target shows what it loses, the tools are outlined');
+  const k = CP.previewCombine(M, [B, B2], both, 'cut', true, { keepTarget: true });
+  ok(k.parts.filter((p) => p.kind === 'original').length === 2 && !k.parts.some((p) => p.kind === 'tool'), 'keep the original: a ghost per target; kept tools are not outlined');
+  const j = CP.previewCombine(M, [B, B2], [C], 'join');
+  ok(j.parts.every((p) => p.kind === 'added') && sum(j, 'added') > vol(B2), 'join: the other target shows as joined');
+  ok(CP.previewCombine(M, [B, far], [C], 'intersect').empty === true && CP.previewCombine(M, [B, far], [C], 'cut').empty === false, 'a target the tool misses: intersect says empty, cut does not');
+  ok(CP.previewCombine(M, [B, B2], [C], 'cut', false, { budget: 10 }).tooLarge === true, 'the budget counts every target');
+}
 {   // the asker: newest wins, at most one run per 150 ms
   let t = 0, due = null, runs = [];
   const timers = { set: (f, d) => { due = { f, at: t + d }; return 1; }, clear: () => { due = null; }, now: () => t };

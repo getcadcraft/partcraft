@@ -3,7 +3,7 @@ title: Use PartCraft with an AI assistant
 summary: Let your own AI assistant or script work with the open part: read its features, parameters and mass, change a parameter and rebuild, run a script, export and save. Off until you turn it on.
 section: tasks
 order: 60
-keywords: find by rule, pick one, faces where, ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference, suggest, suggestions, kept suggestions, drafts, reopen, closed the app, come back later
+keywords: show me a spot, point at, arrow, back to my view, turn my view, find by rule, pick one, faces where, ai, assistant, agent, mcp, model context protocol, script, automation, parameters, mass properties, stl, step, 3mf, permissions, disconnect, activity, folders, screenshot, picture of the view, measure, assembly, clashes, interference, suggest, suggestions, kept suggestions, drafts, reopen, closed the app, come back later, ask box, thinking depth, auto, low, medium, high
 ---
 
 ## What you will learn
@@ -21,12 +21,28 @@ PartCraft has **no AI of its own** and sends nothing anywhere. You bring the ass
 
 Assistants connect through **CadCraft Studio** on your computer: Studio shows the address and the token to paste into the assistant. A browser tab can't open a connection for an assistant.
 
+## The Ask box: how deeply it thinks
+
+The four levels are in the lab build (0.17). Open the Ask box with the speech-bubble button in the app bar; the buttons show under the question when your own model answers.
+
+When your own model answers the Ask box (your key, or a model on your computer), four buttons sit beside {{ui:Ask}}: **Auto**, **Low**, **Medium** and **High**. Auto is the start value, and the box remembers your choice in this browser, for each app on its own. A choice of Quick you had made before is now Low, and Thorough is now High.
+
+- **Auto** asks the model for nothing about thinking: it uses its own default. Your own step limit applies and no picture is taken.
+- **Low** keeps a question to at most 6 tool steps, **Medium** to at most 10 (or your own limit when that is lower), and each asks the provider for its low or medium level of thinking where the model has levels.
+- **High** asks for the high level, uses your own step limit, may take up to five minutes, and after a change sends one picture of the view to your own model (and nowhere else) to check the result.
+- **What it costs.** Thinking uses extra tokens: up to about 2,000 a call for Low, 8,000 for Medium and 24,000 for High. The limits count this in the worst-case cost before each call, and the line under the buttons says it. A model that refuses the setting is asked again without it, and a model on your computer is never sent it.
+
 ## What an assistant can ask for
 
 | Tool | Permission | What it does |
 |---|---|---|
+| `parts_open` | Read | In the lab (0.16). The [open parts](topic:use-with-ai-assistants#several-parts-open), one for each tab: tab id, name, which is in front, whether it has unsaved changes |
 | `part_describe`, `features_list` | Read | The features in order with what built and what failed, the material, the solid's volume and size |
+| `part_find_threads` | Read | The threads modeled as geometry in the part (an opened file): size, diameters, pitch, hand, length, how sure |
+| `part_plain_threads` | Edit | Makes chosen found threads plain with a cosmetic thread note, one undo step each |
 | `params_list` | Read | The parameters and every number an equation can drive, with their values |
+| `workshop_get` | Read | In the lab. The machines and materials you ticked in [My workshop](topic:settings#my-workshop), with their sizes, and the rules for designing with them |
+| `workshop_fit` | Read | In the lab. Whether the part, or one body, fits a ticked machine, and the first reason it does not, with the numbers |
 | `selection_pinned` | Read | The faces, edges and points you pinned as the assistant's working set, each with its sizes; one whose face or edge is gone after a rebuild is listed as lost |
 | `measure_last` | Read | The measurement you sent with {{ui:Send to the assistant}} on the Measure card: what it was taken between and the values |
 | `note_picture` | Read | The picture of the view kept on a note, when you ticked {{ui:Keep a picture of the view}} |
@@ -48,27 +64,70 @@ Assistants connect through **CadCraft Studio** on your computer: Studio shows th
 | `assembly_measure` | Read | In the lab (0.16). In an assembly: measure between a face, edge or point of one part and one of another, or the least distance between two whole parts, with the distance, the two closest points, the angle and, for parallel faces, the gap. Hidden parts are measured too. Everything is in assembly coordinates; a point given as `[x, y, z]` with a part is in that part's own coordinates. Nothing is selected, changed or added to undo |
 | `assembly_joints`, `assembly_motion_study` | Read | In the lab (0.15). In an assembly: the joints with their limits, and a [motion study](topic:check-assembly) of one joint with the settings of the Motion card: a row for each step and a summary with the first clash. Nothing in the assembly changes |
 | `assembly_motion_show`, `assembly_joint_set` | Read, Edit | In the lab (0.15). Open the Motion card with those settings and play them, without writing them to the file; set a joint to a value, which moves the parts and can be undone. A value past the joint's limits is refused |
+| `assembly_episode_reset`, `assembly_episode_step`, `assembly_episode_observe` | Read | In the lab (0.16). In an assembly: [step it from a script](topic:check-assembly#step-an-assembly-from-a-script) under gravity and forces at the joints, one small time step at a time, and read the joint values, part positions and energy. Nothing in the assembly changes |
 | `assembly_explodes`, `animation_get`, `animation_play` | Read | In the lab (0.15). List the exploded views of the assembly, read the manual's [animation](topic:illustrate-animation), play it |
 | `animation_record_explode`, `animation_clear` | Edit | In the lab (0.15). Record an exploded view into the animation (opening Illustrate and making the manual when needed), or remove every key. Can be undone |
 | `animation_video`, `assembly_motion_video` | Export | In the lab (0.15). Save the animation or a motion study as a video: WebM, MP4 where the browser can, or pictures in a ZIP |
 | `versions_propose`, `versions_picked` | Edit, Read | The assistant offers two to four versions of the part, each with other values of its parameters. A card opens over the 3D view with one tile per version: a picture, the values that differ from the part, the overall size, the volume and the mass. A version that cannot be built is greyed with its reason and cannot be picked. Click a picture for a larger one. {{ui:Use this one}} puts that version's values into the part as one step you can undo; {{ui:Close}} keeps the part as it was. The part does not change until you pick, and editing the part yourself closes the card. `versions_picked` tells the assistant whether you picked one, closed the card, or are still looking. Only parameters that hold a plain number can be set; versions that differ in features or sketches are not offered. See [Sweep a parameter](topic:parameter-sweep) for stepping a parameter yourself |
+| `assistant_steps_list`, `assistant_step_back` | Read, Edit | In the lab (0.16). The [steps assistants made](topic:restore-points#steps-of-the-assistant) on the open part or assembly, kept with the file, and going back to before one of them, as one step you can undo |
+| `rough_sketch_show`, `rough_sketch_answer`, `rough_sketch_clear` | Read | In the lab (0.16). Shows you a see-through [rough sketch](topic:use-with-ai-assistants#a-rough-sketch-before-the-assistant-builds) before it builds, reads your answer and takes the sketch away |
+| `conversation_keep` | Edit | In the lab (0.16). Hands in one turn (what you asked, what the assistant did) to the [conversation kept with the part](topic:conversation-with-the-part), or with the open assembly. Refused until you switch it on for that part or assembly |
+| `conversation_list` | Read | In the lab (0.16). The turns kept with the part (or the open assembly itself), newest last, with a search |
+| `conversation_find` | Read | In the lab (0.16). Searches the conversations of an assembly, its sub-assemblies and its parts, in that order, or of the open part. Changes nothing |
+| `conversation_state` | Read | In the lab (0.16). Whether the conversation is kept for this part or assembly, and how many turns there are |
 | `param_set` | Edit | Sets a parameter or a feature's number and rebuilds. One step you can undo |
+| `form_get`, `form_set` | Read, Edit | In the lab (0.16). The [parameter form](topic:param-form): its fields and values, and filling them in within their limits, on the part or on a placed copy in an assembly. One step you can undo |
 | `feature_get`, `feature_kinds`, `sketches_list`, `sketch_get`, `configs_list`, `bodies_list`, `faces_list`, `edges_list`, `part_rebuild` | Read | One feature in full, the kinds of feature, the sketches and one sketch's geometry, dimensions and relations, the configurations, the separate bodies with volume and bounding box, the faces and edges you can pick (with a handle for each; by rule, by feature, or exactly one: see Find by rule, pick one), and a rebuild that reports every feature's state. `features_list` can also return each feature's inputs |
 | `sketch_add`, `sketch_edit`, `feature_add`, `feature_edit` | Edit | Add a sketch (lines, rectangles, circles, arcs, dimensions and relations), add a feature of any kind the history holds with the inputs its panel takes, change a sketch or a feature's inputs. A change that leaves a feature failing is undone and the reason returned, unless `allow_failure` is true. One undo step each |
 | `feature_rename`, `feature_suppress`, `feature_move`, `feature_delete`, `history_rollback` | Edit | Rename, turn off or on, reorder (refused with the reason when something would come before what it needs), delete (refused while other features need it, unless `cascade` is true) and move the rollback bar. One undo step each |
 | `param_add`, `param_rename`, `param_delete`, `param_link`, `config_save`, `config_switch`, `config_delete` | Edit | Add, rename and delete parameters (a parameter in use is not deleted), drive a number with an equation, and add, switch and delete configurations. One undo step each |
-| `material_set` | Edit | Gives the part a material, or one body a material of its own: one of PartCraft's, or a name with its density. The mass, the bodies list and the title block follow. One step you can undo |
 | `script_reference` | Read | The functions a script may call, one line each (how it is called and what it does), all of them or only those holding the words asked for. A long answer comes in pages |
 | `script_guide` | Read | Short guides for writing a script (profile and extrude, patterns, holes and rounds, checking the result), each with a script that runs |
 | `script_run` | Edit | Runs a CraftScript, Lua or Python script the way the {{ui:Script}} workspace does: sealed, no files and no network. The part does not change |
+| `program_run` | Edit | One TypeScript program builds or changes the part in one call, with a report of what was made (see **One program instead of many calls** below) |
 | `drawing_make` | Edit | A drawing of the part, as {{ui:One-step drawing}} makes it: sheet, views, the part's dimensions, hole callouts and center marks. You may give the sheet size, scale and views. A part with a drawing gets a new sheet. With `pdf: true` it also writes the PDF, which needs Export too ([Drawing in one step](topic:drawing-dimensions)) |
-| `drawing_title_set` | Edit | Fills in fields of the drawing's title block (title, number, revision, company, material, mass, names, date, finish, tolerance); an empty one is cleared. One step you can undo |
 | `drawing_export` | Export | The part's drawing as a file: `format` pdf, svg, dxf or dwg (`sheet`, `path`, `overwrite`). With `view` (an id from `drawing_describe`, for example `front`) an svg, dxf or dwg holds that one view alone at the part's true size, with no border, title block or dimensions; `hidden_lines: false` leaves its hidden edges out and `tangent` (off, thin, on) sets its tangent edges, for that file only, without changing the drawing. A PDF with `view` is refused. |
-| `part_export` | Export | STL, 3MF, STEP or OpenUSD (.usdz, .usda, .usdc), as {{ui:File}} › {{ui:Export}} writes them; with the app's window open also GLB, OBJ or PLY |
+| `export_presentation` | Export | A presentation (.pptx) of the part or assembly, as {{ui:Export}} › {{ui:Presentation (.pptx)…}} makes it: title, views, section, what to include, slide shape, picture size, and `slides_extra`, text slides the assistant writes itself, after the title slide or at the end (`place`). Changes nothing |
+| `part_export` | Export | STL, 3MF, STEP or OpenUSD (.usdz, .usda, .usdc), as {{ui:File}} › {{ui:Export}} writes them; with the app's window open also GLB, OBJ or PLY. For STEP, `faceNames` writes each face with its name and `faceList` returns the list of names |
 | `link_push` | Edit | Updates a model linked from another program (see [Keep a .3dm model live](topic:live-3dm-link)) |
 | `link_status` | Read | Says whether a linked model is still here and when it last updated |
 | `part_save` | Save | PartCraft's own {{ui:Save}} |
 | `illustrate_export` | Export | A manual from the {{ui:Illustrate}} workspace as PDF or SVG line art of its views, as the interactive 3D file, or its instructions as PDF or a web page, as the workspace's {{ui:Export}} and {{ui:Instructions}} menus write them ([Manuals](topic:illustrate)) |
+
+## One program instead of many calls
+
+When the steps follow from each other or from sums (a plate and a row of holes whose spacing is worked out), an assistant can send one TypeScript program with `program_run` instead of many single calls. The program uses the same `part` calls as [a TypeScript script](topic:craftscript-typescript) in the {{ui:Script}} workspace, runs sealed (no files, no network) and gets no rights it did not have before. It works on a part, not an assembly, and not while a sketch is open. It also works with no window, on a part the command line holds.
+
+To use it, turn assistants on, tick **Read** and **Edit** (see **Turn it on** above), then ask for the whole job at once, for example: "Build a plate 80 by 30 by 6 mm with a row of six 5 mm holes, and check that it is one body." You never call the tool yourself. A call can also pass `values`, which the program reads by name, so the same program can be run again with other sizes.
+
+Its steps are applied all or nothing, as one undo step named "Assistant: program (N steps)". The answer is one report:
+
+| In the report | What it holds |
+| --- | --- |
+| `ok`, `undone` | whether it worked; `undone` is true when nothing was kept |
+| `printed`, `value` | the lines the program printed (at most 200 lines) and what it returned |
+| `errors` | every type error with its line and column, or the run-time error with its line |
+| `checks` | each check, what was expected and what was found |
+| `steps` | each step added, changed or removed, with its id, type and name |
+| `bodies` | each body's name, volume (mm³), box and whether it is closed |
+| `step_errors` | a step that failed to build, in words |
+| `seconds` | the time the run and the rebuilds took |
+
+**The checks.** The program says itself what must be true after the steps are built: `part.expect.bodies(1)`, `part.expect.volume(13000, 14400)`, `part.expect.size('x', 79, 81)`, `part.expect.noFailedStep()`, `part.expect.parameter('width', 40, 80)`. One failed check keeps nothing.
+
+**The limits.** At most 200 steps in one program, and `time_limit_s` seconds (60 unless the call says otherwise, at most 300). A type error, a run-time error, a step that fails to build, a failed check or the time limit keeps nothing. The first load of the type checker can take a while and is not counted. Each step rebuilds the part, so a long program is slow.
+
+**A trial run.** With `preview: true` the program is built, measured and reported, then taken back. Your Redo list is kept.
+
+## Design for your own machines
+
+In the lab build. Fill in [My workshop](topic:settings#my-workshop) once. Then ask, for example, "design a phone stand I can make here". While something is ticked, the Ask box tells the assistant to read your list before it designs. An assistant connected another way sees the same two tools; tell it to read your workshop first. An instruction cannot make an assistant obey: ask it to run the fit check on every part.
+
+Without opening PartCraft, start the server with `--workshop partcraft-workshop.json` (the file {{ui:Export workshop}} saves); the tools are then `part_workshop_get` and `part_workshop_fit`.
+
+## Several parts open
+
+In the lab build (0.16). With [several files open](topic:several-files-open), the tools work on the part in front. `parts_open` lists every open file with its tab id and marks the front one, and `app_info` gives the front tab's id as `tab`. PartCraft's own tools that change, save or export something take an optional `expect_part`: the tab id you mean. If another part is in front, the call is refused with both names and nothing changes. A connected assistant should give it whenever more than one part is open. The tools that press buttons and type in the window (`ui_run`, `ui_press`, `ui_type`) do not take it: they act on the window as it is.
 
 ## Find by rule, pick one
 
@@ -132,6 +191,8 @@ When something is selected, a line under the Ask box says what goes with the que
 
 Lengths are in millimeters. With the mesh kernel, the area of a curved face and the length of a free curve are measured on the triangles. At most 20 things are sent; the line says so when more are selected. The selection is sent as it is when you press Send, so what you select afterwards does not change a question already asked; to keep it for the next ones, pin it (below). Nothing is selected in this way in an assembly. Names in the list come from your file and are sent as data, not as instructions.
 
+**Cards.** A tool, above all one from an add-on, can answer with a card: a title, rows of values, a small table and a picture. In the Ask box the card shows under that step, names the add-on (or the app) it came from, and says when it was cut to fit. It is text and a picture only, with nothing to click. Your own model reads the rest of the answer, not the card. A card's picture is kept only while the page is open.
+
 ## Pin what you mean
 
 What you select is sent as it is at the moment you ask, and it is gone at the next click. To keep the assistant on the same faces and edges while you go on selecting other things, select them and press {{ui:Pin}} under the Ask box (or {{ui:Pin for the assistant}} in the {{ui:Edit}} menu). The pinned faces and edges are outlined in magenta in the 3D view and a chip beside the line says how many. {{ui:Add to pinned}} adds the current selection to the set instead of replacing it. {{ui:Unpin}} drops it. The Ask box sends the pinned set apart from what is selected now.
@@ -146,6 +207,31 @@ Measure two things, then press {{ui:Send to the assistant}} on the Measure card.
 
 When you write a note with {{ui:Note}}, tick {{ui:Keep a picture of the view}} in the little box. A small picture of the 3D view as it stood is saved with the note and shown under it in the {{ui:Notes panel}}. The assistant can ask for it with `note_picture`. It is a small JPEG (about 480 pixels wide), so it adds a few tens of kilobytes to the file. You can draw on it to point at a place: see [Draw on the picture](topic:notes-on-the-part#draw-on-the-picture). When you have, `note_picture` returns the picture with your marks drawn in and says it is marked, and `notes_list` shows the note as marked.
 
+## An assistant shows you a spot
+
+Ask your assistant where something is, for example "show me the face that is too thin", and it can point at it in your own view (in the lab, 0.16). It uses `spot_show`:
+
+- The view turns, as little as it can, until the spot can be seen. An arrow and the assistant's words are drawn on it, and the face or edge is lit. It can number up to five more spots.
+- When the spot is inside, the part is cut open with {{ui:Section view}}. The card shows the plane, so you can move it.
+- A bar says **An assistant is showing** with **Back to my view**. That button, {{key:Esc}}, opening a sketch or changing tabs puts your view, and your own section if you had one, back as they were. You can turn the view while the spot is shown: the arrow stays on it.
+- The part, your selection and the undo list are not changed. Nothing is shown while a sketch or a drawing sheet is open.
+
+It needs only the permission to read. To stop an assistant from turning your view, clear **Let an assistant turn my view to show me a spot** in {{ui:Settings}} › {{ui:PartCraft}} › {{ui:Assistants}}. It works on a part and on an assembly.
+
+## A rough sketch before the assistant builds
+
+Before it builds a new part or makes a large change, an assistant can show you roughly what it means to do, so you can redirect it early (in the lab, 0.16). The sketch is see-through, drawn over your view in magenta: boxes, rounds, drawn outlines and lines, material to be taken away in red, and size lines with their words.
+
+A bar over the view says **An assistant's rough sketch** with its title:
+
+- **Looks right** keeps the sketch on screen, fainter, so you can compare while the assistant builds.
+- **Change it** opens one line: write what should change (up to 500 characters) and press **Send**. Until the assistant has read your words, it cannot change your part.
+- **Remove** takes the sketch away. The assistant's next change is made, and it is told that you removed the sketch.
+
+The sketch is not part of your part. A click goes through it, and it is not in the history, the saved file, any export, the mass or a drawing. A new sketch replaces the one before, and it goes away when you switch tabs or open another file. The assistant cannot show one while a sketch or a drawing sheet is open. It works on a part and on an assembly.
+
+The assistant uses `rough_sketch_show`, `rough_sketch_answer` and `rough_sketch_clear`, and needs only the permission to read.
+
 ## Let it only suggest (in the lab)
 
 To check an assistant's changes before they are made, open the {{ui:Suggestions}} panel (search commands for "Suggestions" if its button is not in the top bar) and, under **In this file**, choose **Assistants may only suggest here**. The file needs to have been saved. Its changes then wait in the panel until you accept or reject them.
@@ -156,12 +242,14 @@ What you have not decided is kept in this browser, not in the file, and offered 
 
 - **Every change is one undo step**, labeled for the assistant, for example "Assistant: set l = 45". Press {{key:Mod+Z}} to take it back.
 - **You know when one is connected.** A button in the app bar names the assistant while it is connected. Click it to see what it may do, or to **Disconnect** it.
-- **Activity.** {{ui:Settings}} › {{ui:PartCraft}} › {{ui:Assistants}} › {{ui:Activity}} lists every call; {{ui:Save the log}} keeps a copy.
+- **Activity.** {{ui:Settings}} › {{ui:PartCraft}} › {{ui:Assistants}} › {{ui:Activity}} lists every call; {{ui:Save the log}} keeps a copy. In the lab (0.16), {{ui:File}} › {{ui:Restore points}} also lists what each change did, with the part before it: [Steps of the assistant](topic:restore-points#steps-of-the-assistant).
 - **Folders.** It reads and writes files only in the folders you added; {{ui:Remove}} takes a folder back at once.
 
 ## Without opening PartCraft
 
-The CadCraft file server for assistants (`npx @getcadcraft/mcp`) and the `cadcraft` command line open `.partcraft.json` parts with PartCraft's own code and mesh kernel, no window: the same reading tools (`measure` too; the picture and the assembly tools need the window), setting parameters, the note tools, CraftScript scripts, exports (OpenUSD too) and saving. `cadcraft convert bracket.partcraft.json bracket.stl` builds a part and writes it from the command line. Manuals (`.partcraft-manual.json`) export there too: `illustrate_export`, or `cadcraft convert linkage.partcraft-manual.json linkage.pdf` (add `--instructions` for the instructions).
+The CadCraft file server for assistants (`npx @getcadcraft/mcp`) and the `cadcraft` command line open `.partcraft.json` parts with PartCraft's own code and mesh kernel, no window: the same reading tools (`measure` too; the picture and the assembly tools need the window), setting parameters, the note tools, CraftScript scripts, exports (OpenUSD too) and saving. `cadcraft convert bracket.partcraft.json bracket.stl` builds a part and writes it from the command line. In the lab, `cadcraft queue <folder>` watches a folder and writes each part's files by the rules kept in it: see [On another machine: the queue](topic:export-files#on-another-machine-the-queue). Manuals (`.partcraft-manual.json`) export there too: `illustrate_export`, or `cadcraft convert linkage.partcraft-manual.json linkage.pdf` (add `--instructions` for the instructions).
+
+In the lab (0.16), a part can also be started there from nothing: `part_new` makes an empty part, or builds one from part script text (the text of the {{ui:Code}} view; see [Part scripts and the command line](topic:scripts-and-cli)). A script that names a file is refused, because nothing is read from your disk. Add features with `sketch_add` and `feature_add`, then give `part_save` a path: a new part has no file until you save it. `part_new` needs the edit permission, and `part_save` the save permission.
 
 ## On a server with no display
 
@@ -174,13 +262,31 @@ Studio can run on a Linux computer with no screen: `cadcraft-studio --headless -
 - **Its change was wrong:** press {{key:Mod+Z}}.
 - **A call refused for wrong arguments** (in the lab): the error also has `fields`, which names each wrong argument by its path (the first 8), what was expected and, where one can be made, a value that would pass.
 
+## Ask from a Python notebook cell (in the lab)
+
+With the Python scripting add-on, the **Notebook** tab of the Python panel has **Ask cells**. Press **Ask**, type a question and press the play button (or Ctrl+Enter). The question goes where your Ask box questions go and shows there with the others. The answer stays under the cell and is saved with the notebook.
+
+1. Set up the Ask box first: your connected AI app, or your own AI key or a local model (**Settings**, **Assistants**, **Ask box**). With none set up, the cell says so and nothing is sent.
+2. Tick **Send the project summary with the question** to send the summary of the open file with your words. **Insert project summary** adds the same lines as a text cell.
+3. The cell shows that it is waiting. After two minutes the notebook goes on; a later answer still shows while the page is open. **Stop** ends the wait, and Python starts again with no names.
+
+The assistant works under the same permissions as in the Ask box, so it can change the open file if you allow that. What it changes is undone separately from what your code cells change. The add-on asks for a permission to use your assistant, listed in Settings under **About this add-on**. The Notebook topic in the add-on's own help has the rest.
+
+**Charts, graphs and a model on your computer (in the lab).** A table result in the notebook can also be shown as a line, bar, scatter or pie chart (**Show as: Table | Chart** under the table), and **Show as graph**, beside a code cell's run button, draws the cell's steps and the names passed between them. With the **Your own AI key** add-on in a browser, Ask cells can be answered by a model server on your own computer: choose **A model server on this computer** when you set it up, then **Find models**. No key is asked. The server must allow calls from a web page. The Notebook topic has the steps for charts and graphs.
+
 ## Start with what it can do, and long jobs
 
 Before it begins, an assistant connected through Studio can ask for an overview: which apps are open and taking assistants, what you allowed in each, what each app's tools can read, change, save or export (one line on each), which of them only check, the units the app works in, the ready-made workflows that go with it, and which tools go together (for example: try a change with a preview first, then run a check). It is made from what the apps and your allowed add-ons offer right now, so it is never out of date.
 
 The assistant also hears when that list changes. When you open an app, switch assistants on or off, change what is allowed, or allow or take back an add-on's tools, an assistant connected with Studio's connect command is told within a few seconds and asks for the new list by itself. One that connects by address and token sees the change the next time it asks.
 
-Long jobs say how far they are and can be stopped. When an assistant gives up waiting for a long call, Studio stops waiting too and tells the app to stop. A change that is already being made is finished, never left half done, so it is still one step you can undo. The progress notes reach assistants that run the command-line server; through Studio they do not yet.
+Long jobs say how far they are and can be stopped. When an assistant gives up waiting for a long call, Studio stops waiting too and tells the app to stop. A running script, program or long build is ended at once, and an assistant that cancels one call gets only that call's own steps taken back. The progress notes reach assistants that run the command-line server; through Studio they do not yet.
+
+## Stop in the Ask box (in the lab)
+
+**Stop** under a question ends the step the assistant is running (a script, a program or a long build) and puts the part back as it was before the question. The steps the assistant made are undone together, and the box says how many: {{ui:Redo}} once brings them back, {{ui:Undo}} takes them away again. In an assembly the assembly goes back the same way, and so does a manual's animation.
+
+Nothing is undone, and the box says why, when you changed the part yourself while the assistant was working, when another file tab is in front, or when the undo history from before the question is no longer there. A file that was saved or exported during the question stays as it is, and so does a restore point added during it; the box says that it was not changed back. A question that ends by itself leaves each step in the history as usual.
 
 ## For programmers: the address, the token and the messages
 
@@ -264,6 +370,10 @@ The picture is drawn from the page itself, so a few things can differ from what 
 Each of these calls is listed in {{ui:Activity}} with the others. A project rule that narrows what assistants may do also takes this permission away. In the lab: the switch reaches PartCraft in CadCraft Studio with a later Studio build, and Studio run with no display cannot be started with this permission.
 
 Sketch line: run `line` (a sketch opens on the top plane if none is open), then type `0,0` and `40,25`.
+
+## Several calls at once (in the lab)
+
+An assistant can send up to 50 independent tool calls in one request with the `batch` tool. Each call is checked and answered on its own, as if it came alone: the same permissions, the same question before a save or an export, its own line in the activity log and its own undo step. The calls run in order, and none can use another's answer. A call that fails does not stop the others (unless the assistant asks the batch to stop at the first error), and nothing is taken back. One answer carries at most 12 pictures and about 4 MB, or about 60 KB through the connector for assistants outside the browser, which also starts no new call after 45 seconds. The calls whose results do not fit still run, and the assistant is told to ask for those alone.
 
 ## See also
 

@@ -5,6 +5,7 @@
  * card's plane / position / flip / caps, the filled cut read back from the rendered pixels (the cap is tinted, the hole
  * through it is not), picks that pass what is cut away, a flat face picked as the plane, Esc, and the same cut on an
  * assembly's two placed parts (clipping on both, caps written for both). No console errors, one toolbar row.
+ *   PC_NO_BENCH=1 skips the 200k-triangle frame timing (software graphics)
  *   node tools/partcraft-test/browser-section.mjs [--state /tmp/claude-0/pc-browser-state.json] [--out dir]
  */
 import path from 'node:path';
@@ -155,6 +156,8 @@ async function facingTheView(h, { sec, pixel, screenOf, pressX, reddish }) {
   ok((await sec()) === null && !reddish(await pixel([20, 10, 20])), 'Esc: the whole model is back');
 
   // a heavy mesh: the same orbit with a fixed cut and with the cut facing the view (the model is rebuilt after)
+  // PC_NO_BENCH=1 leaves this timing out: with software graphics it takes minutes and measures the machine
+  if (process.env.PC_NO_BENCH === '1') { await pressX(); await page.selectOption('[data-section-plane]', 'view'); await page.focus('.pc-stage canvas'); await page.keyboard.press('Escape'); await frames(page); return; }
   const dense = await pc(() => {
     const v = window.partcraft.view, m = v.data;
     let P = Array.from(m.positions), I = Array.from(m.indices);
@@ -188,6 +191,98 @@ async function facingTheView(h, { sec, pixel, screenOf, pressX, reddish }) {
   await page.focus('.pc-stage canvas'); await page.keyboard.press('Escape'); await frames(page);
   await pc(() => { const w = window.partcraft; w.view.setMesh(w.regen.mesh); });
   await built();
+}
+
+/** MW.1550: the bracket keys and Alt + wheel step the cut; the block is open and no section is showing. */
+async function keysAndWheel(h, { sec, pixel, pressX, reddish }) {
+  const { page, ok, pc, built, shot } = h;
+  console.log('\n== section view: bracket keys and Alt + wheel (MW.1550)');
+  const at = () => pc(() => window.partcraft.view.section.c);
+  const box = () => page.inputValue('[data-section-at]');
+  const roll = () => pc(() => window.partcraft.part.rollback ?? null);
+  const dist = () => pc(() => { const v = window.partcraft.view; return v.camera.position.distanceTo(v.controls.target) / (v.camera.zoom || 1); });
+  const status = () => pc(() => document.querySelector('[data-status]')?.textContent || '');
+  const press = async (...k) => { for (const x of k) await page.keyboard.press(x); await frames(page); };
+  const is = (v, w) => Math.abs(v - w) < 1e-9;
+  await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); });
+  await pressX();
+  await page.selectOption('[data-section-plane]', 'right'); await page.focus('.pc-stage canvas');
+  ok(/\[ and \]/.test(await page.textContent('[data-section-keys]')), 'the card names the keys');
+  const r0 = await roll();
+  ok(is(await at(), 50) && reddish(await pixel([50, 5, 10])), 'Right (YZ) through the middle of the 100 mm block: x = 50, filled');
+  await press(']', ']', ']');
+  ok(is(await at(), 47) && (await box()) === '47' && reddish(await pixel([47, 5, 10])), `] three times: 3 mm deeper, the box says ${await box()} and the cut face is at x 47`);
+  await press('[', '[', '[');
+  ok(is(await at(), 50) && (await box()) === '50', '[ three times: back to 50');
+  await press('}'); const a = await at(); await press('Shift+BracketRight'); const b = await at(); await press('{'); const c = await at(); await press('Shift+BracketLeft'); const d = await at();
+  ok(is(a, 40) && is(b, 30) && is(c, 40) && is(d, 50), `10 mm: } ${a}, Shift+] ${b}, { ${c}, Shift+[ ${d}`);
+  // a layout where Shift + bracket stays a bracket, and one that types brackets with AltGr
+  const key = (init) => pc((init) => { document.querySelector('.pc-stage canvas').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })); }, init);
+  await key({ key: ']', shiftKey: true }); const e1 = await at(); await key({ key: '[', shiftKey: true }); const e2 = await at();
+  await key({ key: ']', ctrlKey: true, altKey: true }); const e3 = await at(); await key({ key: '[', altKey: true }); const e4 = await at(); await key({ key: ']', ctrlKey: true }); const e5 = await at();
+  await key({ key: ']', repeat: true }); const e6 = await at(); await key({ key: '[' });
+  ok(is(e1, 40) && is(e2, 50) && is(e3, 49) && is(e4, 50) && is(e5, 50) && is(e6, 49), `Shift + a bracket = 10 mm, AltGr and Option brackets step 1 mm, Ctrl+] is left alone, a held key repeats (${[e1, e2, e3, e4, e5, e6]})`);
+  ok((await roll()) === r0, 'the rollback bar did not move while the section was on');
+
+  const cv = await page.locator('.pc-stage canvas').first().boundingBox();
+  await page.mouse.move(cv.x + cv.width * 0.6, cv.y + cv.height * 0.4);
+  const wheel = async (dy, n = 1) => { for (let i = 0; i < n; i++) await page.mouse.wheel(0, dy); await page.waitForTimeout(150); };
+  const d0 = await dist();
+  await page.keyboard.down('Alt'); await wheel(-100, 3); await page.keyboard.up('Alt');
+  ok(is(await at(), 47) && (await box()) === '47' && is(await dist(), d0), `Alt + three notches away: 3 mm deeper (${await at()}), camera distance unchanged (${d0.toFixed(2)})`);
+  await page.keyboard.down('Alt'); await wheel(100, 3); await page.keyboard.up('Alt');
+  ok(is(await at(), 50), 'Alt + three notches toward you: back');
+  await page.keyboard.down('Alt'); await page.keyboard.down('Shift'); await wheel(-100); const w10 = await at(); await wheel(100); await page.keyboard.up('Shift');
+  ok(is(w10, 40) && is(await at(), 50), `Alt + Shift + wheel: 10 mm (${w10})`);
+  await wheel(-30, 3); const small = await at(); await wheel(-30); const full = await at(); await wheel(30, 4); await page.keyboard.up('Alt');
+  ok(is(small, 50) && is(full, 49) && is(await at(), 50) && is(await dist(), d0), `small trackpad deltas add up to a notch: ${small} after 90, ${full} after 120`);
+  await wheel(-100);
+  const d1 = await dist();
+  ok(is(await at(), 50) && Math.abs(d1 - d0) > 1e-3, `a plain notch zooms (${d0.toFixed(2)} → ${d1.toFixed(2)}) and leaves the cut`);
+  await wheel(100);
+
+  // the ends
+  await page.fill('[data-section-at]', '4'); await page.press('[data-section-at]', 'Enter'); await page.focus('.pc-stage canvas');
+  await press('}'); const endDeep = [await at(), await status()]; await press(']');
+  ok(is(endDeep[0], 0) && /as deep as it goes/.test(endDeep[1]) && is(await at(), 0), `the far end: stops at ${endDeep[0]}, "${endDeep[1]}"`);
+  await press('[');
+  ok(is(await at(), 1) && !/as deep as/.test(await status()), 'a step back clears the line');
+  await page.fill('[data-section-at]', '95'); await page.press('[data-section-at]', 'Enter'); await page.focus('.pc-stage canvas');
+  await press('{');
+  ok(is(await at(), 100) && /all the way back/.test(await status()), `the near end: ${await at()}, "${await status()}"`);
+  await shot('section-step-end');
+
+  // the number box types nothing into the cut; the slider, the list and the checkboxes take the keys
+  await page.fill('[data-section-at]', '50'); await page.press('[data-section-at]', 'Enter');
+  await page.focus('[data-section-at]'); await press(']', '[', '}');
+  ok(is(await at(), 50) && (await box()) === '50' && (await roll()) === r0, 'in the number box the bracket keys do nothing');
+  await page.focus('[data-section-slider]'); await press(']');
+  const s1 = await at(); await page.focus('[data-section-caps]'); await press(']');
+  ok(is(s1, 49) && is(await at(), 48) && (await roll()) === r0, `with the slider or a checkbox focused one press is one step (${s1}, ${await at()})`);
+
+  // other side cut away, and facing the view: deeper still cuts more
+  await page.fill('[data-section-at]', '50'); await page.press('[data-section-at]', 'Enter');
+  await page.check('[data-section-flip]'); await page.focus('.pc-stage canvas'); await press(']');
+  const fl = await sec();
+  ok((await box()) === '51' && is(fl.c, -51) && fl.n[0] === -1, `other side cut away: ] raises the position to ${await box()} (more cut)`);
+  await press('['); await page.uncheck('[data-section-flip]');
+  await page.selectOption('[data-section-plane]', 'view'); await page.focus('.pc-stage canvas');
+  const v0 = await at(); await press(']', ']');
+  ok((await box()) === '-2' && is(await at(), v0 - 2), `facing the view: ] twice, depth ${await box()}`);
+  await page.selectOption('[data-section-plane]', 'right'); await page.focus('.pc-stage canvas');
+
+  // section off: the rollback keys as before, Alt + wheel zooms
+  await page.keyboard.press('Escape'); await frames(page);
+  await press('['); await built();
+  const r1 = await roll();
+  ok((await sec()) === null && r1 !== r0, `section off: [ moves the rollback bar (${JSON.stringify(r0)} → ${JSON.stringify(r1)})`);
+  await press(']'); await built();
+  ok((await roll()) === r0, '] moves it forward again');
+  const d2 = await dist();
+  await page.mouse.move(cv.x + cv.width * 0.6, cv.y + cv.height * 0.4);
+  await page.keyboard.down('Alt'); await wheel(-100); await page.keyboard.up('Alt');
+  ok(Math.abs((await dist()) - d2) > 1e-3, 'section off: Alt + wheel zooms as before');
+  await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); });
 }
 
 export async function run(h) {
@@ -271,6 +366,7 @@ export async function run(h) {
   ok(!(await page.isVisible('[data-section]')) && (await sec()) === null && !reddish(await pixel([20, 10, 20])), 'Esc closes it: the whole part again');
   ok((await rows()) === 1, 'the toolbar is one row' + ((await rows()) === 1 ? '' : ' — ' + await page.evaluate(() => [...document.querySelectorAll('.pc-tools [role=group]')].filter((g) => !g.hidden).map((g) => (g.getAttribute('aria-label') || g.dataset.group || '?') + '@' + g.offsetTop + '/' + g.offsetWidth).join(', '))));
 
+  await keysAndWheel(h, { sec, pixel, pressX, reddish });
   await facingTheView(h, { sec, pixel, screenOf, pressX, reddish });
 
   console.log('\n== section view: an assembly of two copies');
@@ -284,6 +380,17 @@ export async function run(h) {
   const capA = await pixel([where[1][0] + 20, where[1][1] + 10, where[1][2] + 10]);
   ok(reddish(capA), `the second copy's cut is filled too (${capA})`);
   await shot('section-assembly');
+  // MW.1550: the same keys and Alt + wheel in an assembly's section
+  await page.focus('.pc-stage canvas');
+  const k0 = (await sec()).c;
+  await page.keyboard.press(']'); const k1 = (await sec()).c;
+  await page.keyboard.press('}'); const k2 = (await sec()).c;
+  await page.keyboard.press('{'); await page.keyboard.press('[');
+  ok(Math.abs(k0 - k1 - 1) < 1e-9 && Math.abs(k1 - k2 - 10) < 1e-9 && Math.abs((await sec()).c - k0) < 1e-9, `assembly: ] 1 mm, } 10 mm and back (${k0}, ${k1}, ${k2})`);
+  const cv = await page.locator('.pc-stage canvas').first().boundingBox();
+  await page.mouse.move(cv.x + cv.width * 0.6, cv.y + cv.height * 0.4);
+  await page.keyboard.down('Alt'); await page.mouse.wheel(0, -100); await page.waitForTimeout(150); const k3 = (await sec()).c; await page.mouse.wheel(0, 100); await page.waitForTimeout(150); await page.keyboard.up('Alt');
+  ok(Math.abs(k0 - k3 - 1) < 1e-9 && Math.abs((await sec()).c - k0) < 1e-9, `assembly: Alt + wheel one mm a notch (${k3})`);
   // 0.15 MW.838: facing the view, from the front, through the middle of both parts, then turned
   await pc(() => { window.partcraft.view.view('front'); window.partcraft.view.fit(); });
   await page.selectOption('[data-section-plane]', 'view');

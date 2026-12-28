@@ -9,6 +9,7 @@
  *     stepBytes  the exact surfaces as STEP, where the source is STEP or the conversion engine read it
  *     part       a PartCraft part, for the formats that open as one
  *     noBody     why there is nothing `convert` can write (a sketch, an assembly)
+ *     names      .sldprt / .sldasm: the file's feature names and types (MW.1807; the steps themselves are not read)
  *
  * The conversion engine's modules are read from tmp/convert-wasm/<version>/ (or PARTCRAFT_ENGINE_DIR); one that is missing is
  * fetched once from the CDN and kept there.
@@ -141,7 +142,8 @@ export async function openAny(file, { DEV, VENDOR, t }) {
       if (/\.sldprt$/i.test(name)) { try { return await viaEngine(true); } catch { /* own words below */ } }
       throw problem(UI.errorText(e));
     }
-    return done(row, UI.swOpenReport(info, plan.report), doc.kind === 'assembly' ? { noBody: 'it is an assembly; convert its part files one by one' } : { part: plan.part });
+    const names = (plan.report.features || []).map((x) => ({ name: x.name, type: x.type }));   // MW.1807: the feature list, read as names only
+    return done(row, UI.swOpenReport(info, plan.report), doc.kind === 'assembly' ? { noBody: 'it is an assembly; convert its part files one by one', names } : { part: plan.part, names });
   }
 
   async function sc(row) {

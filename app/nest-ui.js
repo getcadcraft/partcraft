@@ -8,6 +8,7 @@
  *     with every hole and relief (loopsFromSegs → partsFromLoops; the largest outline when the pieces make several)
  *   outlineParts(dxfText, base) → { parts: [{ name, loops, qty }], notes: [words], scale }   closed outlines of a DXF (a
  *     CadCraft drawing saved as DXF, any cutter file), in mm (inches, cm and m converted; no units said = mm, noted)
+ *   readQuote(raw) → { price, speed, pierce } ('' = not given) · summary(job, quote) adds cut length, pierces, scrap, cost and cut time
  *   GRAINS ('', 'along', 'across') → the engine's grain angle · TURNS · readSettings(raw) → settings (numbers clamped)
  *   runNest(parts, settings) → the engine's result · summary(result, settings) → [[label, value]] rows
  *   openNest(ctx, parts) → Promise   the dialog; ctx = { ask, el, btn, download(text, name, type), fileBase(), status }
@@ -15,7 +16,8 @@
  * asked for (a flat pattern laid mirrored bends the other way).
  */
 import { nest, nestDxf, readOutlines, loopsFromSegs, partsFromLoops, regionArea, flatten } from './nest/nest.js';
-import { nestWithStock, applyJob, stockCsv, newStock, jobReport } from './nest/nest-stock.js';
+import { nestWithStock, applyJob, stockCsv, stockFromCsv, newStock, jobReport } from './nest/nest-stock.js';
+import { nestFigures, nestQuote } from './nest/nest-cost.js';
 import { t } from './i18n.js';
 
 export const GRAINS = { '': null, along: 0, across: Math.PI / 2 };
@@ -35,6 +37,15 @@ export function readSettings(raw = {}) {
     useStock: s.useStock !== false, saveRemnants: s.saveRemnants !== false,   // 0.7 SU.755: the offcut stock (nest/nest-stock.js)
   };
 }
+
+/** The person's plate price, cutting speed (mm a minute) and pierce time (seconds); '' = not given. Nothing has a default. */
+export function readQuote(raw) {
+  const v = (x, hi) => (x === '' || x === null || x === undefined || !(Number(x) >= 0) ? '' : Math.min(hi, Number(x)));
+  return { price: v(raw?.price, 1e9), speed: v(raw?.speed, 1e7) || '', pierce: v(raw?.pierce, 1e5) };
+}
+const QUOTE_KEY = 'partcraft.nest.quote';
+const loadQuote = () => { try { return readQuote(JSON.parse(localStorage.getItem(QUOTE_KEY) || '{}')); } catch { return readQuote(); } };
+const saveQuote = (q) => { try { localStorage.setItem(QUOTE_KEY, JSON.stringify(q)); } catch { /* not remembered */ } };
 
 export function flatToPart(flat, name, qty = 1) {
   if (!flat?.segs?.length) return null;
@@ -70,12 +81,14 @@ export function runNest(parts, settings, opts = {}) {
     const result = nestWithStock(list, opts.stock, sheet, { spacing: s.spacing, step: s.step, timeLimit: opts.timeLimit ?? 4000, tries: opts.tries, material: s.material, thickness: s.thickness, useStock: s.useStock });
     return { result, sheet, settings: s, stocked: true };
   }
+  const L = globalThis.ccAboutLog, job = L?.step?.(L.word('shell.actlog.step.job.done', { name: L.word('shell.actlog.step.nest') }));   // MW.1481: Help > Activity log
   const result = nest(list, sheet, { spacing: s.spacing, step: s.step, timeLimit: opts.timeLimit ?? 4000, tries: opts.tries });
+  job?.end();
   return { result, sheet, settings: s };
 }
 
 const fmt = (v, dp = 1) => String(+Number(v).toFixed(dp));
-export function summary({ result, settings }) {
+export function summary({ result, sheet, settings, stocked }, quote = {}) {
   const rows = [];
   if (settings.kind === 'roll') rows.push([t('nest.r.length'), t('nest.r.mm', { v: fmt(result.length) })]);
   else rows.push([t('nest.r.sheets'), String(result.sheets.length)], [t('nest.r.last'), t('nest.r.mm', { v: fmt(result.sheets.at(-1)?.used || 0) })]);
@@ -84,6 +97,12 @@ export function summary({ result, settings }) {
     const names = [...new Set(result.unplaced.map((u) => u.name))];
     rows.push([t('nest.r.unplaced'), t('nest.r.unplaced_v', { n: result.unplaced.length, names: names.join(', ') })]);
   }
+  const f = nestFigures(result, sheet || { w: settings.kind === 'roll' ? Infinity : settings.w, h: settings.h }, { keep: !!stocked && settings.saveRemnants });
+  rows.push([t('nest.r.cut'), t('nest.r.mm', { v: fmt(f.cutLength) })], [t('nest.r.pierces'), String(f.pierces)], [t('nest.r.scrap'), t('nest.r.pct', { v: fmt(f.scrapPct) })]);
+  if (f.keptArea > 0) rows.push([t('nest.r.kept'), t('nest.r.pct', { v: fmt(f.keptPct) })]);
+  const given = readQuote(quote), q = nestQuote(f, given);
+  if (q.cost !== null) rows.push([t('nest.r.cost'), t('nest.r.cost_v', { n: f.newPlates, price: given.price.toFixed(2), cost: q.cost.toFixed(2) })]);
+  if (q.timeMin !== null) rows.push([t('nest.r.time'), q.pierceMin === null ? t('nest.r.time_cut', { min: fmt(q.cutMin) }) : t('nest.r.time_v', { min: fmt(q.timeMin), cut: fmt(q.cutMin), pierce: fmt(q.pierceMin) })]);
   return rows;
 }
 
@@ -121,6 +140,7 @@ export async function openNest(ctx, parts0 = []) {
   let last = null;
   let stock = ctx.getStock?.() || newStock();   // 0.7 SU.755: the offcut stock, saved with the part or assembly file
   let committed = false;
+  let quote = loadQuote();
   const body = el('div', { className: 'pc-nest', dataset: { nest: '1' } });
   const listBox = el('div', { className: 'pc-nest-parts' });
   const notesBox = el('div', { className: 'pc-nest-notes', 'aria-live': 'polite' });
@@ -193,10 +213,31 @@ export async function openNest(ctx, parts0 = []) {
     renderOut(); renderStock();
   }
 
+  // cost and time: the person's own numbers, shown in the facts as soon as they are typed (no new nest needed)
+  const quoteBox = el('div', { className: 'pc-nest-sheetbox', dataset: { nestQuoteBox: '1' } }, ...[['price', 'nest.quote.price'], ['speed', 'nest.quote.speed'], ['pierce', 'nest.quote.pierce']].map(([key, label]) =>
+    labelled(t(label), num(quote[key], (v) => { quote = readQuote({ ...quote, [key]: v }); saveQuote(quote); renderOut(); }, { min: 0, step: 'any', dataset: { nestQuote: key } }))));
+
+  const csvIn = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true, dataset: { nestCsvFile: '1' } });
+  csvIn.addEventListener('change', async () => {
+    const f = csvIn.files?.[0];
+    csvIn.value = '';
+    if (!f) return;
+    let text;
+    try { text = await f.text(); } catch (e) { notesBox.replaceChildren(el('p', {}, e.message)); return; }
+    const r = stockFromCsv(text, stock);
+    if (r.added || r.updated) {
+      stock = r.stock; ctx.setStock?.(stock);
+      if (last?.stocked && !committed) last = null;   // the layout was nested on the old list
+    }
+    ctx.status(t('nest.stock.imported', { added: r.added, updated: r.updated, renumbered: r.renumbered, bad: r.bad }));
+    renderOut(); renderStock();
+  });
+  const importBtn = () => btn(t('nest.stock.import'), () => csvIn.click(), 'pc-btn btn-line btn-xs-cc', { dataset: { nestStockImport: '1' }, title: t('nest.stock.import_title') });
+
   const stockBox = el('div', { className: 'pc-nest-stocklist', dataset: { nestStockList: '1' } });
   function renderStock() {
     stockBox.replaceChildren();
-    if (!stock.items.length) { stockBox.append(el('p', { className: 'pc-props-sub' }, t('nest.stock.list')), el('p', { className: 'pc-muted' }, t('nest.stock.empty'))); return; }
+    if (!stock.items.length) { stockBox.append(el('p', { className: 'pc-props-sub' }, t('nest.stock.list')), el('p', { className: 'pc-muted' }, t('nest.stock.empty')), el('div', { className: 'pc-actions' }, importBtn())); return; }
     const rows = stock.items.map((it) => {
       const sel = select([['available', t('nest.stock.status-available')], ['used', t('nest.stock.status-used')], ['scrap', t('nest.stock.status-scrap')]], it.status, (v) => { it.status = v; if (v !== 'used') it.usedIn = ''; ctx.setStock?.(stock); });
       sel.setAttribute('aria-label', t('nest.stock.status-of', { id: it.id }));
@@ -209,14 +250,14 @@ export async function openNest(ctx, parts0 = []) {
       el('table', { className: 'pc-bom pc-nest-table' },
         el('thead', {}, el('tr', {}, ...['number', 'status', 'material', 'size', 'area', 'job', 'used'].map((k) => el('th', {}, k === 'material' ? t('nest.stock.material') : t('nest.stock.col-' + k))))),
         el('tbody', {}, ...rows)),
-      el('div', { className: 'pc-actions' }, btn(t('nest.stock.csv'), () => ctx.download(stockCsv(stock), t('nest.stock.csv_file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn btn-line btn-xs-cc', { dataset: { nestStockCsv: '1' } })));
+      el('div', { className: 'pc-actions' }, btn(t('nest.stock.csv'), () => ctx.download(stockCsv(stock), t('nest.stock.csv_file', { name: ctx.fileBase() }), 'text/csv'), 'pc-btn btn-line btn-xs-cc', { dataset: { nestStockCsv: '1' } }), importBtn()));
   }
 
   function renderOut() {
     outBox.replaceChildren();
     if (!last) return;
     const dl = el('dl', { className: 'pc-dl', dataset: { nestFacts: '1' } });
-    for (const [k, v] of summary(last)) dl.append(el('dt', {}, k), el('dd', {}, v));
+    for (const [k, v] of summary(last, quote)) dl.append(el('dt', {}, k), el('dd', {}, v));
     const rep = last.stocked ? stockReport() : [];
     outBox.append(preview(last), dl, ...rep, el('div', { className: 'pc-actions' }, ...(last.stocked && !committed ? [btn(t('nest.stock.commit'), commit, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { nestStockCommit: '1' } })] : []), btn(t('nest.dxf.save'), () => {
       const text = nestDxf(last.result, last.sheet, { units: 'mm' });
@@ -247,9 +288,12 @@ export async function openNest(ctx, parts0 = []) {
     notesBox,
     el('p', { className: 'pc-props-sub' }, t('nest.sheet.title')),
     sheetBox,
+    el('p', { className: 'pc-props-sub' }, t('nest.quote.title')),
+    quoteBox,
     el('div', { className: 'pc-actions' }, btn(t('nest.run'), go, 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { nestRun: '1' } })),
     outBox,
-    stockBox);
+    stockBox,
+    csvIn);
   renderParts(); renderSheet(); renderStock();
   await ask({ title: t('nest.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-line btn-xs-cc']] });
 }

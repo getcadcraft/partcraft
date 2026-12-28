@@ -54,9 +54,10 @@ function sameShape(a, b) {
   return Math.abs(sa.volume - sb.volume) <= 1e-6 * Math.max(sa.volume, 1) && Math.abs(sa.area - sb.area) <= 1e-6 * Math.max(sa.area, 1);
 }
 
-export function rows(m, meshes, { view = null, scope = 'all', collapse = true } = {}) {
+export function rows(m, meshes, { view = null, scope = 'all', collapse = true, only = null } = {}) {
   const shown = scope === 'view' ? new Set(shownInstances(m, view).filter((i) => !view?.insts?.[i.id]?.ghost).map((i) => i.id)) : null;
-  const insts = m.instances.filter((i) => !shown || shown.has(i.id));
+  const ids = only ? new Set(only) : null;   // MW.1588: the pieces one instruction step adds
+  const insts = m.instances.filter((i) => (!shown || shown.has(i.id)) && (!ids || ids.has(i.id)));
   const out = [];
   const byKey = new Map();
   for (const inst of insts) {

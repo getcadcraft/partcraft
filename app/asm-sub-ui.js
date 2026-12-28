@@ -10,6 +10,7 @@
  *           buildPart, instById, jointById, placeBeside, stl, zip, fill(dl, rows) }
  * A web page cannot watch a file on disk: a linked sub-assembly changes only when the person presses "Update from the file" and picks it.
  */
+import { asmExportView, exportCopies } from './asm-out.js';   // MW.1479
 import * as A from './assembly.js';
 import * as SUB from './asm-sub.js';
 import * as CP from './asm-couple.js';
@@ -45,7 +46,7 @@ export function createAsmLinks(ctx) {
   const updateIn = fileInput('data-update-sub', (text, name) => updateText(updating, text, name));
 
   const read = async (text, name) => {
-    try { return A.readAssembly(text); } catch (err) { await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return null; }
+    try { return A.readAssembly(text); } catch (err) { await ask({ log: 'error', title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return null; }
   };
 
   /** The lowest X of a source assembly placed by itself (its parts are built to know). */
@@ -90,7 +91,7 @@ export function createAsmLinks(ctx) {
     const same = (asm().subs || []).filter((o) => !o.parent && o.source.linked && o.source.file === g.source.file && o.source.hash === g.source.hash).map((o) => o.id);
     const ids = same.includes(gid) ? same : [gid];
     const edited = ids.some((id) => SUB.editedHere(asm(), id));
-    if (SUB.sourceHash(src) === g.source.hash && !edited) { status(t('asm.sub.update.same', { file: name })); return; }
+    if (SUB.sourceHash(src) === g.source.hash && !edited && ids.every((id) => SUB.sameTalk(asm(), id, src))) { status(t('asm.sub.update.same', { file: name })); return; }   // MW.1502: a new conversation is read in too
     if (edited) {
       const go = await ask({ title: t('asm.sub.update.edited_title'), text: t('asm.sub.update.edited_text'), buttons: okCancel(t('asm.sub.update.go')) });
       if (go !== 'ok') return;
@@ -147,8 +148,9 @@ export function createAsmLinks(ctx) {
       [t('app.inst.position'), members.some((i) => i === asm().instances[0]) ? t('app.inst.grounded') : free ? t('app.inst.not_joined') : t('app.inst.by_joints')]]);
     const nodes = [dl];
     const nameIn = el('input', { type: 'text', className: 'pc-input', id: 'pc-sub-name', value: g.name, maxLength: 80 });
-    nameIn.addEventListener('change', () => { if (nameIn.value.trim()) ctx.commitAsm(t('app.undo.rename'), () => SUB.renameSub(asm(), g.id, nameIn.value)); });
+    nameIn.addEventListener('change', () => rename(g.id, nameIn.value));
     nodes.push(el('div', { className: 'pc-block pc-props' }, ...field(t('app.props.name'), nameIn)));
+    if (g.gen && ST.asmGen) nodes.push(ST.asmGen.section(g));   // 0.16 MW.1669: built by a script
     if (g.parent) nodes.push(el('p', { className: 'pc-note' }, t('asm.sub.inner_note', { name: SUB.subById(asm(), g.parent).name })));
     if (g.source.linked) nodes.push(el('p', { className: 'pc-note', dataset: { subLinkNote: '' } }, t('asm.sub.link_note')));
     if (SUB.editedHere(asm(), g.id)) nodes.push(msg(t('asm.sub.edited_note')));
@@ -187,7 +189,11 @@ export function createAsmLinks(ctx) {
           status(t('app.asm.saved', { file }));
         } catch (err) { status(err.message); }
       }, 'pc-btn btn-line btn-xs-cc', { dataset: { subSave: '' } }),
-      btn(t('asm.sub.dissolve'), () => {
+      btn(t('asm.sub.dissolve'), async () => {
+        // 0.16 MW.1502: the file's conversation goes with the group, so that is said first
+        const n = SUB.subById(asm(), g.id)?.talk?.turns.length || 0;
+        if (n && await ask({ title: t('asm.sub.dissolve'), text: t('talk.asm.dissolve_drops', { name: g.name, n }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('asm.sub.dissolve'), 'pc-btn btn-plot btn-xs-cc is-primary']] }) !== 'ok') return;
+        if (!SUB.subById(asm(), g.id)) return;
         const world = ST.asmPlace.world;
         ctx.commitAsm(t('asm.sub.undo.dissolve'), () => SUB.dissolveSub(asm(), g.id, world));
         select(null, null);
@@ -308,11 +314,14 @@ export function createAsmLinks(ctx) {
     const world = ST.asmPlace?.world;
     if (!world || asm().instances.some((i) => !ST.asmBuilds.get(i.part)?.mesh)) { status(t('ui.asm.export.building')); return; }
     const mod = await import('./asm-robot.js');
-    const bare = Object.values(asm().parts).filter((p) => !p.material).map((p) => p.name);
+    // MW.1479: the robot description holds the copies of the saved view chosen for exports
+    const held = () => exportCopies(asm()), view = asmExportView(asm()), total = asm().instances.length;
+    if (view) status(t('mw1479.written', { name: view.name, n: held().instances.length, total }));
+    const bare = Object.values(held().parts).filter((p) => !p.material).map((p) => p.name);
     const d = { urdf: true, mjcf: true, sdf: true, density: '', effort: mod.DEFAULTS.effort, velocity: mod.DEFAULTS.velocity, packageName: '', srdf: false };
     // MW.919: the planning groups the SRDF would hold, so they can be renamed before the export
     let chains = [], chainsWhy = '';
-    try { chains = mod.srdfGroups(mod.robotModel(asm(), ST.asmBuilds)); } catch (err) { chainsWhy = err.message; }
+    try { chains = mod.srdfGroups(mod.robotModel(held(), ST.asmBuilds)); } catch (err) { chainsWhy = err.message; }
     const groupNames = {};
     let error = '';
     for (;;) {
@@ -347,7 +356,7 @@ export function createAsmLinks(ctx) {
       let out;
       if (d.srdf) { status(t('asm.robot.srdf_working'), true); await new Promise((r) => setTimeout(r, 30)); }   // the sampling holds the page for a moment
       try {
-        out = mod.exportRobot(asm(), ST.asmBuilds, { formats: mod.FORMATS.filter((f) => d[f]), density: d.density === '' ? null : Number(d.density), effort: Number(d.effort), velocity: Number(d.velocity), packageName: d.packageName.trim(), stl: ctx.stl, srdf: d.srdf ? { M: ST.M, names: groupNames } : null });
+        out = mod.exportRobot(held(), ST.asmBuilds, { formats: mod.FORMATS.filter((f) => d[f]), density: d.density === '' ? null : Number(d.density), effort: Number(d.effort), velocity: Number(d.velocity), packageName: d.packageName.trim(), stl: ctx.stl, srdf: d.srdf ? { M: ST.M, names: groupNames } : null });
       } catch (err) { error = err.message; continue; }
       const file = safeName(asm().name) + ' - robot.zip';   // i18n-ignore: download file name
       download(new Blob([ctx.zip(out.files)], { type: 'application/zip' }), file, 'application/zip');
@@ -357,5 +366,8 @@ export function createAsmLinks(ctx) {
     }
   }
 
-  return { insertText, pickInsert: () => insertIn.click(), subSections, remove, copyOf, couplingDialog, couplingSections, jointSections, robotDialog, select };
+  /** A sub-assembly's new name: the panel's name box and its row in the tree (MW.1542). */
+  function rename(id, name) { if (String(name).trim()) ctx.commitAsm(t('app.undo.rename'), () => SUB.renameSub(asm(), id, name)); }
+
+  return { insertText, pickInsert: () => insertIn.click(), subSections, remove, copyOf, couplingDialog, couplingSections, jointSections, robotDialog, select, rename };
 }

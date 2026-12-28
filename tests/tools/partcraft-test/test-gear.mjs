@@ -722,5 +722,65 @@ section('MW.1116: a splined bore (a star of 2N straight sides)');
   ok(GG.gearFieldsShown({ kind: 'spur', bore: 6, boreShape: 'spline' }).includes('splines') && !GG.gearFieldsShown({ kind: 'spur', bore: 6, boreShape: 'spline' }).includes('flat') && !GG.gearFieldsShown({ kind: 'spur', bore: 6, boreShape: 'd' }).includes('splines'), 'Properties: splines and root only while Splined; the flat hidden');
 }
 
+section('MW.1219: the bore turned about the axis, Half tooth');
+{
+  const GG = await import(DEV + 'gear.js');
+  const base = { module: 2, teeth: 20, width: 10, bore: 8, boreShape: 'd', flat: 7 };
+  const inner = (mesh, r) => verts(mesh).filter((v) => Math.hypot(v[0], v[2]) < r);
+  const flatDir = (o) => { const vs = inner(o.r.mesh, 4.5).filter((v) => Math.abs(Math.hypot(v[0], v[2]) - 4) > 0.02); return vs.length ? vs : null; };
+  // the flat's direction from the mesh: the outward normal of the flat triangles, counter-clockwise seen from the top (+y)
+  const outer = (mesh) => verts(mesh).filter((v) => Math.hypot(v[0], v[2]) > 17).map((v) => v.map((x) => x.toFixed(5)).join()).sort().join(';');
+  const a = one('spur', base), b = one('spur', { ...base, boreTurn: 30 });
+  ok(okAll(b.r) && closed(b.r.mesh) && near(a.r.stats.volume, b.r.stats.volume, 1e-3), `turned 30: closed, same volume ${b.r.stats.volume.toFixed(4)}`);
+  ok(outer(a.r.mesh) === outer(b.r.mesh), 'the teeth are where they were, vertex for vertex');
+  const p0 = G.boreLoop(base, 64), p30 = G.boreLoop({ ...base, boreTurn: 30 }, 64);
+  const rot = (p, t) => [p[0] * Math.cos(t) - p[1] * Math.sin(t), p[0] * Math.sin(t) + p[1] * Math.cos(t)];
+  ok(p0.length === p30.length && p0.every((p, i) => { const q = rot(p, Math.PI / 6); return near(q[0], p30[i][0], 1e-12) && near(q[1], p30[i][1], 1e-12) && p30[i][2] >= 0 && p30[i][2] < 2 * Math.PI; }), 'the outline is the untouched one turned +30 degrees');
+  ok(near(Math.max(...p30.map((p) => p[0] * Math.cos(Math.PI / 6) + p[1] * Math.sin(Math.PI / 6))), 3, 1e-9), 'the flat lies 3 mm from the axis in the 30 degree direction');
+  const seg = G.boreSegs({ ...base, boreTurn: 30 }).find((s) => s.id === 'boreflat'), mid = [(seg.a[0] + seg.b[0]) / 2, (seg.a[1] + seg.b[1]) / 2];
+  ok(near(Math.atan2(mid[1], mid[0]) * 180 / Math.PI, 30, 1e-9), 'exact pieces: the flat line faces 30 degrees');
+  for (const k of ['helical', 'herringbone', 'bevel', 'crown', 'worm', 'wheel', 'ratchet', 'face']) {
+    const pr = k === 'ratchet' ? { outer: 40, teeth: 16, bore: 6, boreShape: 'd', flat: 5 } : k === 'face' ? { teeth: 24, outer: 40, inner: 20, base: 4, bore: 6, boreShape: 'd', flat: 5.5 } : { boreShape: 'd', flat: 7, bore: 8, ...(k === 'worm' ? { bore: 6, flat: 5 } : {}), ...(k === 'bevel' || k === 'crown' || k === 'wheel' ? {} : {}) };
+    const u = one(k, { ...GG.GEAR_DEFAULTS.gear(k), ...pr }), v = one(k, { ...GG.GEAR_DEFAULTS.gear(k), ...pr, boreTurn: 137 });
+    ok(okAll(v.r) && closed(v.r.mesh) && near(u.r.stats.volume, v.r.stats.volume, Math.abs(u.r.stats.volume) * 2e-4), `${k}: turned bore builds, closed, same volume`);
+  }
+  for (const [nm, bp] of [['double D', { boreShape: 'dd', flat: 6 }], ['spline', { boreShape: 'spline', splines: 12, splineRoot: 7 }]]) {
+    const u = one('spur', { ...base, ...bp }), v = one('spur', { ...base, ...bp, boreTurn: -17 });
+    ok(okAll(v.r) && closed(v.r.mesh) && near(u.r.stats.volume, v.r.stats.volume, 1e-3) && outer(u.r.mesh) === outer(v.r.mesh) && JSON.stringify(G.boreLoop({ ...base, ...bp }, 64)) !== JSON.stringify(G.boreLoop({ ...base, ...bp, boreTurn: -17 }, 64)), `${nm}: turned, same volume, same teeth`);
+  }
+  ok(G.halfTooth({ kind: 'spur', teeth: 20 }) === 9 && G.halfTooth({ kind: 'spur', teeth: 17 }) === 180 / 17 && G.halfTooth({ kind: 'face', teeth: 24 }) === 7.5 && G.halfTooth({ kind: 'ratchet', teeth: 16 }) === 11.25, 'half tooth = 180 / teeth, exact');
+  ok(['worm', 'ring', 'rack'].every((k) => G.halfTooth({ kind: k, teeth: 20 }) === null), 'no half tooth on a worm, ring or rack');
+  ok(G.gearProblem({ ...spec, width: 10, ...base, boreTurn: 361 })?.[0] === 'gear.err.bore_turn' && G.gearProblem({ ...spec, width: 10, ...base, boreTurn: -360 }) === null && I18N.t('gear.err.bore_turn').includes('360'), 'outside -360 to 360 is refused in words');
+  ok(G.gearProblem({ ...spec, width: 10, bore: 8, boreTurn: 999 }) === null, 'a round bore ignores a left-over turn');
+  ok(G.gearProblem({ ...spec, width: 10, bore: 34, boreShape: 'd', flat: 30, boreClear: 0.3, boreTurn: 45 })?.[0] === 'gear.err.bore', 'the wall check holds when turned');
+  ok(GG.gearFieldsShown({ kind: 'spur', bore: 8, boreShape: 'd' }).includes('boreTurn') && !GG.gearFieldsShown({ kind: 'spur', bore: 8, boreShape: 'round' }).includes('boreTurn') && !GG.gearFieldsShown({ kind: 'spur', bore: 0, boreShape: 'd' }).includes('boreTurn') && !GG.gearFieldsShown({ kind: 'ring' }).includes('boreTurn'), 'Properties: the turn only with a shaped bore');
+  // files
+  const save = (props) => { const p = P.newPart('T'); gear(p, 'spur', props); return { p, j: JSON.parse(P.toJSON(p)) }; };
+  const t = save({ ...base, boreTurn: 180 / 17 });
+  ok(t.j.version === 159 && t.j.features[0].boreTurn === 180 / 17, 'a turned bore: file version 159, the exact number written');
+  const back = P.readPart(JSON.stringify(t.j)).features[0];
+  ok(back.boreTurn === 180 / 17, 'save and open: the angle is kept');
+  const plain = P.toJSON(save(base).p);
+  const zero = save({ ...base, boreTurn: 0 }), round = save({ ...base, boreShape: 'round', boreTurn: 25 });
+  ok(P.toJSON(zero.p) === plain && !plain.includes('boreTurn') && JSON.parse(plain).version === 40, 'no turn (or 0): byte for byte as before, version 40');
+  ok(!('boreTurn' in round.j.features[0]) && round.j.version < 40, 'a round bore writes no turn');
+  for (const v of [361, 'x']) { const bad = JSON.parse(JSON.stringify(t.j)); bad.features[0].boreTurn = v; let msg = ''; try { P.readPart(JSON.stringify(bad)); } catch (e) { msg = e.message; } ok(msg.length > 5, `tampered boreTurn=${v} refused`); }
+  // a pair: the mate takes the same turn and the two still do not clash
+  { const pl = G.pairPlan({ ...GG.GEAR_DEFAULTS.gear('spur'), ...base, pair: true, mate: 30, boreTurn: 9, id: 'g' }); ok(pl.spec.boreTurn === 9, 'the mate of a pair takes the same turn');
+    const u = one('spur', { ...base, pair: true, mate: 30 }), v = one('spur', { ...base, pair: true, mate: 30, boreTurn: 9 });
+    ok(okAll(v.r) && near(u.r.stats.volume, v.r.stats.volume, 1e-2), 'the turned pair builds with the same volume (teeth unmoved, no new overlap)'); }
+}
+
+section('MW.1516: the hypoid kind (the pair itself is checked by test-gear-hypoid.mjs)');
+{
+  const GD = await import(DEV + 'gear.js');
+  ok(GD.GEAR_KINDS.includes('hypoid') && !GD.PAIR_KINDS.includes('hypoid'), 'hypoid is a kind that makes its own pair (no Pair tick)');
+  const shown = GD.gearFieldsShown(GD.GEAR_DEFAULTS.gear('hypoid'));
+  ok(['module', 'teeth', 'pressure', 'width', 'offset', 'spiral', 'hand', 'bore', 'bore2', 'backlash'].every((k) => shown.includes(k)) && !shown.includes('boreShape') && !shown.includes('helix'), 'its fields');
+  const part = P.newPart('H'); gear(part, 'hypoid');
+  const spur = P.newPart('S'); gear(spur, 'spur');
+  ok(JSON.parse(P.toJSON(part)).version === 211 && JSON.parse(P.toJSON(spur)).version < 211, 'file version 211 only for a part with a hypoid pair (an older PartCraft says the file is newer)');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

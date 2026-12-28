@@ -156,6 +156,91 @@ try {
   await page.waitForTimeout(300);
   const items2 = await pc(() => (window.partcraft.part.studies?.nurbs?.items || []).length);
   ok(items2 === 0, `one Undo in Surfaces takes the curve and the surface out (${items2} items left)`);
+
+  console.log('\n== 7. Remove edge (MW.1393): a seam left by Split face, by right click');
+  const split = () => {
+    const q = block();
+    const sk = S.newSketch(); S.addLine(sk, [20, -100], [20, 100]);
+    const s2 = P.addFeature(q, 'sketch', { plane: { kind: 'face', feature: 'f2', face: 'end' }, sketch: sk });
+    P.addFeature(q, 'splitface', { faces: [{ name: 'f2.end', at: [20, 10, -10] }], tool: { kind: 'sketch' }, sketch: s2.id });
+    return q;
+  };
+  const tops = () => pc(() => window.partcraft.regen.faces.filter((f) => f.type === 'plane' && f.n[1] > 0.999 && Math.abs(f.at[1] - 10) < 1e-6).length);
+  const depth = () => pc(() => window.partcraft.undoDepth);
+  const seamIds = () => edgeIds((e, r) => e.faces.every((n) => r.faces.some((f) => f.name === n && f.type === 'plane' && f.n[1] > 0.999)));
+  const cornerIds = () => edgeIds((e, r) => e.faces.filter((n) => r.faces.some((f) => f.name === n && f.type === 'plane' && f.n[1] > 0.999)).length === 1);
+  /** Where edge i shows: points along it, the nearest pixel that picks it. */
+  const spot = (i) => pc((i) => {
+    const w = window.partcraft, v = w.view3d, r = v.canvas.getBoundingClientRect(), e = w.regen.edges[i];
+    const pts = e.type === 'line' ? [0.5, 0.3, 0.7, 0.85, 0.15, 0.95, 0.05].map((u) => e.a.map((x, k) => x + (e.b[k] - x) * u)) : [e.at];
+    for (const p of pts) {
+      const q = new v.camera.position.constructor(...p).project(v.camera);
+      const cx = r.left + ((q.x + 1) / 2) * r.width, cy = r.top + ((1 - q.y) / 2) * r.height;
+      for (let d = 0; d <= 6; d++) for (let dx = -d; dx <= d; dx++) for (let dy = -d; dy <= d; dy++) {
+        const hit = v.pickAt(cx + dx, cy + dy, { planes: false });
+        if (hit && hit.kind === 'edge' && hit.edge === i) return [cx + dx, cy + dy];
+      }
+    }
+    return null;
+  }, i);
+  const at = async (ids, o = {}) => { for (const i of ids) { const q = await spot(i); if (q) { await page.mouse.move(...q); await page.waitForTimeout(100); await page.mouse.click(q[0], q[1], o); await page.waitForTimeout(400); return i; } } return null; };
+  const settle = async () => { await h.built(); await page.waitForTimeout(250); };
+  await pc(() => window.partcraft.setWorkspace('design')); await page.waitForTimeout(300);
+  await load(split());
+  let seam = await seamIds();
+  ok((await tops()) === 2 && seam.length === 1, `the top is two faces with one seam (${await tops()}, ${seam.length})`);
+  const d0 = await depth(), n0 = await nf(), w0 = await vol();
+  const rc = await at(seam, { button: 'right' }); await page.waitForTimeout(400);
+  ok(rc !== null && (await page.$$('[data-edge-menu]')).length === 1, `a right click on the seam opens a menu (${rc}, workspace ${await pc(() => window.partcraft.workspace)})`);
+  await shot('mw1393-1-menu');
+  await page.locator('[data-edge-menu]').getByText('Remove edge', { exact: true }).click(); await settle();
+  ok((await tops()) === 1 && (await seamIds()).length === 0 && (await nf()) === n0 + 1 && h.nearRel(await vol(), w0, 1e-6), `Remove edge: one top face, ${await nf()} steps`);
+  ok(/Edges removed: 1\./.test(await h.statusText()), `"${await h.statusText()}"`);
+  await shot('mw1393-1-done');
+  await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await settle();
+  ok((await tops()) === 2 && (await depth()) === d0 && (await nf()) === n0, 'one Undo brings the seam back');
+
+  console.log('\n== 8. a corner edge is refused; the button in Properties');
+  let cid = await cornerIds();
+  const picked = await at(cid);
+  ok(picked !== null && (await page.$$('[data-props] [data-remove-edge]')).length === 1, 'the edge properties have Remove edge');
+  await page.click('[data-props] [data-remove-edge]'); await settle();
+  ok((await nf()) === n0 && (await depth()) === d0 && /is a corner/.test(await h.statusText()), `nothing changes: "${await h.statusText()}"`);
+  await shot('mw1393-2-corner');
+
+  console.log('\n== 9. a seam and a corner picked together');
+  await load(split());
+  seam = await seamIds(); cid = await cornerIds();
+  await at(seam);
+  await page.keyboard.down('Shift'); await at(cid); await page.keyboard.up('Shift');
+  ok((await pc(() => window.partcraft.multi.length)) === 2, 'two edges picked');
+  await page.click('[data-props] [data-remove-edge]'); await settle();
+  ok((await tops()) === 1 && /Edges removed: 1\. Edges refused: 1/.test(await h.statusText()), `the seam goes, one refused: "${await h.statusText()}"`);
+
+  console.log('\n== 10. an opened STEP file, a round wall in two halves; command first, then the edge');
+  const { splitHoleStep } = await import('./step-split-fixture.mjs');
+  await pc(() => window.partcraft.openText(JSON.stringify({ format: 'partcraft', version: 2, name: 'Part1', units: 'mm', resolution: 64, seq: 1, rollback: null, features: [] }), 'Part1.partcraft.json')); await settle();
+  fs.writeFileSync(path.join(h.OUT, 'mw1393-hole.step'), splitHoleStep({}));
+  await page.setInputFiles('[data-file]', path.join(h.OUT, 'mw1393-hole.step'));
+  await page.waitForSelector('.pc-dialog'); await page.click('.pc-dialog button[data-key="new"]');
+  await page.waitForFunction(() => window.partcraft.part.features.length === 1); await settle(); await page.waitForFunction(() => !!window.partcraft.regen?.faces);
+  const walls = () => pc(() => window.partcraft.regen.faces.filter((f) => f.type === 'cylinder').length);
+  const downIds = () => edgeIds((e, r) => e.type === 'line' && e.faces.every((n) => r.faces.some((f) => f.name === n && f.type === 'cylinder')));
+  const ne = () => pc(() => window.partcraft.regen.edges.length);
+  ok((await walls()) === 2 && (await downIds()).length === 2, `the hole wall is two halves with two seams (${await walls()}, ${(await downIds()).length})`);
+  const cmd = async () => { await page.click('.pc-tools [data-features-menu] summary'); await page.click('.pc-tools [data-features-menu] [data-cmd="removeedge"]'); await page.waitForTimeout(200); };
+  const s0 = await nf(), e0 = await ne();
+  await cmd();
+  ok(/click the edge to remove/.test(await h.statusText()), `the command waits: "${await h.statusText()}"`);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await at(await downIds());
+  ok((await nf()) === s0, 'Esc stops it: a click then only picks the edge');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await cmd();
+  const hit = await at(await downIds()); await settle();
+  ok(hit !== null && (await walls()) === 1 && (await downIds()).length === 0 && (await nf()) === s0 + 1, `one click on a seam: one round wall, edges ${e0} → ${await ne()}`);
+  ok(/Edges removed: 2\./.test(await h.statusText()), `both seams counted: "${await h.statusText()}"`);
+  await shot('mw1393-4-step');
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
 } catch (err) { await h.failed(err); }
 await h.finish();

@@ -1,9 +1,9 @@
 ---
-title: SVG drawings, airfoils and formula curves
-summary: Bring an SVG drawing in as sketch curves, draw a NACA four-digit airfoil or one from a coordinate file you have, and draw a curve from a formula x(t), y(t) that you can change later.
+title: SVG drawings, STEP curves, airfoils and formula curves
+summary: Bring an SVG drawing, a PDF page, an EPS drawing or the curves of a STEP file in as sketch curves, draw a NACA four-digit airfoil or one from a coordinate file you have, and draw a curve from a formula x(t), y(t) that you can change later.
 section: tasks
 order: 17
-keywords: airfoil, aerofoil, wing section, naca, naca 0012, naca 2412, four digit, selig, lednicer, dat file, coordinates, chord, formula, equation, parametric curve, x(t), y(t), function curve, math curve, sine wave, spiral, cycloid, involute, ellipse formula, svg, svg file, import svg, insert svg, vector drawing, logo, inkscape, illustrator, path, bezier, outline from svg
+keywords: pdf, import pdf, pdf page, insert pdf, eps, epsf, postscript, encapsulated postscript, drawing scale, step curves, stp, wireframe, geometric curve set, import curves, airfoil, aerofoil, wing section, naca, naca 0012, naca 2412, four digit, selig, lednicer, dat file, coordinates, chord, formula, equation, parametric curve, x(t), y(t), function curve, math curve, sine wave, spiral, cycloid, involute, ellipse formula, svg, svg file, import svg, insert svg, vector drawing, logo, inkscape, illustrator, path, bezier, outline from svg
 ---
 
 These tools are under {{ui:More}} at the end of the sketch tools (in the Feature tree style's ribbon: {{ui:More}} in the Draw panel). The airfoil and formula tools each make one fit spline that passes exactly through the points it computes, so it builds like any spline you draw: a closed one is a profile for {{ui:Extrude}}, {{ui:Cut}} and the other features. On the Exact Solids add-on a spline profile is built on the mesh kernel, as for other splines (see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves)).
@@ -12,7 +12,7 @@ A photo or a scanned drawing is not brought in as curves; keep it in view and dr
 
 ## An SVG drawing
 
-1. Choose {{ui:SVG drawing}} and pick the `.svg` file. The status line says how many curves the file has and its size in mm, as the file sizes it.
+1. Choose {{ui:SVG, PDF, EPS or STEP curves}} and pick the `.svg` file. The status line says how many curves the file has and its size in mm, as the file sizes it.
 2. The drawing's outline now follows the pointer at that size, with its lower-left corner at the pointer (it snaps to the origin, points and curves as other tools do). Before you click you can change it:
    - type a width and press **Enter** (the height follows, so the drawing keeps its shape);
    - **R** turns it 90° counter-clockwise, **Shift+R** clockwise; **A** asks for any angle, counter-clockwise from the file's own;
@@ -31,6 +31,42 @@ Sizes: a file whose root gives a width and height in mm, cm, inches or points wi
 **Strokes as outlines**: by default a stroked line or shape comes in as its centre line. Press **O** while placing and every element with a stroke width above zero comes in as the closed outline of that width instead: butt, round or square ends and miter, round or bevel corners are followed, a closed shape gives an outer and an inner loop, and a shape that also has a fill keeps its fill outline too. A curved centre line is cut into short straight pieces for the outline (within 0.2 % of the half width). Where a bend is tighter than half the width the outline would fold over itself: that element keeps its centre line and the status line counts it. Dashes are not applied. A file over 20 MB or with more than 50,000 curves is refused.
 
 The pieces have no relations between them except their shared ends. To make them editable with dimensions, use {{ui:Add missing relations}} (see [Move, rotate, scale, split and check a sketch](topic:sketch-edit)). Lines and arcs build on the mesh kernel and in Exact Solids like drawn ones; splines build as other splines do.
+
+## PDF and EPS
+
+The same {{ui:SVG, PDF, EPS or STEP curves}} tool takes a `.pdf`, `.eps` or `.epsf` file and brings in the line work of one page as exact curves. This is in the lab build.
+
+1. Choose the tool and pick the file.
+2. A PDF with several pages asks for the page first: type the number in the {{ui:Page}} box (the number of pages and that page's size in mm stand beside it) and press **Enter**, or click {{ui:Bring in}}.
+3. The outline follows the pointer, as for an SVG. Two boxes stand over the sketch: {{ui:Width in mm}} and {{ui:Scale}}. Type either one and the other follows. **R**, **H**, **V** and **A** turn and mirror as for an SVG, and typing a digit in the sketch goes to the width box.
+4. Click to place the lower-left corner of what is drawn. One {{ui:Undo}} takes it all out. **Esc** leaves without adding anything.
+
+**True size and scale.** At 1:1 the curves have the size they have on the printed page (PDF and EPS measure in points, 1/72 inch). For a drawing made to scale, type the drawing's scale: at **1:50** a 40 mm line on paper is 2000 mm in the sketch.
+
+**What comes in.** Straight pieces become lines. Curves become control splines of degree 3 on the file's own control points; both formats draw a circle as four such curves, so a circle arrives as four splines that are the file's curves exactly, not as a sketch circle. Closed outlines share their points, so they are profiles for {{ui:Extrude}}. A curve that ends in nothing keeps the profile open: delete it, or join it, before you extrude. A shape that is filled and stroked comes in once. A shape that is only filled gives its outline.
+
+**What is left out** is counted in the status line by kind: text, pictures, shaded fills, clipping (the curves come in uncut) and a white rectangle that only paints the page. In an EPS file, shaded fills are counted with the pictures. Line widths, dashes and colors are not kept.
+
+**Refused:** a PDF protected with a password; a file that is none of the accepted kinds; a page that draws more than 20,000 curves; a page number the file does not have; a file over 20 MB. A page with nothing that can become a curve adds nothing.
+
+**Not built:** text as outlines, pictures, choosing layers of a PDF, and PostScript files of several pages (only EPS, one drawing). An EPS file is read by the app's own small interpreter; a file that draws in unusual ways may come in incomplete.
+
+## The curves of a STEP file
+
+The same {{ui:SVG, PDF, EPS or STEP curves}} tool takes a `.step` or `.stp` file that holds **loose curves**: an outline or construction lines written on their own (a geometric curve set or a wireframe), not the edges of a solid. They come in exact: lines as lines, circles and arcs as sketch circles and arcs, a spline as a control spline on the file's own control points, degree and weights, and an ellipse as an SVG ellipse does (pieces of at most 90° that are the ellipse exactly). Ends that meet are joined, and the status line says how many closed loops there are. A file in inches or other units comes in at its true size.
+
+- The curves are laid flat from the plane they lie in. A plane parallel to the file's XY keeps the file's X and Y; a tilted or upright plane is seen from one side, and it may arrive turned in the sketch (**R** and **A** turn it). Sizes do not change.
+- If the curves lie in more than one plane, the plane with the most curves comes in and the status line counts the curves left out.
+- The outline follows the pointer as for a drawing, but it goes by **the start of the first curve**, not by the lower-left corner: click where that point belongs (`#0, 0` puts it on the origin). One {{ui:Undo}} takes the curves out again.
+- A file with solids and no loose curves is refused: open or import it as a solid instead (see [Open a STEP file and build on it](topic:import-step)).
+
+To insert them, in an open sketch:
+
+1. Choose {{ui:SVG, PDF, EPS or STEP curves}} and pick the `.step` or `.stp` file. The status line gives the number of curves, their size in mm and anything left out.
+2. Move the pointer to place the outline. Type a width and press **Enter** to scale it, press **R** or **A** to turn it, **H** or **V** to mirror it.
+3. Click to put the curves in the sketch.
+
+This is in the lab build. The limits: a file of up to 300 MB and 50,000 curves. Curves placed by an assembly structure are read where the file stores them. A kind of curve that is not read is skipped and named. The tests used small files written by hand; files saved by other programs, very large files, touch screens and the Studio windows have not been tried.
 
 ## A NACA four-digit airfoil
 

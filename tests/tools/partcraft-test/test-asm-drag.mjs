@@ -315,6 +315,16 @@ export async function runAsmDragTests({ ok, section, M = null }) {
     ok(D.solveDragOnly(g.asm, g.builds, { inst: g.ic.id, local: [0, 0, 0], target: [1, 2, 3] }).error === 'held', 'a part grouped with the grounded one does not move');
   }
 
+  section('what a drag moves, kept with the assembly (MW.1387)');
+  {
+    const a = arm([40, 30]);
+    const read = (v) => { const j = JSON.parse(A.toJSON(a.asm)); if (v !== undefined) j.dragMoves = v; return A.readAssembly(j); };
+    ok(A.DRAG_MOVES.every((v) => read(v).dragMoves === v), 'follow, only and none are read');
+    ok(['', 'NONE', 'all', 3, true, null, ['none']].every((v) => !('dragMoves' in read(v))), 'any other value is dropped');
+    ok(!('dragMoves' in read(undefined)), 'no key without one');
+    ok(read('none').version === read(undefined).version && JSON.parse(A.toJSON(read('none'))).dragMoves === 'none', 'no newer file version; saved again as read');
+  }
+
   section('drag solve: time on a twelve-joint chain');
   {
     const a = arm(new Array(12).fill(12), 3);

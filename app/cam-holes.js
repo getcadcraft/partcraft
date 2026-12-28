@@ -7,13 +7,13 @@
  * coarse and fine sizes by the usual rule, major diameter less one pitch (holeThread does the same).
  */
 import { THREAD_TABLES, sizeLabel } from './threads.js';
-import { ISO_COARSE } from './design-features.js';
+import { ISO_COARSE, holeThread } from './design-features.js';
 import * as O from './cam-offset.js';
 
 export const TAP_TOL = 0.1;   // mm: how near a hole must be to a tap drill to be listed with its thread
 /** Is a hole of diameter d in [lo, hi]? 0 leaves that end open (1 µm of slack: the diameters come from the exact model). */
 export const inDiameterRange = (d, lo, hi) => d >= lo - 1e-3 && (!(hi > 0) || d <= hi + 1e-3);
-const FORMS = ['iso', 'unc', 'unf', 'bsw'];
+const FORMS = ['iso', 'unc', 'unf', 'bsw', 'rp'];
 const INCH_WORD = { unc: 'UNC', unf: 'UNF', bsw: 'BSW' };   // i18n-ignore: thread family names
 
 /** Every thread size with the drill it is tapped from → [{name, drill}]. */
@@ -21,7 +21,7 @@ export function tapDrills() {
   const out = [];
   for (const form of FORMS) {
     for (const [size, [d, p]] of Object.entries(THREAD_TABLES[form] || {})) {
-      const drill = form === 'iso' && ISO_COARSE[size] ? ISO_COARSE[size][2] : d - p;
+      const drill = form === 'iso' && ISO_COARSE[size] ? ISO_COARSE[size][2] : form === 'rp' ? holeThread(size)[2] : d - p;
       const label = sizeLabel(form, size), word = INCH_WORD[form];
       out.push({ name: word && !label.includes(word) ? `${label} ${word}` : label, drill });
     }

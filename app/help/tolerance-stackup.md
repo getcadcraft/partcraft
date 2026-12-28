@@ -3,7 +3,7 @@ title: Tolerance stack-ups
 summary: Pick a chain of faces through the parts of an assembly and see how much the gap at its end can vary, worst case and RSS, with the dimensions that matter most ranked first.
 section: tasks
 order: 72
-keywords: drawing dimension tie, follows the drawing, accept changes, tolerance stack-up, stackup, tolerance analysis, tolerance chain, dimension chain, loop, gap, clearance, worst case, rss, root sum square, statistical tolerancing, contributors, sensitivity, gd&t, general tolerance, iso 2768
+keywords: turn, angle, bent chain, guaranteed range, swing, end position, effect, share, drawing dimension tie, follows the drawing, accept changes, tolerance stack-up, stackup, tolerance analysis, tolerance chain, dimension chain, loop, gap, clearance, worst case, rss, root sum square, statistical tolerancing, contributors, sensitivity, gd&t, general tolerance, iso 2768
 ---
 
 A **stack-up** adds up the dimensions along a chain through several parts to see how much a result — usually a gap — can vary when each part is made anywhere inside its tolerances.
@@ -48,6 +48,29 @@ A link on a part (made by two picks on the same part) can follow a dimension on 
 
 {{ui:Save CSV}} writes the links, their shares and the results. The stack-ups are saved in the assembly file, and every change is one step for {{key:Mod+Z}}.
 
+## Chains in several directions
+
+Choose {{ui:X and Y (a 2-D chain)}} or {{ui:X, Y and Z (a 3-D chain)}} before picking and each link keeps its own direction. The results are then given along each of those directions and along the nominal gap. The **Direction / axis** fields show each link's direction as X, Y and Z: type new numbers, or press {{ui:Face}} and click a face to take its normal. A **Swing** of ± degrees turns one link about its start; it moves only that link.
+
+## Turns that carry on down the chain
+
+{{ui:Add turn}} puts a turn into the chain: everything **after** it is turned about the turn's axis, at the point the chain has reached. Type the angle in the Nominal column (degrees), its limits under Upper and Lower, and the axis as X, Y and Z (or press {{ui:Face}} and click a face). The directions of the links and turns after it are given **before** the turn. If a picked chain already runs round the bend as it stands in the model, give the turn an angle of 0 and only its tolerance.
+
+For example: 100 mm ±0.1 along X, a turn of 90° ±0.5° about Z, then 200 mm ±0.1. The end is at (100, 200, 0) mm, and along X the guaranteed range is ±1.85 mm: 0.1 from the first link and about 1.75 from the turn swinging the 200 mm link.
+
+A chain with a turn shows:
+
+- **End position**: where the chain ends with every value nominal.
+- **Guaranteed range**: no set of values inside the tolerances takes the result outside it, including a largest value that falls part way through an angle's range. The range may be a little wider than the true one; **bound slack** says by how much at most, and {{ui:Bound margin (%)}} (1 % unless you type another) sets how tight to make it. A very long chain with many turns may stop before reaching the margin: the range is still guaranteed, and the slack shown is the one reached.
+- **RSS (first order)**: each input taken as three standard deviations, through its effect at the middle of the tolerances.
+- For every input, its **effect** on each result (millimeters per millimeter, or per degree) and its **share** of the spread. The shares of one result add up to 100 %.
+
+Against limits, the guaranteed range says **Always inside**, **Can fall outside**, or **Not proved inside** when only the slack crosses the limit (make the margin smaller).
+
+"Gap" is measured along the direction of the nominal gap, not as the true distance between its two ends.
+
+An assistant can list the stack-ups and read their results; it cannot change them. A file with a turn in a stack-up needs this PartCraft or newer.
+
 :::note
-A stack-up is one direction. It does not follow angles or turns along the chain, and it does not read size tolerances from the sketches: give those as typed tolerances or through the title block.
+Stack-ups do not read angular drawing dimensions (type a turn's angle and limits) or size tolerances from sketches: give those as typed tolerances or through the title block.
 :::
