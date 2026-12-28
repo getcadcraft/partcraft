@@ -1,0 +1,65 @@
+--- a/source/SMLib/src/SmProtoTopology.cpp	2026-12-25 19:22:41.982467978 +0000
++++ b/source/SMLib/src/SmProtoTopology.cpp	2026-12-25 19:25:43.729596615 +0000
+@@ -6014,16 +6014,16 @@
+           // If there is no Edge connecting the two Vertices, then Glue them.
+           // If there is a connecting Edge, then if that Edge is too short, Squeeze it.
+           SmVertex *pBrep1Vtx1 = pVD1->GetFinalVertex( 1) ;
+-            if(pBrep1Vtx1== NULL  ||  sDeletedVertices1.IsIn( pBrep1Vtx1 ) )
++            if(pBrep1Vtx1== NULL  ||  sDeletedVertices1.IsIn( pBrep1Vtx1 ) || sDeletedVertices2.IsIn( pBrep1Vtx1 ) )
+             { continue; }
+           SmVertex *pBrep1Vtx2 = pVD2->GetFinalVertex( 1) ;
+-            if(pBrep1Vtx2== NULL  ||  sDeletedVertices1.IsIn( pBrep1Vtx2 ) )
++            if(pBrep1Vtx2== NULL  ||  sDeletedVertices1.IsIn( pBrep1Vtx2 ) || sDeletedVertices2.IsIn( pBrep1Vtx2 ) )
+             { continue; }
+           SmVertex *pBrep2Vtx1 = pVD1->GetFinalVertex( 2) ;
+-            if(pBrep2Vtx1== NULL  ||  sDeletedVertices2.IsIn( pBrep2Vtx1 ) )
++            if(pBrep2Vtx1== NULL  ||  sDeletedVertices1.IsIn( pBrep2Vtx1 ) || sDeletedVertices2.IsIn( pBrep2Vtx1 ) )
+             { continue; }
+           SmVertex *pBrep2Vtx2 = pVD2->GetFinalVertex( 2) ;
+-            if(pBrep2Vtx2== NULL  ||  sDeletedVertices2.IsIn( pBrep2Vtx2 ) )
++            if(pBrep2Vtx2== NULL  ||  sDeletedVertices1.IsIn( pBrep2Vtx2 ) || sDeletedVertices2.IsIn( pBrep2Vtx2 ) )
+             { continue; }
+ 
+           double dDist1 = SM_BIG_DOUBLE, dDist2 = SM_BIG_DOUBLE;
+@@ -6087,6 +6087,9 @@
+           {
+               for(kk=0;kk<lNumEdges1;kk++)
+               {
++                  // Modified by CadCraft: the first edge that glued or squeezed has deleted the second vertex; a further edge between the
++                  // same two (walls that meet) would glue the deleted vertex again (use after free)
++                  if(sDeletedVertices1[jj] != NULL) { break; }
+                   SmEdge *pE1 = sBrep1Edges[kk];
+                   double dLen1 = pE1->GetCurve()->ApproximateLength( pE1->GetInterval(), 5) ;
+                   if(dLen1 < sXSectTol1 )
+@@ -6163,7 +6166,9 @@
+ 
+           // Repeat for Brep 2.
+ 
+-          if(dDist2 > sXSectTol2 )
++          if(dDist2 > sXSectTol2  // Modified by CadCraft: or a vertex the first Brep's glue has just deleted (both sides can be one Brep)
++             || sDeletedVertices1.IsIn( pBrep2Vtx1 ) || sDeletedVertices1.IsIn( pBrep2Vtx2 )
++             )
+           {}
+           else if(lNumEdges2 == 0 )
+           {
+@@ -6179,6 +6184,9 @@
+           {
+               for(kk=0;kk<lNumEdges2;kk++)
+               {
++                  // Modified by CadCraft: the first edge that glued or squeezed has deleted the second vertex; a further edge between the
++                  // same two (walls that meet) would glue the deleted vertex again (use after free)
++                  if(sDeletedVertices2[jj] != NULL) { break; }
+                   SmEdge *pE2 = sBrep2Edges[kk];
+                   double dLen2 = pE2->GetCurve()->ApproximateLength( pE2->GetInterval(), 5) ;
+                   if(dLen2 < sXSectTol2 )
+@@ -6283,7 +6291,9 @@
+               {
+                   SmVertexDefinition *pThisVD = rVtxDefs[mm];
+ 
+-                  if(sDeletedVertices1.IsIn( pThisVD->GetFinalVertex( 1 ) )
++                  // Modified by CadCraft: a definition may name a deleted vertex on either side
++                  if(sDeletedVertices1.IsIn( pThisVD->GetFinalVertex( 1 ) ) || sDeletedVertices2.IsIn( pThisVD->GetFinalVertex( 1 ) )
++                    || sDeletedVertices1.IsIn( pThisVD->GetFinalVertex( 2 ) )
+                     || sDeletedVertices2.IsIn( pThisVD->GetFinalVertex( 2 ) ) )
+                   {
+                       // No, this shrinks the array that we're working on (by reference):

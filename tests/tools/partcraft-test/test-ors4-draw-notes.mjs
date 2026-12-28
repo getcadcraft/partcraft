@@ -64,6 +64,11 @@ export async function runDrawNoteTests({ ok, section, M = null }) {
     const it = sh.items.find((q) => q.id === L);
     const a = sh.maps.front.toSheet(100, 20);
     ok(it && near(it.anchor[0], a[0]) && near(it.anchor[1], a[1]), 'a leader note points at its view point');
+    { // MW.1725: a leader with no head of its own ends as the drawing says
+      const { composeItems } = await import(DEV + 'drawing-items-draw.js'), m = { toSheet: (x, y) => [x, y], s: 1 };
+      const run = (extra, head) => composeItems({ items: [{ id: 'a9', kind: 'leader', view: 'front', at: [0, 0], off: [20, 12], s: 'x', h: 3.5, ...(head ? { head } : {}) }], ...extra }, { maps: { front: m }, sheetId: 's1', sheetOfRef: () => 's1', sheetOfView: () => 's1', paper: [420, 297] });
+      ok(run({}).fills[0].pts.length === 3 && run({ leaderEnd: 'dot' }).fills[0].pts.length === 12 && run({ leaderEnd: 'dot' }, 'arrow').fills[0].pts.length === 3, 'MW.1725: the drawing\'s leader end, unless the note has its own');
+    }
     DM.setLayout(d, 'front', { at: [120, 90] });
     const moved = compose(d).items.find((q) => q.id === L);
     ok(!near(moved.anchor[0], a[0]) && near(moved.box[0] - moved.anchor[0], it.box[0] - it.anchor[0]), 'moving the view takes the leader note with it');
@@ -129,6 +134,8 @@ export async function runDrawNoteTests({ ok, section, M = null }) {
     ok(g.texts.map((q) => q.text).join(' ').includes('6') && g.texts.some((q) => q.text === '50-100') && g.texts.some((q) => q.text === 'GMAW') && g.box[2] > g.box[0], 'size, length and tail note are drawn');
     const below = g.strokes[0].segs.some((s) => s[1] < 100 + w.off[1] - 3), above = g.strokes[0].segs.some((s) => s[3] > 100 + w.off[1] + 3);
     ok(below && above, 'the arrow side is drawn below the reference line, the other side above');
+    const aws = G.annotationGeometry(w, [100, 100], { weld: 'aws' });
+    ok(JSON.stringify(aws.strokes) === JSON.stringify(g.strokes), 'MW.1605: under AWS the sides stay where they were');
     ok(G.validate({ ...w, arrow: null, other: null }) !== null && G.validate({ ...w, arrow: { type: 'zig', size: '', length: '' } }) !== null, 'no side, or an unknown weld type, is refused');
     const f = G.newAnnotation('finish', { id: 'g2' }); Object.assign(f, { param: 'Rz', lay: 'cross', allowance: 2 });
     const fg = G.annotationGeometry(f, [50, 50]);
@@ -409,6 +416,45 @@ export async function runDrawNoteTests({ ok, section, M = null }) {
     ok(words.includes('150 long / 150 / Coded / {prop:none}'), 'an own border takes prop: and param: codes');
     const asmLike = D.drawingValues({ name: 'A', date, scale: '1:1', sheet: '1', size: 'A3', material: '', revision: '', mass: '1 g', model: null });
     ok(asmLike.fill('{mass} {prop:Cut size} {volume}', true) === '1 g \\{prop:Cut size\\} \\{volume\\}', 'an assembly drawing: title values and mass only');
+  }
+
+  section('MW.1282 italic notes, and bold and italic kept in DXF and DWG');
+  {
+    const { sheetDxf } = await imp('drawing-dxf.js'), { sheetDwg, sheetDwgModel } = await imp('drawing-dwg.js'), { sheetSvg } = await imp('drawing-svg.js');
+    const CC = path.join(REPO, 'public_html/assets/apps/cadcraft/dev/');
+    const { readDxf } = await import(CC + 'dxf.js'), { readDwg } = await import(CC + 'dwg/read.js'), { importDwg } = await import(CC + 'dwg-import.js');
+    const d = base();
+    const id = I.addItem(d, { kind: 'note', sheet: 's1', at: [200, 200], s: 'Break all edges', h: 3.5 });
+    const upright = compose(d), upDxf = sheetDxf(upright), upPdf = Buffer.from((await D.toPdf(upright)).bytes).toString('latin1');
+    ok(!('italic' in I.itemById(d, id)) && upright.texts.every((q) => !q.italic && !q.styled) && !/MTEXT|PartCraft (Bold|Italic)/.test(upDxf) && !/Oblique|\/F3 /.test(upPdf), 'a note without italic or bold is written as before');
+    I.itemById(d, id).italic = true;
+    const it = compose(d), q = it.texts.find((t) => t.text === 'Break all edges');
+    ok(q.italic === true && !q.bold, 'an italic note\'s words say italic');
+    ok(/font-style="italic"[^>]*>Break all edges|Break all edges/.test(sheetSvg(it)) && sheetSvg(it).includes('font-style="italic"'), 'the SVG says italic');
+    const pdf = Buffer.from((await D.toPdf({ ...it, texts: [q] })).bytes).toString('latin1');
+    ok(pdf.includes('/BaseFont /Helvetica-Oblique') && pdf.includes('/BaseFont /Helvetica-BoldOblique') && /\/F3 8 0 R/.test(pdf), 'the PDF carries the two slanted faces');
+    I.itemById(d, id).bold = true;
+    ok(compose(d).texts.some((t) => t.text === 'Break all edges' && t.bold && t.italic), 'bold italic');
+    const runs = ID.textLines('Plain \\fArial|b0|i1;slanted\\fArial|b0|i0; plain', 3.5)[0].runs.map((r) => [r.s.trim(), !!r.italic]);
+    ok(JSON.stringify(runs) === JSON.stringify([['Plain', false], ['slanted', true], ['plain', false]]), 'only the middle word is italic: ' + JSON.stringify(runs));
+    I.itemById(d, id).s = 'Plain \\fArial|b0|i1;slanted\\fArial|b0|i0; plain';
+    delete I.itemById(d, id).italic; delete I.itemById(d, id).bold;
+    const mix = compose(d).texts.filter((t) => /^(Plain|slanted|plain)/.test(t.text));
+    ok(mix.length === 3 && mix[2].text === 'plain' && mix[2].x > mix[1].x + ID.textWidth('slanted', 3.5), 'the space after the slanted word is kept as a place: ' + JSON.stringify(mix.map((t) => [t.text, t.x])));
+    for (const [bold, italic, style] of [[true, false, 'PartCraft Bold'], [false, true, 'PartCraft Italic'], [true, true, 'PartCraft Bold Italic']]) {
+      const n = I.itemById(d, id);
+      delete n.bold; delete n.italic;
+      if (bold) n.bold = true;
+      if (italic) n.italic = true;
+      n.s = 'Edges {a}';
+      const sh = compose(d), model = sheetDwgModel(sh);
+      ok(model.tables.styles.map((x) => x.name).join() === 'PartCraft,' + style, 'only the style used is written: ' + style);
+      const dxf = readDxf(sheetDxf(sh)), dwg = importDwg(readDwg(sheetDwg(sh)));
+      for (const [kind, ents] of [['DXF', dxf.entities], ['DWG', dwg.entities]]) {
+        const e = ents.find((x) => x.type === 'text' && x.s === 'Edges {a}');
+        ok(e?.mt === `\\fArial|b${bold ? 1 : 0}|i${italic ? 1 : 0};Edges \\{a\\}` && Math.abs(e.x - 200) < 1e-6 && e.va === 'top' && e.y < 200 && e.y > 199, `${kind} opens in the 2D app as ${style}: ${e?.s} ${e?.mt} y=${e?.y}`);
+      }
+    }
   }
 
   void EX;

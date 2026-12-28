@@ -5,9 +5,11 @@
  *
  *   openPackage(ctx) → Promise, resolved when the window closes
  *       ctx = { ST, el, root, status, download, fileBase, built, asmBuilt, exact, exitSketch, endPick, exportStep }
+ * The window has two choices: everything (package.js), or the files for a machining quote (0.16 MW.1788, quote-pack-ui.js).
  */
 import * as P from './part.js';
 import * as A from './assembly.js';
+import { exportCopies } from './asm-out.js';   // MW.1479
 import * as PK from './package.js';
 import { sourceHash } from './asm-sub.js';
 import { exportRegen } from './bodies.js';
@@ -15,6 +17,7 @@ import { t } from './i18n.js';
 import { stepFaceted } from './export.js';   // MW.782
 import { inStepUnit } from './step-unit.js';   // MW.1740
 import { assemblyMesh } from './asm-drawing.js';
+import { quoteSection } from './quote-pack-ui.js';   // MW.1788
 
 const frame = () => new Promise((done) => setTimeout(done, 0));
 const baseName = (p) => String(p).split(/[\\/]/).pop();
@@ -77,15 +80,17 @@ export async function openPackage(ctx) {
         return inStepUnit(text, part);   // MW.1740: a sink's text is in millimeters; the file in the package is in the part's unit
       }
       const p = asm.parts[pid];
-      if (exact) return inStepUnit((await exact.call('step', { part: p.part, schema: 'AP242' })).text, P.readPart(p.part));
       const regen = ST.asmBuilds.get(pid), own = P.readPart(p.part);
+      const F = await import('./step-face-names.js'), on = F.facePref.get().names && regen?.mesh;   // MW.1378
+      if (exact) { const { text } = await exact.call('step', { part: p.part, schema: 'AP242' }); return inStepUnit(on ? F.nameByPlace(text, regen, F.faceNames(own, regen).labels).text : text, own); }   // MW.1740
       const { stepExact } = await import('./step-exact.js');
-      return inStepUnit(stepExact(exportRegen(own, regen), p.name || 'part', { segments: own.resolution || 64 }).text, own);
+      const shown = exportRegen(own, regen);
+      return inStepUnit(stepExact(shown, p.name || 'part', { segments: own.resolution || 64, faceNames: on ? F.faceNames(own, shown).labels : null }).text, own);   // MW.1740
     },
     split: isAsm && asm.cuts?.length ? (a, builds) => ST.cuts.split(a, builds, ST.asmPlace.world) : null,   // MW.782
     // MW.782: with assembly cuts the whole STEP is written from the facets, so the cuts are in it
-    asmStep: isAsm && asm.cuts?.length ? async () => inStepUnit(stepFaceted(null, asm.name, { solids: asm.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: ST.asmPlace.world.get(i.id) }]) })) }).text, asm)
-      : isAsm && exact ? async () => inStepUnit((await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: asm.instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text, asm) : null,
+    asmStep: isAsm && asm.cuts?.length ? async () => inStepUnit(stepFaceted(null, asm.name, { solids: exportCopies(asm).instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)).mesh, matrix: ST.asmPlace.world.get(i.id) }]) })) }).text, asm)
+      : isAsm && exact ? async () => inStepUnit((await exact.call('asmStep', { name: asm.name, schema: 'AP242', items: exportCopies(asm).instances.map((i) => ({ part: asm.parts[i.part].part, matrix: ST.asmPlace.world.get(i.id) })) })).text, asm) : null,
     exactViews: exact ? (p, drawing) => exact.call('drawing', { part: p, drawing }) : null,
     flat: exact ? (p) => exact.call('sheetFlat', { part: p }) : null,
   };
@@ -150,12 +155,24 @@ function showWindow(ctx, { doc, env, list, base, el, status, download }) {
   const progress = el('p', { className: 'pc-muted', role: 'status', dataset: { packageProgress: '' } });
   const cancel = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { key: 'cancel' } }, t('app.btn.cancel'));
   const save = el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc is-primary', dataset: { key: 'save' } }, t('mw224.save'));
+  // MW.1788: "Everything" (the package as before) or "For a machining quote"
+  const choice = el('select', { className: 'pc-input', id: 'pc-pkg-choice', dataset: { packageChoice: '' } },
+    el('option', { value: 'all' }, t('quote.choice.all')), el('option', { value: 'quote' }, t('quote.choice.quote')));
+  const everything = el('div', { dataset: { packageEverything: '' } }, el('p', { className: 'pc-muted' }, t('mw224.lead')), ...sections);
+  const isQuote = () => choice.value === 'quote';
+  let ownName = false;
+  name.addEventListener('input', () => { ownName = true; });
+  const quote = quoteSection({ doc, env, el, onState: () => {
+    if (!isQuote() || saving) return;
+    save.disabled = quote.blocked();
+    if (!ownName) name.value = quote.defaultName();
+  } });
   const dlg = el('dialog', { className: 'pc-dialog pc-dialog-wide pc-pkg', 'aria-labelledby': 'pc-pkg-title', dataset: { package: '' } },
     el('div', { className: 'pc-dialog-head' }, el('h2', { className: 'pc-h', id: 'pc-pkg-title' }, t('mw224.title'))),
     el('div', { className: 'pc-dialog-text' },
-      el('p', { className: 'pc-muted' }, t('mw224.lead')),
+      el('label', { htmlFor: 'pc-pkg-choice' }, t('quote.choice')), choice,
       el('label', { htmlFor: 'pc-pkg-name' }, t('mw224.name')), name,
-      ...sections),
+      everything, quote.node),
     el('div', { className: 'pc-pkg-foot' }, total, progress),
     el('div', { className: 'pc-dialog-foot' }, cancel, save));
 
@@ -188,7 +205,7 @@ function showWindow(ctx, { doc, env, list, base, el, status, download }) {
     running = (async () => {
       for (;;) {
         await frame();
-        if (closed || saving) break;
+        if (closed || saving || isQuote()) break;
         const keys = chosen(), e = list.entries.find((x) => keys.has(x.key) && !cache.has(x.key) && !failed.has(x.key));
         if (!e) break;
         try { await PK.entryBytes(e, env, cache); } catch (err) { failed.set(e.key, err?.message || String(err)); }
@@ -199,6 +216,14 @@ function showWindow(ctx, { doc, env, list, base, el, status, download }) {
   }
 
   dlg.addEventListener('change', (ev) => {
+    if (ev.target === choice) {
+      const q = isQuote();
+      everything.hidden = q; quote.node.hidden = !q; total.hidden = q;
+      save.disabled = q;
+      if (!ownName) name.value = q ? quote.defaultName() : base + '-package.zip';
+      if (q) { quote.start(); return; }
+    }
+    if (isQuote()) return;
     if (ev.target === drawingsBox) for (const d of drawingChecks) d.box.checked = drawingsBox.checked;
     else if (drawingsBox && drawingChecks.some((d) => d.box === ev.target)) {
       const on = drawingChecks.filter((d) => d.box.checked).length;
@@ -212,18 +237,19 @@ function showWindow(ctx, { doc, env, list, base, el, status, download }) {
   cancel.addEventListener('click', () => dlg.close());
   save.addEventListener('click', async () => {
     saving = true;
-    for (const f of dlg.querySelectorAll('input, button')) if (f !== cancel) f.disabled = true;
+    for (const f of dlg.querySelectorAll('input, button, select')) if (f !== cancel) f.disabled = true;
     try {
       await running;
-      const out = await PK.buildPackage(doc, { keys: chosen(), name: name.value, date: new Date(), version: document.querySelector('[data-about-version]')?.textContent?.trim() || '' }, env, {
-        list, cache, signal: abort.signal,
-        onProgress: async (n, of_, path) => { progress.textContent = t('mw224.progress', { n, total: of_, path }); await frame(); },
-      });
+      const version = document.querySelector('[data-about-version]')?.textContent?.trim() || '';
+      const onProgress = async (n, of_, path) => { progress.textContent = t('mw224.progress', { n, total: of_, path }); await frame(); };
+      const out = isQuote()
+        ? await quote.save({ name: name.value, version, onProgress, signal: abort.signal })
+        : await PK.buildPackage(doc, { keys: chosen(), name: name.value, date: new Date(), version }, env, { list, cache, signal: abort.signal, onProgress });
       if (closed) return;
       download(out.zip, out.name, 'application/zip');
       saved = true;
       dlg.close();
-      status(t('mw224.done', { file: out.name, n: out.files.length }) + (out.missing.length ? ' ' + t('mw224.done_missing', { n: out.missing.length }) : ''), true);
+      status(t('mw224.done', { file: out.name, n: out.files.length }) + (out.missing.length ? ' ' + t(isQuote() ? 'quote.done_missing' : 'mw224.done_missing', { n: out.missing.length }) : ''), true);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       progress.textContent = t('mw224.failed', { error: err?.message || String(err) });

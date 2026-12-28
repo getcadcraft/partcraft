@@ -20,6 +20,8 @@ const vol = () => pc(async () => { await window.partcraft.built(); return window
 const typeName = async (name) => { await page.fill('dialog[data-restore-name] , dialog:has([data-restore-name]) [data-restore-name]', name).catch(async () => { await page.fill('[data-restore-name]', name); }); await page.click('dialog:has([data-restore-name]) button[data-key="ok"]'); };
 
 try {
+  // 0.16 MW.1375: --diff runs only section 12 (compare and bring back one value)
+  if (!process.argv.includes('--diff')) {
   console.log('\n== 1. a part, point A, a fillet and a hole, point B');
   await pc(async () => {
     const { P, S } = window.partcraft;
@@ -373,6 +375,202 @@ try {
   ok((await points()).length === 1, 'deleted by keyboard only');
   ok(await pc(() => !!document.activeElement?.matches('[data-restore-tick-all]')), 'the focus goes to the head box');
   await page.click('[data-restore-close]');
+
+  }
+
+  console.log('\n== 12. 0.16 MW.1375: compare a restore point with now, with another, and bring back one thing');
+  await h.open('/lab/partcraft');
+  await pc(async () => {
+    const { P, S } = window.partcraft;
+    const part = P.newPart('Plate');
+    const sk = S.newSketch(); const r = S.addRect(sk, [0, 0], [60, 40]);
+    S.addConstraint(sk, 'fix', [sk.entities.find((e) => e.type === 'point').id]);
+    S.addConstraint(sk, 'distance', [r.lines[0]], 60);
+    const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    const ex = P.addFeature(part, 'extrude', { sketch: s1.id, op: 'add', end: 'blind', depth: 20 });
+    const hk = S.newSketch(); S.addPoint(hk, 30, 20);
+    const s2 = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: ex.id, face: 'end' }, sketch: hk });
+    P.addFeature(part, 'hole', { sketch: s2.id, kind: 'simple', d: 6, depth: 20, through: true });
+    part.material = { name: 'Aluminium', density: 2.7 };
+    await window.partcraft.openText(P.toJSON(part), 'Plate.partcraft.json'); await window.partcraft.built();
+    await window.partcraft.restore.add('A');
+  });
+  await h.built();
+  const vA12 = await vol();
+  const feature = (type) => pc((t) => window.partcraft.part.features.find((f) => f.type === t), type);
+  const edgeLen = await pc(async () => {   // the hole becomes 6.5 and a corner edge gets a fillet
+    const { P, commit } = window.partcraft;
+    commit('Diameter', () => { window.partcraft.part.features.find((f) => f.type === 'hole').d = 6.5; });
+    await window.partcraft.built();
+    const e = window.partcraft.regen.edges.find((x) => x.type === 'line' && Math.abs(x.a[0] - x.b[0]) < 1e-6 && Math.abs(x.a[1] - x.b[1]) < 1e-6);
+    const up = e || window.partcraft.regen.edges.find((x) => x.type === 'line' && Math.abs(Math.abs(x.a[2] - x.b[2]) - 20) < 1e-6);
+    commit('Fillet', () => P.addFeature(window.partcraft.part, 'fillet', { edges: [{ faces: [...up.faces], at: up.at.map((x) => +x.toFixed(6)) }], r: 3 }));
+    await window.partcraft.built();
+    return Math.hypot(up.a[0] - up.b[0], up.a[1] - up.b[1], up.a[2] - up.b[2]);
+  });
+  const vNow = await vol(), nNow = await feats();
+  const textNow = () => pc(() => window.partcraft.P.toJSON(window.partcraft.part));
+  const t0 = await textNow(), u0 = await pc(() => window.partcraft.undoDepth);
+  const openList12 = async () => { await pc(() => document.querySelector('[data-cmd="restore-points"]').click()); await page.waitForSelector('dialog[data-restore-dialog][open]'); };
+  const rowOf = (name) => page.locator('[data-restore-row]', { has: page.locator(`[data-restore-row-name]:text-is("${name}")`) });
+  const settled = async () => { await page.waitForFunction(() => { const c = document.querySelector('[data-compare]'); return c && c.dataset.busy === '0' && c.querySelector('[data-compare-verdict]'); }, null, { timeout: 60000 }); };
+  const listText = () => page.$$eval('[data-rdiff-list] > *', (n) => n.map((x) => x.textContent));
+  await openList12();
+  await rowOf('A').locator('[data-restore-compare]').click();
+  await settled();
+  const countsText = await page.textContent('[data-rdiff-counts]');
+  ok(/1 changed · 1 added · 0 removed · 0 moved · 3 same/.test(countsText), 'one changed step, one added: ' + countsText);
+  const dia = await page.textContent('[data-rdiff-step="Hole1"] [data-rdiff-value="d"]');
+  ok(/diameter: 6 mm → 6\.5 mm/.test(dia), 'the diameter reads then → now: ' + dia);
+  ok(await page.getAttribute('[data-rdiff-step="Fillet1"]', 'data-rdiff-state') === 'added' && !(await page.$('[data-rdiff-step="Fillet1"] button[data-rdiff-bring], [data-rdiff-step="Fillet1"] [data-rdiff-put]')), 'the added fillet has nothing to bring back');
+  const painted = await pc(() => ({ mine: window.partcraft.view.overlays.has('compare:mine'), other: window.partcraft.view.overlays.has('compare:other'), hidden: window.partcraft.view.partVisible === false }));
+  ok(painted.mine && painted.other && painted.hidden && await page.getAttribute('[data-compare-verdict]', 'data-compare-verdict') === 'differs', 'the two shapes are painted and differ', painted);
+  ok(!!(await page.$('[data-compare-legend] [data-compare-key="mine"], [data-compare-legend] [data-compare-key="inside"]')), 'with the Compare legend');
+  const table = await page.$$eval('[data-compare-table] tr', (rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
+  const rv = table.find((r) => /Volume/.test(r[0])), rm = table.find((r) => r[0] === 'Mass');
+  const hand = Math.PI / 4 * (6.5 ** 2 - 6 ** 2) * 20 + (1 - Math.PI / 4) * 9 * edgeLen;
+  const got = Number(rv[2]) - Number(rv[1]);
+  ok(table[0][1] === 'Now' && table[0][2] === 'A' && Math.abs(got - hand) < 0.02 * hand, `the volumes differ by ${got.toFixed(2)} mm³, by hand ${hand.toFixed(2)}`, table);
+  ok(!!rm && /g$/.test(rm[1]) && Math.abs(Number(rm[2].replace(' g', '')) - Number(rv[2]) * 2.7 / 1000) < 0.002, 'mass then and now from the material', rm);
+  ok((await textNow()) === t0 && (await pc(() => window.partcraft.undoDepth)) === u0, 'comparing changed nothing: the part text is byte-equal, no undo step');
+  await h.shot('mw1375-compare');
+  await page.fill('[data-rdiff-search]', 'diameter');
+  ok((await page.$$('[data-rdiff-step]')).length === 1, 'the search narrows the list to the hole');
+  await page.fill('[data-rdiff-search]', '');
+  await page.click('[data-rdiff-step="Hole1"] [data-rdiff-select]');
+  ok(await pc(() => window.partcraft.part.features.find((f) => f.type === 'hole').id === window.partcraft.sel?.id) || await pc(() => !!document.querySelector('[data-id].is-sel, [aria-selected="true"]')), 'a click on the step selects it in the history');
+  const [csvDl] = await Promise.all([page.waitForEvent('download'), page.click('[data-rdiff-csv]')]);
+  const nfs = await import('node:fs');
+  const csvFile = out + '/differences.csv'; await csvDl.saveAs(csvFile);
+  const csv = nfs.readFileSync(csvFile, 'utf8');
+  ok(/Hole1,diameter,6 mm,6\.5 mm/.test(csv) && /Volume/.test(csv) && /^A,.*\d{2}:\d{2}/m.test(csv), 'the CSV has the values, the shape numbers and the point with its time');
+  await pc(() => { window.__printed = 0; });
+  await page.click('[data-rdiff-print]');
+  await page.waitForTimeout(800);
+  const sheet = await pc(() => { const f = document.querySelector('iframe[data-rdiff-page]'); return f?.contentDocument?.body?.textContent || ''; });
+  ok(/Differences in Plate/.test(sheet) && /Hole1/.test(sheet), 'the page for print is made');
+
+  console.log('\n-- bring back the diameter');
+  await page.click('[data-rdiff-step="Hole1"] [data-rdiff-bring]');
+  await page.waitForFunction(() => window.partcraft.part.features.find((f) => f.type === 'hole').d === 6, null, { timeout: 30000 });
+  await settled();
+  ok((await feature('fillet'))?.r === 3 && (await feats()) === nNow, 'the hole is 6 again and the fillet is still there');
+  const label = await pc(() => window.partcraft.hist.undoStack.at(-1).label);
+  ok(label === 'Bring back diameter of Hole1' && (await pc(() => window.partcraft.undoDepth)) === u0 + 1, 'one undo step: ' + label);
+  ok(/0 changed · 1 added/.test(await page.textContent('[data-rdiff-counts]')), 'the list is compared again');
+  ok((await pc(() => window.partcraft.restore.list().length)) === 1, 'the restore points stay');
+  await h.shot('mw1375-brought');
+  await page.click('[data-compare-close]');
+  ok(await pc(() => window.partcraft.view.partVisible === true && !window.partcraft.view.overlays.has('compare:mine')), 'closing the card shows the part again');
+  await pc(() => window.partcraft.undoRedo(true));
+  await h.built();
+  ok((await feature('hole')).d === 6.5 && h.near(await vol(), vNow, 1e-6 * vNow), 'one Undo returns 6.5');
+
+  console.log('\n-- two points, a sketch dimension, save and reopen');
+  await pc(async () => { await window.partcraft.restore.add('B'); });
+  await openList12();
+  ok(!(await page.isVisible('[data-restore-compare-two]')), 'Compare these two waits for two ticks');
+  for (const n of ['A', 'B']) await rowOf(n).locator('[data-restore-tick]').check();
+  await page.click('[data-restore-compare-two]');
+  await settled();
+  ok(/1 changed · 1 added/.test(await page.textContent('[data-rdiff-counts]')) && /diameter: 6 mm → 6\.5 mm/.test(await page.textContent('[data-rdiff-list]')) && (await page.textContent('[data-compare-title]')) === 'A compared with B', 'A against B: the same list from the stored texts');
+  ok(!(await page.$('[data-rdiff-bring], [data-rdiff-step-bring]')), 'two points: nothing to bring back into the part');
+  await page.click('[data-compare-close]');
+  await pc(async () => {
+    const { commit } = window.partcraft; const { solveSketch } = await import('/assets/apps/partcraft/dev/solver.js');
+    commit('Width', () => { const sk = window.partcraft.part.features[0].sketch; sk.constraints.find((c) => c.type === 'distance').value = 70; solveSketch(sk); });
+    await window.partcraft.built();
+  });
+  await openList12();
+  await rowOf('B').locator('[data-restore-compare]').click();
+  await settled();
+  const dimText = await page.textContent('[data-rdiff-step="Sketch1"]');
+  ok(/D1 \([^)]+\): 60 mm → 70 mm/.test(dimText), 'the sketch dimension shows under its sketch: ' + dimText.slice(0, 160));
+  await page.locator('[data-rdiff-step="Sketch1"] [data-rdiff-value^="sketch.d."] [data-rdiff-bring]').click();
+  await page.waitForFunction(() => window.partcraft.part.features[0].sketch.constraints.find((c) => c.type === 'distance').value === 60, null, { timeout: 30000 });
+  await settled();
+  ok(h.near(await vol(), vNow, 1e-4 * vNow), 'the width is 60 again and the part is rebuilt');
+  await page.click('[data-compare-close]');
+  const [sv] = await Promise.all([page.waitForEvent('download'), pc(() => document.querySelector('[data-cmd="save"]').click())]);
+  const kept = out + '/plate.partcraft.json'; await sv.saveAs(kept);
+  await h.open('/lab/partcraft');
+  await pc((t) => window.partcraft.openText(t, 'Plate.partcraft.json'), nfs.readFileSync(kept, 'utf8'));
+  await h.built();
+  ok((await pc(() => window.partcraft.part.features[0].sketch.constraints.find((c) => c.type === 'distance').value)) === 60 && (await pc(() => window.partcraft.restore.list().length)) === 2, 'save and reopen keep the result and the points');
+
+  console.log('\n-- assistant tools, a refused value, putting a step back');
+  await pc(() => window.partcraft.control.configure({ enabled: true, groups: ['read', 'edit'] }));
+  const tool = (name, args = {}) => pc(async ([name, args]) => {
+    const r = await window.partcraft.control.handle({ jsonrpc: '2.0', id: Math.floor(performance.now() * 1000), method: 'tools/call', params: { name, arguments: args } }, 'mw1375', { name: 'Helper', version: '1' });
+    return r.error ? { isError: true, text: r.error.message } : { isError: !!r.result.isError, text: r.result.content.map((c) => c.text).join('\n'), data: r.result.structuredContent };
+  }, [name, args]);
+  const cmp = await tool('restore_compare', { id: 'A' });
+  const hole = cmp.data?.steps?.find((s) => s.name === 'Hole1');
+  ok(!cmp.isError && hole?.values?.[0]?.then === 6 && hole.values[0].now === 6.5 && hole.values[0].ref, 'restore_compare gives the difference as data', cmp.text?.slice(0, 300));
+  const d0 = await pc(() => window.partcraft.undoDepth);
+  const rvr = await tool('restore_value', { id: 'A', ref: hole.values[0].ref });
+  ok(!rvr.isError && (await feature('hole')).d === 6 && (await pc(() => window.partcraft.undoDepth)) === d0 + 1, 'restore_value brings one field back in one undo step', rvr.text?.slice(0, 300));
+  // a value the step now fails with: a large fillet, then the part gets too narrow for it
+  await pc(async () => {
+    const { commit } = window.partcraft; const { solveSketch } = await import('/assets/apps/partcraft/dev/solver.js');
+    commit('Big', () => { window.partcraft.part.features.find((f) => f.type === 'fillet').r = 25; });
+    await window.partcraft.built(); await window.partcraft.restore.add('big');
+    commit('Small', () => { window.partcraft.part.features.find((f) => f.type === 'fillet').r = 2; const sk = window.partcraft.part.features[0].sketch; sk.constraints.find((c) => c.type === 'distance').value = 20; solveSketch(sk); window.partcraft.part.features[2].sketch.entities[0].x = 10; });
+    await window.partcraft.built();
+  });
+  const failing = await pc(() => [...window.partcraft.regen.results.values()].filter((r) => r.status === 'error').length);
+  const t1 = await textNow(), d1b = await pc(() => window.partcraft.undoDepth);
+  await openList12();
+  await rowOf('big').locator('[data-restore-compare]').click();
+  await settled();
+  await page.locator('[data-rdiff-step="Fillet1"] [data-rdiff-value="r"] [data-rdiff-bring]').click();
+  await page.waitForFunction(() => /Not brought back/.test(document.querySelector('[data-status]').textContent), null, { timeout: 30000 });
+  const why = await h.statusText();
+  ok(failing === 0 && (await textNow()) === t1 && (await pc(() => window.partcraft.undoDepth)) === d1b, 'a value that now fails is refused, the part unchanged: ' + why);
+  await page.click('[data-compare-close]');
+  // removed steps: a fillet put back while its edge is there, and one whose edge went with its boss
+  await pc(async () => {
+    const { P, S, commit } = window.partcraft;
+    const part = window.partcraft.part;
+    const ex = part.features.find((f) => f.type === 'extrude');
+    const bk = S.newSketch(); S.addRect(bk, [2, 2], [8, 8]);
+    commit('Boss', () => { const s = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: ex.id, face: 'end' }, sketch: bk }); P.addFeature(part, 'extrude', { sketch: s.id, op: 'add', end: 'blind', depth: 5 }); });
+    await window.partcraft.built();
+    const boss = part.features.at(-1);
+    const e = window.partcraft.regen.edges.find((x) => x.type === 'line' && x.faces.every((n) => n.startsWith(boss.id + '.')) && Math.abs(Math.hypot(x.a[0] - x.b[0], x.a[1] - x.b[1], x.a[2] - x.b[2]) - 5) < 1e-6);
+    commit('Fillet on the boss', () => P.addFeature(part, 'fillet', { edges: [{ faces: [...e.faces], at: e.at.map((x) => +x.toFixed(6)) }], r: 1 }));
+    await window.partcraft.built();
+    await window.partcraft.restore.add('boss');
+    commit('Delete', () => P.deleteFeatures(part, [part.features.at(-1).id]));
+    await window.partcraft.built();
+  });
+  const nDel = await feats();
+  await openList12();
+  await rowOf('boss').locator('[data-restore-compare]').click();
+  await settled();
+  ok(await page.getAttribute('[data-rdiff-step="Fillet2"]', 'data-rdiff-state') === 'removed', 'the deleted fillet is listed as removed');
+  await page.click('[data-rdiff-step="Fillet2"] [data-rdiff-put]');
+  await page.waitForFunction((n) => window.partcraft.part.features.length === n + 1, nDel, { timeout: 30000 });
+  await settled();
+  ok(/No difference in the design/.test(await page.textContent('[data-rdiff-counts]')) && await pc(() => [...window.partcraft.regen.results.values()].every((r) => r.status !== 'error')), 'Put this step back: the fillet is at its place and builds');
+  await page.click('[data-compare-close]');
+  await pc(async () => {   // the boss goes, and the fillet with it
+    const { P, commit } = window.partcraft;
+    const part = window.partcraft.part;
+    const boss = part.features.filter((f) => f.type === 'extrude').at(-1);
+    commit('Delete boss', () => P.deleteFeatures(part, [boss.sketch]));
+    await window.partcraft.built();
+  });
+  const t2 = await textNow();
+  await openList12();
+  await rowOf('boss').locator('[data-restore-compare]').click();
+  await settled();
+  await page.click('[data-rdiff-step="Fillet2"] [data-rdiff-put]');
+  await page.waitForFunction(() => /cannot be put back/.test(document.querySelector('[data-status]').textContent), null, { timeout: 30000 });
+  const gone = await h.statusText();
+  ok(/edge \(Extrude2\.\S+ \| Extrude2\./.test(gone) && (await textNow()) === t2, 'a fillet whose edge is gone is refused naming the edge: ' + gone);
+  await h.shot('mw1375-refused');
+  await page.click('[data-compare-close]');
 
   if (h.problems.length) console.log('   page problems:\n    ' + h.problems.join('\n    '));
   ok(h.problems.filter((p) => !/favicon|Failed to load resource/.test(p)).length === 0, 'no page errors');

@@ -6,6 +6,7 @@
  *
  *   openSeveralFiles({ ST, status, download, exact, ready, root, settings, fileHost })
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import { el } from './ui-util.js';
 import { t, locale } from './i18n.js';
 import { filePicker } from './file-pick.js';
@@ -13,13 +14,14 @@ import * as SF from './several-files.js';
 import * as A from './assembly.js';
 import * as P from './part.js';
 import * as X from './export.js';
+import { facePref, faceNames, nameByPlace } from './step-face-names.js';   // MW.1378
 import { inStepUnit } from './step-unit.js';   // MW.1740
 import * as G from './gdt.js';
 import { regenerate } from './kernel.js';
 import { solveSketch } from './solver.js';
 import { prepare as prepareAddonFeatures } from './addon-features.js';
 import { krnAddon, krnKernel, krnStep } from './krn-host.js';
-import { outSet } from './asm-out.js';
+import { outSet, exportCopies } from './asm-out.js';
 import { exportBodies, exportRegen, bodyMesh, referenceMesh } from './bodies.js';
 import { inlaysOf } from './emboss.js';
 import { assemblyMesh, assembly3mf } from './asm-drawing.js';
@@ -31,7 +33,7 @@ import { partMass, asmMass } from './drawing-mass.js';
 import { compactMesh, bodyPlace, uncutFor, hatchOf } from './drawing-cut.js';
 import { threadNotes } from './threads.js';
 import { flatFromRegen } from './sheet-unfold.js';
-import { orderBends, SHEET_STARTS } from './sheetmetal.js';
+import { orderBends, startsSheet } from './sheetmetal.js';
 import { loadWords } from './drawing-lang.js';
 import { mountStamp } from './drawing-stamp-ui.js';
 import { stampOf } from './drawing-follow.js';
@@ -59,8 +61,11 @@ export function openSeveralFiles(ctx) {
     }
     const instances = asm.instances.filter((i) => !gone.has(i.id) && world.get(i.id) && builds.get(i.part)?.mesh?.indices.length);
     if (!instances.length) throw new Error(t('several.err.no_solid'));
+    // MW.1479: As saved view (the choice kept in that assembly's file)
+    const held = exportCopies({ ...asm, instances });
+    if (!held.instances.length) throw new Error(t('several.err.no_solid'));
     // MW.782: the design's assembly cuts are made in the copies they name
-    const cut = ST.cuts.split({ ...asm, instances }, builds, world, design.builds);
+    const cut = ST.cuts.split(held, builds, world, design.builds);
     return { asm: cut.a, builds: cut.builds, world, cuts: cut.n };
   }
   const wholeMesh = (w) => assemblyMesh(w.asm.instances.map((i) => ({ mesh: w.builds.get(i.part).mesh, matrix: w.world.get(i.id) })));
@@ -71,6 +76,9 @@ export function openSeveralFiles(ctx) {
   }
 
   // ---------------------------------------------------------------- the writers: the same ones the single exports call
+  /** MW.1378: an exact writer's text with the faces named, when the tick is on. */
+  const namedStep = (text, part, regen) => (facePref.get().names && regen?.mesh ? nameByPlace(text, regen, faceNames(part, regen).labels).text : text);
+
   async function step(d) {   // MW.1740: each file in its own part's or assembly's unit
     const r = await stepInMm(d), doc = d.kind === 'assembly' ? d.asm : d.part;
     return { ...r, files: r.files.map((f) => ({ ...f, data: inStepUnit(f.data, doc) })) };
@@ -93,42 +101,45 @@ export function openSeveralFiles(ctx) {
     if (addon) {
       try {
         const r = await krnStep(part, part.name, null, refs.skip);
-        if (r.ok) return { files: [{ data: r.text }], note: t('several.step.exact') };
+        if (r.ok) return { files: [{ data: namedStep(r.text, part, d.regen) }], note: t('several.step.exact') };
       } catch { /* the mesh kernel's writer below */ }
       said = t('several.step.fallback') + ' ';
     }
-    if (ST.useExact) { const { text } = await exact.call('step', { part, schema: 'AP242' }); return { files: [{ data: text }], note: t('several.step.exact') }; }
+    if (ST.useExact) { const { text } = await exact.call('step', { part, schema: 'AP242' }); return { files: [{ data: namedStep(text, part, d.regen) }], note: t('several.step.exact') }; }
     const SE = await import('./step-exact.js');
-    const out = SE.stepExact(exportRegen(part, d.regen, choice), part.name, { schema: 'AP242', segments: part.resolution || 64 });
+    const shown = exportRegen(part, d.regen, choice);
+    const out = SE.stepExact(shown, part.name, { schema: 'AP242', segments: part.resolution || 64, faceNames: facePref.get().names ? faceNames(part, shown).labels : null });   // MW.1378
     return { files: [{ data: out.text }], note: said + (out.counts.faceted ? t('several.step.mesh_part', { n: out.counts.faceted, total: out.counts.faces }) : t('several.step.mesh')) };
   }
 
   async function stl(d) {
     const mesh = d.kind === 'assembly' ? wholeMesh(written(d)) : partMesh(d);
-    return { files: [{ data: X.stlBinary(mesh, d.name) }] };
+    return { files: [{ data: X.stlBinary(mesh, d.name, { unit: meshUnitPref.get() }) }] };
   }
 
   async function threeMf(d) {
     const colors = await import('./print-colors-choice.js'), EM = await import('./export-mesh.js');
     if (d.kind === 'assembly') {
       const w = written(d);
-      const parts = new Map(Object.entries(w.asm.parts).filter(([pid]) => w.builds.get(pid)?.mesh?.indices.length).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh, color: EM.chosenColor(p.part) }]));
+      const parts = new Map(Object.entries(w.asm.parts).filter(([pid]) => w.builds.get(pid)?.mesh?.indices.length).map(([pid, p]) => [pid, { name: p.name, mesh: w.builds.get(pid).mesh, color: EM.chosenColor(p.part), see: EM.seeThroughMesh(p.part, w.builds.get(pid), w.builds.get(pid).mesh) }]));
       const items = w.asm.instances.map((i) => ({ pid: i.part, name: i.name, matrix: w.world.get(i.id), color: i.color }));
       const c = await colors.chooseColors3mf({ el, t, colors: items.map((i) => (/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color)), quiet: true });
       for (const i of items) i.color = c.of(/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color);
       for (const p of parts.values()) p.color = c.of(p.color);
-      return { files: [{ data: assembly3mf(d.asm.name, parts, items, c.names, c.filaments) }] };
+      if (c.oneColor) for (const p of parts.values()) p.see = null;
+      return { files: [{ data: assembly3mf(d.asm.name, parts, items, c.names, c.filaments, meshUnitPref.get(), { one: colors.asmAsOne() }) }] };
     }
     const mesh = partMesh(d), name = d.name;
-    const picked = await colors.partColors3mf({ el, t, mesh, name, objects: EM.threeMfObjects(d.part, d.regen, mesh, name, inlaysOf(d.part, d.regen)), quiet: true, design: { get: () => d.part.filaments } });   // 0.15 MW.796: the part's own numbers
-    return { files: [{ data: X.threeMf(mesh, name, picked) }] };
+    const own = (await import('./threemf-part.js')).part3mf(d.part, d.regen, mesh);   // MW.1359
+    const picked = await colors.partColors3mf({ el, t, mesh: own.mesh, name, objects: EM.threeMfBodies({ ...d.part, printObjects: undefined }, d.regen, own.mesh, name, inlaysOf(d.part, d.regen)), bodies: () => EM.threeMfObjects(d.part, d.regen, own.mesh, name, inlaysOf(d.part, d.regen), true), together: { get: () => d.part.printObjects, set: () => {} }, quiet: true, design: { get: () => d.part.filaments } });   // 0.15 MW.796: the part's own numbers
+    return { files: [{ data: X.threeMf(own.mesh, name, { ...picked, ...own.options(), unit: meshUnitPref.get() }) }] };
   }
 
   const drawingOf = (d) => (d.kind === 'assembly' ? d.asm.drawing : d.part.drawing);
 
   async function flatOf(d) {
     const fl = ST.useExact ? await exact.call('sheetFlat', { part: d.part }) : flatFromRegen(d.part, d.regen);
-    const start = d.part.features.find((f) => SHEET_STARTS.includes(f.type) && !f.suppressed);
+    const start = d.part.features.find((f) => startsSheet(f) && !f.suppressed);
     return fl?.bends ? { ...fl, bends: orderBends(fl.bends, start?.bendOrder) } : fl;
   }
 
@@ -140,7 +151,7 @@ export function openSeveralFiles(ctx) {
       const session = mountAsmDrawing({ asm: d.asm, asmBuilds: d.builds, asmPlace: { world: d.world }, M: ST.M }, {});
       if (!session.ready()) throw new Error(t('several.err.no_solid'));
       const data = session.views(drawing), info = session.info(drawing);
-      return { data, sheets: composeSheets(data, { name: d.asm.name, drawing, annotate: G.annotationGeometry, material: '', holes: null, model: null, asm: info, mass: asmMass(info.bom) }) };
+      return { data, sheets: composeSheets(data, { name: d.asm.name, drawing, annotate: G.annotateWith(d.asm), material: '', holes: null, model: null, asm: info, mass: asmMass(info.bom) }) };
     }
     const { part, regen } = d;
     let data;
@@ -150,14 +161,14 @@ export function openSeveralFiles(ctx) {
       const pieces = drawing.cut && shown.kept.length >= 2 ? shown.kept.map((b) => { const bm = bodyMesh(regen, b.id); return bm && { ...compactMesh(bm), part: b.id }; }).filter(Boolean) : [];
       const bodyWise = pieces.length >= 2;
       const mesh = bodyWise ? { ...shown.mesh, pieces, cut: (viewId) => uncutFor(drawing.cut, viewId) } : shown.mesh;
-      data = { ...addReferenceLines(meshViews(mesh, { M: ST.M, section: drawing.section, drawing, faces: regen.faces }), referenceMesh(part, regen)), ...(bodyWise ? { bodies: pieces.map((p) => ({ id: p.part, place: bodyPlace(p.part) })) } : {}), threads: threadNotes(regen.threads) };
+      data = { ...addReferenceLines(meshViews(mesh, { M: ST.M, section: drawing.section, drawing, faces: regen.faces, faceBody: regen.faceBody }), referenceMesh(part, regen), drawing, regen.faceBody), ...(bodyWise ? { bodies: pieces.map((p) => ({ id: p.part, place: bodyPlace(p.part) })) } : {}), threads: threadNotes(regen.threads) };
     }
     if ((drawing.views || []).some((v) => v.type === 'flat')) {
       try { data.flat = await flatOf(d); } catch (e) { data.flat = null; data.flatError = e?.message || String(e); }
     }
     const holes = partHoles(part, regen), bodies = data.bodies;
     const hatchFor = bodies && drawing.cut ? (id) => hatchOf(drawing.cut, id, bodyPlace(id)) : null;
-    return { data, sheets: composeSheets(data, { name: part.name, drawing, annotate: G.annotationGeometry, material: part.material?.name, holes, model: dimModel(part, regen, holes), mass: partMass(part, regen, exportBodies), hatchFor }) };
+    return { data, sheets: composeSheets(data, { name: part.name, drawing, annotate: G.annotateWith(part), material: part.material?.name, holes, model: dimModel(part, regen, holes), mass: partMass(part, regen, exportBodies), hatchFor }) };
   }
 
   /** The stamp a single export writes into a part's drawing (an assembly drawing carries none). */
@@ -180,10 +191,10 @@ export function openSeveralFiles(ctx) {
   }
 
   async function flat(d) {
-    if (d.kind !== 'part' || !d.part.features.some((f) => SHEET_STARTS.includes(f.type) && !f.suppressed)) return { skip: t('several.skip.not_sheet') };
+    if (d.kind !== 'part' || !d.part.features.some((f) => startsSheet(f) && !f.suppressed)) return { skip: t('several.skip.not_sheet') };
     const fl = await flatOf(d);
     const fmt = (v) => String(+v.toFixed(3));
-    const note = (b) => t((b.up ? 'sheet.flat.note_up' : 'sheet.flat.note_down') + (b.no ? '_n' : ''), { no: b.no, angle: fmt(b.angle), r: fmt(b.r) });
+    const note = (b) => b.roll ? t('sheet.roll.mark', { r: fmt(b.r) }) : t((b.up ? 'sheet.flat.note_up' : 'sheet.flat.note_down') + (b.no ? '_n' : ''), { no: b.no, angle: fmt(b.angle), r: fmt(b.r) });
     return { files: [{ data: X.dxfFlat(fl, note).text }] };
   }
 

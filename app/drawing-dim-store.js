@@ -8,9 +8,14 @@ import { readColor } from './drawing-color.js';
 import * as A from './drawing-anchors.js';
 import { t } from './i18n.js';
 import { readUnits } from './drawing-units.js';   // MW.256
+import { isEnd } from './drawing-ends.js';   // MW.1725
 
-export const DIM_TYPES = ['h', 'v', 'aligned', 'angle', 'radius', 'diameter', 'callout', 'model'];
+export const DIM_TYPES = ['h', 'v', 'aligned', 'angle', 'radius', 'diameter', 'callout', 'model', 'along'];
 export const LINEAR = ['h', 'v', 'aligned'];
+/** MW.1253: does the drawing have a dimension measured along or square to an edge (an older PartCraft would refuse it)? */
+export const usesAlongDims = (d) => !!d?.dims?.some((m) => m.type === 'along');
+/** MW.1253: the kinds of edge a direction can be taken from: a model edge, a drawn line, a flat pattern's bend line. */
+export const DIR_KINDS = ['l', 'il', 'fb'];
 export const TOL_KINDS = ['sym', 'dev', 'limits', 'fit'];
 export const MARK_KINDS = ['center', 'axis', 'line', 'boltCircle'];
 // MW.165: the settings of center marks, center lines and bolt circles (drawing.centers, each written only when set)
@@ -60,7 +65,19 @@ export function addMark(d, def) {
   return q.id;
 }
 const drop = (d, key, keep) => { if (!d[key]) return; d[key] = d[key].filter(keep); if (!d[key].length) delete d[key]; };
-export const removeDim = (d, id) => drop(d, 'dims', (q) => q.id !== id);
+export const removeDim = (d, id) => { drop(d, 'dims', (q) => q.id !== id); dropFramesOf(d); };
+/** MW.1755: a tolerance frame attached to a dimension goes with it. Every path that deletes dimensions calls this afterwards. */
+export function dropFramesOf(d) {
+  if (!d.notes?.some((n) => n.dim !== undefined)) return;
+  const have = new Set((d.dims || []).map((q) => q.id));
+  d.notes = d.notes.filter((n) => n.dim === undefined || have.has(n.dim));
+}
+/** MW.1755: a frame whose dimension is not there (or is on another view) is a free frame at its last place (read from a file). */
+export function pruneFrames(out) {
+  for (const n of out.notes || []) if (n.dim !== undefined && !(out.dims || []).some((q) => q.id === n.dim && q.view === n.view)) delete n.dim;
+}
+/** MW.1755: does the drawing leave an extension line off, or hang a frame on a dimension (an older PartCraft would not)? */
+export const usesDimExtras = (d) => !!(d && (d.dims?.some((m) => m.ext1 || m.ext2) || d.notes?.some((n) => n.dim !== undefined)));
 export const removeMark = (d, id) => drop(d, 'marks', (q) => q.id !== id);
 
 // MW.188: ordinate dimensions (drawing-ordinate.js)
@@ -116,10 +133,11 @@ export function readDims(d, out) {
           q.last = { value: m.last.value, text: words(m.last.text, 80), at: [...m.last.at] };
         }
       } else {
-        const n = m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? [1, 1] : m.type === 'angle' ? [2, 3] : [1, 2];
+        const n = m.type === 'radius' || m.type === 'diameter' || m.type === 'callout' ? [1, 1] : m.type === 'angle' ? [2, 3] : m.type === 'along' ? [2, 2] : [1, 2];
         q.refs = refs(m.refs, n);
         if (m.last !== undefined) { need(m.last && typeof m.last.text === 'string'); q.last = { text: words(m.last.text, 160) }; }
       }
+      if (m.noTol === true && m.type === 'model') q.noTol = true;   // MW.1169: the sketch's tolerance was taken off this figure
       if (m.tol !== undefined && m.tol !== null) {
         const o = m.tol;
         need(o && TOL_KINDS.includes(o.kind));
@@ -127,11 +145,18 @@ export function readDims(d, out) {
         else if (o.kind === 'fit') q.tol = { kind: 'fit', code: words(o.code, 12) };
         else { need(num(o.plus) && num(o.minus)); q.tol = { kind: o.kind, plus: o.plus, minus: o.minus }; }
       }
+      if (m.type === 'along') {   // MW.1253: a direction that cannot be read is kept as a lost one (the figure then stands as aligned)
+        const a = m.dir && typeof m.dir === 'object' ? A.readAnchor(m.dir.ref) : null;
+        q.dir = { ref: a && DIR_KINDS.includes(a.k) ? a : null, ...(m.dir?.square === true ? { square: true } : {}) };
+      }
       if (m.dec !== undefined) { need(Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 4); q.dec = m.dec; }
       for (const k of ['pre', 'post']) if (m[k] !== undefined) { const s = words(m[k], 40); if (s) q[k] = s; }
       if (m.tan !== undefined && m.tan !== null) { need(['near', 'far'].includes(m.tan) && ['h', 'v', 'aligned'].includes(m.type)); q.tan = m.tan; }   // MW.737: to the near or far side of a circle
       if (m.paren) q.paren = true;
+      else if (m.basic === true && m.type !== 'callout') q.basic = true;   // MW.1244: brackets win
       if (m.type !== 'model' && typeof m.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(m.src)) q.src = m.src;   // MW.456: the dimension on the part this came from
+      for (const k of ['end', 'end1', 'end2']) if (m[k] !== undefined && m[k] !== null) { need(isEnd(m[k])); q[k] = m[k]; }   // MW.1725: how its line ends
+      for (const k of ['ext1', 'ext2']) if (m[k] !== undefined && m[k] !== null) { need(m[k] === 'hide'); q[k] = m[k]; }   // MW.1755: an extension line left off
       const color = readColor(m.color);   // MW.178
       if (color) q.color = color;
       if (readTextHeight(m.th)) q.th = m.th;   // MW.654
@@ -158,6 +183,7 @@ export function readDims(d, out) {
       need(num(m.offset) && m.offset >= 0 && m.offset <= 3000);
       const q = { id: idOf(m.id, /^o[1-9]\d{0,5}$/), kind: 'ordinate', view: m.view, axis: m.axis, origin: refs([m.origin], [1, 1])[0], points: refs(m.points, [0, MAX_ORD_POINTS]), side: m.side, offset: m.offset };
       if (m.dec !== undefined) { need(Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 4); q.dec = m.dec; }
+      if (m.basic === true) q.basic = true;   // MW.1244
       if (m.jog !== undefined && m.jog !== null) {
         need(typeof m.jog === 'object' && !Array.isArray(m.jog));
         const jog = {};

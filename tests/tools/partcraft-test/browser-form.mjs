@@ -285,6 +285,9 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass()})
   const o2 = (await study()).cage;
   ok(o2.verts[ov][1] > 53 && Math.abs(o2.verts[om][1] - o2.verts[ov][1]) < 1e-9 && o2.sym.axis === 'x' && o2.version === 1, `and edits as before: a corner dragged up takes its mirror with it (y ${o2.verts[ov][1].toFixed(2)})`);
   await (await import('./browser-form-loop.mjs')).run(h);   // 0.16 MW.1106: the edge loop placing step and opening a form again
+  await (await import('./browser-form-all.mjs')).run(h);   // 0.16 MW.1275: the All handle
+  await (await import('./browser-form-circular.mjs')).run(h);   // MW.1428: circular symmetry
+  await (await import('./browser-form-cancel.mjs')).run(h);   // MW.1394: toolbar Cancel, the bar over the view, the Form ribbon tab
   ok(h.problems.length === 0, 'form: no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : ''));
 }
 

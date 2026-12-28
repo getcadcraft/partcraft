@@ -10,6 +10,7 @@
  *           rebuild() → Promise, select(instId), download(data, name, type) (the app's own), fileBase(),
  *           save(data, name) → the file host's answer, ask(dialog) → key, open(text, name, target) }
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import * as SP from './asm-simplify.js';
 import { outSet } from './asm-out.js';
 import { regenerate } from './kernel.js';
@@ -162,8 +163,8 @@ export function createSimplify(ctx) {
     const base = (ctx.asm()?.name || ctx.fileBase() || 'assembly').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_') + '-simplified';
     const title = opt.keep ? base : 'simplified';   // i18n-ignore: written inside the file
     const list = pieces(), file = base + '.' + (kind === 'step' ? 'step' : kind);
-    if (kind === 'stl') ctx.download(stlBinary(merged(list), title), file, 'model/stl');
-    else if (kind === '3mf') ctx.download(threeMf(null, title, { objects: list }), file, 'model/3mf');
+    if (kind === 'stl') ctx.download(stlBinary(merged(list), title, { unit: meshUnitPref.get() }), file, 'model/stl');
+    else if (kind === '3mf') ctx.download(threeMf(null, title, { objects: list, unit: meshUnitPref.get() }), file, 'model/3mf');
     else ctx.download(inStepUnit(stepFaceted(null, title, { solids: list }).text, ctx.asm()), file, 'model/step');
     ctx.status(t('asm.simp.saved', { file }));
   }

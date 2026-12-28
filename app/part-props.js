@@ -22,7 +22,7 @@ export const TEMPLATE_KIND = 'part-property-fields';
 /** The three names the editor offers ready-made; they are ordinary text fields. */
 export const READY = ['number', 'description', 'revision'];
 export const readyName = (key) => t('pprops.ready.' + key);
-const ENGLISH = { number: 'Part number', description: 'Description' };   // i18n-ignore: stored field names
+const ENGLISH = { number: 'Part number', description: 'Description', revision: 'Revision' };   // i18n-ignore: stored field names
 
 const strip = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
 const low = (s) => s.toLowerCase();
@@ -218,7 +218,7 @@ export function loadTemplate(part, fields) {
 /** A field's value as words in a list or a CSV. A worked-out one needs its part: valueTextOf(part, f). */
 export const valueText = (f) => (f.kind === 'yesno' ? t(f.value ? 'pprops.yes' : 'pprops.no') : String(f.value));
 
-/** The part's own "Part number" or "Description" ('number' | 'description'), by the English name or the name in the app's language. */
+/** The part's own "Part number", "Description" or "Revision" ('number' | 'description' | 'revision', MW.1549), by the English name or the name in the app's language. */
 export function standardText(part, key) {
   const names = [low(ENGLISH[key]), low(readyName(key))];
   const f = fieldsOf(part).find((x) => x.kind !== 'yesno' && names.includes(low(x.name)));

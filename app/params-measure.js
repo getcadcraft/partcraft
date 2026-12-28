@@ -6,6 +6,9 @@
  * everything that reads parameters builds from it as from any other. After a rebuild remeasure() works the number out
  * again from the built part; when it moved, the app writes it and builds once more (createSettler: at most 3 times).
  *
+ * 0.16 MW.1252: a distance between two round things may carry `main`: 'nearest' | 'centre' | 'farthest' (measure.js
+ * roundPair); without it the value is the least distance, as before.
+ *
  * The references are the stable ones of topo-refs.js: a face { name, at }, an edge { kind, name, faces, at } (with
  * `pt`: 'mid' | 'center' for its midpoint or its circle's centre) and a corner { kind, name, at }. A place clicked on a
  * face is never kept: a spot stands for its face.
@@ -93,11 +96,12 @@ async function distanceOf(build, A, B, ia, ib, exact) {
   return facets();
 }
 
-async function raw(build, kind, picks, exact) {
+async function raw(build, kind, picks, exact, main) {
   const [A, B] = picks;
   if (kind === 'distance' || kind === 'angle') {
     if (!B) return null;
     const ia = ME.info(build, A), ib = ME.info(build, B);
+    if (kind === 'distance' && main) return ME.mainOf(ME.roundPair(ia, ib), main)?.distance ?? null;   // MW.1252
     if (kind === 'distance') return distanceOf(build, A, B, ia, ib, exact);
     return ME.pair(A, B, ia, ib, { distance: 0, p1: [0, 0, 0], p2: [0, 0, 0] }).angle ?? null;
   }
@@ -115,12 +119,12 @@ async function raw(build, kind, picks, exact) {
 export async function valueOf(build, measure, exact = null) {
   const picks = picksOf(build, measure);
   if (!picks) return null;
-  const v = await raw(build, measure.kind, picks, exact);
+  const v = await raw(build, measure.kind, picks, exact, measure.main);
   return Number.isFinite(v) ? tidy(v) : null;
 }
 
 // ---------------------------------------------------------------- what Make parameter offers
-export async function offers(build, picks, exact = null) {
+export async function offers(build, picks, exact = null, main = null) {
   const no = (why) => ({ list: [], why });
   if (!picks?.length) return no('none');
   if (picks.length > 2) return no('two');
@@ -145,7 +149,12 @@ export async function offers(build, picks, exact = null) {
   const list = [];
   for (const kind of kinds) {
     const m = { kind, a: refs[0], ...(refs[1] ? { b: refs[1] } : {}) };
-    const value = await valueOf(build, m, exact);
+    let value = await valueOf(build, m, exact);
+    // MW.1252: two round things keep the main distance that is shown. 'nearest' is written only where it is not the least distance
+    if (kind === 'distance' && main && value !== null) {
+      const chosen = await valueOf(build, { ...m, main }, exact);
+      if (chosen !== null && (main !== 'nearest' || Math.abs(chosen - value) > TOL)) { m.main = main; value = chosen; }
+    }
     if (value !== null) list.push({ ...m, value });
   }
   // two faces or edges that are not parallel meet or cross: the angle is the usual answer, else the distance

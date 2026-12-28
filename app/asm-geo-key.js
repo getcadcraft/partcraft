@@ -13,9 +13,9 @@
 export const LOOK_FIELDS = [
   'name',                                        // the part's name (read by exports, never by a rebuild)
   'version', 'formatVersion', 'seq',             // written by the file writer (a face color alone raises the version)
-  'faceColors', 'filaments',                     // colors of faces and their filament numbers
-  'notes', 'annotations', 'askPins', 'savedViews', 'homeView', 'selSets', 'folders', 'paramGroups',
-  'printChoice', 'printFindings', 'measureUnits', 'sizeUnits', 'ownUnit', 'sketchGrid', 'webPage', 'combView', 'openReport',
+  'faceColors', 'featureColors', 'filaments', 'printObjects',                     // colors of faces and their filament numbers
+  'notes', 'annotations', 'askPins', 'savedViews', 'homeView', 'selSets', 'folders', 'paramGroups', 'paramGroupPrefix',
+  'printChoice', 'supportMarks', 'supportOnlyMarked', 'print3mfKept', 'printFindings', 'measureUnits', 'sizeUnits', 'ownUnit', 'sketchGrid', 'webPage', 'paramForm', 'simKept', 'combView', 'openReport', 'talk' /* 0.16 MW.1502: what was said, never the shape */, 'assistSteps', 'pointBlobs' /* 0.16 MW.1512 */,
 ];
 /** Of a body (part.bodyInfo): its name and how it is shown. `ref` (moves a mass point) and `material` (its mass) are not looks. */
 export const BODY_LOOK_FIELDS = ['name', 'hidden', 'opacity', 'nopick', 'wire', 'shapeLocked'];

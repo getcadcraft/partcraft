@@ -64,7 +64,7 @@ export function pathJoints(asm, builds, world, inst) {
   const out = [];
   let at = inst, guard = 0;
   while (byChild.has(at) && guard++ < 10000) { const x = byChild.get(at); out.unshift(asm.joints.find((j) => j.id === x.joint)); at = x.parent; }
-  return at === asm.instances[0]?.id ? out : null;   // null: no joint path to the grounded part
+  return at === asm.instances[0]?.id || asm.subs?.some((g) => g.gen && g.root === at) ? out : null;   // null: no joint path to the grounded part (MW.1669: a script's sub-assembly moves from its own first part)
 }
 
 /** Small dense solve of (A) x = b by Gauss with pivoting (n ≤ 6); null when singular. */

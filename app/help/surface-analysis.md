@@ -1,9 +1,9 @@
 ---
-title: Zebra stripes and curvature
+title: Zebra stripes, curvature and face kinds
 summary: Check how smooth a part's faces are with zebra stripes or curvature color maps, and click the part to read its curvature at a point.
 section: tasks
 order: 97
-keywords: check continuity, continuity of the part, edge continuity, kink, gap between faces, curvature hairs, hairs, zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, gaussian curvature, principal curvature, largest curvature, smallest curvature, curvature at a point, radius of curvature, saddle, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
+keywords: face kinds, face type, color faces by type, flat cylinder cone sphere torus, free-form faces, select all cylinders, check continuity, continuity of the part, edge continuity, kink, gap between faces, curvature hairs, hairs, zebra, zebra stripes, reflection lines, curvature, curvature map, mean curvature, gaussian curvature, principal curvature, largest curvature, smallest curvature, curvature at a point, radius of curvature, saddle, surface quality, continuity, tangent, g1, g2, smooth, crease, highlight lines
 ---
 
 Two quick looks at how smooth a part's faces are, on any part in the Design workspace (the Form workspace has its own, for the form you are editing: see [Freeform shapes with Form](topic:form-surfaces)).
@@ -27,6 +27,16 @@ Choose {{ui:Curvature}} in the same menu. A curved surface bends differently in 
 - **Largest curvature** and **Smallest curvature**: each of the two by itself, blue for hollow and red for bulging.
 
 The last three read each face's true surface where PartCraft knows it, and the triangles elsewhere. The card gives the range on the part and where the colors reach full strength.
+
+## Face kinds
+
+In the lab. Open {{ui:Views}} and choose {{ui:Face kinds}} (under Evaluate in the ribbon), or pick it in the card's {{ui:Show}} list. Every face of the part, on every body, is colored by its kind of surface:
+
+- {{ui:Flat}}, {{ui:Cylinder}}, {{ui:Cone}}, {{ui:Sphere}}, {{ui:Torus}} (a ring shape, such as a rounded edge round a boss), {{ui:Free-form}} (spline), {{ui:Thread}} and {{ui:Other}}.
+
+The card lists each kind with its number of faces; a kind the part does not have is left out. Click a kind to select all its faces, for example every cylinder before you look at hole sizes. The colors stay on when you change to another map and back, and are made again after a rebuild. Close the card to see the part's own colors. Nothing is saved in the part.
+
+On the default kernel, swept and free-form faces and turned curves show as {{ui:Other}}. [Exact Solids](topic:bodies) tells free-form faces apart. An imported mesh with no faces of its own is all {{ui:Other}}.
 
 ## Curvature hairs
 
@@ -74,7 +84,7 @@ Click as many points as you like. The **×** on a point removes it, **Clear** re
 
 ## The card
 
-Zebra stripes and curvature open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between the maps with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colors follow the part as you change it; nothing is saved in the part.
+Zebra stripes, curvature and face kinds open the analysis card at the bottom left of the view, which also holds the [draft analysis](topic:draft-analysis). Switch between the maps with **Show**. Choosing the open one again in {{ui:Views}}, {{ui:Close}} or {{key:Esc}} turns it off. The colors follow the part as you change it; nothing is saved in the part.
 
 ## Curvature comb: tooth length and density
 

@@ -18,9 +18,13 @@ The sketch solves with the new value, and the whole part rebuilds. Selecting the
 
 A radius or diameter must be more than zero, and an angle is between 0 and 180 degrees; the status bar says so if not.
 
+To make one size follow another, click into a size box and then click the other dimension in the view ([Click a dimension to use its size](topic:parameters#click-a-dimension-to-use-its-size), in the lab).
+
 :::tip
 Which box is which? The boxes are listed in the order the dimensions were made. If you are not sure, open the sketch (double-click it), double-click the dimension on the canvas, and change it there.
 :::
+
+To keep a size just as it is, open the sketch, click the line, circle or arc and click the open padlock beside its size ([Keep a size with the padlock](topic:relations-dimensions)).
 
 ## Type the main number straight away
 
@@ -54,6 +58,30 @@ Other features get arrows for their sizes too, standing on the model, each with 
 Sizes move in the same steps of a tenth of their size (a pattern's spacing in whole millimeters, an angle in whole degrees); a count moves in whole copies and stops at 2. If you drag to a size the part cannot be built with, such as a radius too big for the edge, letting go keeps the old value and the status bar says why.
 
 Or click into the box beside an arrow, type a value (or `=` and an equation) and press {{key:Enter}}. There is no arrow on an Extrude that goes **Through all** or up to a face, or on a value an equation drives: change those on the right.
+
+### The mouse wheel while you hold an arrow
+
+In the lab. Press on an arrow and hold the button: the mouse wheel now changes the value by one small step instead of zooming. Roll away from you for more, towards you for less. Hold {{key:Shift}} for ten times the step and {{key:Ctrl}} for a tenth of it. The status bar names the steps while you hold the arrow, for example "Wheel: 1 mm, Shift 10 mm, Ctrl 0.1 mm."
+
+You can move the pointer as well: the value is where the pointer puts it plus the steps you added. Letting go sets it as one step ({{key:Mod+Z}} puts it back); you do not have to move the pointer at all. {{key:Esc}} cancels the drag with the steps. A value typed into the arrow's box wins over both.
+
+Lengths step by the round amount the drag moves in (1 mm on a 20 mm extrude), angles by 1°. To choose your own, set **Wheel step while dragging** in {{ui:Settings}}: **Length** (empty means automatic) and **Angle**. A count goes by one copy whatever key you hold, and a value stops at its smallest and largest. An arrow that a script step declares keeps to the script's own step (Shift is ten times it).
+
+The wheel steps other drags too (in the lab). With nothing held, and no line being drawn, the wheel zooms as before.
+
+### The wheel while you drag other things
+
+In the lab. The same step, {{key:Shift}} for ten times and {{key:Ctrl}} for a tenth, works here. A release after it is one undo step and {{key:Esc}} puts things back. The **Length** and **Angle** settings above apply; an empty length is a round step for the size of what you drag.
+
+- **In a sketch:** hold a point, a line, a circle's edge, a text or several picked curves. Each notch moves it one step further **along the direction you have dragged it**, or along X (to the right for up, left for down) while you have not moved the pointer. On a circle's edge a notch changes the radius. A point that relations hold does not move.
+- **A line you are drawing:** after the first point, a notch makes the line one step longer or shorter toward the pointer. The tag shows the length and your next click places the line at it. No dimension is added; type a number if you want one.
+- **A part in an assembly:** while you drag a jointed part, or slide a part on its planar joint, a notch moves it one step along the drag (along X while it has not moved). The joints' limits hold.
+- **Move body:** while you hold its turn ring, a notch turns by the angle step. While you drag a body itself, a notch takes the distance from where you started to the next round multiple of the length step, along the direction of the drag. See [Bodies](topic:bodies).
+- **A reference picture:** while you drag the chosen picture, a notch moves it a length step along the drag, makes it a length step wider or narrower at a corner grip, or turns it by the angle step at the top grip. See [Reference pictures](topic:reference-pictures).
+- **Markers:** the bridge markers of a Cutter (up goes one way round the outline, down the other), the rim of a resized hole or boss (along the drag, else along its first axis), and the markers of a Deform (From and To by a length step, a twist or bend by the angle step, a taper, bulge or stretch factor by 0.1).
+- **Measure:** after you pick a corner, midpoint, center or spot, a line runs from it to the pointer with its length. A notch moves the end along that line to the next round multiple of the length step (from 23.4 up: 24, 25, 26; with {{key:Shift}} 30, 40). A click or {{key:Enter}} takes that end. See [Measure](topic:measure).
+
+With nothing picked in Measure, or with an edge or a face picked first, the wheel zooms. A trackpad swipe counts as a few notches.
 
 ## Show sizes on click
 

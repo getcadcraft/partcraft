@@ -44,10 +44,16 @@ The picture is redrawn as if seen square on, takes that size, and lies level whe
 ## Place it
 
 - {{ui:Move}}: click a point, then where that point should go.
+- **Drag it in a sketch** (0.16, in the lab): click the picture's name in the panel to choose it, open a sketch on the picture's plane and keep the Select tool. Drag the picture to move it. Drag a corner grip to resize it: it keeps its proportions and the opposite corner stays put. Drag the grip above the top edge to turn it about its middle. While you drag, the mouse wheel moves it, widens it or turns it by one step (see [Change sizes](topic:change-sizes#the-wheel-while-you-drag-other-things)). Each drag is one undo step and {{key:Esc}} puts the picture back. A locked picture does not drag, and a press on a sketch point or line over the picture drags that item instead.
 - {{ui:Turn (°)}}, {{ui:Turn 90°}}, {{ui:Flip left-right}}, {{ui:Flip up-down}}.
 - {{ui:Move to plane…}} puts it on another plane or on the picked face.
 - {{ui:Opacity}}, {{ui:Hide}}, and {{ui:Lock}} so it is not changed by accident.
+- {{ui:Brightness}} and {{ui:Contrast}} make a dark or washed-out photo easier to draw over (see below).
 - The small × deletes it. {{key:Ctrl+Z}} takes any of these changes back, like other changes to the part. {{key:Esc}} stops a Move, Scale or Straighten that is waiting for clicks.
+
+## Brightness and contrast (0.16, in the lab)
+
+Under {{ui:Opacity}}, move {{ui:Brightness}} to the right to lighten a dark photo, and {{ui:Contrast}} to the right to make faint lines stand out (to the left to calm a harsh picture). Both run from -100 to 100 and start at 0; {{ui:Reset}} puts both back. They change only what you see, in the 3D view and under a sketch: the picture kept in the part is not altered. The two numbers are saved with the part, one {{key:Ctrl+Z}} takes back one change of a slider, and a locked picture's sliders are off. An older version of PartCraft opens the part and shows the picture without them.
 
 ## Sketch over it
 

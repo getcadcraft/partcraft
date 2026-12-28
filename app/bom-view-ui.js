@@ -72,7 +72,7 @@ export function createBomViewUi(ctx, st) {
   }
 
   // ---------------------------------------------------------------- rows of your own
-  const COLS = { qty: 'ui.asm.bom.qty', unit: 'mw1012.unit', number: 'ui.asm.part.number', name: 'ui.asm.bom.name', description: 'ui.asm.part.description', supplier: 'pnum.supplier' };
+  const COLS = { qty: 'ui.asm.bom.qty', unit: 'mw1012.unit', number: 'ui.asm.part.number', name: 'ui.asm.bom.name', description: 'ui.asm.part.description', supplier: 'pnum.supplier', orderNo: 'mw1774.order_no' };
 
   /** One Undo step. The panel keeps the focused place by position, which a new or re-sorted row shifts: ours is by row. */
   function commit(label, fn, at = () => focus) {
@@ -124,6 +124,7 @@ export function createBomViewUi(ctx, st) {
       td(el('span', { className: 'pc-bom-num' }, el('i', { className: 'bi bi-pencil-square', role: 'img', title: t('mw1012.own_mark'), 'aria-label': t('mw1012.own_mark') }), box(row, 'name'))),
       td(box(row, 'description')),
       td(box(row, 'supplier')),
+      td(box(row, 'orderNo')),
       none(), none(), ...Array.from({ length: props + checks }, none),
       el('td', { className: 'pc-bom-marks' }, rm));
   }

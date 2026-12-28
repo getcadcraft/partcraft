@@ -10,6 +10,7 @@
  *       An arc handle at the profile's middle turned by the angle about the axis (right hand), `start` = the profile's middle.
  *   draftHandle(f, face) → { kind: 'draft', id, key: 'angle', base, dir, value } | null   (0.14 MW.355) an arrow on the first drafted face; dragDraft(h, v0, t0, t, len, free) → the angle
  *   patternHandle(f, faces, info) → a Linear pattern's spacing arrow or a part-turn Circular pattern's angle arrow (0.14 MW.540)
+ *   patternExtraHandles(f, faces, info) → a Linear pattern's second-direction and layer spacing arrows (0.16 MW.1319)
  *   sizeHandles(f, env) → [{ kind: 'size', id, key, base, dir, value, gain, step, min, max, integer, unit, label }]   (0.15 MW.692) the arrows of a
  *       Fillet (radius or width), Chamfer (distance), Hole (diameter, depth), Shell (wall), an Offset surface's distance and a pattern's count.
  *       `env` = { faces, holeAxes, frame, pattern }. base = a point on the built model at the present value; dragging t model units along dir
@@ -22,9 +23,12 @@
  *   dragRevolve(h, v0, ro, rd, prev) → value     the angle where the pointer's ray meets the plane the handle turns in
  *       (unwrapped from `prev`, so a drag past 360° stops there), rounded to whole degrees, 1–360
  *   niceStep(v) → the step a drag rounds to: a tenth of the value's order of magnitude (25 → 1, 3 → 0.1, 150 → 10)
+ *   wheelStep(h, v0, { shift, ctrl, lengthStep, angleStep }) → what one notch of the mouse wheel adds while the handle is held (MW.1229)
+ *   applyWheel(h, v, offset) → v with the wheel's sum added, held inside the handle's limits
+ *   wheelNotches(acc, e) → { n, acc }: whole notches (up = +1) in a wheel event; small deltas are added up to about 100
  */
 import * as S from './sketch.js';
-import { extentOf } from './pattern-extent.js';
+import { extentOf, ringAngles, basePlaces } from './pattern-extent.js';
 import { add3 as add, cross3 as cross, dot3 as dot, scale3 as mul, sub3 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 const norm = (a) => { const l = Math.hypot(...a); return l > 1e-300 ? mul(a, 1 / l) : a; };
@@ -63,14 +67,16 @@ export function shapeHandle(f, frame) {
 /** 0.14 MW.355: a Draft's angle: an arrow on the first drafted face, along the way that face points out of the solid (`face` = { at, n? , axis? }
  *  of the built face): dragging it out leans the wall out (angle down), in leans it in. `at` is where it stands, `dir` the way it points. */
 export function draftHandle(f, face) {
-  if (!f || f.type !== 'draft' || f.kind || !face || !Number.isFinite(f.angle)) return null;   // Fill under round sides: a wider angle moves its walls the other way, so no arrow
+  if (!f || f.type !== 'draft' || f.kind === 'under' || !face || !Number.isFinite(f.angle)) return null;   // Fill under round sides: a wider angle moves its walls the other way, so no arrow
   let dir = face.n;
   if (!dir && face.axis) {   // a cone: away from its axis at the face's centre
     const d = norm(face.axis.d), v = sub(face.at, face.axis.o);
     dir = norm(sub(v, mul(d, dot(v, d))));
   }
   if (!dir || !(Math.hypot(...dir) > 0.5)) return null;
-  return { kind: 'draft', id: f.id, key: 'angle', base: [...face.at], dir: norm(dir), value: f.angle };
+  // MW.1773: the face may be on the other side of the parting line: the arrow then sets that side's angle (`face.second`)
+  const key = face.second && Number.isFinite(f.angle2) ? 'angle2' : 'angle';
+  return { kind: 'draft', id: f.id, key, base: [...face.at], dir: norm(dir), value: f[key] };
 }
 
 /** The mean of the `at` points of the built faces named `...@<id>#<n>` (copy n of a pattern), or null when it has none (skipped). */
@@ -86,7 +92,7 @@ function copyCentre(faces, id, n) {
 export function patternHandle(f, faces, info) {
   if (!f || !info) return null;
   if (f.type === 'lpattern') {
-    if (!info.dir || f.both === true || extentOf(f, '') !== 'spacing' || !(f.spacing > 0) || !(f.count > 1)) return null;
+    if (!info.dir || f.both === true || extentOf(f, '') !== 'spacing' || !(f.spacing > 0 || (f.spacingIs === 'gap' && f.spacing === 0)) || !(f.count > 1)) return null;
     const c = copyCentre(faces, f.id, 1);
     if (!c) return null;
     const d = norm(info.dir);
@@ -99,6 +105,24 @@ export function patternHandle(f, faces, info) {
     return { kind: 'revolve', id: f.id, key: 'angle', axis: { o: info.axis.o, d: norm(info.axis.d) }, start: turn(c, { o: info.axis.o, d: norm(info.axis.d) }, -info.step), value: f.angle };
   }
   return null;
+}
+
+/** 0.16 MW.1319: the arrows of a Linear pattern besides the first direction's: the second direction's spacing (as the first's) and the
+ *  layer spacing (signed: a minus goes the other way; never 0). Each stands on the first copy that way. */
+export function patternExtraHandles(f, faces, info) {
+  if (!f || !info || f.type !== 'lpattern') return [];
+  const out = [];
+  if (info.dir2 && f.count2 > 1 && f.both2 !== true && extentOf(f, '2') === 'spacing' && (f.spacing2 > 0 || (f.spacingIs === 'gap' && f.spacing2 === 0))) {
+    const c = copyCentre(faces, f.id, f.count);   // copy i = 0, j = 1
+    const d = norm(info.dir2);
+    if (c) out.push({ kind: 'extrude', id: f.id, key: 'spacing2', base: sub(c, mul(d, f.spacing2)), dir: d, value: f.spacing2, scale: 1, step: 1, label: 'app.handle.spacing2_label' });
+  }
+  if (info.layer && f.layers > 1 && f.layerSpacing) {
+    const c = copyCentre(faces, f.id, basePlaces(f));   // the original, one layer on
+    const d = norm(info.layer);
+    if (c) out.push({ kind: 'offset', id: f.id, key: 'layerSpacing', nonzero: true, base: sub(c, mul(d, f.layerSpacing)), dir: d, value: f.layerSpacing, step: 1, label: 'app.handle.layer_spacing_label' });
+  }
+  return out;
 }
 
 /** 0.15 MW.703: the arrow of a single Split cut, on the cut plane at the middle of what was cut; it drags the offset along the plane's normal.
@@ -116,9 +140,23 @@ export function splitHandle(f, info, bodies) {
 
 /** 0.15 ORS4.27: the arrow of an Offset face, on the first moved face's middle along its normal (signed, as Move face's).
  *  `info` = the build's { dir, at }. */
-export function offsetfaceHandle(f, info) {
-  if (!f || f.type !== 'offsetface' || !info?.dir || !info?.at || !Number.isFinite(f.distance)) return null;
-  return sized(f, 'distance', info.at, info.dir, f.distance, { step: niceStep(Math.abs(f.distance)), min: -1e5, max: 1e5, label: 'app.handle.offsetface_label' });
+export function offsetfaceHandle(f, info, point) {
+  if (!f || f.type !== 'offsetface' || f.to || !Number.isFinite(f.distance)) return null;
+  const on = info?.walls?.length && (info.wallFirst || !info.dir) ? roundArm(info.walls, point) : info;
+  if (!on?.dir || !on?.at) return null;
+  return sized(f, 'distance', on.at, on.dir, f.distance, { step: niceStep(Math.abs(f.distance)), min: -1e5, max: 1e5, label: 'app.handle.offsetface_label' });
+}
+
+/** MW.1392: the arrow on a round wall: on the wall nearest the picked point (else the first), square to the axis, pointing away
+ *  from the metal (out from a boss, in from a hole) → { at, dir }. */
+function roundArm(walls, point) {
+  const radial = (w, p) => { const d = norm(w.axis), v = sub(p, w.c); return sub(v, mul(d, dot(v, d))); };
+  const off = (w) => Math.abs(Math.hypot(...radial(w, point)) - w.d / 2);
+  const w = point ? walls.reduce((a, b) => (off(b) < off(a) ? b : a)) : walls[0];
+  let r = point ? radial(w, point) : [0, 0, 0];
+  if (!(Math.hypot(...r) > 1e-9)) for (const p of [[1, 0.3, 1], [1, 0, 0], [0, 1, 0]]) { r = radial(w, add(w.c, p)); if (Math.hypot(...r) > 1e-6) break; }
+  const u = norm(r);
+  return { at: add(w.c, mul(u, w.d / 2)), dir: w.kind === 'boss' ? u : mul(u, -1) };
 }
 
 /** 0.15 MW.790: the arrow of a Move face, on the moved face's middle along the way it moves; the distance is signed, a drag through
@@ -126,6 +164,42 @@ export function offsetfaceHandle(f, info) {
 export function movefaceHandle(f, info) {
   if (!f || f.type !== 'moveface' || !info?.dir || !info?.at || !Number.isFinite(f.distance)) return null;
   return sized(f, 'distance', info.at, info.dir, f.distance, { step: niceStep(Math.abs(f.distance)), min: -1e5, max: 1e5, label: 'app.handle.moveface_label' });
+}
+
+/** 0.16 MW.1331: the arrows of a Scale face. A round wall: one square to the axis on the wall (factor), a second across it when the
+ *  step has two factors (factor2), or one on the picked rim. A flat face: one in the face's plane from its fixed point (and one on the
+ *  inner circle when a ring has its own inner factor). `info` = the build's info.scaled. → a list (empty: nothing to drag). */
+export function scalefaceHandles(f, info) {
+  if (!f || f.type !== 'scaleface' || !info) return [];
+  const opts = (value, r, label) => ({ gain: 1 / r, step: 0.01, min: 0.01, max: 1e4, unit: '', label });
+  const out = [], rnd = info.round;
+  if (rnd) {
+    const d = norm(rnd.axis.d), o = rnd.axis.o;
+    let u = rnd.u, v = rnd.v;
+    if (!u) { const a = [0, 1, 2].reduce((m, i) => (Math.abs(d[i]) < Math.abs(d[m]) ? i : m), 0), e = [0, 0, 0]; e[a] = 1; u = norm(sub(e, mul(d, dot(e, d)))); v = cross(d, u); }
+    const ends = [...rnd.ends].sort((x, y) => x.h - y.h);
+    let at, r, r0;
+    if (rnd.end) {
+      const sg = (d.find((x) => Math.abs(x) > 1e-6) ?? 1) > 0 ? 1 : -1, pick = (rnd.end === 'hi') === (sg > 0) ? ends[ends.length - 1] : ends[0];
+      at = pick.c; r = pick.r; r0 = pick.r0;
+    } else {
+      r = ends.reduce((s, e) => s + e.r, 0) / ends.length; r0 = ends.reduce((s, e) => s + e.r0, 0) / ends.length;
+      at = add(o, mul(d, ends.reduce((s, e) => s + e.h, 0) / ends.length));
+    }
+    if (!(r0 > 0)) return [];
+    const ru = rnd.u ? r0 * info.factor : r;
+    out.push(sized(f, 'factor', add(at, mul(u, ru)), u, f.factor, opts(f.factor, r0, rnd.end ? 'app.handle.scalerim_label' : 'app.handle.scalewall_label')));
+    if (f.mode === 'one' && !rnd.end) out.push(sized(f, 'factor2', add(at, mul(v, rnd.u ? r0 * info.factor2 : r)), v, f.factor2 ?? 1, opts(f.factor2, r0, 'app.handle.scaleacross_label')));
+    return out;
+  }
+  if (!info.at || !info.n || !(info.reach > 0)) return [];
+  const n = norm(info.n);
+  if (f.mode === 'one') return [];   // a flat face along one direction keeps its typed boxes
+  const a = [0, 1, 2].reduce((m, i) => (Math.abs(n[i]) < Math.abs(n[m]) ? i : m), 0), e = [0, 0, 0];
+  e[a] = 1;
+  const u = norm(sub(e, mul(n, dot(e, n))));
+  out.push(sized(f, 'factor', add(info.at, mul(u, info.reach)), u, f.factor, opts(f.factor, info.reach / f.factor, 'app.handle.scalewall_label')));
+  return out;
 }
 
 /** The offset after dragging a Split's arrow from axis parameter t0 to t: signed, rounded to h.step. */
@@ -262,7 +336,7 @@ export function countHandle(f, faces, info) {
   const c = copyCentre(faces, f.id, 1);
   if (!c) return null;
   const axis = { o: info.axis.o, d: norm(info.axis.d) }, full = !(f.angle < 360);
-  const base = full ? c : turn(c, axis, info.step * (f.count - 2));
+  const base = full ? c : turn(c, axis, (f.angleStep ? (ringAngles(f, f.count).at?.[f.count - 2] ?? 0) * Math.sign(info.step) : info.step * (f.count - 2)));   // 0.16 MW.1306
   const q = sub(base, add(axis.o, mul(axis.d, dot(sub(base, axis.o), axis.d)))), radius = Math.hypot(...q);
   const arc = radius * Math.abs(info.step) * Math.PI / 180;
   if (!(arc > 1e-9)) return null;
@@ -322,9 +396,9 @@ export function turn(p, { o, d }, deg) {
 }
 
 export function handleTip(h, value = h.value) {
-  if (h.kind === 'offset' || h.kind === 'way') return add(h.base, mul(h.dir, value));   // way (0.15 MW.735): an arrow that only shows a direction
+  if (h.kind === 'offset' || h.kind === 'way' || h.kind === 'copy') return add(h.base, mul(h.dir, value));   // way (0.15 MW.735): an arrow that only shows a direction
   if (h.kind === 'extrude') return add(h.base, mul(h.dir, value / h.scale));
-  if (h.kind === 'draft' || h.kind === 'size' || h.kind === 'script') return h.base;   // script: MW.764
+  if (h.kind === 'draft' || h.kind === 'size' || h.kind === 'script' || h.kind === 'copyturn') return h.base;   // script: MW.764
   return turn(h.start, h.axis, value);
 }
 
@@ -369,4 +443,51 @@ export function dragRevolve(h, v0, ro, rd, prev = v0) {
   const k = Math.round((prev - ang) / 360);
   ang += 360 * k;
   return Math.min(360, Math.max(1, Math.round(ang)));
+}
+
+// ---------------------------------------------------------------- the mouse wheel while a handle is held (MW.1229)
+
+const tidyWheel = (v) => Number(v.toFixed(6));
+/** Whether a handle's value is an angle in degrees. */
+export const isAngleHandle = (h) => h.kind === 'revolve' || h.kind === 'draft' || h.kind === 'copyturn' || h.unit === '°';
+
+/** What the two settings may hold; a length of null is Automatic. */
+export const isWheelLength = (v) => v === null || (typeof v === 'number' && v >= 0.001 && v <= 1000);
+export const isWheelAngle = (v) => typeof v === 'number' && v >= 0.01 && v <= 90;
+
+/** One notch in the handle's own unit. Whole numbers (a count) go by one whatever the modifier. Lengths: the typed step, else the round step
+ *  the drag already snaps to. Angles: the typed step, else 1°. Shift is ten times that, Ctrl a tenth. A script's handle keeps to its declared
+ *  step (its unit is unknown, so the settings do not apply, and Ctrl cannot go finer). */
+export function wheelStep(h, v0, { shift = false, ctrl = false, lengthStep = null, angleStep = null } = {}) {
+  if (h.integer) return h.step >= 1 ? h.step : 1;
+  if (h.kind === 'script') return tidyWheel(h.step * (shift && !ctrl ? 10 : 1));
+  const set = isAngleHandle(h) ? angleStep ?? 1 : lengthStep;
+  const base = set > 0 ? set : h.step || niceStep(v0);
+  return tidyWheel(ctrl ? base / 10 : shift ? base * 10 : base);
+}
+
+/** The value with the wheel's sum added: held inside the handle's limits, a whole number where the handle wants one. Without `offset` the
+ *  value is returned as it is. */
+export function applyWheel(h, v, offset = 0) {
+  if (!offset) return v;
+  let min = h.min, max = h.max;
+  if (h.kind === 'extrude') { min = 0.01; max = 1e5; }
+  else if (h.kind === 'revolve') { min = 1; max = 360; }
+  else if (h.kind === 'draft') { min = -89; max = 89; }
+  else if (h.kind === 'offset') { min = -1e6; max = 1e6; }
+  let out = tidyWheel(v + offset);
+  if (max !== undefined && out > max) out = max;
+  if (min !== undefined && out < min) out = min;
+  if (h.kind === 'draft' && out === 0) out = offset > 0 ? 0.01 : -0.01;   // a draft of 0° builds nothing
+  return h.integer ? Math.round(out) : out;
+}
+
+/** Whole notches in a wheel event, wheel up = +1. A mouse's notch is one event of about 100 units (or three lines); a smooth wheel or a
+ *  trackpad sends many small ones, added up in `acc` until they make 100. Some systems give Shift + wheel as a sideways delta. */
+export function wheelNotches(acc, e) {
+  const raw = e.deltaY || e.deltaX || 0;
+  const d = raw * (e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 100 : 1);
+  if (Math.abs(d) >= 90) return { n: -Math.sign(d) * Math.max(1, Math.floor(Math.abs(d) / 100)), acc: 0 };
+  const sum = (acc * d < 0 ? 0 : acc) + d, k = Math.trunc(sum / 100);
+  return { n: -k || 0, acc: sum - k * 100 };
 }

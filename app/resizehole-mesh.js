@@ -15,7 +15,7 @@
  */
 import * as V from './vec.js';
 import { findFace } from './brep.js';
-import { cutsItself, surfTables, putSurfs, widen } from './scaleface-mesh.js';
+import { cutsItself, surfTables, putSurfs, widen } from './scaleface-surf.js';
 import { resizeholeProblem, moveAxes } from './resizehole.js';
 import { t } from './i18n.js';
 
@@ -25,7 +25,7 @@ const at3 = (A, i) => [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]];
 const ek = (a, b) => a * 4294967296 + b;
 
 /** Is p on triangle abc (its sides included), within tol? */
-function onTriangle(p, a, b, c, tol) {
+export function onTriangle(p, a, b, c, tol) {
   const e1 = V.sub(b, a), e2 = V.sub(c, a), nr = V.cross(e1, e2), l2 = V.dot(nr, nr);
   if (!(l2 > 1e-24)) return false;
   const v = V.sub(p, a);
@@ -92,13 +92,15 @@ function near(A, B, gap) {
  * The wall and its two or more ends, read from the body. B = bodyFaces(ctx). → { axis, r, wall (triangle numbers), names, kind,
  * ends: [{ loop (point numbers), h, type: 'face'|'cap'|'tip', tris, name, face }] } or a language key that says why not.
  */
-function readWall(B, fi, tol, sag) {
+export function readWall(B, fi, tol, sag, { cones = false } = {}) {
   const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3;
   const face = B.faces[fi];
-  if (face.type !== 'cylinder') return 'resizehole.err.not_round';
+  const coneWall = cones && face.type === 'cone';   // MW.1331: Scale face takes cone walls too
+  if (face.type !== 'cylinder' && !coneWall) return 'resizehole.err.not_round';
   const o = face.axis.o, d = V.norm(face.axis.d), r = face.r;
   const onAxis = (p) => { const v = V.sub(p, o), h = V.dot(v, d), w = V.sub(v, V.mul(d, h)); return { h, w, rho: V.len(w) }; };
-  const same = (f) => f.type === 'cylinder' && Math.abs(V.dot(V.norm(f.axis.d), d)) > 1 - 1e-7 && onAxis(f.axis.o).rho <= tol * 10 && Math.abs(f.r - r) <= tol * 10;
+  const same = coneWall ? (f) => f.type === 'cone' && V.dot(V.norm(f.axis.d), d) > 1 - 1e-7 && V.len(V.sub(f.axis.o, o)) <= tol * 20 && Math.abs((f.k ?? f.surf?.k) - (face.k ?? face.surf?.k)) <= 1e-5 * (1 + (face.k ?? face.surf?.k))
+    : (f) => f.type === 'cylinder' && Math.abs(V.dot(V.norm(f.axis.d), d)) > 1 - 1e-7 && onAxis(f.axis.o).rho <= tol * 10 && Math.abs(f.r - r) <= tol * 10;
   const half = new Map();   // directed side → its triangle
   for (let ti = 0; ti < nt; ti++) for (let k = 0; k < 3; k++) half.set(ek(I[ti * 3 + k], I[ti * 3 + (k + 1) % 3]), ti);
   const across = (ti, k) => half.get(ek(I[ti * 3 + (k + 1) % 3], I[ti * 3 + k]));
@@ -142,6 +144,7 @@ function readWall(B, fi, tol, sag) {
     if (kinds.some((f) => f.type === 'torus')) return 'resizehole.err.filleted';
     const flat = kinds.every((f) => f.type === 'plane');
     if (!flat) {
+      if (coneWall) return 'resizehole.err.curved';
       const c = kinds.length === 1 ? kinds[0] : null;
       if (c?.type !== 'cone') return kinds.some((f) => f.type === 'cone') ? 'resizehole.err.countersunk' : 'resizehole.err.curved';
       if (Math.abs(V.dot(V.norm(c.axis.d), d)) < 1 - 1e-7 || onAxis(c.axis.o).rho > tol * 10) return 'resizehole.err.countersunk';
@@ -171,6 +174,107 @@ function readWall(B, fi, tol, sag) {
   return { axis: { o, d }, r, onAxis, wall, inWall, ends, kind: facing < 0 ? 'hole' : 'boss', names: [...new Set(wall.map((ti) => B.faces[B.triFace[ti]].name))] };
 }
 
+/**
+ * MW.1392: does the round face `fi` of a built part go all the way round? (What the screen asks before it offers Offset face.)
+ * `mesh` = the build's mesh (positions, indices, triFace); corners at one place are joined first, so either kernel's mesh reads.
+ * A wall that goes round but is refused for another reason counts: the step says that reason.
+ */
+export function fullRound(faces, mesh, fi) {
+  if (faces?.[fi]?.type !== 'cylinder' || !mesh?.triFace) return false;
+  const P = mesh.positions, at = new Map(), to = new Uint32Array(P.length / 3);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length / 3; i++) {
+    const key = P[i * 3] + ',' + P[i * 3 + 1] + ',' + P[i * 3 + 2];
+    if (!at.has(key)) at.set(key, i);
+    to[i] = at.get(key);
+    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i * 3 + k]); hi[k] = Math.max(hi[k], P[i * 3 + k]); }
+  }
+  const indices = Uint32Array.from(mesh.indices, (i) => to[i]);
+  const W = readWall({ faces, mesh: { positions: P, indices }, triFace: mesh.triFace }, fi, 2e-6 * V.len(V.sub(hi, lo)) + 1e-7, 0);
+  return W !== 'resizehole.err.partial' && W !== 'resizehole.err.not_round';
+}
+
+/**
+ * The wall's points are already at their new places (newP, movedV): the flat faces around the ends are cut out again round the new
+ * outlines, the mesh is rebuilt run by run and checked for cuts and touches. `say(kind)` words a refusal: touches, edge, rebuild,
+ * cuts, not_solid. Shared with Scale face on round walls (scaleround-mesh.js, MW.1331).
+ */
+export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
+  const { wall, inWall, ends, onAxis } = W, o = W.axis.o;
+  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm;
+    // the flat faces around the ends: cut them out again round the new circle
+    const gone = new Uint8Array(nt), fresh = [];   // fresh: { tri: [a, b, c], like: the triangle whose run and face number it takes }
+    const faces = new Map();   // first triangle of the face piece → { tris, ends }
+    for (const e of ends) if (e.type === 'face') { const k = Math.min(...e.tris); const g = faces.get(k) || faces.set(k, { tris: e.tris, ends: [] }).get(k); g.ends.push(e); }
+    const gap = Math.max(0.01, 20 * tol);
+    for (const g of faces.values()) {
+      const n = B.faces[g.ends[0].face].n, fr = V.frameFor(n, o);
+      const flat = (A, i) => { const v = V.sub(at3(A, i), fr.o); return [V.dot(v, fr.x), V.dot(v, fr.y)]; };
+      const loops = loopsOf(boundary(I, g.tris));
+      if (!loops) fail(say('touches'));
+      const rimPoints = new Set(g.ends.flatMap((e) => e.loop));
+      const isRim = loops.map((l) => l.every((i) => rimPoints.has(i)));
+      if (loops.some((l, j) => !isRim[j] && l.some((i) => rimPoints.has(i)))) fail(say('touches'));
+      const was = loops.map((l) => l.map((i) => flat(P, i))), now = loops.map((l) => l.map((i) => flat(newP, i)));
+      for (let a = 0; a < loops.length; a++) for (let b = 0; b < loops.length; b++) {
+        if (a === b || !(isRim[a] || isRim[b])) continue;
+        if (inPoly(was[a][0], was[b]) !== inPoly(now[a][0], now[b]) || (a < b && near(now[a], now[b], gap))) fail(say('edge'));
+      }
+      const flatIds = loops.flat(), pts = now.map((l) => l.map((p) => [p[0], p[1]]));
+      let tris;
+      try { tris = ctx.M.triangulate(pts); } catch { fail(say('rebuild')); }
+      if (new Set(tris.flat()).size !== flatIds.length) fail(say('rebuild'));
+      for (const ti of g.tris) gone[ti] = 1;
+      for (const tri of tris) fresh.push({ tri: tri.map((i) => flatIds[i]), like: g.tris[0] });
+    }
+    // a point that moves may only be on the wall and on the faces at its ends
+    const mine = new Uint8Array(nt);
+    for (const ti of wall) mine[ti] = 1;
+    for (const e of ends) for (const ti of e.tris) mine[ti] = 1;
+    for (let ti = 0; ti < nt; ti++) if (!mine[ti] && (movedV.has(I[ti * 3]) || movedV.has(I[ti * 3 + 1]) || movedV.has(I[ti * 3 + 2]))) fail(say('touches'));
+
+    // the new triangle list, run by run (so every face still says which tool and which flat face it came from)
+    const runIndex = gm.runIndex, ids = gm.runOriginalID, fid = gm.faceID;
+    const runOf = new Int32Array(nt);
+    for (let rn = 0; rn + 1 < runIndex.length; rn++) for (let ti = runIndex[rn] / 3; ti < runIndex[rn + 1] / 3; ti++) runOf[ti] = rn;
+    const byRun = Array.from({ length: runIndex.length - 1 }, () => []);
+    for (let ti = 0; ti < nt; ti++) if (!gone[ti]) byRun[runOf[ti]].push({ tri: [I[ti * 3], I[ti * 3 + 1], I[ti * 3 + 2]], like: ti, moved: inWall[ti] === 1 || [0, 1, 2].some((k) => movedV.has(I[ti * 3 + k])) });
+    for (const x of fresh) byRun[runOf[x.like]].push({ ...x, moved: true });
+    const all = byRun.flat(), count = all.length;
+    const used = new Int32Array(P.length / 3).fill(-1), verts = [];
+    const triVerts = new Uint32Array(count * 3), faceID = new Uint32Array(count), movedTri = new Uint8Array(count);
+    all.forEach((x, n) => {
+      x.tri.forEach((i, k) => { if (used[i] < 0) { used[i] = verts.length / 3; verts.push(newP[i * 3], newP[i * 3 + 1], newP[i * 3 + 2]); } triVerts[n * 3 + k] = used[i]; });
+      faceID[n] = fid && fid.length ? fid[x.like] : x.like;
+      movedTri[n] = x.moved ? 1 : 0;
+    });
+    const newRunIndex = new Uint32Array(byRun.length + 1);
+    byRun.forEach((list, rn) => { newRunIndex[rn + 1] = newRunIndex[rn] + list.length * 3; });
+
+    // does the new wall cut or touch anything that stayed?
+    const cut = cutsItself(verts, triVerts, movedTri);
+    if (cut) fail(say('cuts'));
+    let touch = movedV.size * count > TOUCH_CAP ? null : false;
+    if (touch === false) for (const i of movedV.keys()) {
+      if (used[i] < 0) continue;
+      const q = at3(verts, used[i]), was = at3(P, i);
+      for (let n = 0; n < count && !touch; n++) {
+        if (movedTri[n]) continue;
+        const a = at3(verts, triVerts[n * 3]), b = at3(verts, triVerts[n * 3 + 1]), c = at3(verts, triVerts[n * 3 + 2]);
+        if (onTriangle(q, a, b, c, tol) && !onTriangle(was, a, b, c, tol)) touch = true;
+      }
+      if (touch) break;
+    }
+    if (touch) fail(say('cuts'));
+
+    let body;
+    try {
+      body = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(verts), triVerts, faceID, runIndex: newRunIndex, runOriginalID: Uint32Array.from(ids) })));
+    } catch { fail(say('not_solid')); }
+    if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(say('not_solid'));
+  return { body, cut, touch };
+}
+
 export function installResizeholeMesh(FEATURES, { fail, bodyFaces }) {
   FEATURES.resizehole = (f, ctx) => {
     const prob = resizeholeProblem(f);
@@ -193,7 +297,7 @@ export function installResizeholeMesh(FEATURES, { fail, bodyFaces }) {
     if (Math.abs(r2 - r) <= tol && V.len(shift) <= tol) return { body: ctx.body, info: info(ctx.body, true) };
     if (!(r2 > 10 * tol)) fail(t('resizehole.err.diameter'));
 
-    const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm;
+    const P = B.mesh.positions, I = B.mesh.indices;
     const newP = Float64Array.from(P);
     const goes = (i, h0) => {   // h0: a drill point's circle (its depth grows with the diameter); null: height stays
       const { h, w } = onAxis(at3(P, i));
@@ -205,76 +309,7 @@ export function installResizeholeMesh(FEATURES, { fail, bodyFaces }) {
     for (const e of ends) if (e.type !== 'face') for (const ti of e.tris) for (let k = 0; k < 3; k++) { const i = I[ti * 3 + k]; movedV.set(i, goes(i, e.type === 'tip' ? e.h : null)); }
     for (const [i, q] of movedV) { newP[i * 3] = q[0]; newP[i * 3 + 1] = q[1]; newP[i * 3 + 2] = q[2]; }
 
-    // the flat faces around the ends: cut them out again round the new circle
-    const gone = new Uint8Array(nt), fresh = [];   // fresh: { tri: [a, b, c], like: the triangle whose run and face number it takes }
-    const faces = new Map();   // first triangle of the face piece → { tris, ends }
-    for (const e of ends) if (e.type === 'face') { const k = Math.min(...e.tris); const g = faces.get(k) || faces.set(k, { tris: e.tris, ends: [] }).get(k); g.ends.push(e); }
-    const gap = Math.max(0.01, 20 * tol);
-    for (const g of faces.values()) {
-      const n = B.faces[g.ends[0].face].n, fr = V.frameFor(n, o);
-      const flat = (A, i) => { const v = V.sub(at3(A, i), fr.o); return [V.dot(v, fr.x), V.dot(v, fr.y)]; };
-      const loops = loopsOf(boundary(I, g.tris));
-      if (!loops) fail(t('resizehole.err.touches'));
-      const rimPoints = new Set(g.ends.flatMap((e) => e.loop));
-      const isRim = loops.map((l) => l.every((i) => rimPoints.has(i)));
-      if (loops.some((l, j) => !isRim[j] && l.some((i) => rimPoints.has(i)))) fail(t('resizehole.err.touches'));
-      const was = loops.map((l) => l.map((i) => flat(P, i))), now = loops.map((l) => l.map((i) => flat(newP, i)));
-      for (let a = 0; a < loops.length; a++) for (let b = 0; b < loops.length; b++) {
-        if (a === b || !(isRim[a] || isRim[b])) continue;
-        if (inPoly(was[a][0], was[b]) !== inPoly(now[a][0], now[b]) || (a < b && near(now[a], now[b], gap))) fail(t('resizehole.err.edge'));
-      }
-      const flatIds = loops.flat(), pts = now.map((l) => l.map((p) => [p[0], p[1]]));
-      let tris;
-      try { tris = ctx.M.triangulate(pts); } catch { fail(t('resizehole.err.rebuild')); }
-      if (new Set(tris.flat()).size !== flatIds.length) fail(t('resizehole.err.rebuild'));
-      for (const ti of g.tris) gone[ti] = 1;
-      for (const tri of tris) fresh.push({ tri: tri.map((i) => flatIds[i]), like: g.tris[0] });
-    }
-    // a point that moves may only be on the wall and on the faces at its ends
-    const mine = new Uint8Array(nt);
-    for (const ti of wall) mine[ti] = 1;
-    for (const e of ends) for (const ti of e.tris) mine[ti] = 1;
-    for (let ti = 0; ti < nt; ti++) if (!mine[ti] && (movedV.has(I[ti * 3]) || movedV.has(I[ti * 3 + 1]) || movedV.has(I[ti * 3 + 2]))) fail(t('resizehole.err.touches'));
-
-    // the new triangle list, run by run (so every face still says which tool and which flat face it came from)
-    const runIndex = gm.runIndex, ids = gm.runOriginalID, fid = gm.faceID;
-    const runOf = new Int32Array(nt);
-    for (let rn = 0; rn + 1 < runIndex.length; rn++) for (let ti = runIndex[rn] / 3; ti < runIndex[rn + 1] / 3; ti++) runOf[ti] = rn;
-    const byRun = Array.from({ length: runIndex.length - 1 }, () => []);
-    for (let ti = 0; ti < nt; ti++) if (!gone[ti]) byRun[runOf[ti]].push({ tri: [I[ti * 3], I[ti * 3 + 1], I[ti * 3 + 2]], like: ti, moved: inWall[ti] === 1 || [0, 1, 2].some((k) => movedV.has(I[ti * 3 + k])) });
-    for (const x of fresh) byRun[runOf[x.like]].push({ ...x, moved: true });
-    const all = byRun.flat(), count = all.length;
-    const used = new Int32Array(P.length / 3).fill(-1), verts = [];
-    const triVerts = new Uint32Array(count * 3), faceID = new Uint32Array(count), movedTri = new Uint8Array(count);
-    all.forEach((x, n) => {
-      x.tri.forEach((i, k) => { if (used[i] < 0) { used[i] = verts.length / 3; verts.push(newP[i * 3], newP[i * 3 + 1], newP[i * 3 + 2]); } triVerts[n * 3 + k] = used[i]; });
-      faceID[n] = fid && fid.length ? fid[x.like] : x.like;
-      movedTri[n] = x.moved ? 1 : 0;
-    });
-    const newRunIndex = new Uint32Array(byRun.length + 1);
-    byRun.forEach((list, rn) => { newRunIndex[rn + 1] = newRunIndex[rn] + list.length * 3; });
-
-    // does the new wall cut or touch anything that stayed?
-    const cut = cutsItself(verts, triVerts, movedTri);
-    if (cut) fail(t('resizehole.err.cuts'));
-    let touch = movedV.size * count > TOUCH_CAP ? null : false;
-    if (touch === false) for (const i of movedV.keys()) {
-      if (used[i] < 0) continue;
-      const q = at3(verts, used[i]), was = at3(P, i);
-      for (let n = 0; n < count && !touch; n++) {
-        if (movedTri[n]) continue;
-        const a = at3(verts, triVerts[n * 3]), b = at3(verts, triVerts[n * 3 + 1]), c = at3(verts, triVerts[n * 3 + 2]);
-        if (onTriangle(q, a, b, c, tol) && !onTriangle(was, a, b, c, tol)) touch = true;
-      }
-      if (touch) break;
-    }
-    if (touch) fail(t('resizehole.err.cuts'));
-
-    let body;
-    try {
-      body = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(verts), triVerts, faceID, runIndex: newRunIndex, runOriginalID: Uint32Array.from(ids) })));
-    } catch { fail(t('resizehole.err.not_solid')); }
-    if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t('resizehole.err.not_solid'));
+    const { body, cut, touch } = rebuildWall(ctx, B, W, newP, movedV, { fail, say: (k) => t('resizehole.err.' + k), tol });
 
     // the named surfaces: the wall's cylinder, what goes along with it, the bounds of the faces around it
     const changes = new Map();

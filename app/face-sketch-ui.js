@@ -8,6 +8,7 @@
  * the selection is kept at the first press and put back before anything is done.
  */
 import { sketchOfFace } from './face-sketch.js';
+import { tw } from './sketch-place-words.js';   // 0.16 MW.1584
 
 export function mountFaceSketch({ ST, WS, t, status, named, editSketch, showMarks, renderProps, edgeHover, busy, editForm }) {
   const free = () => ST.mode === 'model' && ST.ws === WS.DESIGN && !ST.pendingSketch && !!ST.regen?.mesh && !busy();
@@ -38,7 +39,8 @@ export function mountFaceSketch({ ST, WS, t, status, named, editSketch, showMark
   function menuItems(index) {
     if (!free() || !named()) return [];
     const { sketches } = sketchOfFace(ST.part, ST.regen.faces?.[index]);
-    return sketches.map((id) => [sketches.length === 1 ? t('app.facesketch.menu') : t('app.facesketch.menu_named', { name: nameOf(id) }), 'bi-pencil-square', () => editSketch(id)]);
+    return [...sketches.map((id) => [sketches.length === 1 ? t('app.facesketch.menu') : t('app.facesketch.menu_named', { name: nameOf(id) }), 'bi-pencil-square', () => editSketch(id)]),
+      ...sketches.map((id) => [sketches.length === 1 ? tw('mw1584.face_menu') : tw('mw1584.face_menu_named', { name: nameOf(id) }), 'bi-arrows-move', () => ST.skPlace.start(id)])];   // MW.1584
   }
 
   /** The command: acts on the selected face (one picked, or the only one of a Shift + click selection). */
@@ -48,6 +50,16 @@ export function mountFaceSketch({ ST, WS, t, status, named, editSketch, showMark
     if (!face) { status(t('app.facesketch.pick')); return; }
     const box = ST.view.canvas.getBoundingClientRect();
     openFor(named() ? ST.regen.faces?.[face.face] : null, box.left + box.width / 2, box.top + box.height / 3);
+  }
+
+  /** 0.16 MW.1584, the command Move sketch: the selected sketch, else the sketch of the selected face. */
+  async function moveCommand() {
+    if (ST.mode !== 'model' || ST.ws !== WS.DESIGN) return;
+    const sel = ST.sel?.kind === 'feature' && ST.part.features.find((f) => f.id === ST.sel.id);
+    if (sel?.type === 'sketch') { ST.skPlace.start(sel.id); return; }
+    const face = ST.pick?.kind === 'face' ? ST.pick : null;
+    const { sketches } = face && named() ? sketchOfFace(ST.part, ST.regen?.faces?.[face.face]) : { sketches: [] };
+    if (sketches.length) ST.skPlace.start(sketches[0]); else status(tw('mw1584.pick'));
   }
 
   function highlight() {
@@ -80,5 +92,5 @@ export function mountFaceSketch({ ST, WS, t, status, named, editSketch, showMark
       openFor(named() && h.face !== undefined ? ST.regen.faces?.[h.face] : null, e.clientX, e.clientY);
     });
   }
-  return { menuItems, command };
+  return { menuItems, moveCommand, command };
 }

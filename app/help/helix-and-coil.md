@@ -3,7 +3,7 @@ title: Helix and Coil: springs and helical grooves
 summary: Draw a helix as a reference curve (radius, pitch, turns or height, start angle, hand, taper), then sweep a round wire or a sketched outline round it with Coil to make a spring, a helical rib or a helical groove cut into a cylinder.
 section: tasks
 order: 63
-keywords: closed ends, ground ends, closed and ground, spring ends, active turns, free length, solid length, helix, helical, coil, spring, compression spring, extension spring, wire, pitch, turns, handedness, left hand, right hand, conical spring, taper, helical groove, helical rib, screw, coil feature, sweep along a helix, reference curve
+keywords: closed ends, ground ends, closed and ground, spring ends, active turns, free length, solid length, helix, helical, helix on a cylinder, helix on a cone, thread groove, coil, spring, compression spring, extension spring, wire, pitch, turns, handedness, left hand, right hand, conical spring, taper, helical groove, helical rib, screw, coil feature, sweep along a helix, reference curve
 ---
 
 A **Helix** is a reference curve, like a plane or an axis: it makes no solid. A **Coil** turns a profile round an axis and raises it by one pitch a turn. A round wire makes a spring; the same coil set to **Cut** makes a helical groove in a cylinder. Both build on the mesh kernel, the default (see [The mesh kernel](topic:solid-kernels)).
@@ -15,7 +15,7 @@ A **Helix** is a reference curve, like a plane or an axis: it makes no solid. A 
 
 | Setting | What it does | Starts at |
 |---|---|---|
-| **Axis** | The line the helix winds round: a world axis, a reference axis or a plane's normal ([Reference planes, axes and points](topic:reference-geometry)), or a straight model edge picked with {{ui:Pick}} | World Z |
+| **Axis** | The line the helix winds round: a world axis, a reference axis or a plane's normal ([Reference planes, axes and points](topic:reference-geometry)), a straight model edge picked with {{ui:Pick}}, or the round wall of a cylinder or cone picked the same way (below) | World Z |
 | **Start point** | The center of the first turn. Empty = on the axis | On the axis |
 | **Radius (mm)** | Distance from the axis at the start | 10 |
 | **Pitch (mm)** | How far one turn rises | 4 |
@@ -25,6 +25,14 @@ A **Helix** is a reference curve, like a plane or an axis: it makes no solid. A 
 | **Taper angle (deg)** | Above 0 the radius grows by tan(angle) for every mm of height (a cone, as in a conical spring); below 0 it shrinks | 0 |
 
 The panel says the turns, the height and the length along the curve. Click the curve in the view to select it. It is kept in the saved file, can be edited later, suppressed, moved and deleted like any feature, and an equation can drive its radius, pitch, turns, height, angle and taper (see [Equations](topic:equations-two-way)).
+
+## A helix on a round face
+
+Choose {{ui:Pick}} beside **Axis** and click the wall of a cylinder or a cone, near the end the helix is to start from. The helix lies on the wall: **Radius** and **Taper** are read from the face and shown "from the face", and they follow when the face changes size. Pitch, turns or height, start angle and hand stay as you type them. A helix is never longer than its face; the panel says when it was cut off. A {{ui:Coil}} with **Operation** Cut on that helix makes a thread-like groove in the wall. This is in the lab, not in a released PartCraft yet.
+
+**To try it:** extrude a 30 mm circle to 60 mm, choose {{ui:Helix}}, then {{ui:Pick}} beside **Axis**, and click the wall near the bottom: a helix of radius 15 winds up the cylinder. Change the circle to 40 mm and the helix follows.
+
+Not built: picking a face of an imported mesh (it has no axis of its own), and running past the end of the face.
 
 ## Make a coil
 

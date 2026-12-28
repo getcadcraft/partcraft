@@ -19,8 +19,13 @@ import * as V from './vec.js';
 import { insideLoops } from './sketch.js';
 import { panelLocal, panelFlat, secOf, secDirs, bendFlat, faceARadius, nearLoops, clipKeep } from './sheet-mesh.js';
 import { arcPoints } from './sheet-flat.js';
-import { SHEET_STARTS, bendIds } from './sheetmetal.js';
+import { gussetFlatMarks } from './sheet-gusset.js';
+import { bendIds } from './sheetmetal.js';
+import { rollMatcher, rollFlat, rollKeyPoints, rollCircle } from './sheet-roll.js';   // 0.16 MW.1430
+import { startsSheet } from './sheetmetal.js';
 import { t } from './i18n.js';
+import { snapToCuts, cutCircle } from './sheet-flatcut.js';   // 0.16 MW.1523
+import { snapToProjected, onProjected, fitRun } from './sheet-projcut.js';   // 0.16 MW.1801
 
 const DEG = 180 / Math.PI;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -31,7 +36,7 @@ export function sheetState(part, regen) {
   const sm = regen?.sheetmetal;
   if (!sm) return null;
   const ok = (id) => regen.results.get(id)?.status === 'ok';
-  const base = part.features.find((f) => SHEET_STARTS.includes(f.type) && !f.suppressed && ok(f.id) && sm.get(f.id));
+  const base = part.features.find((f) => startsSheet(f) && !f.suppressed && ok(f.id) && sm.get(f.id));
   if (!base) return null;
   let state = null;
   for (const f of part.features) { const st = sm.get(f.id); if (st && st.baseId === base.id && ok(f.id)) state = st; }
@@ -54,6 +59,8 @@ function matchers(state, size) {
           if (!insideLoops(pc.region, c2) && !nearLoops(pc.region, c2, tol * 4)) return null;
           return ls.map((l) => [l[0], l[1]]);
         } });
+    } else if (pc.k === 'roll') {
+      out.push(rollMatcher(pc, th, tol));
     } else if (!pc.virtual) {
       const RA = faceARadius(pc, th), delta = pc.theta / pc.nseg;
       const chord = 1 - Math.cos(delta / 2);
@@ -80,7 +87,11 @@ function matchers(state, size) {
               if (psi < -slack || psi > pc.theta + slack) return null;
               if (Math.abs(psi) * RA <= 2 * tol) psi = 0;
               if (Math.abs(psi - pc.theta) * RA <= 2 * tol) psi = pc.theta;
-              raw.push([s, Math.max(0, Math.min(pc.theta, psi))]);
+              // ORS4.30: a point a hair off the bend (a hole's outline crosses the bend line) keeps its true distance on the flat side it
+              // is on, as the flat face beside it has it; moved onto the line it left two outlines where there is one
+              if (psi < 0) { raw.push([s, null, u]); continue; }
+              if (psi > pc.theta) { raw.push([s, null, pc.ba + RA * Math.tan(psi - pc.theta)]); continue; }
+              raw.push([s, psi]);
             }
             if (n) {
               const [s, u, v] = secOf(pc.sec, cen), psi = Math.atan2(u, pc.r3 - v);
@@ -125,12 +136,77 @@ function clipTri(tri, clips) {
   return out;
 }
 
+/** 0.16: the gussets in the flat: { rect (the strip of the sheet each one is pressed into, counter-clockwise), and what is marked there }. */
+function gussetsFlat(state) {
+  const out = [];
+  for (const b of state.pieces) {
+    if (b.k !== 'bend' || !b.gussets?.length) continue;
+    for (const g of b.gussets) {
+      const m = gussetFlatMarks(g, b.ba), at = ([s, d]) => bendFlat(b.fm, s, d), [s0, s1, d0, d1] = m.box;
+      let rect = [[s0, d0], [s1, d0], [s1, d1], [s0, d1]].map(at);
+      if (loopArea(rect.map((p) => ({ p }))) < 0) rect = rect.reverse();
+      out.push({ rect, form: { kind: 'gusset', name: g.name, fid: g.fid, centre: at([g.s, b.ba / 2]), angle: 0, up: !!b.up, outline: m.outline.map(at), marks: [m.line.map(at)] } });
+    }
+  }
+  return out;
+}
+/** 0.16 MW.1676: the shapes pressed across bends, in the flat: the strip each is pressed into is filled again, and what is marked there. */
+function bendFormsFlat(state) {
+  const out = [];
+  for (const b of state.pieces) {
+    if (b.k !== 'bend' || !b.forms?.length) continue;
+    for (const fm of b.forms) {
+      const at = ([s, d]) => bendFlat(b.fm, s, d), seg = (sg) => sg.map(at);
+      let rect = fm.strip.map(at);
+      if (loopArea(rect.map((p) => ({ p }))) < 0) rect = rect.reverse();
+      const centre = at([fm.s, fm.d]);
+      out.push({ rect, fill: fm.fill.map((tr) => tr.map(at)), cuts: (fm.cuts || []).map((sg) => ({ a: at(sg[0]), b: at(sg[1]), fid: fm.fid })),
+        form: { kind: fm.shape, name: fm.name, fid: fm.fid, centre, angle: fm.angle, up: fm.up, onBend: true, outline: fm.outline.map(at),
+          ...(fm.circle ? { circle: { c: centre, r: fm.circle.r } } : {}), ...(fm.marks ? { marks: fm.marks.map(seg) } : {}), ...(fm.tabs ? { tabs: fm.tabs.map(at) } : {}), ...(fm.hole ? { hole: { c: centre, r: fm.hole.r } } : {}) } });
+    }
+  }
+  return out;
+}
+/** The parts of a convex polygon on each side of the line through a and b: [left, right]. */
+function split(poly, a, b) {
+  const side = (p) => cross2(a, b, p), left = [], right = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+    if (sp >= 0) left.push(p);
+    if (sp <= 0) right.push(p);
+    if (sp * sq < 0) { const k = sp / (sp - sq), x = [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; left.push(x); right.push(x); }
+  }
+  return [left, right];
+}
+/** The triangle less the counter-clockwise convex quadrilaterals, as triangles. */
+function lessRects(tri, rects) {
+  let pieces = [tri];
+  for (const r of rects) {
+    const next = [];
+    for (const poly of pieces) {
+      if ([0, 1].some((k) => Math.max(...poly.map((p) => p[k])) <= Math.min(...r.map((p) => p[k])) || Math.min(...poly.map((p) => p[k])) >= Math.max(...r.map((p) => p[k])))) { next.push(poly); continue; }
+      let inside = poly;
+      for (let i = 0; i < r.length && inside.length >= 3; i++) {
+        const [left, right] = split(inside, r[i], r[(i + 1) % r.length]);
+        if (right.length >= 3) next.push(right);
+        inside = left;
+      }
+    }
+    pieces = next;
+  }
+  const out = [];
+  for (const l of pieces) for (let i = 1; i + 1 < l.length; i++) out.push([l[0], l[i], l[i + 1]]);
+  return out;
+}
+
 /** The exact corners of the sheet's own pieces in the flat: rounding in the mesh is undone against them. */
 function keyPoints(state) {
   const pts = [];
   for (const pc of state.pieces) {
     if (pc.k === 'panel') {
       for (const loop of pc.region) for (const [a, b] of loop) pts.push(panelFlat(pc, a, b));
+    } else if (pc.k === 'roll') {
+      pts.push(...rollKeyPoints(pc));
     } else if (!pc.fm.arc) {
       for (const s of [pc.s0, pc.s1]) for (const d of [0, pc.ba / 2, pc.ba]) pts.push(bendFlat(pc.fm, s, d));
     } else {
@@ -142,14 +218,21 @@ function keyPoints(state) {
 
 /** Points merged within M: the first one put in a place keeps its coordinates. */
 function pointStore(M) {
-  const cells = new Map(), pts = [];
-  const add = (p) => {
+  const cells = new Map(), pts = [], known = new Map();
+  const place = (p) => {
     const cx = Math.floor(p[0] / M), cy = Math.floor(p[1] / M);
     let best = -1, bd = M;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const id of cells.get((cx + i) + ',' + (cy + j)) || []) { const d = dist(pts[id], p); if (d <= bd) { bd = d; best = id; } }
     if (best >= 0) return best;
     const id = pts.length; pts.push(p);
     const key = cx + ',' + cy; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(id);
+    return id;
+  };
+  // MW.1523: one vertex, one point: asked again, it must not land on a neighbor that was stored in between
+  const add = (p) => {
+    const key = p[0] + ',' + p[1];
+    let id = known.get(key);
+    if (id === undefined) known.set(key, id = place(p));
     return id;
   };
   return { add, pts };
@@ -259,10 +342,10 @@ function straightSegs(pts, tol) {
 /** A loop → segments (arcs and circles where the edges say which circle they lie on) and its area. */
 function loopSegs(loop, M) {
   const n = loop.length;
-  const same = (a, b) => (!a && !b) || (a && b && dist(a.c, b.c) <= 4 * M && Math.abs(a.r - b.r) <= 4 * M);
+  const same = (a, b) => (!a && !b) || (a && b && (a.fit || b.fit ? !!(a.fit && b.fit) : dist(a.c, b.c) <= 4 * M && Math.abs(a.r - b.r) <= 4 * M));
   const onCircle = (p, c) => { const dx = p[0] - c.c[0], dy = p[1] - c.c[1], l = Math.hypot(dx, dy); return [c.c[0] + dx * c.r / l, c.c[1] + dy * c.r / l]; };
   const ang = (p, c) => (Math.atan2(p[1] - c[1], p[0] - c[0]) * DEG + 360) % 360;
-  if (loop.every((v) => v.tag && same(v.tag, loop[0].tag)) && n >= 6) {
+  if (loop.every((v) => v.tag && !v.tag.fit && same(v.tag, loop[0].tag)) && n >= 6) {
     const c = loop[0].tag, hole = loopArea(loop) < 0;
     return { segs: [{ type: 'circle', c: c.c, r: c.r }], area: (hole ? -1 : 1) * Math.PI * c.r * c.r };
   }
@@ -284,7 +367,9 @@ function loopSegs(loop, M) {
     const pts = [];
     for (let i = k; i <= m; i++) pts.push(at(i).p);
     const c = at(k).tag;
-    if (c) {
+    if (c?.fit) {   // MW.1801: a projected outline: arcs and lines within its tolerance
+      for (const g of fitRun(pts, c.fit)) segs.push(g.type === 'line' ? g : { type: 'arc', c: g.c, r: g.r, a0: ang(g.sweep > 0 ? g.from : g.to, g.c), a1: ang(g.sweep > 0 ? g.to : g.from, g.c), from: g.from, to: g.to, sweep: g.sweep });
+    } else if (c) {
       let sweep = 0;
       for (let i = 0; i + 1 < pts.length; i++) sweep += Math.atan2(cross2(c.c, pts[i], pts[i + 1]), (pts[i][0] - c.c[0]) * (pts[i + 1][0] - c.c[0]) + (pts[i][1] - c.c[1]) * (pts[i + 1][1] - c.c[1]));
       const a = onCircle(pts[0], c), b = onCircle(pts[pts.length - 1], c), ccwRun = sweep > 0;
@@ -334,7 +419,7 @@ export function flatFromRegen(part, regen) {
   if (!found) throw new Error(t('sheet.flat.no_base'));
   const { state, base } = found;
   const notes = [];
-  if (part.features.filter((f) => SHEET_STARTS.includes(f.type) && !f.suppressed && !state.absorbed?.includes(f.id)).length > 1) notes.push(t('sheet.flat.first_base', { name: base.name }));
+  if (part.features.filter((f) => startsSheet(f) && !f.suppressed && !state.absorbed?.includes(f.id)).length > 1) notes.push(t('sheet.flat.first_base', { name: base.name }));
   const mesh = regen.mesh;
   if (!mesh) throw new Error(t('sheet.flat.no_base'));
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3;
@@ -372,6 +457,7 @@ export function flatFromRegen(part, regen) {
     const a = I[q * 3 + k], b = I[q * 3 + (k + 1) % 3];
     const o = across.get(b + ',' + a);
     if (o === undefined || owner[o] >= 0) return null;
+    if (pc.k === 'roll') return rollCircle(pc, raw[k], raw[(k + 1) % 3]);
     if (pc.k !== 'panel') {
       if (pc.fm.arc && Math.abs(raw[k][1] - raw[(k + 1) % 3][1]) <= M) return { c: pc.fm.fc, r: pc.fm.R + pc.fm.sg * raw[k][1] };
       return null;
@@ -391,28 +477,52 @@ export function flatFromRegen(part, regen) {
     const i = store.add(flatPts[k]), j = store.add(flatPts[(k + 1) % 3]);
     tagged.set(Math.min(i, j) + ',' + Math.max(i, j), c);
   });
+  // 0.16: gussets. The sheet was whole where one is pressed: what the mesh still shows there is left out and each strip filled.
+  const gussets = gussetsFlat(state), pressed = bendFormsFlat(state), strips = [...gussets.map((g) => g.rect), ...pressed.map((p) => p.rect)];
   const addTri = (flatPts) => {
     const area = cross2(flatPts[0], flatPts[1], flatPts[2]);
     if (Math.abs(area) < 1e-10) return;
     const ids = flatPts.map((p) => store.add(p));
     tris.push({ ids: area > 0 ? ids : [ids[0], ids[2], ids[1]] });
   };
+  // MW.1523: cuts drawn on the flat stay exactly as drawn: points beside them are put on them
+  const cuts = state.flatCuts || [], cutTol = Math.max(0.02, 2 * M);
+  for (const c of cuts) for (const p of c.corners) store.add(p);
+  // MW.1801: a projected outline belongs to its own piece only
+  const drawnCuts = cuts.filter((c) => !c.proj), projected = cuts.filter((c) => c.proj);
+  const snap = (p, piece) => {
+    let q = drawnCuts.length ? snapToCuts(drawnCuts, p, cutTol) : p;
+    for (const c of projected) {
+      const k = c.circles.find((o) => o.piece === piece && Math.abs(Math.hypot(q[0] - o.c[0], q[1] - o.c[1]) - o.r) <= cutTol);
+      if (k) { const l = Math.hypot(q[0] - k.c[0], q[1] - k.c[1]); q = [k.c[0] + (q[0] - k.c[0]) * k.r / l, k.c[1] + (q[1] - k.c[1]) * k.r / l]; }
+      else q = snapToProjected(c, piece, q, cutTol);
+    }
+    return q;
+  };
   for (let q = 0; q < nt; q++) {
     const m = owner[q];
     if (m < 0) continue;
-    const { pc } = match[m], raw = flats[q];
-    const flatPts = raw.map(([a, b]) => (pc.k === 'panel' ? panelFlat(pc, a, b) : bendFlat(pc.fm, a, b)));
-    tag(flatPts, [0, 1, 2].map((k) => circleOf(m, q, k, raw, flatPts)));
-    if (pc.k === 'panel' && pc.clips?.length && raw.some(([a, b]) => pc.clips.some((c) => c.na * a + c.nb * b > c.c + 1e-9))) {
-      for (const part3 of clipTri(raw, pc.clips)) addTri(part3.map(([a, b]) => panelFlat(pc, a, b)));
-    } else addTri(flatPts);
+    const { pc } = match[m];
+    for (const raw of flats[q].many || [flats[q]]) {
+      let flatPts = raw.map(([a, b]) => (pc.k === 'panel' ? panelFlat(pc, a, b) : pc.k === 'roll' ? rollFlat(pc, a, b) : bendFlat(pc.fm, a, b)));
+      if (cuts.length) flatPts = flatPts.map((p) => snap(p, pc.id));
+      const circles = flats[q].many ? [null, null, null] : [0, 1, 2].map((k) => circleOf(m, q, k, raw, flatPts));
+      tag(flatPts, circles);
+      if (pc.k === 'panel' && pc.clips?.length && raw.some(([a, b]) => pc.clips.some((c) => c.na * a + c.nb * b > c.c + 1e-9))) {
+        for (const part3 of clipTri(raw, pc.clips)) addTri(part3.map(([a, b]) => panelFlat(pc, a, b)));
+      } else if (strips.length) lessRects(flatPts, strips).forEach(addTri);
+      else addTri(flatPts);
+    }
   }
+  for (const [a, b, c, d] of gussets.map((g) => g.rect)) { addTri([a, b, c]); addTri([a, c, d]); }
+  for (const p of pressed) for (const tri of p.fill) addTri(tri);
   // 0.15: formed shapes. The wall inside a footprint is not face A any more (it stands out or sinks), but the sheet was whole there
   // before it was formed: fill each footprint back in the panel's own flat frame, with the same outline the tools were cut by.
   const forms = [], formCuts = [];
   for (const pc of state.pieces) {
     if (pc.k !== 'panel' || !pc.forms?.length) continue;
     for (const fm of pc.forms) {
+      if (fm.ghost) continue;   // MW.1676: where a shape on a bend runs onto this wall (drawn with its bend)
       const c = fm.centre, pts = fm.outline;
       if (!insideLoops(pc.region, c) && !nearLoops(pc.region, c, 4e-3)) continue;
       const cen = pts.reduce((q, p) => [q[0] + p[0] / pts.length, q[1] + p[1] / pts.length], [0, 0]);
@@ -437,6 +547,8 @@ export function flatFromRegen(part, regen) {
         ...(fm.hole ? { hole: { c: centre, r: fm.hole.r } } : {}) });
     }
   }
+  forms.push(...gussets.map((g) => g.form));
+  for (const p of pressed) { forms.push(p.form); formCuts.push(...p.cuts); }
   // converted sharp corners have no bend in the solid: the strip is as wide as the allowance, along each edge on the cut line
   for (const bend of state.pieces.filter((p) => p.k === 'bend' && p.virtual)) {
     const parent = state.pieces.find((p) => p.id === bend.clipOf);
@@ -457,6 +569,8 @@ export function flatFromRegen(part, regen) {
   }
   if (!tris.length) throw new Error(t('sheet.flat.nothing'));
   const edges = boundary(tris, store, M, tagged);
+  if (cuts.length) for (const e of edges) e.tag ||= cutCircle(cuts, store.pts[e.i], store.pts[e.j]);   // MW.1523
+  if (projected.length) for (const e of edges) e.tag ||= onProjected(projected, store.pts[e.i], store.pts[e.j], cutTol);   // MW.1801
   const loops = chainLoops(edges, store.pts).filter((l) => {
     let per = 0;
     for (let i = 0; i < l.length; i++) per += dist(l[i].p, l[(i + 1) % l.length].p);
@@ -492,7 +606,20 @@ export function flatFromRegen(part, regen) {
     const span = insideSpan([mid[0], mid[1]], d, ...(b.centre || [b.s0, b.s1]), polys);
     if (span) bends.push({ a: [mid[0] + d[0] * span[0], mid[1] + d[1] * span[0]], b: [mid[0] + d[0] * span[1], mid[1] + d[1] * span[1]], ...facts });
   }
+  // MW.1430: rolls: the bends of their sections, the start and end lines, and what an unrolled section stretches
+  const rollMarks = [];
+  for (const pc of state.pieces.filter((p) => p.k === 'roll')) {
+    let no = 0;
+    pc.cuts.forEach((c) => {
+      if (!c.al) return;
+      const y = c.s0 + c.len / 2;
+      bends.push({ a: rollFlat(pc, 0, y), b: rollFlat(pc, pc.phi, y), angle: +(c.theta * DEG).toFixed(9), r: c.ri, up: !!pc.aUp === !!pc.aDrawn, name: `${pc.name} ${++no}`, ba: c.al.ba, deduction: c.al.deduction ?? null, from: c.al.from, fid: pc.fid });   // i18n-ignore: a bend's name
+    });
+    for (const phi of [0, pc.phi]) rollMarks.push({ a: rollFlat(pc, phi, 0), b: rollFlat(pc, phi, pc.total), r: pc.un.markR, roll: true, fid: pc.fid, name: pc.name });
+    if (pc.un.stretch > 5e-4 || pc.un.shrink > 5e-4) notes.push(t('sheet.roll.flat_stretch', { name: pc.name, stretch: +pc.un.stretch.toFixed(2), shrink: +pc.un.shrink.toFixed(2) }));
+  }
   if (state.notes.includes('curved')) notes.push(t('sheet.flat.curved'));
+  if (state.notes.includes('formed')) notes.push(t('sheet.loft.flat_formed'));   // 0.16 MW.1431
   if (state.notes.includes('sharp')) notes.push(t('sheet.flat.sharp'));
   const miss = state.pieces.filter((p) => p.k === 'bend' && state.table && p.from === 'k').length;
   if (miss) notes.push(t('sheet.flat.no_row', { n: miss }));
@@ -501,7 +628,7 @@ export function flatFromRegen(part, regen) {
     && ((['extrude', 'revolve'].includes(f.type) && f.op !== 'cut') || ['sweep', 'pipe', 'loft', 'rib', 'member', 'import', 'mirror', 'shell', 'draft'].includes(f.type)));
   if (added.length) notes.push(t('sheet.flat.added', { names: added.map((f) => f.name).join(', ') }));
   bendIds(bends);
-  return { kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, slits: [...slitLines(part, regen, state), ...formCuts], forms, box, area, notes, overlap };
+  return { ...(rollMarks.length ? { rollMarks } : {}), kind: state.kind === 'bent' ? 'bent' : 'plate', segs, bends, slits: [...slitLines(part, regen, state), ...formCuts], forms, box, area, notes, overlap };
 }
 
 /** Slit bend reliefs: at each offset end of a slit edge flange, an open cut line from the plate's edge inward, square to the

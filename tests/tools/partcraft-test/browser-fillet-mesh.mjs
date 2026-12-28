@@ -8,6 +8,7 @@
  * nothing picked opens pick mode and builds a bevel, the history and the fillet's note say what the mesh kernel did.
  * 0.14 MW.136: a fillet sized by Width from the panel (a box edge, a 30-60-90 wedge, a parameter, save as script, save and
  * reload, an old radius fillet, faces at 175°, Width against Variable radius).
+ * MW.1395: the Section of a round (Circular, Conic with a Rho, Curvature, Zebra stripes, save and reload, a corner refused, a rim).
  *   node tools/partcraft-test/browser-fillet-mesh.mjs [--state <file>] [--out <dir>]
  */
 import fs from 'node:fs';
@@ -338,6 +339,108 @@ try {
     await shot('fm-fr-4-wedge');
     // exact solids on is the mesh kernel's too: said in the panel's note
     ok(/mesh kernel/.test(await page.textContent('.pc-right')), 'the panel says it is built by the mesh kernel');
+  }
+  // MW.1395: the Section of a round: circular, conic with a Rho, curvature
+  console.log('\n== Fillet section (MW.1395)');
+  {
+    const S = await import('../../public_html/assets/apps/partcraft/dev/sketch.js');
+    const cube = P.newPart('Cube'), sk = S.newSketch();
+    const ids = [[0, 0], [40, 0], [40, 40], [0, 40]].map(([x, y]) => S.addPoint(sk, x, y));
+    ids.forEach((id, i) => S.addLine(sk, id, ids[(i + 1) % 4]));
+    const sf = P.addFeature(cube, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(cube, 'extrude', { sketch: sf.id, depth: 40 });
+    const open = async (text) => { await pc((t) => window.partcraft.openText(t, 'Cube.partcraft.json'), text); if (await page.$('dialog[open] button[data-key="discard"]')) await page.click('dialog[open] button[data-key="discard"]'); await built(); await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); }); await page.waitForTimeout(500); };
+    const sel = page.locator('.pc-right select:has(option[value="conic"])');
+    const rhoIn = page.locator('.pc-right [data-param-key$=".rho"]');
+    const pause = async () => { await built(); await page.waitForTimeout(250); };
+    const fil = () => pc(() => { const f = window.partcraft.part.features.findLast((x) => x.type === 'fillet'); const r = window.partcraft.regen.results.get(f.id); return { f: JSON.parse(JSON.stringify(f)), status: r.status, message: r.message || '' }; });
+    // from the built mesh: nearest point of the round to the old edge (upright at x0, z0), and how far it reaches along each face
+    const measure = (corner) => pc((c) => {
+      const r = window.partcraft.regen, f = window.partcraft.part.features.findLast((x) => x.type === 'fillet');
+      const fi = r.faces.findIndex((x) => x.name === f.id + '.blend:0'), pos = r.mesh.positions, idx = r.mesh.indices;
+      let near = 1e9, ax = 0, az = 0;
+      for (let i = 0; i < idx.length / 3; i++) if (r.mesh.triFace[i] === fi) for (let q = 0; q < 3; q++) { const v = idx[i * 3 + q], dx = Math.abs(pos[v * 3] - c[0]), dz = Math.abs(pos[v * 3 + 2] - c[1]); near = Math.min(near, Math.hypot(dx, dz)); ax = Math.max(ax, dx); az = Math.max(az, dz); }
+      return { near, ax, az, type: r.faces[fi]?.type };
+    }, corner);
+    await h.open();   // a fresh page: the checks above leave the most files open that can be
+    await open(P.toJSON(cube));
+    const up = (await pc(() => window.partcraft.regen.edges.filter((e) => e.type === 'line' && Math.abs(Math.abs(e.b[1] - e.a[1]) - 40) < 1e-6).map((e) => ({ at: e.at }))));
+    const e0 = up.find((e) => near(e.at[0], 0, 1e-4) && near(e.at[2], 0, 1e-4));
+    await clickEdge(e0.at, false);
+    await tool('fillet'); await pause();
+    const rIn = page.locator('.pc-right [data-param-key$=".r"]');
+    await rIn.fill('8'); await rIn.press('Enter'); await pause();
+    ok((await sel.count()) === 1 && (await sel.inputValue()) === 'circular' && (await rhoIn.count()) === 0, 'the card has a Section select (Circular) and no Rho box');
+    const corner = [e0.at[0], e0.at[2]];
+    const circ = await measure(corner);
+    ok(circ.type === 'cylinder' && near(circ.ax, 8, 1e-3) && near(circ.az, 8, 1e-3), `Circular: 8 mm along both faces, middle ${circ.near.toFixed(4)} mm from the old edge`);
+    await shot('fm-s1-circular');
+    await sel.selectOption('conic'); await pause();
+    ok((await rhoIn.count()) === 1 && (await rhoIn.inputValue()) === '0.5', 'Conic shows the Rho box, 0.5');
+    await rhoIn.fill('0.3'); await rhoIn.press('Enter'); await pause();
+    const c3 = await measure(corner);
+    let fl = await fil();
+    ok(fl.status === 'ok' && fl.f.section === 'conic' && fl.f.rho === 0.3 && c3.type === 'other' && near(c3.ax, 8, 1e-3) && near(c3.az, 8, 1e-3) && near(c3.near, 0.7 * 4 * Math.SQRT2, 0.02), `Conic 0.3: 8 mm along both faces, middle ${c3.near.toFixed(4)} mm from the old edge (flatter than the arc's ${circ.near.toFixed(4)})`);
+    await shot('fm-s2-conic03');
+    await sel.selectOption('curvature'); await pause();
+    const g2 = await measure(corner);
+    ok((await fil()).status === 'ok' && (await rhoIn.count()) === 0 && g2.type === 'other' && near(g2.ax, 8, 1e-3) && near(g2.az, 8, 1e-3), `Curvature: built, 8 mm along both faces, middle ${g2.near.toFixed(4)} mm; no Rho box`);
+    await shot('fm-s3-curvature');
+    await pc(() => window.partcraft.run('view-zebra')); await page.waitForTimeout(600);
+    await shot('fm-s4-zebra');
+    await pc(() => { window.partcraft.view.view('top'); window.partcraft.view.fit(); }); await page.waitForTimeout(600);
+    await shot('fm-s4b-zebra-top');
+    await pc(() => window.partcraft.run('view-zebra')); await page.waitForTimeout(300);
+    // save, reload the page, open, rho 0.7
+    await pc(() => window.partcraft.view.view('iso'));
+    await sel.selectOption('conic'); await pause();
+    await rhoIn.fill('0.3'); await rhoIn.press('Enter'); await pause();
+    const vol3 = (await stats()).volume;
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.pc-tools [data-cmd="save"]')]);
+    const saved = fs.readFileSync(await dl.path(), 'utf8');
+    await h.open();
+    await open(saved);
+    fl = await fil();
+    await page.click('#pc-tab-props');
+    await page.click(`.pc-tree [data-id="${fl.f.id}"]`); await page.waitForTimeout(200);
+    ok(fl.f.section === 'conic' && fl.f.rho === 0.3 && near((await stats()).volume, vol3, 1e-6) && (await sel.inputValue()) === 'conic', 'saved and reloaded: Conic 0.3, the same solid');
+    await rhoIn.fill('0.7'); await rhoIn.press('Enter'); await pause();
+    const c7 = await measure(corner);
+    ok((await fil()).status === 'ok' && near(c7.near, 0.3 * 4 * Math.SQRT2, 0.02) && (await stats()).volume > vol3, `rho 0.7 rebuilds: middle ${c7.near.toFixed(4)} mm from the old edge`);
+    await shot('fm-s5-conic07');
+    // three edges at a corner, by clicks: refused
+    await open(P.toJSON(cube));
+    const v0 = (await stats()).volume;
+    const three = await pc(() => {
+      const r = window.partcraft.regen, v = window.partcraft.view, cam = v.camera.position;
+      const ends = r.edges.filter((e) => e.type === 'line').flatMap((e) => [e.a, e.b]);
+      const p = ends.reduce((b, q) => (q[0] * cam.x + q[1] * cam.y + q[2] * cam.z > b[0] * cam.x + b[1] * cam.y + b[2] * cam.z ? q : b));
+      return r.edges.filter((e) => e.type === 'line' && [e.a, e.b].some((q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 1e-6)).map((e) => e.at);
+    });
+    for (let i = 0; i < three.length; i++) await clickEdge(three[i], i > 0);
+    await tool('fillet'); await pause();
+    await sel.selectOption('conic'); await pause();
+    fl = await fil();
+    const said = await h.statusText();
+    ok(three.length === 3 && fl.f.edges.length === 3 && fl.status === 'ok' && (await stats()).volume < v0, `three edges at a corner, Conic: built and mitred (MW.1660; status line: "${said.trim().slice(0, 60)}")`);
+    await shot('fm-s6-corner-mitred');
+    // a cylinder's rim
+    const cyl = P.newPart('Cyl'), sk2 = S.newSketch(), cp = S.addPoint(sk2, 0, 0);
+    S.addCircle(sk2, cp, 20);
+    const s2 = P.addFeature(cyl, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk2 });
+    P.addFeature(cyl, 'extrude', { sketch: s2.id, depth: 20 });
+    await open(P.toJSON(cyl));
+    const cv = (await stats()).volume;
+    const rim = await pc(() => { const r = window.partcraft.regen, cam = window.partcraft.view.camera.position; const e = r.edges.find((x) => x.type === 'circle' && x.at[1] > 10); const pos = r.mesh.positions; let best = e.at, bd = -1e18; for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i + 1] - 20) < 1e-3 && Math.abs(Math.hypot(pos[i], pos[i + 2]) - 20) < 1e-2) { const d = pos[i] * cam.x + pos[i + 2] * cam.z; if (d > bd) { bd = d; best = [pos[i], pos[i + 1], pos[i + 2]]; } } return best; });
+    await clickEdge(rim, false);
+    await tool('fillet'); await pause();
+    await rIn.fill('4'); await rIn.press('Enter'); await pause();
+    await sel.selectOption('conic'); await pause();
+    await rhoIn.fill('0.3'); await rhoIn.press('Enter'); await pause();
+    fl = await fil();
+    const rimFace = await pc((id) => window.partcraft.regen.faces.find((x) => x.name === id + '.blend:0')?.type, fl.f.id);
+    ok(fl.status === 'ok' && fl.f.edges.length === 1 && rimFace === 'other' && (await stats()).volume < cv, `the rim of a cylinder, Conic 0.3: built (${fl.message || 'no message'}), face ${rimFace}, ${(cv - (await stats()).volume).toFixed(2)} mm³ off`);
+    await shot('fm-s7-rim');
   }
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : ''));
 } catch (err) { await h.failed(err); }

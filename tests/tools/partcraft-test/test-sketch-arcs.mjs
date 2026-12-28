@@ -246,6 +246,93 @@ export async function runSketchArcTests({ ok, section, near }) {
       ok(j.version === 83 && b && near(b.value, 40, 1e-12) && solveSketch(back.features[0].sketch).ok && near(len(back.features[0].sketch, m.id), 40, 1e-6), 'file round trip: version 83, the dimension is back and drives');
       sk.constraints.splice(sk.constraints.indexOf(k), 1); ok(JSON.parse(P_.toJSON(part)).version < 83, 'without one the file keeps its older version'); }
   }
+  // MW.1764: a tangent arc that starts anywhere along a curve
+  section('sketch arcs: a tangent arc from the middle of a curve (MW.1764)');
+  {
+    const SC = await imp('sketch-coords.js'), P_ = await imp('part.js');
+    const tarc = (sk, on, at, end, auto = true) => {
+      const from = SC.aim(SC.startOnCurve(sk, { xy: at, on }), end), res = A.solve('CON', [{ x: end[0], y: end[1] }], { from });
+      const m = SA.addSolvedArc(sk, res.arc, [SC.startPick(from), snap(...end)], { auto, tangentTo: from.entity });
+      return { m, from, sweep: arcOf(sk, m.id).sweep };
+    };
+    // the start point of the arc: whichever end lies where the start was put
+    const startId = (sk, m, from) => (d(S.pointXY(sk, m.s), [from.x, from.y]) < 1e-6 ? m.s : m.e);
+    const dirOf = (v) => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l]; };
+    // cross product of the curve's direction at the start and the arc's there: zero = tangent
+    const off = (sk, m, pid, curveId) => { const c = S.pointXY(sk, m.c), q = S.pointXY(sk, pid), on = SC.tangentAt(sk, S.byId(sk, curveId), q), r = dirOf([q[0] - c[0], q[1] - c[1]]); return Math.abs(r[0] * Math.cos(on.dir) + r[1] * Math.sin(on.dir)) + Math.hypot(on.x - q[0], on.y - q[1]); };
+    const drag = (sk, id, x, y) => { const p = S.byId(sk, id); p.x = x; p.y = y; return solveSketch(sk, { drag: [{ id, x, y }] }); };
+
+    // a line, both sides: mirror arcs, never past half a turn, in either order along the line
+    for (const [end, label] of [[[14, 6], 'above ahead'], [[14, -6], 'below ahead'], [[-4, 6], 'above behind'], [[-4, -6], 'below behind']]) {
+      const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0]);
+      const { m, from, sweep } = tarc(sk, l.id, [5, 0.2], end);
+      const pid = startId(sk, m, from);
+      ok(!m.failed && sweep <= PI + 1e-9 && near(from.x, 5, 1e-9) && near(from.y, 0, 1e-9), 'line ' + label + ': starts in the middle, half a turn at most, no refusal');
+      ok(sk.constraints.some((k) => k.type === 'coincident' && k.refs[0] === pid && k.refs[1] === l.id) && sk.constraints.some((k) => k.type === 'tangent'), 'line ' + label + ': point on line and tangent added');
+      ok(off(sk, m, pid, l.id) < 1e-9, 'line ' + label + ': tangent as drawn');
+      const r = solveSketch(sk);
+      ok(r.ok && !r.redundant?.length, 'line ' + label + ': solves, nothing redundant');
+      const farId = pid === m.s ? m.e : m.s;
+      ok(drag(sk, farId, end[0] + 3, end[1] * 1.6).ok && off(sk, m, pid, l.id) < 1e-6, 'line ' + label + ': drag the far end: the start stays on the line and tangent');
+    }
+    { const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0]);
+      const before = solveSketch(sk).dof, { m, from } = tarc(sk, l.id, [5, 0], [14, 6]);
+      const r = solveSketch(sk);
+      ok(r.dof === before + 3, 'line: the arc adds three freedoms (where it starts, radius, where it ends), got ' + (r.dof - before));
+      S.addConstraint(sk, 'radius', [m.id], arcOf(sk, m.id).r);
+      const rad = arcOf(sk, m.id).r, pid = startId(sk, m, from), far = pid === m.s ? m.e : m.s;
+      ok(drag(sk, far, 18, 9).ok && near(arcOf(sk, m.id).r, rad, 1e-6) && off(sk, m, pid, l.id) < 1e-6, 'line: a radius dimension holds through a drag'); }
+    // an existing file: line, arc end on it, tangent: stays where it is
+    { const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0]), a = S.addArc(sk, [8, 5], [8, 0], [13, 5]);
+      S.addConstraint(sk, 'coincident', [a.s, l.id]); S.addConstraint(sk, 'tangent', [l.id, a.id]);
+      const was = JSON.stringify(sk.entities); const r = solveSketch(sk);
+      ok(r.ok && JSON.parse(was).every((e) => e.type !== 'point' || d(S.pointXY(sk, e.id), [e.x, e.y]) < 1e-7), 'a satisfied line + arc + tangent from an older file does not move'); }
+    // circle and the middle of an arc
+    for (const kind of ['circle', 'arc']) {
+      const sk = S.newSketch();
+      const base = kind === 'circle' ? S.addCircle(sk, [0, 0], 10) : S.addArc(sk, [0, 0], [10, 0], [-10, 0]);
+      const { m, from, sweep } = tarc(sk, base.id, [0, 10.1], [8, 18]);
+      const pid = startId(sk, m, from);
+      ok(!m.failed && sweep <= PI + 1e-9 && off(sk, m, pid, base.id) < 1e-9, kind + ': from its middle, tangent');
+      const far = pid === m.s ? m.e : m.s, r = solveSketch(sk);
+      ok(r.ok && !r.redundant?.length, kind + ': solves');
+      ok(drag(sk, far, 12, 19).ok && off(sk, m, pid, base.id) < 1e-6, kind + ': stays tangent under a drag');
+    }
+    // ellipse, spline, conic
+    const curves = {
+      ellipse: (sk) => S.addEllipse(sk, [0, 0], [12, 0], 6).id,
+      spline: (sk) => { const ids = [[-15, 0], [-5, 5], [5, 2], [15, 7]].map((q) => S.addPoint(sk, ...q)); return S.addSpline(sk, ids).id; },
+      conic: (sk) => S.addConic(sk, [-12, 0], [0, 12], [12, 0], 0.5).id,
+    };
+    for (const [kind, make] of Object.entries(curves)) {
+      const sk = S.newSketch(), id = make(sk), mid = SC.tangentAt(sk, S.byId(sk, id), [1, 7]);
+      const { m, from, sweep } = tarc(sk, id, [mid.x, mid.y], [mid.x + 6, mid.y + 7]);
+      const pid = startId(sk, m, from);
+      ok(!m.failed && sweep <= PI + 1e-9 && off(sk, m, pid, id) < 1e-7, kind + ': from its middle, tangent (' + (m.failed || '') + ')');
+      ok(sk.constraints.some((k) => k.type === 'tangent' && k.mid === 1), kind + ': the tangent is marked as along the curve');
+      const r = solveSketch(sk), far = pid === m.s ? m.e : m.s;
+      ok(r.ok && !r.redundant?.length, kind + ': solves, nothing redundant');
+      ok(drag(sk, far, mid.x + 8, mid.y + 9).ok && off(sk, m, pid, id) < 1e-5, kind + ': stays tangent under a drag, ' + off(sk, m, pid, id));
+      const part = P_.newPart('t'); P_.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+      const j = JSON.parse(P_.toJSON(part)), back = P_.readPart(P_.toJSON(part)).features[0].sketch;
+      ok(j.version === 260 && back.constraints.some((k) => k.type === 'tangent' && k.mid === 1) && solveSketch(back).ok, kind + ': saved as version ' + j.version + ' and read back');
+      S.removeConstraints(sk, sk.constraints.filter((k) => k.type === 'coincident').map((k) => k.id));
+      ok(!sk.constraints.some((k) => k.type === 'tangent'), kind + ': the tangent goes with its point-on-curve relation');
+      ok(JSON.parse(P_.toJSON(part)).version < 260, kind + ': and the file goes back to its older version');
+    }
+    { const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0]), c = S.addCircle(sk, [40, 0], 10);
+      tarc(sk, l.id, [5, 0], [14, 6]); tarc(sk, c.id, [40, 10], [48, 18]);
+      const part = P_.newPart('t'); P_.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+      ok(JSON.parse(P_.toJSON(part)).version === 2, 'line and circle starts keep the old file version'); }
+    { const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0]); const { m } = tarc(sk, l.id, [5, 0], [14, 6], false);
+      ok(!sk.constraints.length && !m.failed, 'relations off: drawn tangent, no relation at all'); }
+    { const sk = S.newSketch(), l = S.addLine(sk, [0, 0], [20, 0], { construction: true });
+      const mid = S.addPoint(sk, 8, 0); S.addConstraint(sk, 'coincident', [mid, l.id]);
+      const from = SC.aim(SC.startOnCurve(sk, { xy: [8, 0], ref: mid }), [14, 6]), res = A.solve('CON', [{ x: 14, y: 6 }], { from });
+      const m = SA.addSolvedArc(sk, res.arc, [SC.startPick(from), snap(14, 6)], { tangentTo: from.entity });
+      ok(!m.failed && sk.constraints.some((k) => k.type === 'coincident' && k.refs[1] === mid && (k.refs[0] === m.s || k.refs[0] === m.e)) && sk.constraints.filter((k) => k.type === 'coincident' && k.refs[1] === l.id).length === 1 && solveSketch(sk).ok && !solveSketch(sk).redundant?.length, 'an existing point in the middle of a construction line is used, not doubled'); }
+  }
+
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

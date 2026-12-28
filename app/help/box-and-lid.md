@@ -1,9 +1,9 @@
 ---
 title: Box and lid: a box from typed sizes, a lid that fits any open part
-summary: Type the sizes and get a box with a lid beside it, or pick the flat rim of an open part and get a lid made from its opening. Plug, cap, both-walls, flat, screw-in, snap-on, sliding or slide-over lids, screw-on and bayonet caps with a tether, with a tight, normal or loose fit, snap latches, boxes that stack and a groove for an O-ring seal.
+summary: Type the sizes and get a box with a lid beside it, or pick the flat rim of an open part and get a lid made from its opening. Plug, cap, both-walls, flat, screw-in, snap-on, sliding or slide-over lids, screw-on and bayonet caps with a tether, with a tight, normal or loose fit, snap latches, boxes that stack and a groove for an O-ring cord or for a ring you print.
 section: tasks
 order: 64
-keywords: compartment, compartments, divider, dividers, divided box, organiser, lid for each, screw-on cap, screw cap, bayonet, bayonet lock, quarter turn, twist lock, lug, tether, tethered cap, jar, latch, latches, catch, hook, stack, stacking box, stackable, tray, foot, snap-on lid, snap fit, sliding lid, slide lid, slide over, lid with grooves, rails, o-ring, seal, gasket, waterproof, strain, project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
+keywords: two doors, doors, cupboard, cabinet, compartment, compartments, divider, dividers, divided box, organiser, lid for each, screw-on cap, screw cap, bayonet, bayonet lock, quarter turn, twist lock, lug, tether, tethered cap, jar, latch, latches, catch, hook, stack, stacking box, stackable, tray, foot, snap-on lid, snap fit, sliding lid, slide lid, click at each divider, pillbox, pill box, slide over, lid with grooves, rails, o-ring, seal, gasket, waterproof, strain, project box, screw post, boss, mounting post, standoff, board, box, lid, cover, cap, plug, enclosure, case, tray, pot, fit, clearance, tight, loose, tolerance, print, 3d print, opening, rim, groove, skirt, step
 ---
 
 **Box and lid** makes the things people print most often: a box, and a lid that fits it, without drawing offsets by hand. There are two ways in, both under **More** in the Features group.
@@ -52,7 +52,7 @@ The line under the properties gives the number of compartments, the inside size 
 
 **Latch.** Tick **Latches** and each lid gets one hook in the middle of its free long side, on the outside wall of the box, with a catch for it on the box. The hook and the catch are the single lid's (see Latches). A lid with no side on an outside wall (a middle row of three or more rows) is refused with the reason, and so is a box that is wider than long.
 
-**Magnets.** Tick **Magnets in the lids** and type the magnet diameter and thickness (start 6 x 2 mm) and the room round it (start 0.1 mm on each side). Each lid gets a blind pocket in its underside and the rim under it gets one on the same axis: the pocket is the magnet plus the room, so a 6 x 2 magnet gives a pocket 6.2 wide and 2.1 deep. The rim must be at least the pocket and 0.6 mm each side wide and the lid the pocket and 0.6 mm thick; the message gives the size. Glue the two magnets of each lid in with opposite faces up. The pocket is on the side opposite the hinge. Cap lids are refused: the lip is too thin. No holding force is claimed.
+**Magnets.** Tick **Magnets in the lids** and type the magnet diameter and thickness (start 6 x 2 mm) and the room round it (start 0.1 mm on each side). Each lid gets a blind pocket in its underside and the rim under it gets one on the same axis: the pocket is the magnet plus the room, so a 6 x 2 magnet gives a pocket 6.2 wide and 2.1 deep. The rim must be at least the pocket and 0.6 mm each side wide and the lid the pocket and 0.6 mm thick; the message gives the size. **Pocket shape** is **Round** (to start) or **Hexagon**: a hexagon measures the magnet plus the room across its flats, so the magnet sits on the flats and the corners stay free for glue. The lid's pocket and the rim's are the same shape and turned alike (**Turn the hexagon**, 0 to start: two flats along the box's length), so they face each other. The corners are 1.155 times as wide as the flats, and the rim and lid widths are checked against the corners (a 6.2 pocket needs a wall of 8.36 mm). Glue the two magnets of each lid in with opposite faces up. The pocket is on the side opposite the hinge. Cap lids are refused: the lip is too thin. No holding force is claimed.
 
 **Label.** Tick **Label on each lid**: a rectangular recess with rounded corners (1 mm) in the middle of the top, 0.4 mm deep, starting at 70 % of the lid (typed length and width replace it). It is refused when less than 0.6 mm of lid would be left, when it does not fit the smallest lid with 0.6 mm round it, or when it would run into a magnet pocket (the start size shrinks to keep clear of the pocket).
 
@@ -61,6 +61,21 @@ The line under the properties gives the number of compartments, the inside size 
 The line under the properties then also gives the number of magnets and the angle the lids open.
 
 Worked example: {{ui:Box and lid}}, length 120, width 40, height 25, corner radius 4. Set **Along the length** to 4 and **Divider thickness** to 1.6: three dividers, four compartments of 27.8 x 36 mm inside. Choose **One for each compartment**: four lids. Choose **One for every …** with 2: two lids, each with two steps.
+
+## Two doors
+
+A box that stands on its side works as a small cupboard: give it a lid cut down the middle, with a hinge on each outer wall. Open **Compartments** and choose **Lids: Two doors**. It is offered with or without compartments; the doors are always two, whatever stands inside.
+
+- **The doors.** The lid is cut along the middle of the box, parallel to the long walls. Each door is as long as the box and half as wide, less half the gap. **Gap between the doors** starts at 0.3 mm and takes 0.2 to 3 mm.
+- **Lid styles.** **Plug**, **Cap** or **Flat**. A plug door's step, and a cap door's skirt, follow the three wall sides of the door and end at the gap: the free edge has neither. A cap box gets its lip round the outside only.
+- **Hinges.** Each door has the click-on hinge on its own long wall, so the hinge is switched on for you and cannot be switched off. Snap each pin into the two clips on its wall. Each door swings 180 degrees. The box must be at least as long as it is wide.
+- **The gap and the step.** A step or skirt reaches below the hinge, so its corner swings toward the other door as it opens. A deep one needs a wider gap, and the message gives the least gap (a step 8 mm deep on a box 80 mm wide needs 0.79 mm). Flat doors never do this. Where compartments run along the length, the step is also cut back where a divider would stop the swing.
+- **Magnets.** Tick **Magnets in the lids** to hold the doors shut: each end wall gets two pockets beside the gap, and each end of each door gets one facing them, so eight magnets in all. The walls must be wide enough for the pocket (7.4 mm for a 6 x 2 magnet), and the lid thick enough (2.7 mm). Glue each pair in with opposite faces up. No holding force is claimed. Cap doors take no magnets.
+- **What is refused.** A latch (there is no wall at the free edges: use magnets), stacking, a seal groove, screw posts, and a box wider than it is long.
+- **Dividers.** A divider across the middle of the width lets the doors rest on it (under cap doors it is raised to reach them). Without one, the middle edges have nothing under them: a thin, long, flat door can sag, so make the lid thicker.
+- **Printing.** The two doors lie beside the box, plate on the bed, the first one being the door on the side toward negative Y.
+
+The card under the properties gives the size of each door, the gap, the angle each swings and the number of magnets.
 
 ## A lid that snaps on
 
@@ -81,7 +96,19 @@ Choose **Sliding** (typed sizes only). The lid is a flat plate whose two long ed
 - A shallow scoop near the low end takes a finger nail. **Click bumps** add a small 45° ridge on each edge of the plate and a dimple in the roof of each groove, so the lid holds shut.
 - The plate prints flat, the same way up as it is used.
 - Click bumps are refused on a plate too thin for the ridge or a box too short for it.
+- **Click at each divider** makes the lid click again as it opens, so one compartment opens at a time, like a pillbox. It needs 2 or more compartments **Along the length** (dividers across the lid's travel), and works with or without Click bumps. A second pair of ridges near the lid's inner end (the last part to leave) drops into a pair of dimples at the shut place and at every divider. When it clicks, the inner end of the lid stands over that divider: the compartments between it and the closed end of the box are open and the rest are covered. With compartments both ways, a whole row across opens at each click.
+- Between two clicks the ridges press on the roof of the grooves by the same amount as the closing click. Print the lid as it is used, ridges up.
+- Refused in words: no divider across the travel; dividers that only run along it; a lid so thin that less than 0.6 mm of roof is left over a dimple; compartments too short for the dimples (the message gives the shortest length that works).
+- A part with this box ticked is saved in a newer file version (in the lab), and an earlier PartCraft refuses it. Unticked, the part is saved as before.
 - Refused in words: an opening with no straight walls (a round box, or ends that are half circles), screw posts, a box too low for the grooves. Board mounts still work.
+
+Worked example, a box for four kinds of small parts (in the lab):
+
+1. Choose {{ui:Box and lid}} and set length 120, width 40, height 20.
+2. Set {{ui:Lid style}} to **Sliding**.
+3. Open **Compartments** and set **Along the length** to 4: four compartments, each 27.5 x 36 mm inside.
+4. Tick **Click at each divider**. The grooves get dimples at the shut place and at each of the three dividers, and the lid gets its second pair of ridges. Pulled open, the lid clicks three times, opening one more compartment each time.
+5. Tick **Click bumps** too if the lid should also hold shut with the closing click.
 
 ## A lid that slides on over the box
 
@@ -126,7 +153,7 @@ To check a stack, put two copies of the part in an assembly, turn one so its lid
 
 ## A seal groove
 
-On a **Plug**, **Both**, **Snap-on** or **Screw-in** lid tick **Seal (groove for an O-ring)**. Give the **Cord diameter** (2 mm to start with), the **Squeeze** (20 %) and the **Groove fill** (80 %). The groove is the cord pressed by the squeeze: its depth is cord × (1 − squeeze), and its width is the cord's cross section divided by the fill and the depth. The panel shows both. The cord itself is not drawn.
+On a **Plug**, **Both**, **Snap-on** or **Screw-in** lid tick **Seal (groove for an O-ring)**. Give the **Cord diameter** (2 mm to start with), the **Squeeze** (20 %) and the **Groove fill** (80 %). The groove is the cord pressed by the squeeze: its depth is cord × (1 − squeeze), and its width is the cord's cross section divided by the fill and the depth. The panel shows both. A cord is bought, not printed, so it is not drawn. To print the seal instead, set {{ui:Seal kind}} to **Printed ring** (below).
 
 - Plug and Both: the groove goes round the plug, half way down the step, and the cord presses outward on the box wall. The cut into the plug is the depth less the clearance. The step must be at least the groove width plus 1 mm.
 - Snap-on and Screw-in: the groove is cut into the flat of the box rim and the lid plate presses the cord down. The rim needs at least 0.6 mm each side of the groove, so a 2 mm cord needs a wall of about 3.7 mm (more on a screw thread cut into the wall).
@@ -134,6 +161,19 @@ On a **Plug**, **Both**, **Snap-on** or **Screw-in** lid tick **Seal (groove for
 - On {{ui:Lid from opening}} a seal is offered on Plug and Both lids only.
 
 Worked example: a new box, **Plug** lid, tick Seal: a groove 2.45 mm wide appears round the plug, cut 1.4 mm. Make the wall 1 mm: the message says the plug wall must be at least 2 mm.
+
+### A printed ring
+
+Set {{ui:Seal kind}} to **Printed ring** and type the **Groove width** (3 mm to start with), the **Groove depth** (2 mm), the **Ring height** (2.6 mm) and the **Ring side play** (0.15 mm on each side, 0 to 0.5). The groove is cut with exactly that width and depth, with a flat floor and square walls, where the cord groove would be. The ring is added as a third piece lying flat on the plate past the lid, the same gap from it (never nearer than 0.5 mm). It follows the middle of the groove: a circle on a round box, rounded corners as the groove has them. It is as wide as the groove less the side play on both sides.
+
+What stands out of the groove is pressed: the **squeeze** is the ring height less the groove depth, shown under the properties in mm and as a share of the height. The ring may stand at most 40 % of its height out of the groove. Round a plug the squeeze is smaller by the clearance (below).
+
+- Snap-on and Screw-in: the ring lies in the rim and the lid plate presses it down. The rim needs at least 0.6 mm each side of the groove, so a 3 mm groove needs a wall of at least 4.2 mm, and a snap-on skirt must be long enough to keep its groove clear of the seal (8 mm is enough with the starting sizes).
+- Plug and Both: stretch the ring round the plug into the groove. Its height is measured across the groove (outward), and on the plate it lies as high as the groove is wide less the play. The box wall is the clearance away, so it is pressed by the ring height less the groove depth and the clearance. The plug wall must be at least the groove depth plus 0.6 mm.
+
+Print the ring in a soft (flexible) filament; the box and lid can be any material. **Save the ring by itself:** with the Box and lid step selected, press {{ui:Save the ring (STL)}} or {{ui:Save the ring (3MF)}} under the properties; the file holds the ring only, flat on the plate. {{ui:Export}} of the whole part writes all three pieces. The {{ui:Ring height}}, groove sizes and side play can be driven by parameters.
+
+Worked example: a box 80 × 60 × 40, **Snap-on** lid, wall 5 mm, skirt length 8 mm, tick Seal, Seal kind **Printed ring**: a groove 3 mm wide and 2 mm deep in the rim, and a ring 2.7 mm wide and 2.6 mm high, pressed 0.6 mm.
 
 Water or dust tightness is not claimed: print a sample and test it.
 
@@ -223,21 +263,27 @@ Screw posts are not offered in {{ui:Lid from opening}}, which only makes a lid f
 
 Outlines are moved by the clearance with straight offsets, so straight edges and arcs move exactly; corners sharper than 60 degrees come out square-cut. Round shapes are built from facets, so volumes follow the Curves setting and are a little under the exact value.
 
+## A loose tray for the box
+
+For a tray that drops into the box and lifts out again, add an [Insert tray](topic:printed-hardware#insert-tray): it stops under the lid's plug and follows the box when you change it.
+
 ## Saved files
 
-A part whose box has compartments or separate lids is saved in a newer file version (in the lab), and an earlier PartCraft refuses it. A cap, latch, magnets, label or hinge on separate lids is saved in a still newer one. A box with one compartment and one lid is saved as before.
+A part whose box has compartments or separate lids is saved in a newer file version (in the lab), and an earlier PartCraft refuses it. A box with two doors is saved in a newer version again. A cap, latch, magnets, label or hinge on separate lids is saved in a still newer one. A box with one compartment and one lid is saved as before.
 
-A part that uses a snap-on lid, a sliding lid, a seal groove, latches or a stacking rim is saved in a newer file version (in the lab). An earlier PartCraft refuses the file and does not open it without the lid, the groove, the latches or the rim.
+A part that uses a snap-on lid, a sliding lid, a seal groove, latches or a stacking rim is saved in a newer file version (in the lab). An earlier PartCraft refuses the file and does not open it without the lid, the groove, the latches or the rim. A part with a printed seal ring is saved in a newer version still.
 
 ## Refused in words
 
-Compartments narrower inside than two walls, two clearances and 1 mm (the message gives the box size needed), a divider under 0.6 mm, a screw-in lid with compartments, and a seal groove on a plug or both-walls lid with compartments. Separate lids in any style but plug, cap or flat, or with a stacking rim, a seal groove or screw posts; magnets with cap lids; a latch or magnets where a lid has no free side on an outside wall; a label that is too deep, too big or runs into a magnet pocket; a hinge on a lid shorter than 16.6 mm or thinner than 1.5 mm. A divider that would run through a screw post or a board mount. These choices are greyed in the lists where picking them would be refused.
+A printed ring that is not higher than its groove is deep (round a plug: than the depth plus the clearance), pressed by more than 40 % of its height, narrower than 0.8 mm or lower than 0.6 mm; a groove that leaves less than 0.6 mm of wall, or reaches below the floor. A printed ring is refused wherever a cord seal is (other lid styles, separate lids, compartments under a plug or both-walls lid, a rim seal on Lid from opening).
+
+Compartments narrower inside than two walls, two clearances and 1 mm (the message gives the box size needed), a divider under 0.6 mm, a screw-in lid with compartments, and a seal groove on a plug or both-walls lid with compartments. Separate lids in any style but plug, cap or flat, or with a stacking rim, a seal groove or screw posts; magnets with cap lids; a latch or magnets where a lid has no free side on an outside wall; a label that is too deep, too big or runs into a magnet pocket; a hinge on a lid shorter than 16.6 mm or thinner than 1.5 mm. A divider that would run through a screw post or a board mount. With two doors: a hinge switched off, a latch, a gap outside 0.2 to 3 mm or too small for the depth of the step, and a box too narrow for the magnets. These choices are greyed in the lists where picking them would be refused.
 
 The wall is too thick for the size, the corner radius is more than half the short side, the floor is as thick as the box is high, the step or skirt is deeper than the box allows, or the clearance leaves nothing of the step.
 
 ## Not built yet
 
-Compartments of different sizes, a lid for each compartment with more than two rows hinged, magnets in cap lids, and printed tries of the cap, latch, magnet, label and hinge on separate lids. A thread or a bayonet on a lid that is not round, a child lock, a printed swivel for the tether, hinged lids, snap-on or sliding lids made from the opening of an existing part, screw bosses or snap fits on an existing wall of any part, printed tries of the snap-on lid, the sliding lid, the latches, the stacking rim, the seal, the screw-on and bayonet caps and the tether, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
+Compartments of different sizes, a lid for each compartment with more than two rows hinged, magnets in cap lids, and printed tries of the cap, latch, magnet, label and hinge on separate lids. A thread or a bayonet on a lid that is not round, a child lock, a printed swivel for the tether, hinged lids, snap-on or sliding lids made from the opening of an existing part, screw bosses or snap fits on an existing wall of any part, printed tries of the snap-on lid, the sliding lid, the latches, the stacking rim, the seal (cord or printed ring), the screw-on and bayonet caps and the tether, rims that are not flat, lids on imported meshes, a see-through preview of the lid seated on the box, and Manufacture of the lid have not been tried or are not built. The Exact Solids setting does not build this feature: the part is built by the standard kernel as a whole and shown as a fallback.
 
 To put a locating lip and groove on the rims of two parts you have modelled yourself, see [Lip and groove](topic:lip-and-groove).
 

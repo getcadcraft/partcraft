@@ -11,6 +11,7 @@
  *             in a sketch two fingers pan)
  *   autorel   add relations while sketching (default on): coincident where a click snaps to a point or a curve,
  *             horizontal / vertical for nearly level lines
+ *   wheel     (MW.1229) the mouse wheel's step while a drag handle is held: a length (empty = automatic) and an angle (handle-math.js)
  *   stepMm    (MW.1740, default off) STEP files stay in millimeters instead of the part's or assembly's unit (step-unit.js)
  *   dimdraw   dimension as you draw (default on; 0.6 PU.1): sizes typed while drawing a line, rectangle, circle or arc become
  *             driving dimensions (sketchview.js dimDraw)
@@ -36,6 +37,19 @@
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.orbit.hint') ?></p>
 </fieldset>
+<?php /* MW.1679: partcraft.js fills and stores this; the English until the keys are in lang/en.json */
+$lk = static fn(string $k, string $en): string => Lang::has($k) ? Lang::e($k) : htmlspecialchars($en, ENT_QUOTES, 'UTF-8'); ?>
+<fieldset data-sec-group="view" class="shell-set" data-pc-look>
+  <legend><?= $lk('mw1679.legend', '3D look') ?></legend>
+  <div class="shell-seg" role="radiogroup" aria-label="<?= $lk('mw1679.legend', '3D look') ?>">
+    <label><input type="radio" name="pcLook3d" value="classic"> <?= $lk('mw1679.classic', 'Classic') ?></label>
+    <label><input type="radio" name="pcLook3d" value="soft"> <?= $lk('mw1679.soft', 'Soft') ?></label>
+  </div>
+  <p class="shell-hint-text"><?= $lk('mw1679.hint', 'Classic: a plain background and light from one side. Soft: light from all around, darker where faces meet and a shaded background.') ?></p>
+  <p class="shell-hint-text" data-pc-look-plain hidden></p>
+  <?php /* MW.1729: view-lights-ui.js fills this; partcraft.js stores it (lights3d) */ ?>
+  <div data-view-lights></div>
+</fieldset>
 <?php /* 0.15 MW.856: partcraft.js fills and stores this */ ?>
 <fieldset data-sec-group="view" class="shell-set" data-pc-hover>
   <legend><?= Lang::e('mw856.hover.legend') ?></legend>
@@ -48,9 +62,44 @@
   <?php /* 0.16 MW.898 */ ?>
   <label class="shell-check"><input type="checkbox" name="pcHiddenHover"> <?= Lang::e('mw898.label') ?></label>
   <p class="shell-hint-text"><?= Lang::e('mw898.hint') ?></p>
+  <?php /* 0.16: weld bead surfaces */ ?>
+  <label class="shell-check"><input type="checkbox" name="pcWeldSurfaces"> <?= Lang::e('weldsurface.label') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('weldsurface.hint') ?></p>
   <?php /* 0.16 MW.1069 */ ?>
   <label class="shell-check"><input type="checkbox" name="pcSizesOnClick"> <?= Lang::e('mw1069.label') ?></label>
   <p class="shell-hint-text"><?= Lang::e('mw1069.hint') ?></p>
+  <?php /* 0.16 MW.1593; the English until the keys are in lang/en.json */ ?>
+  <label class="shell-check"><input type="checkbox" name="pcUsageMeter"> <?= Lang::has('mw1593.set') ? Lang::e('mw1593.set') : 'Show the usage meter in the status bar' ?></label>
+  <p class="shell-hint-text"><?= Lang::has('mw1593.set_hint') ? Lang::e('mw1593.set_hint') : 'Two bars: how full the undo history is and how full the browser storage for this site is. Off: nothing is measured.' ?></p>
+</fieldset>
+<?php /* 0.16 MW.1304: partcraft.js fills and stores this */ ?>
+<fieldset data-sec-group="view" class="shell-set" data-pc-flush>
+  <legend><?= Lang::e('flush.legend') ?></legend>
+  <div class="shell-seg" role="radiogroup" aria-label="<?= Lang::e('flush.legend') ?>">
+    <label><input type="radio" name="pcFlush" value="hatch"> <?= Lang::e('flush.hatch') ?></label>
+    <label><input type="radio" name="pcFlush" value="calm"> <?= Lang::e('flush.calm') ?></label>
+    <label><input type="radio" name="pcFlush" value="flicker"> <?= Lang::e('flush.flicker') ?></label>
+  </div>
+  <p class="shell-hint-text"><?= Lang::e('flush.hint') ?></p>
+</fieldset>
+<?php /* MW.1651: tool-clips-ui.js reads and stores this; the English until the keys are in lang/en.json */ ?>
+<fieldset data-sec-group="interface" class="shell-set" data-pc-toolclips>
+  <legend><?= Lang::has('toolclips.set.legend') ? Lang::e('toolclips.set.legend') : 'Sketch tool pictures' ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcToolClips" checked> <?= Lang::has('toolclips.set.label') ? Lang::e('toolclips.set.label') : 'Show moving pictures on sketch tool buttons' ?></label>
+  <p class="shell-hint-text"><?= Lang::has('toolclips.set.hint') ? Lang::e('toolclips.set.hint') : 'Rest the pointer on a sketch tool to see its clicks. Off: no card; the Tool guide in Lessons still has every picture. With reduced motion on in your system the pictures stand still and number the clicks.' ?></p>
+</fieldset>
+<?php /* MW.1229: partcraft.js fills and stores these */ ?>
+<fieldset data-sec-group="view" class="shell-set" data-pc-wheel>
+  <legend><?= Lang::e('ui.settings.wheel') ?></legend>
+  <div class="shell-row">
+    <label for="pcWheelLength"><?= Lang::e('ui.settings.wheel.length') ?></label>
+    <input type="number" class="field-cc" id="pcWheelLength" name="pcWheelLength" min="0.001" max="1000" step="any" inputmode="decimal" placeholder="<?= Lang::e('ui.settings.wheel.auto') ?>">
+  </div>
+  <div class="shell-row">
+    <label for="pcWheelAngle"><?= Lang::e('ui.settings.wheel.angle') ?></label>
+    <input type="number" class="field-cc" id="pcWheelAngle" name="pcWheelAngle" min="0.01" max="90" step="any" inputmode="decimal">
+  </div>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.wheel.hint') ?></p>
 </fieldset>
 <?php /* 0.14 MW.185: view-turn-ui.js fills and stores these */ ?>
 <fieldset data-sec-group="view" class="shell-set" data-pc-move>
@@ -60,6 +109,7 @@
     <label><input type="radio" name="pcTurnStyle" value="free"> <i class="bi bi-globe" aria-hidden="true"></i> <?= Lang::e('ui.settings.move.style.free') ?></label>
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.move.style.hint') ?></p>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.move.style.level_key') ?></p><?php /* MW.1249: view-turn.js LEVEL_KEY */ ?>
   <div class="shell-row">
     <label for="pcTurnSpeed"><?= Lang::e('ui.settings.move.turnspeed') ?></label>
     <input type="range" id="pcTurnSpeed" name="pcTurnSpeed" min="0.25" max="4" step="0.25">
@@ -85,6 +135,7 @@
       <option value="both"><?= Lang::e('ui.settings.move.set.both') ?></option>
       <option value="click"><?= Lang::e('ui.settings.move.set.click') ?></option>
       <option value="own"><?= Lang::e('ui.settings.move.set.own') ?></option>
+      <option value="touchpad"><?= Lang::e('ui.settings.move.set.touchpad') ?></option>
     </select>
   </div>
   <div data-pc-own hidden>
@@ -103,6 +154,9 @@
   </div>
   <p class="shell-hint-text" data-pc-map-words aria-live="polite"></p>
   <p class="shell-hint-text" data-pc-old-off hidden><?= Lang::e('ui.settings.move.set.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcAutoPad"> <?= Lang::e('ui.settings.move.autopad') ?></label><?php /* MW.1778 */ ?>
+  <p class="shell-hint-text"><?= Lang::e('ui.settings.move.autopad.hint') ?></p>
+  <p class="shell-hint-text" data-pc-autopad-off hidden><?= Lang::e('ui.settings.move.autopad.off') ?></p>
   <label class="shell-check"><input type="checkbox" name="pcAboutSel"> <?= Lang::e('ui.settings.move.about_sel') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.move.about_sel.hint') ?></p>
   <div class="shell-row"><span><?= Lang::e('ui.settings.move.two') ?></span></div>
@@ -136,6 +190,11 @@
     </select>
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.move.roll.hint') ?></p>
+  <div class="shell-row"><?php /* MW.1692: English until a translation run adds the keys */ ?>
+    <label for="pcFineStep"><?= Lang::has('ui.settings.move.fine') ? Lang::e('ui.settings.move.fine') : 'Fine turn step (degrees)' ?></label>
+    <input type="number" id="pcFineStep" name="pcFineStep" min="0.1" max="5" step="0.1" inputmode="decimal" class="field-cc">
+  </div>
+  <p class="shell-hint-text"><?= Lang::has('ui.settings.move.fine_hint') ? Lang::e('ui.settings.move.fine_hint') : 'Alt + Shift with an arrow key turns the view by this much (Alt + Up and Down too, in the 3D view), whatever the turn speed; held, the view keeps turning.' ?></p>
   <button type="button" class="btn-line btn-sm-cc" style="width:auto" data-pc-move-reset><?= Lang::e('ui.settings.move.reset') ?></button>
 </fieldset>
 <fieldset data-sec-group="view" class="shell-set">
@@ -146,6 +205,29 @@
     <label><input type="radio" name="pcScroll" value="trackpad"> <i class="bi bi-hand-index" aria-hidden="true"></i> <?= Lang::e('ui.settings.scroll.trackpad') ?></label>
   </div>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.scroll.hint') ?></p>
+</fieldset>
+<fieldset data-sec-group="view" class="shell-set" data-numpad-set>
+  <legend><?= Lang::e('numpad.set.legend') ?></legend>
+  <select class="select-cc" data-cc-numpad aria-label="<?= Lang::e('numpad.set.legend') ?>">
+    <option value="auto"><?= Lang::e('numpad.set.auto') ?></option>
+    <option value="always"><?= Lang::e('numpad.set.always') ?></option>
+    <option value="never"><?= Lang::e('numpad.set.never') ?></option>
+  </select>
+  <p class="shell-hint-text"><?= Lang::e('numpad.set.hint') ?></p>
+</fieldset>
+<?php /* MW.1220: screen-size-ui.js fills this; the value stays in this browser */ ?>
+<fieldset data-sec-group="view" class="shell-set" data-pc-actualsize>
+  <legend><?= Lang::e('actualsize.title') ?></legend>
+  <p class="shell-hint-text" data-as-value role="status"></p>
+  <button type="button" class="btn-line btn-sm-cc" style="width:auto" data-as-set><?= Lang::e('actualsize.set_again') ?></button>
+  <button type="button" class="btn-line btn-sm-cc" style="width:auto" data-as-forget><?= Lang::e('actualsize.forget') ?></button>
+  <p class="shell-hint-text"><?= Lang::e('actualsize.stays') ?></p>
+</fieldset>
+<?php /* MW.1551: partcraft.js fills and stores this */ ?>
+<fieldset data-sec-group="view" class="shell-set">
+  <legend><?= Lang::e('mw1551.title') ?></legend>
+  <span class="shell-range"><input type="range" id="pc-set-grid-below" name="pcGridBelow" min="0" max="100" step="5" aria-label="<?= Lang::e('mw1551.title') ?>"><output for="pc-set-grid-below" class="tabular" data-pc-gridbelow-out></output></span>
+  <p class="shell-hint-text"><?= Lang::e('mw1551.hint') ?></p>
 </fieldset>
 <fieldset data-sec-group="view" class="shell-set">
   <legend><?= Lang::e('ui.settings.corner') ?></legend>
@@ -163,6 +245,12 @@
   <label class="shell-check"><input type="checkbox" name="pcCombinePreview"> <?= Lang::e('ui.settings.combinepreview') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.combinepreview.hint') ?></p>
 </fieldset>
+<?php /* MW.1760 */ ?>
+<fieldset data-sec-group="edit" class="shell-set" data-pc-timeworked>
+  <legend><?= Lang::e('mw1760.time.legend') ?></legend>
+  <label class="shell-check"><input type="checkbox" name="pcTimeWorked"> <?= Lang::e('mw1760.time.set') ?></label>
+  <p class="shell-hint-text"><?= Lang::e('mw1760.time.set_hint') ?></p>
+</fieldset>
 <fieldset data-sec-group="edit" class="shell-set">
   <legend><?= Lang::e('openlink.set.title') ?></legend>
   <button type="button" class="pc-btn btn-line btn-xs-cc" data-open-link-clear><?= Lang::e('openlink.set.clear') ?></button>
@@ -172,12 +260,19 @@
   <legend><?= Lang::e('ui.settings.sketching') ?></legend>
   <label class="shell-check"><input type="checkbox" name="pcAutoRel"> <?= Lang::e('ui.settings.autorel') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.autorel.hint') ?></p>
+  <label class="shell-check"><input type="checkbox" name="pcOfferThreads"> <?= Lang::e('threadfind.setting') ?></label>
   <label class="shell-check"><input type="checkbox" name="pcOfferDefine"> <?= Lang::e('define.setting') ?></label>
   <p class="shell-hint-text"><?= Lang::e('define.setting.hint') ?></p>
   <label class="shell-check"><input type="checkbox" name="pcSketchMarks"> <?= Lang::e('app.tree.sk_marks') ?></label>
   <p class="shell-hint-text"><?= Lang::e('app.tree.sk_marks.hint') ?></p>
   <label class="shell-check"><input type="checkbox" name="pcDimDraw"> <?= Lang::e('ui.settings.dimdraw') ?></label>
   <p class="shell-hint-text"><?= Lang::e('ui.settings.dimdraw.hint') ?></p>
+  <div role="radiogroup" aria-label="<?= Lang::e('mw1429.setting') ?>" data-pc-sketch-open>
+    <p><?= Lang::e('mw1429.setting') ?></p>
+    <label class="shell-check"><input type="radio" name="pcSketchOpen" value="square"> <?= Lang::e('mw1429.setting.square') ?></label>
+    <label class="shell-check"><input type="radio" name="pcSketchOpen" value="keep"> <?= Lang::e('mw1429.setting.keep') ?></label>
+    <p class="shell-hint-text"><?= Lang::e('mw1429.setting.hint') ?></p>
+  </div>
   <label class="shell-check"><input type="checkbox" name="pcNewAsk"> <?= Lang::e('mw392.setting') ?></label>
   <p class="shell-hint-text"><?= Lang::e('mw392.setting.hint') ?></p>
 </fieldset>

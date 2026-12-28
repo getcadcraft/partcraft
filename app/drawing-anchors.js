@@ -98,7 +98,18 @@ export function anchorIndex(regen) {
 }
 
 const nearestBy = (list, p, at) => { let best = null, d = Infinity; for (const x of list) { const q = dist(at(x), p); if (q < d) { d = q; best = x; } } return best; };
-const edgeFor = (ix, a, type) => nearestBy((ix.byKey.get([...a.faces].sort().join('|')) || []).filter((e) => !type || (type === 'circle' ? !!circOf(e) : e.type === type)), a.p, (e) => e.at);
+/** The edge an anchor means: of those between the same two faces, the nearest to where it was. MW.1579: an anchor taken from a
+ *  stack of such edges also says which one from the viewer (`zi: [i, n]`), used while there are still n of them. */
+function edgeFor(ix, a, type, viewDir = null) {
+  const list = (ix.byKey.get([...a.faces].sort().join('|')) || []).filter((e) => !type || (type === 'circle' ? !!circOf(e) : e.type === type));
+  if (a.zi && viewDir && list.length === a.zi[1]) {
+    const by = list.map((e) => ({ e, w: V.dot(e.at, viewDir) })).sort((p, q) => q.w - p.w);
+    const [i] = a.zi;
+    // only where depth tells them apart (two at one depth keep the nearest-place rule)
+    if (by[i] && by.every((q, k) => k === i || Math.abs(q.w - by[i].w) > 1e-6)) return by[i].e;
+  }
+  return nearestBy(list, a.p, (e) => e.at);
+}
 
 /** The extent of a round face along its axis, from the edges that bound it → [t0, t1] measured from axis point o. */
 export function axisExtent(ix, face, o, d) {
@@ -136,7 +147,7 @@ export function resolveAnchor(ix, a, viewDir = null) {
     return { ...a, p: [...f.at], o, d, r: f.r ?? a.r, ends: [V.add(o, V.mul(d, t0)), V.add(o, V.mul(d, t1))], pt: V.add(o, V.mul(d, (t0 + t1) / 2)) };
   }
   const want = a.k === 'l' ? 'line' : a.k === 'c' || a.k === 'q' ? 'circle' : a.k === 'on' ? (a.ang !== undefined ? 'circle' : 'line') : null;
-  const e = edgeFor(ix, a, want);
+  const e = edgeFor(ix, a, want, viewDir);
   if (!e) return null;
   if (a.k === 'm') return { ...a, p: [...e.at], pt: [...e.at] };
   if (a.k === 'l') return { ...a, p: [...e.at], a: [...e.a], b: [...e.b], pt: [...e.at] };
@@ -182,6 +193,11 @@ export function storedPoint(a, viewDir = null) {
 
 /** The anchor as the file keeps it. */
 export function stored(a) {
+  const out = storedBase(a);
+  if (a.zi && out.faces) out.zi = [a.zi[0], a.zi[1]];   // MW.1579
+  return out;
+}
+function storedBase(a) {
   if (a.k === 'uv') return { k: 'uv', uv: [r6(a.uv[0]), r6(a.uv[1])] };
   if (a.k === 'il') return { k: 'il', uv: a.uv.map((p) => [r6(p[0]), r6(p[1])]), ...(a.item ? { item: a.item, seg: a.seg } : {}) };
   if (a.k === 'fc') return { k: 'fc', c: [r6(a.c[0]), r6(a.c[1])], r: r6(a.r), ...(a.arc ? { arc: true } : {}) };
@@ -204,6 +220,13 @@ const vec = (v, n) => Array.isArray(v) && v.length === n && v.every(finite);
 const NAME = (s) => typeof s === 'string' && s.length > 0 && s.length <= 300 && !/[\u0000-\u001f]/.test(s);
 /** An anchor from an untrusted file → a clean copy, or null. */
 export function readAnchor(a) {
+  const out = readBase(a);
+  // MW.1579: a tiebreak that cannot be read is dropped, the anchor stays
+  const z = out?.faces && a.zi;
+  if (Array.isArray(z) && z.length === 2 && z.every((v) => Number.isInteger(v) && v >= 0) && z[0] < z[1] && z[1] <= 1000) out.zi = [z[0], z[1]];
+  return out;
+}
+function readBase(a) {
   if (!a || typeof a !== 'object' || !KINDS.includes(a.k)) return null;
   if (a.k === 'uv') return vec(a.uv, 2) ? { k: 'uv', uv: [...a.uv] } : null;
   if (a.k === 'il') {   // MW.1011
@@ -259,7 +282,7 @@ export function viewCandidates(ix, basis, { cutAt = null } = {}) {
   const points = [], curves = [], axes = [];
   const w = (p) => V.dot(p, basis.dir);
   const gone = (p) => cutAt !== null && w(p) > cutAt + 1e-4;
-  const add = (p, anchor, rank) => { if (!gone(p)) points.push({ uv: uvOf(basis, p), w: w(p), rank, anchor }); };
+  const add = (p, anchor, rank) => { if (!gone(p)) points.push({ uv: uvOf(basis, p), w: w(p), rank, anchor, p3: p }); };   // p3 (MW.1579): the model points, to tell hidden from seen
   for (const v of ix.verts) add(v.p, { k: 'v', faces: v.faces, p: v.p }, 0);
   for (const e of ix.edges) {
     if (e.faces.includes('?')) continue;
@@ -277,9 +300,10 @@ export function viewCandidates(ix, basis, { cutAt = null } = {}) {
         // a partial arc seen edge-on may not reach an extreme
         const reaches = (p) => isClosed(e) || onArc(e, c, p);
         ends.forEach((q, i) => { if (reaches(pts[i])) add(pts[i], q, 1); });
-        if (!gone(c.c) && isClosed(e)) curves.push({ pts: pts.map((p) => uvOf(basis, p)), w: w(c.c), type: 'edgeon', anchor, ends });
+        if (!gone(c.c) && isClosed(e)) curves.push({ pts: pts.map((p) => uvOf(basis, p)), p3: pts, w: w(c.c), type: 'edgeon', anchor, ends, circ: c });
       } else if (!gone(c.c)) {
-        curves.push({ pts: circlePoly(e, c).map((p) => uvOf(basis, p)), w: w(c.c), type: 'circle', face: facing > 1 - 1e-6, closed: isClosed(e), r: c.r, anchor });
+        const poly = circlePoly(e, c);
+        curves.push({ pts: poly.map((p) => uvOf(basis, p)), p3: poly, w: w(c.c), type: 'circle', face: facing > 1 - 1e-6, closed: isClosed(e), r: c.r, anchor });
       }
       if (!isClosed(e)) add(e.at, { k: 'm', faces: e.faces, p: e.at }, 3);
       continue;
@@ -288,7 +312,7 @@ export function viewCandidates(ix, basis, { cutAt = null } = {}) {
     add(e.at, { k: 'm', faces: e.faces, p: e.at }, 2);
     if (gone(e.a) && gone(e.b)) continue;
     const pa = uvOf(basis, e.a), pb = uvOf(basis, e.b);
-    if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > 1e-6) curves.push({ pts: [pa, pb], w: Math.max(w(e.a), w(e.b)), type: 'line', anchor: { k: 'l', faces: e.faces, p: e.at, a: e.a, b: e.b } });
+    if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > 1e-6) curves.push({ pts: [pa, pb], p3: [e.a, e.b], w: Math.max(w(e.a), w(e.b)), type: 'line', anchor: { k: 'l', faces: e.faces, p: e.at, a: e.a, b: e.b } });
   }
   const seen = new Set();
   for (const f of ix.faces) {
@@ -298,10 +322,10 @@ export function viewCandidates(ix, basis, { cutAt = null } = {}) {
     const q = resolveAnchor(ix, { k: 'axis', face: f.name, p: f.at, o: f.axis.o, d: f.axis.d, r: f.r || 1 });
     if (q && !gone(q.pt)) axes.push({ pts: q.ends.map((p) => uvOf(basis, p)), anchor: q });
   }
-  return { points, curves, axes };
+  return { points, curves, axes, dir: basis.dir };
 }
 
-function circlePoly(e, c, n = 72) {
+export function circlePoly(e, c, n = 72) {
   const e1 = V.norm(V.sub(e.a, c.c)), e2 = V.norm(V.cross(c.n, e1));
   let sweep = 2 * Math.PI;
   if (!isClosed(e)) {
@@ -322,41 +346,79 @@ const segDist = (p, a, b) => {
   return { d: Math.hypot(p[0] - a[0] - dx * k, p[1] - a[1] - dy * k), q: [a[0] + dx * k, a[1] + dy * k], k };
 };
 
+/** Which edge or point of the part a candidate's anchor means: two hits with the same words are one thing. */
+export function anchorKey(a) {
+  const q = (v) => (Array.isArray(v) ? v.map((x) => Math.round(x * 1e4) / 1e4).join(',') : '');
+  if (a.k === 'axis') return 'axis|' + a.face + '|' + q(a.p);
+  return a.k + '|' + [...(a.faces || [])].sort().join('|') + '|' + q(a.p) + (a.k === 'q' ? '|' + q(a.side) : '');
+}
+
+/** Every hit of one kind within `tol`, unsorted, in the order the candidates are held. */
+function hitsOf(cand, uv, tol, kind, list) {
+  const take = (d, w, rank, hit) => { if (d <= tol) list.push({ ...hit, d, w, rank }); };
+  if (kind === 'point') for (const p of cand.points) take(Math.hypot(p.uv[0] - uv[0], p.uv[1] - uv[1]), p.w, p.rank, { type: 'point', anchor: p.anchor, uv: p.uv, at3: p.p3 });
+  if (kind === 'line' || kind === 'circle') {
+    for (const c of cand.curves) {
+      if (kind === 'line' ? c.type !== 'line' : c.type === 'line') continue;
+      for (let i = 0; i + 1 < c.pts.length; i++) {
+        const s = segDist(uv, c.pts[i], c.pts[i + 1]);
+        take(s.d, c.w, c.type === 'circle' && c.face ? 0 : 1, { type: c.type === 'line' ? 'line' : 'circle', anchor: c.anchor, uv: s.q, closed: c.closed, face: c.face, edgeOn: c.type === 'edgeon', pts: c.pts, ends: c.ends, p3: c.p3, at3: c.p3 && atOn(c, i, s.k), near3: c.type === 'circle' && c.p3 ? [0.99, 1.01].map((f) => V.add(c.anchor.o, V.mul(V.sub(atOn(c, i, s.k), c.anchor.o), f))) : [], depthAt: c.p3 ? V.dot(atOn(c, i, s.k), cand.dir || [0, 0, 0]) : c.w });
+      }
+    }
+  }
+  if (kind === 'axis') for (const a of cand.axes) {
+    const s = segDist(uv, a.pts[0], a.pts[1]);
+    const mid = [(a.pts[0][0] + a.pts[1][0]) / 2, (a.pts[0][1] + a.pts[1][1]) / 2];
+    const len = Math.hypot(a.pts[1][0] - a.pts[0][0], a.pts[1][1] - a.pts[0][1]) || 1;
+    // anywhere over the round face: within its radius of the axis
+    const across = Math.abs((uv[0] - mid[0]) * (a.pts[1][1] - a.pts[0][1]) - (uv[1] - mid[1]) * (a.pts[1][0] - a.pts[0][0])) / len;
+    const along = Math.abs((uv[0] - mid[0]) * (a.pts[1][0] - a.pts[0][0]) + (uv[1] - mid[1]) * (a.pts[1][1] - a.pts[0][1])) / len;
+    const d = along <= len / 2 + tol && across <= a.anchor.r + tol ? Math.min(s.d, tol) : s.d;
+    take(d, 0, 0, { type: 'axis', anchor: a.anchor, uv: s.q, pts: a.pts });
+  }
+}
+/** The model point of a curve at fraction k of its piece i (an edge-on circle: the chord between its two ends). */
+const atOn = (c, i, k) => V.add(c.p3[i], V.mul(V.sub(c.p3[i + 1], c.p3[i]), k));
+/** The one that wins among hits: the closest; within 5 percent of the tolerance rank decides, then depth (nearest the viewer). */
+function bestOf(hits, tol) {
+  let best = null;
+  for (const h of hits) if (!best || h.d < best.d - tol * 0.05 || (Math.abs(h.d - best.d) <= tol * 0.05 && (h.rank < best.rank || (h.rank === best.rank && h.w > best.w + 1e-6)))) best = h;
+  return best;
+}
+
+/**
+ * MW.1579: ALL the different model things under a view point, of the first kind in `want` that has any, in the order pickAnchor
+ * takes them (so the first is pickAnchor's answer). Each also says `hidden` (something nearer the viewer lies over it at the
+ * picked place; `covered(point3)` decides, false without it) and `depthAt` (toward the viewer, at the picked place).
+ */
+export function pickAnchors(cand, uv, tol, want = ['point', 'circle', 'line'], covered = null) {
+  for (const kind of want) {
+    const hits = [];
+    hitsOf(cand, uv, tol, kind, hits);
+    if (!hits.length) continue;
+    // one thing hit on several of its pieces (a circle's chords) is one candidate: its best piece
+    const by = new Map();
+    for (const h of hits) { const key = anchorKey(h.anchor), l = by.get(key); if (l) l.push(h); else by.set(key, [h]); }
+    let left = [...by.entries()].map(([key, l]) => ({ ...bestOf(l, tol), key }));
+    const out = [];
+    while (left.length) {
+      const b = bestOf(left, tol);
+      left = left.filter((h) => h !== b);
+      // a round edge is also asked just inside and just outside: its true circle does not run exactly along the faceted rim
+      out.push({ ...b, hidden: !!(covered && b.at3 && (covered(b.at3) || b.near3?.some(covered))), depthAt: b.depthAt ?? b.w });
+    }
+    return out;
+  }
+  return [];
+}
+
 /**
  * What is under a view point `uv`, within `tol` (view mm). want = which kinds to take, in order: 'point' (corners, centers,
  * ends, middles), 'line' (a straight edge), 'circle' (a circle on its rim, or the line it shows as edge-on), 'axis'.
  * Among things drawn in the same place the one nearest the viewer wins. → { type, anchor, uv, d, closed?, face? } or null
  */
 export function pickAnchor(cand, uv, tol, want = ['point', 'circle', 'line']) {
-  for (const kind of want) {
-    let best = null;
-    const take = (d, w, rank, hit) => {
-      if (d > tol) return;
-      if (!best || d < best.d - tol * 0.05 || (Math.abs(d - best.d) <= tol * 0.05 && (rank < best.rank || (rank === best.rank && w > best.w + 1e-6)))) best = { ...hit, d, w, rank };
-    };
-    if (kind === 'point') for (const p of cand.points) take(Math.hypot(p.uv[0] - uv[0], p.uv[1] - uv[1]), p.w, p.rank, { type: 'point', anchor: p.anchor, uv: p.uv });
-    if (kind === 'line' || kind === 'circle') {
-      for (const c of cand.curves) {
-        if (kind === 'line' ? c.type !== 'line' : c.type === 'line') continue;
-        for (let i = 0; i + 1 < c.pts.length; i++) {
-          const s = segDist(uv, c.pts[i], c.pts[i + 1]);
-          take(s.d, c.w, c.type === 'circle' && c.face ? 0 : 1, { type: c.type === 'line' ? 'line' : 'circle', anchor: c.anchor, uv: s.q, closed: c.closed, face: c.face, edgeOn: c.type === 'edgeon', pts: c.pts, ends: c.ends });
-        }
-      }
-    }
-    if (kind === 'axis') for (const a of cand.axes) {
-      const s = segDist(uv, a.pts[0], a.pts[1]);
-      const mid = [(a.pts[0][0] + a.pts[1][0]) / 2, (a.pts[0][1] + a.pts[1][1]) / 2];
-      const len = Math.hypot(a.pts[1][0] - a.pts[0][0], a.pts[1][1] - a.pts[0][1]) || 1;
-      // anywhere over the round face: within its radius of the axis
-      const across = Math.abs((uv[0] - mid[0]) * (a.pts[1][1] - a.pts[0][1]) - (uv[1] - mid[1]) * (a.pts[1][0] - a.pts[0][0])) / len;
-      const along = Math.abs((uv[0] - mid[0]) * (a.pts[1][0] - a.pts[0][0]) + (uv[1] - mid[1]) * (a.pts[1][1] - a.pts[0][1])) / len;
-      const d = along <= len / 2 + tol && across <= a.anchor.r + tol ? Math.min(s.d, tol) : s.d;
-      take(d, 0, 0, { type: 'axis', anchor: a.anchor, uv: s.q, pts: a.pts });
-    }
-    if (best) return best;
-  }
-  return null;
+  return pickAnchors(cand, uv, tol, want)[0] || null;
 }
 
 /**

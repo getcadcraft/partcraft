@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * cam-turn.js — PartCraft's turning toolpaths (DOM-free; 0.11 CAM.5): facing, roughing, finishing, grooving, parting,
+ * cam-turn.js — PartCraft's turning toolpaths (DOM-free; 0.11 CAM.5): facing, roughing, finishing, grooving, groove finishing, parting,
  * threading and drilling on centre, from the profile the part makes when it spins.
  *
  *   The lathe's Z is the setup's tool axis (machine Z of cam.js), through the middle of the stock; X is the radius from it.
@@ -20,7 +20,8 @@
  *   Where the tool may be. A tool is its lower edge b(u): the radius of the edge, measured from its reference point, at
  *   axial distance u from it (∞ where there is no tool). A turning insert is its nose circle plus the trailing edge, a
  *   straight line at 180° − lead − insert angle from the axis (the leading edge leans away at a lead of 90° or more; under
- *   90° it is a line too). A grooving blade is flat, as wide as the blade. Dropping that shape on the profile,
+ *   90° it is a line too). A grooving blade is as wide as the blade, flat at the bottom with its two corner radii (0.16
+ *   MW.1581; with a corner radius of 0 it is a square end). Dropping that shape on the profile,
  *       rc(z) = max over z′ of [ profile(z′) − b(z′ − z) ],
  *   is the smallest radius the reference point may have at z — the 2D form of the drop cutter. It cannot follow a wall
  *   steeper than the trailing edge, so a groove behind a shoulder is left alone (and reported) rather than cut into.
@@ -30,6 +31,11 @@
  *   ends from the front, valleys by a radial plunge of one depth of cut), then once along the outline. Grooving plunges
  *   wherever the blade can take more than `minDepth` that is still there. The same stock gives each operation's removed
  *   volume and the gouge count (stock under the profile by more than 0.02 mm).
+ *   Groove finish (0.16 MW.1581). A groove is a stretch of the outline below both its sides by at least `minDepth`. The
+ *   blade is dropped on a finer profile of that stretch (slabs of 0.001 mm, wider on a very wide groove) and two passes follow the drop: from
+ *   the front wall down to the middle of the floor plus the overlap, then the same from the back wall. A groove the blade
+ *   cannot get into, or deeper than its reach, is left and named; so is an undercut wall (a face in the groove that looks
+ *   towards the axis).
  *
  * Limits (the help says the same): outside turning only (no boring bar, no inside threads); one spindle, the part held at
  * −Z; lines only (no G2/G3: curves are short lines within the tolerance); longhand passes (no G71/G76 cycles); threading
@@ -39,6 +45,7 @@
 import { latheSpeeds, speeds as millSpeeds, KINDS } from './cam-tools.js';
 import { materialOf } from './cam-materials.js';
 import { t } from './i18n.js';
+import { tw } from './cam-turn-words.js';
 
 const hyp = Math.hypot;
 const DEG = Math.PI / 180;
@@ -84,8 +91,11 @@ export function spunProfile(model, c, zA, zB, dz) {
  */
 export function toolShape(tool, grow = 0) {
   if (tool.kind === 'groove') {
-    const w = tool.d, h = w / 2 + grow;
-    return { kind: 'groove', w, b: (u) => (Math.abs(u) <= h + 1e-12 ? -grow : Infinity), tip: { dr: 0, dz: w / 2 }, uMin: -h, uMax: h };
+    const w = tool.d, h = w / 2 + grow, cr = Math.max(0, Math.min(tool.cornerR || 0, w / 2)), flat = w / 2 - cr, rho = cr + grow;
+    // the programmed point stays the sharp left corner the two edges would make; cornerR 0 is the square end
+    const round = (u) => { const a = Math.abs(u); if (a > h + 1e-12) return Infinity; return a <= flat ? -grow : cr - Math.sqrt(Math.max(0, rho * rho - (a - flat) * (a - flat))); };
+    const b = cr > 0 && rho > 0 ? round : (u) => (Math.abs(u) <= h + 1e-12 ? -grow : Infinity);
+    return { kind: 'groove', w, rn: cr, b, tip: { dr: 0, dz: w / 2 }, uMin: -h, uMax: h };
   }
   if (tool.kind === 'drill') return { kind: 'drill', w: tool.d, b: (u) => (u >= 0 ? -Infinity : Infinity), tip: { dr: 0, dz: 0 }, uMin: 0, uMax: Infinity };
   const rn = tool.cornerR, rho = rn + grow;
@@ -401,6 +411,107 @@ function opTurnGroove(op, ctx, P) {
   T.done({ plunges, deepest });
 }
 
+// ---------------------------------------------------------------- groove finish (0.16 MW.1581)
+
+/** The grooves of the outline: runs below both their sides by at least minDepth → [{za, zb, level, floor}] front first. */
+export function findGrooves(prof, bottom, top, minDepth) {
+  const { r, dz, z0 } = prof;
+  const a = Math.max(0, Math.floor((bottom - z0) / dz + 0.5)), e = Math.min(prof.n - 1, Math.floor((top - z0) / dz - 0.5));
+  if (e - a < 2) return [];
+  const before = new Float64Array(e - a + 1), out = [];
+  for (let k = a, m = -Infinity; k <= e; k++) before[k - a] = m = Math.max(m, r[k]);
+  let after = -Infinity, run = null;
+  const close = () => { if (run && run.depth >= minDepth - 1e-9) out.push({ za: z0 + run.lo * dz, zb: z0 + (run.hi + 1) * dz, level: run.level, floor: run.floor }); run = null; };
+  for (let k = e; k >= a; k--) {
+    after = Math.max(after, r[k]);
+    const level = Math.min(before[k - a], after), water = r[k] > -Infinity ? level - r[k] : 0;
+    if (!(water > 0.005)) { close(); continue; }
+    if (!run) run = { lo: k, hi: k, level, floor: r[k], depth: 0 };
+    run.lo = k; run.level = Math.max(run.level, level); run.floor = Math.min(run.floor, r[k]); run.depth = Math.max(run.depth, water);
+  }
+  close();
+  return out;
+}
+
+/**
+ * An overhanging wall: a triangle beside or in the groove, between its floor and its sides, that looks towards the axis.
+ * The spun profile holds only the largest radius per slab, so it cannot see under an overhang; the faces can.
+ */
+function undercut(model, c, g) {
+  const P = model.mesh.positions, I = model.mesh.indices, side = Math.max(1, g.level - g.floor);
+  // which way the triangles wind: the sign of the mesh's volume
+  let vol = 0;
+  for (let tr = 0; tr < I.length; tr += 3) {
+    const a = I[tr] * 3, b = I[tr + 1] * 3, d = I[tr + 2] * 3;
+    vol += P[a] * (P[b + 1] * P[d + 2] - P[b + 2] * P[d + 1]) - P[a + 1] * (P[b] * P[d + 2] - P[b + 2] * P[d]) + P[a + 2] * (P[b] * P[d + 1] - P[b + 1] * P[d]);
+  }
+  const out = vol < 0 ? -1 : 1;
+  for (let tr = 0; tr < I.length; tr += 3) {
+    const a = I[tr] * 3, b = I[tr + 1] * 3, d = I[tr + 2] * 3;
+    const z = (P[a + 2] + P[b + 2] + P[d + 2]) / 3;
+    if (z < g.za - side || z > g.zb + side) continue;
+    const x = (P[a] + P[b] + P[d]) / 3 - c[0], y = (P[a + 1] + P[b + 1] + P[d + 1]) / 3 - c[1], rad = hyp(x, y);
+    if (!(rad > g.floor - 0.05 && rad < g.level - 0.05)) continue;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, len = hyp(nx, ny, nz);
+    if (len < 1e-12) continue;
+    if (out * (nx * x + ny * y) / (len * rad) < -0.2 && Math.abs(nz) / len > 0.2) return true;
+  }
+  return false;
+}
+
+function opTurnGrooveFinish(op, ctx, P) {
+  const L = setup(op, ctx, ['groove']), p = op.params, { tool, sp } = ctx;
+  const shape = toolShape(tool), T = new Lathe(ctx, P, L, shape), S = L.stock, w = tool.d;
+  const model = ctx.mainModel || ctx.model;
+  const zHi = Math.min(p.zFrom ?? L.top, L.top), zLo = Math.max(p.zTo ?? L.bottom, L.bottom);
+  if (!(zHi - zLo >= w - 1e-9)) throw new Error(t('mfg.groove.range'));
+  const rSafe = L.rStock + p.clearance, zSafe = L.stockTop + p.clearance + w;
+  const f = Math.round(sp.feed * p.feedFactor * 1000) / 1000, eps = 0.003;
+  let grooves = 0, passes = 0, found = 0, deepest = 0;
+  T.rapid(zSafe, rSafe);
+  for (const g of findGrooves(L.prof, L.bottom, L.top, p.minDepth)) {
+    if (g.zb < zLo || g.za > zHi) continue;
+    found++;
+    const at = fmt((g.za + g.zb) / 2), narrow = () => ctx.warn(tw('mfg.groovefin.narrow', { z: at, width: fmt(g.zb - g.za), blade: fmt(w) }));
+    if (g.zb - g.za < w - 2 * L.prof.dz) { narrow(); continue; }
+    // the groove again in fine slabs, one boundary on the front face as in the lathe's own profile
+    const dz = Math.min(L.prof.dz, Math.max(0.001, (g.zb - g.za) / 16000));
+    const z0 = L.top - Math.ceil((L.top - (g.za - w - 1)) / dz) * dz;
+    const fine = spunProfile(model, L.c, z0, g.zb + w + 1, dz), rc = dropShape(fine, toolShape(tool, p.leave));
+    // where the blade's middle may go: inside the groove, the whole blade inside From / To Z
+    const lo = Math.max(g.za, zLo + w / 2), hi = Math.min(g.zb, zHi - w / 2);
+    let i0 = -1, i1 = -1, floor = Infinity;
+    for (let k = 0; k < fine.n; k++) {
+      const z = z0 + (k + 0.5) * dz;
+      if (z < lo - 1e-9 || z > hi + 1e-9 || !(rc[k] < g.level - 0.01)) continue;
+      if (i0 < 0) i0 = k;
+      i1 = k; floor = Math.min(floor, Math.max(0, rc[k]));
+    }
+    if (i0 < 0 || g.level - floor < Math.min(p.minDepth, g.level - g.floor) - 0.01) { narrow(); continue; }
+    const need = S.maxIn((g.za + g.zb) / 2, (g.zb - g.za) / 2) - floor;
+    if (need > tool.fluteLen + 1e-6) { ctx.warn(tw('mfg.groovefin.deep', { z: at, depth: fmt(need), reach: fmt(tool.fluteLen) })); continue; }
+    if (undercut(model, L.c, g)) ctx.warn(tw('mfg.groovefin.undercut', { z: at }));
+    const zOf = (k) => z0 + (k + 0.5) * dz, mid = (zOf(i0) + zOf(i1)) / 2;
+    const kA = Math.max(i0, Math.min(i1, Math.round((mid - p.overlap - z0) / dz - 0.5))), kB = Math.min(i1, Math.max(i0, Math.round((mid + p.overlap - z0) / dz - 0.5)));
+    for (const [from, to] of [[i1, kA], [i0, kB]]) {
+      const pts = [], step = to >= from ? 1 : -1;
+      for (let k = from; ; k += step) { pts.push([zOf(k), Math.max(0, rc[k])]); if (k === to) break; }
+      const path = thin2(pts, eps).map(([z, r]) => [z, r + eps]), [z, r] = path[0];
+      const top = Math.max(S.maxIn(z, w / 2), r);
+      T.rapid(z, rSafe);
+      T.rapid(z, Math.min(rSafe, top + 0.5));
+      for (const q of path) T.feed(q[0], q[1], f);
+      T.rapid(path[path.length - 1][0], rSafe);
+      passes++;
+    }
+    grooves++; deepest = Math.max(deepest, need);
+  }
+  T.rapid(zSafe, rSafe);
+  if (!found) ctx.warn(tw('mfg.groovefin.none'));
+  T.done({ grooves, passes, deepest });
+}
+
 function opTurnPart(op, ctx, P) {
   const L = setup(op, ctx, ['groove']), p = op.params, { tool, sp } = ctx;
   const shape = toolShape(tool), T = new Lathe(ctx, P, L, shape), S = L.stock, w = tool.d;
@@ -470,5 +581,5 @@ function opTurnDrill(op, ctx, P) {
   if (p.depth > ctx.tool.fluteLen) ctx.warn(t('mfg.drill.deep', { depth: fmt(p.depth), flute: fmt(ctx.tool.fluteLen) }));
 }
 
-export const TURN_OPS = { turnface: opTurnFace, turnrough: opTurnRough, turnfinish: opTurnFinish, turngroove: opTurnGroove, turnpart: opTurnPart, turnthread: opTurnThread, turndrill: opTurnDrill };
+export const TURN_OPS = { turnface: opTurnFace, turnrough: opTurnRough, turnfinish: opTurnFinish, turngroove: opTurnGroove, turngroovefinish: opTurnGrooveFinish, turnpart: opTurnPart, turnthread: opTurnThread, turndrill: opTurnDrill };
 export const isLatheTool = (tool) => !!(KINDS[tool.kind] && KINDS[tool.kind].lathe);

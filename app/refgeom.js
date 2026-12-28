@@ -6,7 +6,7 @@
  *
  *   refFeature(f, R) → { kind:'plane', frame, center } | { kind:'axis', o, d, a, b } | { kind:'point', p }
  *   R = { plane(PlaneRef) → frame, dir(DirRef) → { o, d }, point(PointRef) → [x,y,z],
- *         face(FaceRef) → { type, n?, o?, axis?, r? }, edge(EdgeRef) → { type, a, b, axis?, near?(p) → { p, t },
+ *         face(FaceRef) → { type, n?, o?, axis?, r?, near?(p) → face-near.js }, edge(EdgeRef) → { type, a, b, axis?, near?(p) → { p, t },
  *         mid?() → { p, t } (half way along it), cross?(frame) → [points where it crosses the plane, in order along it] },
  *         mass?(bodyRef | null) → [x,y,z] | null (the center of volume of that body, or of everything solid as it stands
  *         before this feature, reference bodies left out),
@@ -16,11 +16,13 @@
  * straight edge, axis or curved edge with a plane or flat face; a line with a cylinder; flip = the other crossing) ·
  * planes3 (three planes); plane edgept (through a straight edge or axis and a point) · midnormal (square to an edge, or
  * to the segment between two points, at its middle).
+ * 0.16 MW.1548: plane fit (the least-squares plane of a list of points).
  * Each mode fails with a plain message when its references do not fit (parallel planes for an intersection, three
  * points on a line, …); nothing is guessed.
  */
 import * as V from './vec.js';
 import { t as tr } from './i18n.js';
+import { canonDir } from './ref-resolve.js';   // MW.1548
 
 const EPS = 1e-9;
 const unit = (v, R, what) => { const l = V.len(v); if (!(l > EPS)) R.fail(what); return V.mul(v, 1 / l); };
@@ -45,6 +47,8 @@ export function refFeature(f, R) {
       return { kind: 'point', p: [...p] };
     }
     if (f.mode === 'meet') return { kind: 'point', p: meet(f, R) };
+    if (f.mode === 'share') return { kind: 'point', p: partWay(f, R) };
+    if (f.mode === 'edges') return { kind: 'point', p: edgesMeet(f, R) };
     if (f.mode === 'planes3') {
       const a = PL(0), b = PL(1), c = f.planes?.[2] ? R.plane(f.planes[2]) : R.fail(tr('model.refgeom.pick_third_plane'));
       const p = V.solveDense([[...a.n], [...b.n], [...c.n]], [V.dot(a.n, a.o), V.dot(b.n, b.o), V.dot(c.n, c.o)]);
@@ -79,16 +83,31 @@ export function refFeature(f, R) {
       const e = R.edge(f.edge);
       if (e.type === 'line') { o = e.a; d = unit(V.sub(e.b, e.a), R, tr('model.refgeom.edge_no_length')); }
       else if (e.type === 'circle' && e.axis) ({ o, d } = e.axis);
-      else R.fail(tr('model.refgeom.edge_curved_axis'));
+      else R.fail(tr('model.refgeom.edge_curved_use_plane'));
     } else if (f.mode === 'normal') {
       const pl = PL(0);
       o = P(0); d = pl.n;
+    } else if (f.mode === 'par') {   // MW.1246: through a point, parallel to a direction (a world axis, an axis, a plane's normal, a straight edge)
+      d = unit(lineOf(f, R, tr('model.refgeom.pick_par_dir')).d, R, tr('model.refgeom.par_no_line'));   // f.edge = a picked straight edge (follows), else f.axis
+      o = P(0);
+    } else if (f.mode === 'fixed') {   // 0.16 MW.1489: typed, or taken from another part by a layout link
+      o = [...f.o]; d = unit(f.d, R, tr('model.refgeom.fixed_no_dir'));
     } else R.fail(tr('model.refgeom.unknown_axis'));
     return { kind: 'axis', o, d: V.norm(d) };
   }
   // planes
   const flip = (n) => (f.flip ? V.mul(n, -1) : n);
   switch (f.mode) {
+    case 'fit': {   // 0.16 MW.1548: the least-squares plane of a list of points
+      const pts = (f.points || []).map((r) => R.point(r));
+      if (pts.length < 3) R.fail(tr('model.refgeom.fit_few'));
+      const fit = fitPlane(pts);
+      if (!fit) R.fail(tr('model.refgeom.fit_line'));
+      // the side looked at when the plane was made (f.toward), kept from then on
+      const side = V.dot(fit.n, f.toward || [0, 0, 1]);
+      const n = Math.abs(side) > 1e-9 ? (side < 0 ? V.mul(fit.n, -1) : fit.n) : canonDir(fit.n);
+      return { ...planeOf(flip(n), fit.o, fit.o), maxDist: fit.maxDist, count: pts.length };
+    }
     case 'offset': {
       const b = PL(0);
       const n = b.n, o = V.add(b.o, V.mul(n, f.d));
@@ -134,7 +153,8 @@ export function refFeature(f, R) {
     case 'tangent': {
       if (!f.face) R.fail(tr('model.refgeom.pick_cyl_face'));
       const fc = R.face(f.face);
-      if (fc.type !== 'cylinder' || !fc.axis) R.fail(tr('model.refgeom.tangent_needs_cyl'));
+      // a cylinder keeps the radial side of the point (old parts build the same plane); any other face: MW.1458, the nearest place
+      if (fc.type !== 'cylinder' || !fc.axis) return touching(f, fc, R, P, flip);
       const p = P(0);
       const d = V.norm(fc.axis.d);
       const w = V.sub(p, fc.axis.o);
@@ -143,7 +163,7 @@ export function refFeature(f, R) {
       const n = V.norm(radial);
       const foot = V.add(fc.axis.o, V.mul(d, V.dot(w, d)));
       const o = V.add(foot, V.mul(n, fc.r));
-      return planeOf(flip(n), o, o);
+      return { ...planeOf(flip(n), o, o), dist: Math.abs(V.len(radial) - fc.r) };
     }
     case 'edgept': {
       const ln = lineOf(f, R, tr('model.refgeom.pick_line_through'));
@@ -175,6 +195,61 @@ export function refFeature(f, R) {
   return R.fail(tr('model.refgeom.unknown_plane'));
 }
 
+/** Jacobi rotations: the eigenvectors of a symmetric 3 × 3 matrix, smallest eigenvalue first. */
+function eigen3(m) {
+  const a = m.map((r) => [...r]), v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 60; sweep++) {
+    if (Math.abs(a[0][1]) + Math.abs(a[0][2]) + Math.abs(a[1][2]) === 0) break;
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (a[p][q] === 0) continue;
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.hypot(1, th)), c = 1 / Math.hypot(1, t), s = t * c;
+      for (let k = 0; k < 3; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+      for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+      for (let k = 0; k < 3; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = c * x - s * y; v[k][q] = s * x + c * y; }
+    }
+  }
+  return [0, 1, 2].sort((i, j) => a[i][i] - a[j][j]).map((i) => V.norm([v[0][i], v[1][i], v[2][i]]));
+}
+/**
+ * 0.16 MW.1548: the plane that fits points best (least squares of their distances): through their mean, its normal the
+ * direction of least spread. Three points: the plane through them. → { n, o, maxDist } | null when all are on one line.
+ */
+export function fitPlane(pts) {
+  if (pts.length < 3) return null;
+  const o = V.mul(pts.reduce((s, p) => V.add(s, p), [0, 0, 0]), 1 / pts.length);
+  const w = pts.map((p) => V.sub(p, o)), size = Math.max(...w.map((x) => V.len(x)));
+  const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => w.reduce((s, x) => s + x[i] * x[j], 0)));
+  let [n, , long] = eigen3(m);
+  if (!(size > 0) || Math.max(...w.map((x) => V.len(V.sub(x, V.mul(long, V.dot(x, long)))))) <= 1e-9 * size) return null;
+  if (pts.length === 3) n = V.norm(V.cross(V.sub(pts[1], pts[0]), V.sub(pts[2], pts[0])));
+  const far = Math.max(...w.map((x) => Math.abs(V.dot(x, n))));
+  return { n, o, maxDist: far > 1e-12 * Math.max(1, size) ? far : 0 };
+}
+
+/** MW.1458: the plane that touches a face at the place nearest the point (fc.near: the exact build's face-near.js). */
+function touching(f, fc, R, P, flip) {
+  if (!fc.near) R.fail(tr('model.refgeom.tangent_needs_cyl'));
+  const q = fc.near(P(0));
+  if (q.why === 'axis') R.fail(tr('model.refgeom.touch_on_axis'));
+  if (q.why === 'center') R.fail(tr('model.refgeom.touch_at_center'));
+  if (q.why) R.fail(tr('model.refgeom.touch_no_slope'));
+  if (!q.inside) R.fail(tr('model.refgeom.touch_past_edge'));
+  return { ...planeOf(flip(q.n), q.p, q.p), dist: q.dist };
+}
+
+/**
+ * MW.1246: why a world axis cannot turn a profile on this plane (a message), or null. A world axis runs through the world
+ * origin, so the plane must hold the origin and the axis' direction, each within 1e-7. Other axis references: null.
+ */
+export function worldAxisRefusal(ref, ax, frame) {
+  if (ref?.kind !== 'world') return null;
+  const axis = ref.axis.toUpperCase();
+  if (Math.abs(V.dot(ax.d, frame.n)) > 1e-7) return tr('model.refgeom.world_axis_tilted', { axis });
+  if (Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7) return tr('model.refgeom.world_axis_offset', { axis });
+  return null;
+}
+
 /** A straight edge (f.edge) or a direction reference (f.axis) as a line { o, d (unit), a?, b? }. */
 function lineOf(f, R, what) {
   if (f.edge) {
@@ -196,6 +271,60 @@ function midOf(f, R, P) {
   if (!f.points?.[0] || !f.points?.[1]) R.fail(tr('model.refgeom.pick_mid'));
   const a = P(0), b = P(1);
   return { p: V.mul(V.add(a, b), 0.5), t: V.sub(b, a) };
+}
+/** 0.17 ORS4.25: a point part-way along an edge: f.along is a share of its length (0 to 1), or millimeters with f.byLength. */
+function partWay(f, R) {
+  if (!f.edge) R.fail(tr('model.refgeom.pick_share_edge'));
+  const e = R.edge(f.edge);
+  const v = f.along ?? 0.5, length = f.byLength ? v : null;
+  const beyond = (total) => R.fail(tr(f.byLength ? 'model.refgeom.share_beyond_length' : 'model.refgeom.share_beyond', { len: +total.toFixed(3) }));
+  if (e.type === 'line') {
+    const total = V.len(V.sub(e.b, e.a));
+    let s = length === null ? v * total : length;
+    if (!(s >= -1e-9 && s <= total + 1e-9)) beyond(total);
+    if (f.flip) s = total - s;
+    return V.add(e.a, V.mul(unit(V.sub(e.b, e.a), R, tr('model.refgeom.edge_no_length')), s));
+  }
+  if (!e.along) R.fail(tr('model.refgeom.mid_curved_exact'));
+  const r = e.along(v, length, !!f.flip);
+  if (r.out) beyond(r.len);
+  return r.p;
+}
+/** 0.17 ORS4.25: where two edges meet (straight or curved). f.flip: the other meeting point when there are two. */
+function edgesMeet(f, R) {
+  if (!f.edge || !f.edge2) R.fail(tr('model.refgeom.pick_two_edges'));
+  const e1 = R.edge(f.edge), e2 = R.edge(f.edge2);
+  const size = Math.max(1, V.len(V.sub(e1.b, e1.a)), V.len(V.sub(e2.b, e2.a)));
+  const tol = 1e-6 * size;
+  if (e1.type === 'line' && e2.type === 'line') {
+    const d1 = unit(V.sub(e1.b, e1.a), R, tr('model.refgeom.edge_no_length')), d2 = unit(V.sub(e2.b, e2.a), R, tr('model.refgeom.edge_no_length'));
+    const w = V.sub(e1.a, e2.a), b = V.dot(d1, d2), den = 1 - b * b;
+    if (den < 1e-12) R.fail(tr('model.refgeom.edges_parallel'));
+    const d = V.dot(d1, w), e = V.dot(d2, w);
+    const p = V.add(e1.a, V.mul(d1, (b * e - d) / den)), q = V.add(e2.a, V.mul(d2, (e - b * d) / den));
+    const gap = V.len(V.sub(p, q));
+    if (gap > tol) R.fail(tr('model.refgeom.edges_apart', { gap: +gap.toFixed(3) }));
+    return V.mul(V.add(p, q), 0.5);
+  }
+  // a curved edge: go back and forth between the nearest points of the two, from several starts
+  const nearOf = (e) => (e.type === 'line'
+    ? (p) => { const u = V.sub(e.b, e.a), k = Math.max(0, Math.min(1, V.dot(V.sub(p, e.a), u) / V.dot(u, u))); return V.add(e.a, V.mul(u, k)); }
+    : e.near ? (p) => e.near(p).p : R.fail(tr('model.refgeom.curved_cross_exact')));
+  // an arc's nearest point is taken on its whole circle: keep only what lies on the arc itself
+  const onArc = (e, p) => {
+    if (e.type !== 'circle' || !e.axis || !e.mid || V.len(V.sub(e.a, e.b)) < tol) return true;
+    const from = (q) => V.norm(V.sub(q, e.axis.o)), mid = from(e.mid().p);
+    const ang = (u) => Math.acos(Math.max(-1, Math.min(1, V.dot(u, mid))));
+    return ang(from(p)) <= ang(from(e.a)) + 1e-6;
+  };
+  const n1 = nearOf(e1), n2 = nearOf(e2), hits = [];
+  for (const seed of [e1.a, e1.b, e2.a, e2.b, V.mul(V.add(e1.a, e2.b), 0.5), V.mul(V.add(e1.b, e2.a), 0.5)]) {
+    let p;
+    try { p = n1(seed); for (let k = 0; k < 200; k++) p = n1(n2(p)); } catch { continue; }
+    if (V.len(V.sub(n2(p), p)) <= tol && onArc(e1, p) && onArc(e2, p) && !hits.some((h) => V.len(V.sub(h, p)) <= 100 * tol)) hits.push(p);
+  }
+  if (!hits.length) R.fail(tr('model.refgeom.edges_no_meet'));
+  return hits[f.flip && hits.length > 1 ? 1 : 0];
 }
 /** Where a line (straight edge, axis) or a curved edge meets a plane, a flat face or a cylinder. */
 function meet(f, R) {

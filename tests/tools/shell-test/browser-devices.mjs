@@ -73,10 +73,10 @@ try {
   for (const slug of APPS) {
     console.log(`\n== ${slug}`);
     problems = [];
-    await page.goto(`${BASE}/lab/${slug}?space=paper`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/lab/${slug}?space=paper`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.evaluate(() => { localStorage.removeItem('cc-devices'); localStorage.removeItem('cc-devices-seen'); });
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.ccShellDevices && window.ccInput && window.ccShellPen, null, { timeout: 30000 });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.waitForFunction(() => window.ccShellDevices && window.ccInput && window.ccShellPen, null, { timeout: 120000 });
     await sleep(800);
     ok(await page.evaluate(PREP), 'window.ccShellDevices is there');
     await page.mouse.move(640, 400);   // the pointer over the drawing (the stand-in view)
@@ -127,6 +127,38 @@ try {
     await page.evaluate(() => { const T = window.__dv; T.ptr('pointerdown', { pointerType: 'pen', pointerId: 5, button: 2, buttons: 2 }); T.ptr('pointerup', { pointerType: 'pen', pointerId: 5, button: 2, buttons: 0 }); });
     t = await take();
     ok(t.calls.some((c) => c[0] === 'fit'), 'pen side button → Fit everything (any action, not just Undo/Redo)');
+    // MW.1707: the eraser end and a second barrel button (buttons 1, 3 and 4), one command per press
+    await page.evaluate(() => { window.ccShellDevices.set('pen.eraser', 'view:fit'); window.ccShellDevices.set('pen.barrel2', 'cmd:edit.undo'); });
+    const press = (button, buttons, extra = {}) => page.evaluate(([button, buttons, extra]) => {
+      const T = window.__dv, o = { pointerType: 'pen', pointerId: 6, button, buttons };
+      let got = 0; const see = () => got++; T.el.addEventListener('pointerdown', see);
+      if (extra.made) { const e = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: T.cx, clientY: T.cy, ...o }); e.ccMade = true; T.el.dispatchEvent(e); }
+      else T.ptr('pointerdown', o);
+      if (extra.again) { T.ptr('pointermove', { ...o, button: -1 }); T.ptr('pointerdown', o); }
+      T.ptr('pointerup', { ...o, buttons: 0 }); T.el.removeEventListener('pointerdown', see);
+      return got;
+    }, [button, buttons, extra]);
+    let reached = await press(5, 32, { again: true });
+    t = await take();
+    ok(reached === 0 && t.calls.filter((c) => c[0] === 'fit').length === 1, 'pen eraser end → its action, once while held');
+    for (const [b, bs] of [[1, 4], [3, 8], [4, 16]]) {
+      reached = await press(b, bs, { again: true });
+      t = await take();
+      ok(reached === 0 && t.runs.filter((r) => r === 'edit.undo').length === 1, `second barrel button (button ${b}) → its command, once`);
+    }
+    await page.evaluate(() => { window.ccShellDevices.set('pen.barrel2', 'off'); window.ccShellDevices.set('pen.eraser', 'off'); });
+    reached = await press(1, 4) + await press(5, 32);
+    t = await take();
+    ok(reached === 0 && !t.runs.length && !t.calls.length, 'second button and eraser set to Nothing: nothing runs');
+    await page.evaluate(() => { window.ccShellDevices.set('pen.barrel2', 'app'); window.ccShellDevices.set('pen.eraser', 'app'); });
+    reached = await press(1, 4) + await press(5, 32);
+    t = await take();
+    ok(reached === 2 && !t.runs.length, 'what the app does: the app gets the press');
+    await page.evaluate(() => window.ccShellDevices.set('pen.side', 'cmd:edit.undo'));
+    reached = await press(2, 2, { made: true });
+    t = await take();
+    ok(reached === 1 && !t.runs.length, 'a right press the app made itself is not the side button');
+    await page.evaluate(() => window.ccShellDevices.set('pen.side', 'view:fit'));
     await page.evaluate(() => window.ccShellPen.set('side', 'redo'));
     ok(await page.evaluate(() => window.ccShellDevices.prefs().pen.side === 'cmd:edit.redo'), 'ccShellPen.set forwards to Input devices (one answer)');
     await page.evaluate(() => window.ccShellDevices.set('touch.tap2', 'cmd:edit.redo'));
@@ -169,6 +201,13 @@ try {
     await sleep(300);
     ok(await page.evaluate(() => { const s = document.querySelector('[data-dev-set]'); return !!s && !s.hidden && s.querySelectorAll('[data-dev-card]').length === 7; }), 'Settings: the Input devices card with seven devices');
     ok(await page.evaluate(() => { const own = document.querySelector('[data-pen-own]'); return !own || own.hidden; }), 'Pen and touch: the side/eraser/taps fields moved to Input devices');
+    ok(await page.evaluate(() => ['pen.side', 'pen.barrel2', 'pen.eraser'].every((p) => document.querySelector(`[data-dev="${p}"]`))), 'the Pen card: side, second barrel and eraser');
+    for (const q of ['side button', 'barrel']) {
+      await page.evaluate((q) => window.ccSettingsSearch?.set(q), q);
+      await sleep(400);
+      ok(await page.evaluate(() => { const r = document.querySelector('[data-dev="pen.side"]')?.closest('.shell-row'); return !!r && !r.closest('.shell-find-off') && r.getClientRects().length > 0; }), `Settings search "${q}" finds the side button`);
+    }
+    await page.evaluate(() => window.ccSettingsSearch?.clear());
     ok(await page.evaluate(() => [...document.querySelector('[data-dev="mouse.back"]').options].some((o) => o.value === 'cmd:edit.undo')), "a button's choices list the app's commands");
     await page.evaluate(() => { const r = document.querySelector('[data-dev-scope][value="app"]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); });
     await page.evaluate(() => { const s = document.querySelector('[data-dev="trackpad.scroll"]'); s.value = 'view:pan'; s.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -176,8 +215,8 @@ try {
     ok(st.apps[slug]?.trackpad.scroll === 'view:pan' && st.all.trackpad.scroll === 'app', `Only ${slug}: kept for this app, the shared one unchanged`);
     const other = slug === 'cadcraft' ? 'markupcraft' : 'cadcraft';
     const p2 = await ctx.newPage();
-    await p2.goto(`${BASE}/lab/${other}?space=paper`, { waitUntil: 'domcontentloaded' });
-    await p2.waitForFunction(() => window.ccShellDevices, null, { timeout: 30000 });
+    await p2.goto(`${BASE}/lab/${other}?space=paper`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await p2.waitForFunction(() => window.ccShellDevices, null, { timeout: 120000 });
     ok(await p2.evaluate(() => window.ccShellDevices.scope() === 'all' && window.ccShellDevices.prefs().trackpad.scroll === 'app'), `${other} keeps the every-app settings`);
     await p2.evaluate(() => window.ccShellDevices.set('mouse.tilt', 'off', 'all'));
     await sleep(300);

@@ -17,10 +17,11 @@ import * as V from './vec.js';
 import * as A from './assembly.js';
 import { bomRows, listing, rowKeyOf } from './bom.js';
 import { assemblyMesh } from './asm-drawing.js';
-import { meshViews, meshEdges, projectView, VIEWS, SCALES, composeSheet } from './drawing.js';
-import { newPartsList, partsRows, syncPartsList } from './asm-parts-list.js';
+import { meshViews, meshEdges, meshWithout, viewHide, projectView, bodyOwner, VIEWS, SCALES, composeSheet } from './drawing.js';
+import { newPartsList, partsRows, syncPartsList, listCols } from './asm-parts-list.js';
+import { listRows } from './asm-addon-rows.js';   // MW.520
 import { partsRecord, tableGeometry, BALLOON_R } from './drawing-items-draw.js';
-import { tangentSegments } from './drawing-tangent.js';   // MW.1136
+import { tangentSegments, asksPerBody } from './drawing-tangent.js';   // MW.1136, MW.1272
 import { hatchOf, uncutFor } from './drawing-cut.js';   // 0.14 MW.178
 import { kindOf } from './socket-reach.js';
 import { exportMesh } from './bodies.js';   // 0.14 MW.248
@@ -36,7 +37,11 @@ const boxOfMesh = (m) => {
 function meshOf(instances, builds, world, cut, faces = false) {   // cut (MW.782): (copy, mesh) → the mesh with its assembly cuts
   const items = instances.map((i) => ({ mesh: cut ? cut(i, builds.get(i.part).mesh) : builds.get(i.part).mesh, matrix: world.get(i.id) }));
   const mesh = assemblyMesh(items, { faces });
-  mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it], { faces }), part: instances[k].part }));   // MW.178: whose each piece is
+  mesh.pieces = items.map((it, k) => ({ ...assemblyMesh([it], { faces }), part: instances[k].part, inst: instances[k].id }));   // MW.178: whose each piece is
+  // MW.1272, MW.1479: whose each triangle is, the pieces standing one after the other: the placed copy (its edges' look, chosen per
+  // part in a view; hidden by a saved view). partOf: a choice kept under a part's id (an earlier lab drawing) still holds for its copies.
+  mesh.bodyOfTri = []; mesh.tris = []; mesh.partOf = Object.fromEntries(mesh.pieces.map((p) => [p.inst, p.part]));
+  for (const p of mesh.pieces) for (let t = 0; t < p.indices.length / 3; t++) { mesh.bodyOfTri.push(p.inst); mesh.tris.push(p.inst); }
   return mesh;
 }
 
@@ -57,8 +62,11 @@ export function asmViewData(scene, drawing, M) {
   const mesh = drawing.cut ? { ...scene.mesh, cut: (viewId) => uncutFor(drawing.cut, viewId, scene.fasteners) } : scene.mesh;
   const data = meshViews(mesh, { M, section: drawing.section, drawing });
   if (scene.shownMesh !== scene.mesh) {
-    const info = meshEdges(scene.shownMesh), tangent = scene.shownMesh.triFace ? tangentSegments(scene.shownMesh, info) : null;   // MW.1136
-    data.views.iso = projectView(scene.shownMesh, info, VIEWS.iso, { hidden: false, tangent });
+    const off = viewHide(drawing, 'iso'), shown = off.size ? meshWithout(scene.shownMesh, off) : scene.shownMesh;   // MW.1580
+    if (shown.indices.length) {
+      const info = meshEdges(shown), tangent = shown.triFace ? tangentSegments(shown, info, asksPerBody(drawing) ? bodyOwner(shown) : null) : null;   // MW.1136
+      data.views.iso = projectView(shown, info, VIEWS.iso, { hidden: false, tangent });
+    }
   }
   data.threads = [];
   addStateLines(scene, drawing, data);
@@ -82,8 +90,8 @@ function addStateLines(scene, drawing, data) {
     if (!ids.length) continue;
     const segs = [];
     for (const id of ids) {
-      const st = stateMesh(scene, id);
-      if (!st) continue;
+      const off = viewHide(drawing, k), moved = stateMesh(scene, id), st = moved && off.size ? meshWithout(moved, off) : moved;   // MW.1580: a part left out of the view is left out of its states too
+      if (!st || !st.indices.length) continue;
       segs.push(...projectView(st, meshEdges(st), basis, { hidden: false }).visible);
     }
     if (!segs.length) continue;
@@ -115,12 +123,13 @@ const worldFor = (scene, viewId) => (viewId === 'iso' ? scene.shown : scene.worl
 /** The triangles of a view, in view coordinates, sorted into a grid. */
 function gridFor(scene, map) {
   const exploded = map.id === 'iso' && scene.shown !== scene.world;
-  const key = (exploded ? 'x' : 'w') + [...map.basis.right, ...map.basis.up].map((v) => v.toFixed(9)).join(',');
+  const key = (exploded ? 'x' : 'w') + [...map.basis.right, ...map.basis.up].map((v) => v.toFixed(9)).join(',') + (map.bodyHide ? '|' + [...map.bodyHide].sort().join(',') : '');
   let g = scene.grids.get(key);
   if (g) return g;
   const mesh = exploded ? scene.shownMesh : scene.mesh, tris = [];
   let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
   mesh.pieces.forEach((piece, k) => {
+    if (map.bodyHide?.has(piece.inst)) return;   // MW.1580: a part this view leaves out is not there to be hit
     const P = piece.positions, I = piece.indices, n = P.length / 3;
     const uvw = new Float64Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -192,7 +201,7 @@ export function localPoint(scene, viewId, inst, point) {
 export function asmInfo(scene, asm, builds, drawing) {
   const bom = bomRows(asm, builds);
   const pl = drawing.partsList || newPartsList();
-  const rows = partsRows(pl, bom);
+  const rows = partsRows(pl, bom, listRows(asm));
   const byPart = new Map(partsRows({ ...pl, fasteners: undefined }, bom).map((r) => [r.key, r.item]));   // MW.142: a balloon keeps its number when its row is left off
   const listed = new Set(rows.map((r) => r.key));
   const insts = new Map(scene.instances.map((i) => [i.id, i]));
@@ -291,7 +300,7 @@ export function asmDrawingNew(asm, builds, world, M) {
   syncPartsList(d.partsList, bom);
   const scene = asmScene(asm, builds, world);
   const data = asmViewData(scene, d, M);
-  const tableW = tableGeometry(partsRecord(partsRows(d.partsList, bom), d.partsList.cols), 0, 0).w;
+  const listed = partsRows(d.partsList, bom, listRows(asm)), tableW = tableGeometry(partsRecord(listed, listCols(d.partsList, listed)), 0, 0).w;
   const W = 420, H = 297;
   const right = Math.max(150, W - 10 - Math.max(180, tableW) - 6);
   const box = { x0: 16, y0: 16, x1: right, y1: H - 16 };

@@ -6,7 +6,7 @@ order: 70
 keywords: deform, flow along a curve, flow, handle, ring, bent handle, follow a curve, follow a sketch, twist, taper, bend, bulge, stretch, bar, strip, handle, spiral, curl, swell, narrow, lengthen, limits, axis, symmetric, flex, warp
 ---
 
-**Deform** is a feature in the history, like Fillet or Scale face. It changes the shape of the whole body so far in one of six ways, between two limits you set along an axis. Nothing is redrawn: change the angle or a limit later and the part rebuilds.
+**Deform** is a feature in the history, like Fillet or Scale face. It changes the shape of the whole body so far (a Bend can also take [several bodies, each staying a body](topic:deform#wrap-several-bodies-together)) in one of six ways, between two limits you set along an axis. Nothing is redrawn: change the angle or a limit later and the part rebuilds.
 
 Open **More** in the Features group and choose {{ui:Deform}}.
 
@@ -41,6 +41,8 @@ Choose **Kind**, Flow along a curve, and give it a curve under **Curve**:
 - tick one or more **sketches**: their lines, arcs, circles and splines, joined end to end, are the curve (the sketches can be on different planes);
 - or click {{ui:Pick model edges}} and click edges of the body in the view (straight edges, circles and arcs, and curved edges that are a chain of facets). {{ui:Remove}} takes one out.
 
+{{ui:Pick sketch curves}} takes part of a sketch here too (flat sketches; in the lab): see [Part of a sketch as the path](topic:sweep-loft-draft#part-of-a-sketch-as-the-path).
+
 The **Axis** is the direction of the body that runs along the curve; the section of the body at **From** is put on the start of the curve and every section stays square to the curve. The bar is turned by the smallest turn that puts its axis on the curve's first direction, so a bar that already lies along the start of the curve is not turned. **Length** is either *Keep its length* (the body is laid along the curve as long as it is; where it is longer than the curve, or the curve ends, it goes on straight) or *Stretch to the curve* (the part between **From** and **To** is fitted onto the whole length of the curve). **Twist from start to end** turns the body about its axis along the way.
 
 Example: a 10 by 10 by 100 mm bar, axis Y, From 0, To 100, laid along a quarter circle of radius 63.66 mm (an arc sketch, center at -63.66 mm on the sketch's X axis, from the origin to 63.66 mm up): the bar bends round the quarter circle. Its volume stays 10 000 mm³ (a section kept square to a curve, centered on it, keeps its volume), within the faceting, and the panel reads *Curve 100 mm long*.
@@ -72,12 +74,27 @@ Example: a strip 2 thick, 20 wide and 100 long, and a pin of 15 mm radius beside
 
 A bend by radius has no amount marker in the view; **From** and **To** still have theirs and keep the radius when dragged. The saved step also holds the angle, so an earlier release opens it as a plain angle bend.
 
+## Wrap several bodies together
+
+In a part of several bodies, a **Bend** can wrap chosen bodies round one axis in one step, each staying a body of its own with its name and color: a sign made of a plate, raised letters and a frame stays aligned. It needs {{ui:Exact Solids}}.
+
+1. Ctrl+click (⌘ on a Mac) the bodies in the Bodies list, then choose {{ui:Deform}}. The step starts as a Bend of those bodies along the X axis, over their whole length, curling upwards. Or add the Deform first, set **Kind** to Bend and tick the bodies under **Bodies wrapped together** (**Pick in the view** takes clicks on the model).
+2. Set **Bend by** to Radius and type the radius, or press **Wrap around an axis** and click a line: the one line is the axis for every ticked body.
+
+All ticked bodies start at one shared point, so they keep their places beside each other, their distance from the wall and their height above each other: letters that sat on a plate still sit on it. An unticked body stays as it is. Face colors and step colors stay. A radius too small for one of the bodies is refused, the message names that body, and no body changes.
+
+Example: a plate 120 by 40 by 2, the text SIGN extruded 1.5 on it as new bodies, and a frame strip beside it, all wrapped at radius 40. The underside of the plate is at radius 40 and the letters are 1.5 high above it.
+
+With no body ticked the step works on the whole part, as before. A wrapped body is faceted and keeps its name; a later step cannot work on it (move that step before the wrap). Without Exact Solids a wrap of separate bodies is refused.
+
+In a part script the step has a line such as `bodies Extrude1, "Extrude2 (2)"`. In the TypeScript and Python commands and for an assistant, give the names: `part.add('deform', { kind: 'bend', dir: { kind: 'world', axis: 'x' }, lo: 0, hi: 120, amount: 90, turn: -90, bodies: ['Extrude1', 'Extrude2'] })`.
+
 ## What to know
 
 - The result is a **faceted** body. The step runs on the body as triangles and curved faces are not kept exact; later steps (a hole, a cut, another Deform) see an ordinary body. With the Exact Solids add-on on, this step is built by the default kernel and the history says so.
 - The body is split along the axis inside the limits, so it gets more triangles. A step that would pass 400 000 triangles is refused in words: raise the Fineness or shorten the limits.
-- Faces: an end face that is still flat (a turned or bent end) stays a flat face with its name. A wall that is no longer flat loses its name, so a later step that needs a flat face there is refused with a message.
+- Faces: an end face that is still flat (a turned or bent end) stays a flat face with its name. A wall that is no longer flat keeps its name but is not flat any more, so a later step that needs a flat face there is refused with a message.
 - Refused in words: a bend whose radius is smaller than the part (when you typed a radius, it says to use a larger radius or a thinner part), a radius that needs more than 350° (the words name the angle it would take and the shortest radius that fits), a wrap line that is not square to the bend's axis or that crosses it, a result that folds through itself, a stretch below 0.55, limits in the wrong order.
-- The step works on the body so far, one body a part.
+- Twist, Taper, Bulge, Stretch and Flow work on the body so far (the whole part). Only a Bend takes a list of bodies.
 
 Not built: exact curved faces after a deform, deforming one face only, and a flow that pulls the body onto a surface instead of a curve. Flow along a curve whose curve passes through the body itself, and very long curves, are not tested. A body of several hundred thousand triangles and a fillet after a deform are not tested yet.

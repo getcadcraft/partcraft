@@ -10,14 +10,22 @@
  * Exploded state (which view, slider position) is page state: it changes only what is drawn and what the drawing
  * shows, never joints or `place`.
  */
+import { releaseHeld } from './asm-held.js';   // MW.1756
+import { askRelease, heldInfo, heldNote, heldWhy } from './asm-held-ui.js';
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
+import { uw } from './mesh-unit-words.js';
 import { chordPref, chordShape, chordWords, chordWorst, cleanChord } from './export-chord.js';   // 0.15 MW.856
 import { t } from './i18n.js';
 import { runSlide } from './asm-slide-ui.js';   // 0.16 MW.1034
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import * as BOM from './bom.js';
+import { listRows, addonRows } from './asm-addon-rows.js';   // 0.14 MW.520: an add-on's rows after the parts
+import { pipeLength, pipeTotals, listable } from './asm-pipe-rows.js';   // 0.16: parts with pipes
 import { exportBodies, exportRegen } from './bodies.js';   // 0.14 MW.248: reference bodies stay out of exports
+import { krnAddon, krnStep } from './krn-host.js';   // MW.1644: exact faces in an assembly's STEP file
 import { askReference } from './refbody-ui.js';
+import { asmExportView, exportCopies } from './asm-out.js';   // MW.1479: Parts: All / As saved view
 import { standardText } from './part-props.js';   // 0.14 MW.146
 import { createNumberingUi } from './asm-numbering-ui.js';   // 0.14 MW.170: numbering, and typing in the list
 import { sharedNumbers } from './part-numbering.js';
@@ -29,6 +37,7 @@ import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars } from './params.js';
 import { readPart } from './part.js';
 import * as EX from './explode.js';
+import { createAssemble } from './asm-order-ui.js';   // 0.16 MW.1588: Assemble, the build order step by step
 import * as SV from './asm-state-view.js';   // 0.14 MW.396
 import * as STT from './asm-states.js';   // 0.13 MW.8: named assembly states
 import { createAsmParamsUi } from './asm-params-ui.js';   // 0.14 MW.556: Update for all the parts that link one parameter file
@@ -36,6 +45,7 @@ import { createTableUi } from './asm-table-ui.js';   // 0.14 MW.493: configurati
 import { createPatternUi } from './asm-pattern-ui.js';   // 0.13 MW.9: component patterns
 import { assemblyMesh, assembly3mf } from './asm-drawing.js';
 import { upWords, upSay } from './mesh-up.js';   // 0.16 MW.1142
+import { askUsdUp } from './usd-up-words.js';   // MW.1695
 import { exactWhy } from './exact-client.js';
 import * as PUI from './asm-print-ui.js';   // 0.13 MW.62: Parts for printing
 import * as PPL from './asm-print-plate.js';
@@ -45,6 +55,7 @@ import { stepSchemaOf } from './step-ap203.js';
 import * as PKU from './asm-pack-ui.js';   // 0.14 MW.442: Pack in a volume
 import { annotateRows } from './fastener-check-asm.js';   // 0.14 MW.569
 import { createBomViewUi } from './bom-view-ui.js';   // MW.1012
+import { createSupplierUi } from './supplier-ui.js';   // 0.16 MW.1774: supplier order numbers from CSV, order list
 import { createBomTreeUi } from './bom-tree-ui.js';   // 0.14 MW.373: parts list marks and the folding tree
 
 const DIRS = { x: [1, 0, 0], '-x': [-1, 0, 0], y: [0, 1, 0], '-y': [0, -1, 0], z: [0, 0, 1], '-z': [0, 0, -1] };
@@ -65,10 +76,17 @@ export function createAsmTools(ctx) {
   const bomUi = createBomTreeUi(ctx, st);   // 0.14 MW.373
   ctx.bomUi = bomUi;
   const viewUi = createBomViewUi(ctx, st);   // MW.1012: sort, filter, rows of your own
+  const supplierUi = createSupplierUi(ctx);   // MW.1774
+  const assemble = createAssemble({ el: ctx.el, btn: ctx.btn, field: ctx.field, selectInput: ctx.selectInput, ask: ctx.ask, t, M: ctx.M, commitAsm: ctx.commitAsm, showInstances: ctx.showInstances, renderAll: ctx.renderAll,   // MW.1588
+    get asm() { return ctx.asm; }, get builds() { return ctx.builds; }, get place() { return ctx.place; },
+    entered: () => stopGizmo(),
+    makeInstructions: (o) => { const made = ctx.orderManual(o); if (made) { assemble.leave(); ctx.openManual(made); } },
+    savePdf: async (o) => { const made = ctx.orderManual(o); if (made) await ctx.savePdf(made); } });
   const activeView = () => (st.viewId ? (asm().views || []).find((v) => v.id === st.viewId) || null : null);
 
   // ---------------------------------------------------------------- what is drawn
   function displayWorld(world) {
+    if (assemble.active()) return assemble.displayWorld(world);   // MW.1588
     const v = activeView();
     if (!v || !v.steps.length || st.gizmo?.purpose === 'move') return world;
     return EX.exploded(world, EX.offsets(v, st.t));
@@ -79,7 +97,7 @@ export function createAsmTools(ctx) {
   };
   function afterShow() {
     const v = activeView();
-    if (v && ctx.place && st.t > 0) {
+    if (v && ctx.place && st.t > 0 && !assemble.active()) {
       const centres = new Map(asm().instances.map((i) => [i.id, centreOf(i, ctx.place.world)]));
       const pts = [];
       for (const tr of EX.trails(v, centres, st.t)) for (let k = 0; k + 1 < tr.pts.length; k++) pts.push(...tr.pts[k], ...tr.pts[k + 1]);
@@ -149,17 +167,34 @@ export function createAsmTools(ctx) {
   }
 
   // ---------------------------------------------------------------- moving by hand
-  function moveBy(id, opts, label, quiet = false) {
+  /** MW.1756: the one undo step of a move; for a held part its joints go and the loose parts take their drawn places first. */
+  function commitMove(id, place, label, held) {
+    ctx.commitAsm(label, () => { if (held) releaseHeld(asm(), id, ctx.place.world, ctx.place.loops); A.moveInstance(asm(), id, place); });
+  }
+  /** `held`: the question was already answered (Slide). */
+  async function moveBy(id, opts, label, quiet = false, answered = false) {
     const inst = asm().instances.find((i) => i.id === id);
+    const info = heldInfo(asm(), id);
     try {
-      const np = A.movePlace(inst.place, opts);
-      ctx.commitAsm(label, () => A.moveInstance(asm(), id, np));
-      if (!quiet) ctx.status(t('ui.asm.move.done', { name: inst.name }));
+      // the stored place of a held part is stale: its move starts where it is drawn
+      const np = A.movePlace(info.joints ? ctx.place.world.get(id) : inst.place, opts);
+      if (info.joints && !answered && !(await askRelease(ctx.ask, info, inst.name))) return;
+      commitMove(id, np, label, !!info.joints);
+      if (!quiet) ctx.status(t(info.joints ? 'mw1756.done' : 'ui.asm.move.done', { name: inst.name, n: info.joints?.length }));
     } catch (err) { ctx.status(err.message); }
   }
   /** 0.16 MW.1034: Slide until it touches: the typed move, cut where the part first meets another (one undo step; the same call Move makes). */
-  function slideBy(inst, move) {
-    return runSlide({ asm, builds: () => ctx.builds, M: () => ctx.M?.(), status: ctx.status }, { id: inst.id, name: inst.name, move, apply: (m) => moveBy(inst.id, { move: m }, t('ui.asm.slide.go'), true) });
+  async function slideBy(inst, move) {
+    const info = heldInfo(asm(), inst.id);
+    let look = asm;
+    if (info.joints) {   // MW.1756: ask first; the slide is worked out on a copy without those joints, the real one changes with the move
+      if (!move.some((v) => Math.abs(v) > 1e-9)) return ctx.status(t('ui.asm.slide.none'));
+      if (!(await askRelease(ctx.ask, info, inst.name))) return null;
+      const copy = structuredClone(asm());
+      releaseHeld(copy, inst.id, ctx.place.world, ctx.place.loops);
+      look = () => copy;
+    }
+    return runSlide({ asm: look, builds: () => ctx.builds, M: () => ctx.M?.(), status: ctx.status }, { id: inst.id, name: inst.name, move, apply: (m) => moveBy(inst.id, { move: m }, t('ui.asm.slide.go'), true, true) });
   }
   /** 0.14 MW.328: the point the handle (and the typed Turn) turns the part about; remembered for this part until another is picked or Reset. */
   const pivotOf = (inst) => (st.pivot && st.pivot.id === inst.id ? st.pivot.p : null);
@@ -183,11 +218,19 @@ export function createAsmTools(ctx) {
   }
   function startDrag(id, mode) {
     if (st.gizmo?.purpose === 'move' && st.gizmo.insts[0] === id && st.gizmo.mode === mode) { stopGizmo(); ctx.renderAll(); return; }
-    startGizmo([id], mode, 'move', (d) => {
+    startGizmo([id], mode, 'move', async (d) => {
       const inst = asm().instances.find((i) => i.id === id);
       if (!inst || d.every((v, k) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][k]) < 1e-12)) return;
+      const info = heldInfo(asm(), id), label = mode === 'rotate' ? t('ui.asm.undo.turn_hand') : t('ui.asm.undo.move_hand');
+      if (info.joints) {   // MW.1756
+        const np = V.matMul(d, ctx.place.world.get(id)), yes = await askRelease(ctx.ask, info, inst.name);
+        stopGizmo();
+        if (!yes) { ctx.showInstances(); ctx.renderAll(); return; }   // drawn back where its joints put it
+        try { commitMove(id, np, label, true); ctx.status(t('mw1756.done', { name: inst.name, n: info.joints.length })); } catch (err) { ctx.status(err.message); }
+        return;
+      }
       if (mode !== 'rotate' && ctx.snapDrop?.(id, V.matMul(d, inst.place))) { stopGizmo(); ctx.renderAll(); return; }   // ORS4.16: let go near a place it remembers
-      try { ctx.commitAsm(mode === 'rotate' ? t('ui.asm.undo.turn_hand') : t('ui.asm.undo.move_hand'), () => A.moveInstance(asm(), id, V.matMul(d, inst.place))); } catch (err) { ctx.status(err.message); }
+      try { ctx.commitAsm(label, () => A.moveInstance(asm(), id, V.matMul(d, inst.place))); } catch (err) { ctx.status(err.message); }
     });
     ctx.status(mode === 'rotate' ? t('ui.asm.drag.turn_hint') : t('ui.asm.drag.move_hint'), true);
   }
@@ -219,14 +262,16 @@ export function createAsmTools(ctx) {
     const built = ctx.builds.get(pid), kept = built?.faceBody ? exportBodies(p.part, built, { hidden: false }) : null;   // MW.248
     const vol = kept?.reference ? kept.volume : built?.stats?.volume;
     if (p.material && vol) grid.push(el('span', { className: 'k' }, t('ui.asm.part.mass')), el('span', {}, t(ctx.builds.get(pid).exact ? 'ui.asm.mass' : 'ui.asm.mass_facets', { mass: f3(BOM.massOf(vol, p.material.density)) })));
+    grid.push(ctx.check(t('asm.inplace.bought'), !!p.bought, (v) => setP(t('asm.inplace.undo_bought'), (x) => { if (v) x.bought = true; else delete x.bought; })));   // 0.17 ORS4.31
     out.push(el('div', { className: 'pc-block pc-props' }, ...grid));
     // moving by hand: only parts no joint ties to the grounded one
     const free = A.freeIds(asm()).has(inst.id);
     if (inst.pat) out.push(el('p', { className: 'pc-note' }, t('mw9.copy_fixed')));
     else if (inst.mir || inst.hs) out.push(el('p', { className: 'pc-note' }, t(inst.mir ? 'mw232.mirror.copy_fixed' : asm().holeSets?.some((h) => h.id === inst.hs && h.repeat) ? 'mw557.rep.copy_fixed' : 'mw232.holes.copy_fixed')));
     else if (asm().framePlaces?.some((p) => p.inst === inst.id)) out.push(el('p', { className: 'pc-note', dataset: { asmFrameHeld: '' } }, t('mw781.held_note')));   // MW.781
-    else if (!free) out.push(el('p', { className: 'pc-note' }, asm().instances[0] === inst ? t('ui.asm.move.grounded') : t('ui.asm.move.joined')));
+    else if (!free && !heldInfo(asm(), inst.id).joints) out.push(el('p', { className: 'pc-note', dataset: { asmHeldWhy: '' } }, heldWhy(heldInfo(asm(), inst.id).why, inst.name)));
     else {
+      if (!free) out.push(el('p', { className: 'pc-note', dataset: { asmHeldNote: '' } }, heldNote(heldInfo(asm(), inst.id))));   // MW.1756
       const d = [0, 0, 0];
       const ins = ['X', 'Y', 'Z'].map((ax, k) => { const i = el('input', { type: 'number', className: 'pc-input', id: 'pc-move-' + ax.toLowerCase(), value: '0', step: 'any', 'data-move': ax.toLowerCase() }); i.dataset.pcNum = '1'; PU.boxFor(i, 0); i.addEventListener('change', () => { d[k] = PU.boxMm(i.value) || 0; }); return i; });
       const rot = { axis: 'y', angle: 90 };
@@ -239,7 +284,7 @@ export function createAsmTools(ctx) {
       pvIn.forEach((i, k) => { i.dataset.pcNum = '1'; PU.boxFor(i, pv[k]); });
       const g = st.gizmo?.purpose === 'move' && st.gizmo.insts[0] === inst.id ? st.gizmo.mode : null;
       out.push(el('div', { className: 'pc-block pc-props' },
-        el('span', { className: 'pc-props-sub' }, t('ui.asm.move.title')),
+        el('span', { className: 'pc-props-sub' }, t(free ? 'ui.asm.move.title' : 'mw1756.move.title')),
         ...ctx.field(t('ui.asm.move.delta', { axis: 'X' }), ins[0]), ...ctx.field(t('ui.asm.move.delta', { axis: 'Y' }), ins[1]), ...ctx.field(t('ui.asm.move.delta', { axis: 'Z' }), ins[2]),
         el('span', { className: 'span pc-actions' }, ctx.btn(t('ui.asm.move.go'), () => { ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; }); moveBy(inst.id, { move: [...d] }, t('ui.asm.move.go')); }, 'pc-btn btn-line btn-xs-cc', { 'data-move-go': '' }),
           ctx.btn(t('ui.asm.slide.go'), () => { ins.forEach((i, k) => { d[k] = PU.boxMm(i.value) || 0; }); slideBy(inst, [...d]); }, 'pc-btn btn-line btn-xs-cc', { 'data-slide-go': '' })),
@@ -318,14 +363,19 @@ export function createAsmTools(ctx) {
       const parts = shown.filter((r) => !r.own), numbered = parts;   // rows of your own are not parts: not weighed, counted or numbered through
       const col = (k, words) => viewUi.heading(k, words, fill);
       const plainTh = (h) => el('th', { scope: 'col' }, h);
-      const head = el('tr', {}, col('item', t('ui.asm.bom.item')), col('qty', t('ui.asm.bom.qty')), col('number', t('ui.asm.part.number')), col('name', t('ui.asm.bom.name')), col('description', t('ui.asm.part.description')), col('supplier', t('pnum.supplier')), col('material', t('part.material')), col('massEach', t('ui.asm.bom.mass_each')),
+      const head = el('tr', {}, col('item', t('ui.asm.bom.item')), col('qty', t('ui.asm.bom.qty')), col('number', t('ui.asm.part.number')), col('name', t('ui.asm.bom.name')), col('description', t('ui.asm.part.description')), col('supplier', t('pnum.supplier')), col('orderNo', t('mw1774.order_no')), col('material', t('part.material')), col('massEach', t('ui.asm.bom.mass_each')),
         ...st.bomProps.map((c) => col('p:' + c, c)), ...(withCheck ? ['class', 'torque', 'engage'].map((k) => plainTh(t('fcheck.col.' + k))) : []), plainTh(t('mw373.col.marks')));
-      const subRow = (r) => el('tr', { 'data-bom-row': r.pid, 'data-bom-sub': '' }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, bomUi.numberCell(r)), el('td', {}, el('i', { className: 'bi bi-box-seam', role: 'img', title: t('mw373.mark.one'), 'aria-label': t('mw373.mark.one') }), ' ', r.name), el('td', {}, ''), el('td', {}, ''), el('td', {}, ''), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map(() => el('td', {}, '')), ...(withCheck ? [0, 1, 2].map(() => el('td', {}, '')) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r)));   // 0.14 MW.373: a sub-assembly listed as one item
-      const body = shown.map((r) => r.own ? viewUi.ownRow(r, { props: st.bomProps.length, checks: nChecks }) : r.sub ? subRow(r) : el('tr', { 'data-bom-row': r.pid }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, el('span', { className: 'pc-bom-num' }, ...numbering.cell(r, 'number', numbered), shared.has(r.pid) ? dup() : '')), el('td', {}, r.name), ...['description', 'supplier'].map((f) => el('td', { className: 'pc-bom-edit' }, ...numbering.cell(r, f, numbered))), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map((c) => el('td', { 'data-bom-prop': c, className: BOM.propField(asm().parts[r.pid].part, c) ? 'pc-bom-edit' : '' }, ...(BOM.propField(asm().parts[r.pid].part, c) ? numbering.cell(r, 'p:' + c, numbered) : [BOM.propCell(r, c)]))), ...(withCheck ? checkTds(r) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r))));   // 0.14 MW.553: typed in the list
-      if (view.from >= 0) body.splice(view.from, 0, el('tr', { 'data-bom-fasteners': '' }, el('th', { colSpan: 9 + st.bomProps.length + nChecks, scope: 'rowgroup' }, t('fast.heading'))));
+      const subRow = (r) => el('tr', { 'data-bom-row': r.pid, 'data-bom-sub': '' }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, bomUi.numberCell(r)), el('td', {}, el('i', { className: 'bi bi-box-seam', role: 'img', title: t('mw373.mark.one'), 'aria-label': t('mw373.mark.one') }), ' ', r.name), el('td', {}, ''), el('td', {}, ''), el('td', {}, ''), el('td', {}, ''), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map(() => el('td', {}, '')), ...(withCheck ? [0, 1, 2].map(() => el('td', {}, '')) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r)));   // 0.14 MW.373: a sub-assembly listed as one item
+      const body = shown.map((r) => r.own ? viewUi.ownRow(r, { props: st.bomProps.length, checks: nChecks }) : r.sub ? subRow(r) : el('tr', { 'data-bom-row': r.pid }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', { className: 'pc-bom-edit' }, el('span', { className: 'pc-bom-num' }, ...numbering.cell(r, 'number', numbered), shared.has(r.pid) ? dup() : '')), el('td', {}, r.name, r.bought ? el('span', { className: 'pc-note', dataset: { bomBought: r.pid } }, ' ' + t('asm.inplace.bought_tag')) : ''), ...['description', 'supplier', 'orderNo'].map((f) => el('td', { className: 'pc-bom-edit' }, ...numbering.cell(r, f, numbered))), el('td', {}, r.material), el('td', {}, r.massEach === null ? '' : t('ui.asm.mass', { mass: f3(r.massEach) })), ...st.bomProps.map((c) => el('td', { 'data-bom-prop': c, className: BOM.propField(asm().parts[r.pid].part, c) ? 'pc-bom-edit' : '' }, ...(BOM.propField(asm().parts[r.pid].part, c) ? numbering.cell(r, 'p:' + c, numbered) : [BOM.propCell(r, c)]))), ...(withCheck ? checkTds(r) : []), el('td', { className: 'pc-bom-marks' }, ...bomUi.marks(r))));   // 0.14 MW.553: typed in the list
+      const harness = listed ? harnessRows(asm(), rows) : [];
+      for (const r of harness) body.push(el('tr', { 'data-bom-harness': r.length }, el('td', {}, String(r.item)), el('td', {}, String(r.qty)), el('td', {}, ''), el('td', {}, r.name), el('td', {}, r.description), ...[0, 1, 2, 3].map(() => el('td', {}, '')), ...st.bomProps.map(() => el('td', {}, '')), ...(withCheck ? [0, 1, 2].map(() => el('td', {}, '')) : []), el('td', {}, '')));
+      if (view.from >= 0) body.splice(view.from, 0, el('tr', { 'data-bom-fasteners': '' }, el('th', { colSpan: 10 + st.bomProps.length + nChecks, scope: 'rowgroup' }, t('fast.heading'))));
       const left = wide.scrollLeft;
+      const pipes = listed ? new Map(shown.filter((r) => r.kind === 'pipe').map((r) => [r.pid, r])) : new Map();
       if (listed) {
-        wide.replaceChildren(el('table', { className: 'pc-bom has-edit' + (st.bomProps.length ? ' has-props' : ''), 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body, ...bomUi.leftRows(9 + st.bomProps.length + nChecks))));
+        const drawn = el('table', { className: 'pc-bom has-edit' + (st.bomProps.length ? ' has-props' : ''), 'data-bom': '' }, el('thead', {}, head), el('tbody', {}, ...body, ...bomUi.leftRows(10 + st.bomProps.length + nChecks)));
+        if (harness.length || pipes.size) kindColumns(drawn, pipes);
+        wide.replaceChildren(drawn);
         wide.scrollLeft = left || st.bomScroll;
         viewUi.afterDraw();
       }
@@ -334,7 +384,9 @@ export function createAsmTools(ctx) {
       const total = parts.length && parts.every((r) => r.massTotal !== null) ? parts.reduce((s, r) => s + r.massTotal, 0) : null;
       const key = (parts.every((r) => r.exact) ? 'total_exact' : 'total');
       const say = !parts.length && (own || filtered) ? '' : total === null ? t('ui.asm.bom.no_mass') : t((filtered ? 'mw1012.' : 'ui.asm.bom.') + key, { mass: f3(total), n: parts.reduce((s, r) => s + r.qty, 0) });
-      sums.replaceChildren(...(say ? [el('p', { className: 'pc-note', 'data-bom-total': '' }, say)] : []), ...(own ? [el('p', { className: 'pc-note', 'data-bom-own-note': '' }, t('mw1012.own_note'))] : []));
+      sums.replaceChildren(...(say ? [el('p', { className: 'pc-note', 'data-bom-total': '' }, say)] : []), ...(own ? [el('p', { className: 'pc-note', 'data-bom-own-note': '' }, t('mw1012.own_note'))] : []),
+        ...(listed ? pipeTotals(parts, asm()).map((p) => el('p', { className: 'pc-note', 'data-bom-pipe-total': p.size }, t('pipelist.total', { size: p.size, length: pipeLength(p.length, asm()) }))) : []),
+        ...(pipes.size ? [el('p', { className: 'pc-note', 'data-bom-pipe-hint': '' }, t('pipelist.hint'))] : []));
     }
     fill();
     let table = wide.firstChild;
@@ -362,6 +414,11 @@ export function createAsmTools(ctx) {
       fastChecks.push(el('p', { className: 'span pc-note' }, t('fast.bom_note')));
       if (fv.left) fastChecks.push(el('p', { className: 'span pc-note', 'data-bom-left': '' }, t('fast.bom_left', { n: fv.left })));
     }
+    if (st.bomView === 'parts' && addonRows(asm(), { all: true }).length) {   // MW.520: kept in the assembly file
+      const x = ctx.check(t('mw520.rows'), asm().harnessRows !== false, (on) => ctx.commitAsm(t('mw520.undo.rows'), () => { if (on) delete asm().harnessRows; else asm().harnessRows = false; }));
+      x.dataset.bomHarnessRows = '';
+      fastChecks.push(x);
+    }
     if (!listed) wide.replaceChildren(table);
     wide.addEventListener('scroll', () => { st.bomScroll = wide.scrollLeft; });
     const filterRow = listed ? viewUi.filterBox(fill) : '';
@@ -370,15 +427,39 @@ export function createAsmTools(ctx) {
       wide, under, ...bomUi.leftNote(), fastChecks.length ? el('div', { className: 'pc-props' }, ...fastChecks) : '',
       sums,
       rows.some((r) => r.inPatterns) ? el('p', { className: 'pc-note', 'data-bom-patterns': '' }, t('mw9.bom_note', { n: rows.reduce((x, r) => x + r.inPatterns, 0) })) : '',
-      el('div', { className: 'pc-actions' }, ...(st.bomView === 'parts' ? [...numbering.actions(), ctx.btn(t('mw1012.add'), viewUi.addRow, 'pc-btn btn-line btn-xs-cc', { 'data-bom-addrow': '' })] : []), ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn btn-line btn-xs-cc', { 'data-bom-csv': '' }), st.bomView === 'parts' ? ctx.btn(t('pprops.cols.open'), bomColumns, 'pc-btn btn-line btn-xs-cc', { 'data-bom-columns': '' }) : '', ctx.btn(t('fast.open'), () => ctx.findFasteners(), 'pc-btn btn-line btn-xs-cc', { 'data-fast-open': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn btn-plot btn-xs-cc is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn btn-line btn-xs-cc', { 'data-asm-drawing': '' })))];   // ORS4.14
+      el('div', { className: 'pc-actions' }, ...(st.bomView === 'parts' ? [...numbering.actions(), ctx.btn(t('mw1012.add'), viewUi.addRow, 'pc-btn btn-line btn-xs-cc', { 'data-bom-addrow': '' }), ...supplierUi.actions()] : []), ctx.btn(t('ui.asm.bom.csv'), () => exportCmd('export-bom'), 'pc-btn btn-line btn-xs-cc', { 'data-bom-csv': '' }), st.bomView === 'parts' ? ctx.btn(t('pprops.cols.open'), bomColumns, 'pc-btn btn-line btn-xs-cc', { 'data-bom-columns': '' }) : '', ctx.btn(t('fast.open'), () => ctx.findFasteners(), 'pc-btn btn-line btn-xs-cc', { 'data-fast-open': '' }), ctx.btn(t('draw.asm.open'), () => ctx.openDrawing(), 'pc-btn btn-plot btn-xs-cc is-primary', { 'data-asm-sheet': '' }), ctx.btn(t('ui.asm.bom.drawing'), () => exportCmd('export-drawing'), 'pc-btn btn-line btn-xs-cc', { 'data-asm-drawing': '' })))];   // ORS4.14
   }
+
+  /** MW.520: the add-ons' rows under the parts (the Parts only form), with the words filter applied. */
+  const harnessRows = (a, after) => {
+    const rows = listRows(a, after.reduce((n, r) => Math.max(n, r.item), 0));
+    const want = String(st.bomFilter || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return want.length ? rows.filter((r) => { const text = [r.item, r.kind, r.qty, r.name, r.description, r.length].join(' ').toLowerCase(); return want.every((w) => text.includes(w)); }) : rows;
+  };
+  /** The Kind column after Item and the Length column after Qty, put into the drawn table only when there are such rows;
+   *  with parts that are pipes (pid → row) a Size column follows Length. */
+  const kindColumns = (table, pipes = new Map()) => {
+    const put = (tr, index, node) => tr.insertBefore(node, tr.children[index] || null);
+    const [head] = table.tHead.rows, added = pipes.size ? 3 : 2;
+    put(head, 1, el('th', { scope: 'col', 'data-bom-kind-head': '' }, t('mw520.kind')));
+    put(head, 3, el('th', { scope: 'col', 'data-bom-length-head': '', ...(pipes.size ? { title: t('pipelist.hint') } : {}) }, t('mw520.length')));
+    if (pipes.size) put(head, 4, el('th', { scope: 'col', 'data-bom-size-head': '' }, t('pipelist.size')));
+    for (const tr of table.tBodies[0].rows) {
+      if (tr.cells.length === 1 && tr.cells[0].tagName === 'TH') { tr.cells[0].colSpan += added; continue; }
+      if (tr.dataset.bomLeftRow !== undefined) { tr.cells[2].colSpan += added; continue; }
+      const h = tr.dataset.bomHarness !== undefined, p = pipes.get(tr.dataset.bomRow);
+      put(tr, 1, el('td', { 'data-bom-kind-cell': '' }, t(h ? 'mw520.kind.harness' : p ? 'pipelist.kind' : 'mw520.kind.part')));
+      put(tr, 3, el('td', { 'data-bom-length': '' }, h ? tr.dataset.bomHarness : p ? pipeLength(p.length, asm()) : ''));
+      if (pipes.size) put(tr, 4, el('td', { 'data-bom-size': '' }, ...(p ? [p.size, el('span', { className: 'pc-muted', 'data-bom-bends': String(p.bends) }, ' ' + t('pipelist.bends', { n: p.bends }))] : [])));
+    }
+  };
 
   /** 0.14 MW.142: the saved parts list follows Group fasteners / Leave out fasteners. */
   const bomCsvView = (a) => {   // MW.1012: the Parts only form is saved as shown (filtered, sorted, with the rows of your own)
     const all = annotateChecks(BOM.bomRows(a, ctx.builds)), listed = st.bomView === 'parts';
     let v = BOM.fastenerView(listed ? [...all, ...BOM.extraRows(a, all.length)] : all, st.bomFast);
     if (listed) v = BOM.viewRows(v, { text: st.bomFilter, columns: st.bomProps, sort: st.bomSort });
-    return BOM.bomCsv(v.rows, { fastenersFrom: v.from, columns: st.bomProps });
+    return BOM.bomCsv(listed ? [...v.rows, ...harnessRows(a, v.rows)] : v.rows, { fastenersFrom: v.from, columns: st.bomProps, asm: a });
   };
 
   /** 0.14 MW.146: the parts' own fields as columns of the list shown here. Like the fastener ticks, not saved with the assembly. */
@@ -495,7 +576,7 @@ export function createAsmTools(ctx) {
     out.push(el('p', { className: 'pc-note' }, cur ? t('mw8.note_active', { name: cur.name }) : t('mw8.note')));
     return [el('div', { className: 'pc-block', 'data-states-block': '' }, ...out)];
   }
-  const rootSections = () => [...bomSection(), ...explodeSection(), ...tableUi.section(), ...asmParams.section(), ...stateSection()];
+  const rootSections = () => [...bomSection(), ...explodeSection(), ...assemble.section(), ...tableUi.section(), ...asmParams.section(), ...stateSection()];
 
   /** A click in the view while a tool waits for a face (explode step direction). */
   function pick(h) {
@@ -535,13 +616,14 @@ export function createAsmTools(ctx) {
     return true;
   }
   function keydown(e) {
+    if (assemble.keydown(e)) return true;   // MW.1588
     if (e.key === 'Escape' && st.linePick) { st.linePick = null; ctx.status(t('ui.asm.stopped')); return true; }
     if (e.key === 'Escape' && st.pivotPick) { st.pivotPick = null; ctx.status(t('ui.asm.stopped')); return true; }
     if (e.key === 'Escape' && st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); return true; }
     if (e.key === 'Escape' && st.gizmo) { stopGizmo(); ctx.showInstances(); ctx.renderAll(); ctx.status(t('ui.asm.stopped')); return true; }
     return false;
   }
-  function reset() { numbering.reset(); viewUi.reset(); stopGizmo(); st.stateId = null; st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; if (st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); } view.setOverlay('asm-trails', null); }
+  function reset() { assemble.reset(); numbering.reset(); viewUi.reset(); stopGizmo(); st.stateId = null; st.viewId = null; st.t = 1; st.draft = null; st.awaitFace = null; if (st.printPick) { const w = st.printPick; st.printPick = null; w.done(null); } view.setOverlay('asm-trails', null); }
 
   // ---------------------------------------------------------------- exports of the whole assembly
   // i18n-ignore: download file name
@@ -563,34 +645,43 @@ export function createAsmTools(ctx) {
     builds = cut.builds;
     return { includeReference, builds, a: cut.a, cuts: cut.n, left: a.instances.reduce((n, i) => n + (per.get(i.part) || 0), 0) };
   }
-  async function exportCmd(cmd) {
+  /** MW.1479: the copies the exports hold now (Parts in the Export menu); for the writers that ask the assembly themselves. */
+  const shownNow = () => exportCopies(asm());
+  // opt (MW.1479, an assistant's export): { assist, view (saved view id), download, status }: no question is asked, the same file is written
+  async function exportCmd(cmd, opt = {}) {
+    const download = opt.download || ((...x) => ctx.download(...x)), status = opt.status || ((...x) => ctx.status(...x));
     let a = asm(), world = ctx.place?.world;
     const un = a ? a.instances.filter((i) => i.unloaded) : [];
+    if (un.length && opt.assist) throw new Error('Some parts are unloaded: load them before the export.');   // i18n-ignore: read by the assistant
     if (un.length) {   // 0.14 MW.575: unloaded parts are not built: say so before anything is written, and let the person choose
       const ch = await ctx.ask({ title: t('mw575.export.title'), text: t('mw575.export.text', { n: un.length }), buttons: [['load', t('mw575.export.load'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['without', t('mw575.export.without'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] });
       if (ch !== 'load' && ch !== 'without') return;
       if (ch === 'load') { await ctx.loadAll?.(); a = asm(); world = ctx.place?.world; }
-      else { a = { ...a, instances: a.instances.filter((i) => !i.unloaded) }; ctx.status(t('mw575.export.left_out', { n: un.length })); }
+      else { a = { ...a, instances: a.instances.filter((i) => !i.unloaded) }; status(t('mw575.export.left_out', { n: un.length })); }
     }
-    if (!world || a.instances.some((i) => !ctx.builds.get(i.part)?.mesh)) { ctx.status(t('ui.asm.export.building')); return; }
+    // MW.1479: As saved view: only the copies that view shows are written; the screen is never changed
+    const view = cmd === 'export-drawing' ? null : asmExportView(a, opt.view), total = a.instances.length;
+    if (view) { a = exportCopies(a, view.id); if (!a.instances.length) { status(t('mw1479.nothing', { name: view.name })); return; } }
+    const viewSaid = view ? ' ' + t('mw1479.written', { name: view.name, n: a.instances.length, total }) : (a.exportSavedView && cmd !== 'export-drawing' && opt.view === undefined ? ' ' + t('mw1479.gone') : '');
+    if (cmd === 'export-bom' ? a.instances.some((i) => !listable(a.parts[i.part]?.part, ctx.builds.get(i.part))) : !world || a.instances.some((i) => !ctx.builds.get(i.part)?.mesh)) { status(t('ui.asm.export.building')); return; }   // 0.16: the parts list takes a pipe-only part, which has no mesh on the mesh engine
     const name = baseName();
     if (cmd === 'export-bom') {
-      ctx.download(st.bomView !== 'parts' && a.subs?.length ? bomTreeCsv(bomTree(a, ctx.builds, st.bomView === 'tree' ? 'indented' : st.bomView)) : bomCsvView(a), name + ' - BOM.csv', 'text/csv');   // i18n-ignore: download file name; ORS4.4: the view shown is the one saved
-      ctx.status(t('ui.asm.export.bom', { file: name + ' - BOM.csv', n: Object.keys(a.parts).length }));
+      download(st.bomView !== 'parts' && a.subs?.length ? bomTreeCsv(bomTree(a, ctx.builds, st.bomView === 'tree' ? 'indented' : st.bomView)) : bomCsvView(a), name + ' - BOM.csv', 'text/csv');   // i18n-ignore: download file name; ORS4.4: the view shown is the one saved
+      status(t('ui.asm.export.bom', { file: name + ' - BOM.csv', n: Object.keys(a.parts).length }) + viewSaid);
       return;
     }
     // MW.248: the files below hold the copies without their reference bodies (asked first when there are some)
     let X = leaving(a);
-    if (X.left && ['export-usd', 'export-ifc', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd)) {
-      const choice = await askReference({ ask: ctx.ask, el }, X.left);
+    if (X.left && ['export-usd', 'export-ifc', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-gltf', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd)) {
+      const choice = opt.assist ? { includeReference: false } : await askReference({ ask: ctx.ask, el }, X.left);
       if (!choice) return;
       if (choice.includeReference) X = leaving(a, true);
     }
     // 0.15 MW.856: with a chord tolerance typed, mesh files are written from builds as fine as it asks (export-chord.js)
-    const tol = ['export-asm-print', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd) ? cleanChord(chordPref.get()) : null;
+    const tol = ['export-asm-print', 'export-stl', 'export-fbx', 'export-obj', 'export-glb', 'export-gltf', 'export-ply', 'export-wrl', 'export-amf', 'export-scad', 'export-3mf'].includes(cmd) ? cleanChord(chordPref.get()) : null;
     let fine = '', chordMade = null;   // chordMade (0.16 MW.1142): the finer builds, for the parts-for-printing zip
     if (tol) {
-      ctx.status(t('mw856.working'), true);
+      status(t('mw856.working'), true);
       const made = new Map(ctx.builds), all = [];
       try {
         for (const [pid, p] of Object.entries(a.parts)) {
@@ -599,17 +690,20 @@ export function createAsmTools(ctx) {
           const r = await chordShape(p.part && typeof p.part === 'object' ? p.part : p, b, tol);
           made.set(pid, r.regen); all.push(r);
         }
-      } catch (e) { ctx.status(t('app.export.failed', { error: e && e.message ? e.message : String(e) }), true); return; }
+      } catch (e) { status(t('app.export.failed', { error: e && e.message ? e.message : String(e) }), true); return; }
       X = leaving(a, !!X.includeReference, made); chordMade = made;
       if (all.length) fine = ' ' + chordWords(tol, chordWorst(all));
     }
-    const said = (X.left ? ' ' + t('refbody.left_out', { n: X.left }) : '') + fine;
+    const said = (X.left ? ' ' + t('refbody.left_out', { n: X.left }) : '') + fine + viewSaid;
     if (cmd === 'export-usd') {
       // 0.7 XF.8 (session usd): a prototype per part, an instance per placement (usd-partcraft.js on cc-usd, ./usd/)
+      // MW.1695: the save window says the up axis; an assistant passes it (or takes the default) without a window
+      const up = opt.assist ? opt.up : await askUsdUp({ ask: ctx.ask, el });
+      if (!opt.assist && !up) return;
       const { assemblyUsd } = await import('./usd-partcraft.js');
-      const r = assemblyUsd(X.a, X.builds, world, { format: 'usdz', name: name + '.usdz' });
-      ctx.download(new Blob([r.data], { type: 'model/vnd.usdz+zip' }), name + '.usdz', 'model/vnd.usdz+zip');
-      ctx.status(t('usd.done', { name: name + '.usdz', n: r.report.instances }) + said);
+      const r = assemblyUsd(X.a, X.builds, world, { format: 'usdz', name: name + '.usdz', up });
+      download(new Blob([r.data], { type: 'model/vnd.usdz+zip' }), name + '.usdz', 'model/vnd.usdz+zip');
+      status(t('usd.done', { name: name + '.usdz', n: r.report.instances }) + ' ' + t('mw1142.up.said', { axis: r.report.up.toUpperCase() }) + said);
       return;
     }
     if (cmd === 'export-ifc') {
@@ -618,109 +712,158 @@ export function createAsmTools(ctx) {
       if (!schema) return;
       const r = assemblyIfc(X.a, X.builds, world, { evaluate: evaluateVars, readPart, bom: BOM.bomRows(a, ctx.builds), fileName: name + '.ifc' });
       const f = await finishIfc(r.text, schema, name + '.ifc');
-      if (f.text === null) { ctx.status(f.said); return; }
-      ctx.download(f.text, name + '.ifc', 'application/x-step');
-      ctx.status(t('ui.asm.export.ifc', { file: name + '.ifc', parts: Object.keys(a.parts).length, n: X.a.instances.length, props: r.counts.properties }) + (f.said ? ' ' + f.said : '') + said);
+      if (f.text === null) { status(f.said); return; }
+      download(f.text, name + '.ifc', 'application/x-step');
+      status(t('ui.asm.export.ifc', { file: name + '.ifc', parts: Object.keys(a.parts).length, n: X.a.instances.length, props: r.counts.properties }) + (f.said ? ' ' + f.said : '') + said);
       return;
     }
     if (cmd === 'export-stl') {
       const m = assemblyMesh(X.a.instances.map((i) => ({ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) })));
-      ctx.download(ctx.X.stlBinary(m, name), name + '.stl', 'model/stl');
-      ctx.status(t('ui.asm.export.stl', { file: name + '.stl', n: m.indices.length / 3 }) + ' ' + upWords('stl') + said);
+      const unit = opt.unit || meshUnitPref.get();   // 0.16 MW.1714
+      download(ctx.X.stlBinary(m, name, { unit }), name + '.stl', 'model/stl');
+      status((unit === 'mm' ? t('ui.asm.export.stl', { file: name + '.stl', n: m.indices.length / 3 }) : uw('mw1714.done.stl', { file: name + '.stl', n: m.indices.length / 3, unit: t('mw1087.unit.' + unit) })) + ' ' + upWords('stl') + said);
       window.ccLessons?.emit('print.export');
       return;
     }
     if (cmd === 'export-fbx') {   // 0.13 ORS5.2: every placement a named object, each part one geometry (fbx-partcraft.js)
       const { assemblyFbx } = await import('./fbx-partcraft.js');
       const r = assemblyFbx(X.a, X.builds, world, { name });
-      ctx.download(r.bytes, name + '.fbx', 'application/octet-stream');
-      ctx.status(t('ui.asm.export.fbx', { file: name + '.fbx', parts: Object.keys(a.parts).length, copies: X.a.instances.length, n: r.report.triangles }) + said);
+      download(r.bytes, name + '.fbx', 'application/octet-stream');
+      status(t('ui.asm.export.fbx', { file: name + '.fbx', parts: Object.keys(a.parts).length, copies: X.a.instances.length, n: r.report.triangles }) + said);
       return;
     }
-    if (cmd === 'export-obj' || cmd === 'export-glb' || cmd === 'export-ply' || cmd === 'export-wrl' || cmd === 'export-amf' || cmd === 'export-scad') {   // 0.14 MW.169: a named object per shown copy (export-mesh.js)
+    if (cmd === 'export-obj' || cmd === 'export-glb' || cmd === 'export-gltf' || cmd === 'export-ply' || cmd === 'export-wrl' || cmd === 'export-amf' || cmd === 'export-scad') {   // 0.14 MW.169: a named object per shown copy (export-mesh.js)
       const { assemblyScene, writeMesh } = await import('./export-mesh.js');
       const kind = cmd.slice('export-'.length), scene = assemblyScene(X.a, X.builds, world, name), left = a.instances.filter((i) => i.hidden).length;
-      if (!scene.objects.length) { ctx.status(t('mw169.nothing')); return; }
-      const r = writeMesh(kind, scene, name), file = name + '.' + r.ext;
-      ctx.download(r.data, file, r.mime);
-      ctx.status((kind === 'wrl' || kind === 'amf' || kind === 'scad' ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + (left ? ' ' + t('mw169.hidden_copies', { n: left }) : '') + upSay(kind) + said);
+      if (!scene.objects.length) { status(t('mw169.nothing')); return; }
+      const r = writeMesh(kind, scene, name, opt.unit ? { unit: opt.unit, gltfUnit: opt.unit === 'mm' ? 'mm' : 'm' } : {}), file = name + '.' + r.ext;
+      download(r.data, file, r.mime);
+      status((kind === 'wrl' || kind === 'amf' || kind === 'scad' ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : kind === 'gltf' || (r.unit && r.unit !== (kind === 'glb' ? 'm' : 'mm')) ? uw('mw1714.done.mesh', { file, n: r.triangles, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + (left ? ' ' + t('mw169.hidden_copies', { n: left }) : '') + upSay(kind) + said);
       return;
     }
-    if (cmd === 'export-asm-print') { if (fine) ctx.status(fine.trim()); await partsForPrinting(name, chordMade); return; }
+    if (cmd === 'export-asm-print') { if (fine || viewSaid) status((fine + viewSaid).trim()); await partsForPrinting(name, chordMade); return; }
     if (cmd === 'export-print-overview') {   // 0.15 MW.758
       const [UI, O] = await Promise.all([import('./print-overview-ui.js'), import('./print-overview.js')]);
-      const out = leaving(asm()), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
-      if (out.left) ctx.status(t('refbody.left_out', { n: out.left }), true);
-      await UI.openPrintOverview({ el: ctx.el, ask: ctx.ask, status: ctx.status, download: ctx.download }, { baseName: name, mode: 'assembly', print: asm().print || null, entries: () => O.assemblyEntries(asm(), { buildPart }) });
+      const out = leaving(shownNow()), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
+      if (out.left || viewSaid) status(((out.left ? t('refbody.left_out', { n: out.left }) : '') + viewSaid).trim(), true);
+      await UI.openPrintOverview({ el: ctx.el, ask: ctx.ask, status: ctx.status, download: ctx.download }, { baseName: name, mode: 'assembly', print: asm().print || null, entries: () => O.assemblyEntries(shownNow(), { buildPart }) });
       return;
     }
     if (cmd === 'export-flat-dxf') {   // 0.14 MW.343
       const FU = await import('./flat-parts-ui.js');
+      if (viewSaid) status(viewSaid.trim());
       await FU.openFlatParts({ el: ctx.el, ask: ctx.ask, status: ctx.status, download: ctx.download }, { baseName: name, entries: FU.entriesOf(X.a, X.builds) });
       return;
     }
-    if (cmd === 'export-asm-pack') { await packInVolume(name); return; }   // 0.14 MW.442
+    if (cmd === 'export-asm-pack') { if (viewSaid) status(viewSaid.trim()); await packInVolume(name); return; }   // 0.14 MW.442
     if (cmd === 'export-3mf') {
-      const { chosenColor } = await import('./export-mesh.js');   // 0.14 MW.319: a part with a chosen finish color (or a copy with its own color) is a colored object
-      const parts = new Map(Object.entries(X.a.parts).filter(([pid]) => X.builds.get(pid)?.mesh && X.builds.get(pid).mesh.indices.length !== 0).map(([pid, p]) => [pid, { name: p.name, mesh: X.builds.get(pid).mesh, color: chosenColor(p.part && typeof p.part === 'object' ? p.part : p) }]));
+      const { chosenColor, seeThroughMesh } = await import('./export-mesh.js');   // 0.14 MW.319: a part with a chosen finish color (or a copy with its own color) is a colored object
+      const own = (p) => (p.part && typeof p.part === 'object' ? p.part : p);
+      const parts = new Map(Object.entries(X.a.parts).filter(([pid]) => X.builds.get(pid)?.mesh && X.builds.get(pid).mesh.indices.length !== 0).map(([pid, p]) => [pid, { name: p.name, mesh: X.builds.get(pid).mesh, color: chosenColor(own(p)) }]));
       const items = X.a.instances.map((i) => ({ pid: i.part, name: i.name, matrix: world.get(i.id), color: i.color }));
-      const { chooseColors3mf } = await import('./print-colors-choice.js');   // 0.14 MW.319: colors kept (names, merged) or one color
-      const c = await chooseColors3mf({ ask: ctx.ask, el, t, colors: items.map((i) => (/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color)) });
+      const { chooseColors3mf, asmObjectsRow, asmAsOne } = await import('./print-colors-choice.js');   // 0.14 MW.319: colors kept (names, merged) or one color
+      const objectsRow = !opt.assist && items.length > 1 ? asmObjectsRow({ el, t }) : null;   // MW.1761
+      const c = await chooseColors3mf({ ask: ctx.ask, el, t, quiet: !!opt.assist, colors: items.map((i) => (/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color)), rows: objectsRow ? [objectsRow.node] : [] });
       if (!c) return;
+      const one = objectsRow ? objectsRow.keep() : opt.objects ? opt.objects === 'one' : asmAsOne();
+      if (!c.oneColor) for (const [pid, p] of parts) { const q = X.a.parts[pid]; p.see = seeThroughMesh(own(q), X.builds.get(pid), p.mesh); }
       for (const i of items) i.color = c.of(/^#[0-9a-f]{6}$/i.test(i.color || '') ? i.color : parts.get(i.pid)?.color);
       for (const p of parts.values()) p.color = c.of(p.color);
-      ctx.download(assembly3mf(a.name, parts, items, c.names, c.filaments), name + '.3mf', 'model/3mf');
-      ctx.status(t('ui.asm.export.3mf', { file: name + '.3mf', n: parts.size, copies: X.a.instances.length }) + ' ' + upWords('3mf') + said);
+      const unit = opt.unit || meshUnitPref.get();   // 0.16 MW.1714
+      download(assembly3mf(a.name, parts, items, c.names, c.filaments, unit, { one }), name + '.3mf', 'model/3mf');
+      status(t('ui.asm.export.3mf', { file: name + '.3mf', n: parts.size, copies: X.a.instances.length }) + (unit === 'mm' ? '' : ' ' + uw('mw1714.unit.set', { unit: t('mw1087.unit.' + unit) })) + ' ' + upWords('3mf') + said);
       window.ccLessons?.emit('print.export');
       return;
     }
     // 0.12 ORS4.14: the assembly drawing is a sheet of its own, made from the placed parts on the mesh kernel (asm-sheet.js)
     if (cmd === 'export-drawing') { await ctx.exportDrawingSheet(); return; }
-    // MW.782: exact STEP is written from the parts, which an assembly cut does not change: say so, and offer the facets with the cuts
-    if (/^export-step(203|214)?$/.test(cmd) && X.cuts) {
-      const ch = ctx.useExact() ? await ctx.ask({ title: t('mw782.step.title'), text: t('mw782.step.text', { n: X.cuts }), buttons: [['faceted', t('mw782.step.faceted'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['exact', t('mw782.step.exact'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] }) : 'faceted';
-      if (ch !== 'faceted' && ch !== 'exact') return;
-      if (ch === 'faceted') {
-        const solids = X.a.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) }]) }));
-        ctx.download(inStepUnit(stepFaceted(null, a.name, { solids, schema: stepSchemaOf(cmd) }).text, a), name + '.step', 'model/step');
-        ctx.status(t('mw782.step.done', { file: name + '.step', n: solids.length }) + said);
-        return;
-      }
+    if (/^export-step(203|214)?$/.test(cmd)) await exportAsmStep({ cmd, opt, X, a, world, name, download, status, said, viewSaid });
+  }
+
+  /** MW.1644: a part built exact by the Exact Solids add-on is written from its own exact solid (parts[pid].stepText); one that cannot be
+   *  keeps what the STEP writer below makes of its mesh. */
+  async function exactTexts(parts, builds) {
+    if (!krnAddon()) return;
+    for (const [pid, p] of Object.entries(parts)) {
+      const b = builds.get(pid);
+      if (!p.part || !b?.krn || b.krn.fallback || b.cut) continue;
+      try { const r = await krnStep(p.part, p.name, null, exportBodies(p.part, b, { includeReference: false }).skip); if (r.ok) p.stepText = r.text; } catch { /* the mesh's own writer */ }
     }
-    if (!ctx.useExact()) { ctx.status(exactWhy(t('kernel.what.asm_step'), t('ui.asm.export.no_exact'))); return; }
-    if (/^export-step(203|214)?$/.test(cmd)) {
-      ctx.status(t('ui.asm.export.writing_step'), true);
+  }
+
+  /** MW.1484: Export STEP of an assembly: the box asks As an assembly (parts and sub-assemblies kept) or As one part (what was written before). */
+  async function exportAsmStep({ cmd, opt, X, a, world, name, download, status, said, viewSaid }) {
+    const schema = stepSchemaOf(cmd);
+    let as = opt.stepAs || 'assembly';
+    if (!opt.assist) {
+      const text = t('mw1484.ask.text') + (schema === 'AP203' ? ' ' + t('mw1484.ask.no_colors') : '') + (X.left ? ' ' + t('refbody.left_out', { n: X.left }) : '');
+      as = await ctx.ask({ title: t('mw1484.ask.title', { schema }), text, buttons: [['assembly', t('mw1484.ask.assembly'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['one', t('mw1484.ask.one'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] });
+      if (as !== 'assembly' && as !== 'one') return;
+    }
+    if (as === 'assembly') {
+      status(t('ui.asm.export.writing_step'), true);
+      await new Promise((r) => setTimeout(r, 0));   // the line is painted before the parts are written
       try {
-        const r = await ctx.exact.call('asmStep', { name: a.name, schema: stepSchemaOf(cmd), items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: world.get(i.id) })) });
+        const { assemblyStep } = await import('./step-asm-write.js');
+        const instances = X.a.instances.filter((i) => world.get(i.id) && X.builds.get(i.part)?.mesh?.indices?.length).map((i) => ({ part: i.part, name: i.name, sub: i.sub, color: i.color, matrix: world.get(i.id) }));
+        if (!instances.length) { status(t('app.export.no_solid')); return; }
+        const parts = Object.fromEntries(Object.entries(X.a.parts).filter(([pid]) => instances.some((i) => i.part === pid)).map(([pid, p]) => {
+          const part = typeof p.part === 'object' ? p.part : null;
+          return [pid, { name: p.name, number: p.number, part, material: part?.material || p.material || null, regen: X.builds.get(pid) }];
+        }));
+        await exactTexts(parts, X.builds);
+        const r = assemblyStep({ name, schema, parts, instances, subs: X.a.subs || [] });
         const out = inUnit(r.text, stepUnitOf(a));   // MW.1740: in the assembly's unit
-        ctx.download(out.text, name + '.step', 'model/step');
-        ctx.status(unitWords(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema: stepSchemaOf(cmd) }), out.unit) + (out.why ? ' ' + t('app.export.step_mm_kept', { why: out.why }) : ''));
-      } catch (err) { ctx.status(t('ui.asm.export.step_failed', { error: err.message })); }
+        download(out.text, name + '.step', 'model/step');
+        const c = r.counts, annotated = a.instances.some((i) => a.parts[i.part].part?.annotations?.length);
+        const more = [schema === 'AP203' ? t('mw1484.ask.no_colors') : '', c.faceted ? t('mw1484.done.faceted', { n: c.faceted }) : '', c.mirrored ? t('mw1484.done.mirrored', { n: c.mirrored }) : '', annotated ? t('mw1484.done.annotations') : ''].filter(Boolean).join(' ');
+        status(t('mw1484.done', { file: name + '.step', schema, parts: Object.keys(parts).length, n: instances.length }) + (more ? ' ' + more : '') + (out.why ? ' ' + t('app.export.step_mm_kept', { why: out.why }) : '') + said, !!more || !!out.why);
+      } catch (err) { status(t('ui.asm.export.step_failed', { error: err.message })); }
       return;
     }
+    // As one part. MW.782: exact STEP is written from the parts, which an assembly cut does not change: say so, and offer the facets with the cuts
+    const faceted = () => {
+      const solids = X.a.instances.map((i) => ({ name: i.name, color: i.color || '#9aa3ad', ...assemblyMesh([{ mesh: X.builds.get(i.part).mesh, matrix: world.get(i.id) }]) }));
+      download(inStepUnit(stepFaceted(null, a.name, { solids, schema }).text, a), name + '.step', 'model/step');   // MW.1740
+      return solids.length;
+    };
+    if (X.cuts) {
+      const ch = ctx.useExact() && !opt.assist ? await ctx.ask({ title: t('mw782.step.title'), text: t('mw782.step.text', { n: X.cuts }), buttons: [['faceted', t('mw782.step.faceted'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['exact', t('mw782.step.exact'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] }) : 'faceted';
+      if (ch !== 'faceted' && ch !== 'exact') return;
+      if (ch === 'faceted') { status(t('mw782.step.done', { file: name + '.step', n: faceted() }) + said); return; }
+    }
+    if (!ctx.useExact()) { const n = faceted(); status(t('mw1484.done.one', { file: name + '.step', schema, n }) + said); return; }
+    status(t('ui.asm.export.writing_step'), true);
+    try {
+      const r = await ctx.exact.call('asmStep', { name: a.name, schema, items: a.instances.map((i) => ({ part: a.parts[i.part].part, matrix: world.get(i.id) })) });
+      const out = inUnit(r.text, stepUnitOf(a));   // MW.1740: in the assembly's unit
+      download(out.text, name + '.step', 'model/step');
+      const annotated = a.instances.some((i) => a.parts[i.part].part?.annotations?.length);   // MW.1365: an assembly file holds its parts as one product
+      status(unitWords(t('ui.asm.export.step', { file: name + '.step', n: r.solids, schema }), out.unit) + (out.why ? ' ' + t('app.export.step_mm_kept', { why: out.why }) : '') + (annotated ? ' ' + t('mw1365.asm') : '') + viewSaid, annotated || !!out.why);
+    } catch (err) { status(t('ui.asm.export.step_failed', { error: err.message })); }
   }
 
   /** Export › Pack in a volume…: parts arranged in a box (0.14 MW.442); Keep stores the arrangement in the assembly. */
   async function packInVolume(name) {
-    const out = leaving(asm()), buildPart = (pid) => out.builds.get(pid)?.mesh;
+    const out = leaving(shownNow()), buildPart = (pid) => out.builds.get(pid)?.mesh;
     if (out.left) ctx.status(t('refbody.left_out', { n: out.left }), true);
-    const entries = PKU.packEntries(asm(), buildPart);
+    const entries = PKU.packEntries(shownNow(), buildPart);
     await PKU.openPackInVolume(ctx, { baseName: name, entries, keep: { get: () => asm().pack || null, set: (pack) => ctx.commitAsm(t('mw442.undo'), () => { asm().pack = pack; }) } });
   }
 
   /** Export › Parts for printing…: the window; Pick the face goes out to the view and comes back (0.13 MW.62). */
   async function partsForPrinting(name, from = null) {   // from (0.16 MW.1142): builds made for the Facets choice
-    const out = leaving(asm(), false, from || ctx.builds), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
+    const out = leaving(shownNow(), false, from || ctx.builds), buildPart = (pid) => out.builds.get(pid)?.mesh;   // MW.248
     if (out.left) ctx.status(t('refbody.left_out', { n: out.left }), true);
     for (let go = true; go;) {
       const r = await PUI.openPartsForPrinting(ctx, { baseName: name, buildPart });
       go = false;
       if (r && r.pick) {
-        const e = PPL.printParts(asm(), { buildPart }).find((x) => x.key === r.pick);
+        const e = PPL.printParts(asm(), { buildPart, extras: true }).find((x) => x.key === r.pick);
         if (!e) return;
         ctx.status(t('mw62.pick_prompt', { name: e.name }), true);
         const down = await new Promise((done) => { st.printPick = { key: e.key, pids: e.pids, name: e.name, done }; });
-        if (down) ctx.commitAsm(t('mw62.undo'), () => { const a = asm(); a.print = { ...PPL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; a.print.parts[e.key] = { ...(a.print.parts[e.key] || {}), down }; });
+        if (down) ctx.commitAsm(t('mw62.undo'), () => { const a = asm(); a.print = { ...PPL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; a.print.parts[e.key] = { ...(a.print.parts[e.key] || {}), down }; delete a.print.parts[e.key].auto; });
         go = true;
       }
     }
@@ -733,5 +876,5 @@ export function createAsmTools(ctx) {
     const out = leaving(a);   // MW.248
     return assemblyMesh(out.a.instances.map((i) => ({ mesh: out.builds.get(i.part).mesh, matrix: world.get(i.id) })));
   }
-  return { asmParamsUpdate: asmParams.update, switchState, patternPanel: patterns.panel, instSections, jointSections, rootSections, displayWorld, afterShow, pick, keydown, exportCmd, printMesh, reset, stopGizmo, state: st, bomUi, get gizmo() { return st.gizmo; } };
+  return { asmParamsUpdate: asmParams.update, switchState, patternPanel: patterns.panel, instSections, jointSections, rootSections, displayWorld, afterShow, pick, keydown, exportCmd, printMesh, reset, stopGizmo, state: st, bomUi, assemble, get gizmo() { return st.gizmo; } };
 }

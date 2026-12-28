@@ -8,6 +8,7 @@ import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as PP from './part-props.js';
 import { codeNamesUsed } from './qrcode.js';
+import { brailleNamesUsed } from './braille.js';
 
 /** Columns… of a parts list: tick the parts' own fields to show. `found` = the names on the placed parts, `chosen` = the ones shown now.
  *  → the new list (the chosen ones first, in their order), or null when cancelled or nothing changed. */
@@ -39,7 +40,7 @@ export function mountPartProps(ctx) {
     if (JSON.stringify(trial.props || null) === JSON.stringify(ctx.part.props || null)) { renderAll(); return result; }
     const put = () => { if (trial.props) ctx.part.props = trial.props; else delete ctx.part.props; };
     report = null;
-    if (codeNamesUsed(ctx.part)) ctx.commit(label, put);
+    if (codeNamesUsed(ctx.part) || brailleNamesUsed(ctx.part)) ctx.commit(label, put);
     else { hist.push(ctx.part, label); put(); ctx.dirty = true; renderAll(); }
     return result ?? true;
   }

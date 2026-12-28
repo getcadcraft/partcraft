@@ -33,14 +33,14 @@ const OPS = {
     oc = await mod.default({ print: () => {}, printErr: () => {} });
     return { ms: Math.round(performance.now() - t0) };
   },
-  regen({ part, upTo = null, tol = null }) {
-    const r = regenerateBrep(part, oc, { upTo, ...(tol ? { mesh: { linear: tol } } : {}) });   // tol (0.15 MW.856): the chord tolerance of an export's build
+  regen({ part, upTo = null, tol = null }, ctx) {
+    const r = regenerateBrep(part, oc, { upTo, step: (id, n, count) => ctx.progress({ step: id, n, count }), ...(tol ? { mesh: { linear: tol } } : {}) });   // tol (0.15 MW.856): the chord tolerance of an export's build
     // the solved sketches go back too (the solver runs here as well)
     const sketches = {};
     for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
     return { ...r, shape: null, sketches };
   },
-  step({ part, schema, body }) { return exportStep(part, oc, { schema, body: body || null }); },
+  step({ part, schema, body, lay }) { return exportStep(part, oc, { schema, body: body || null, lay: lay || null }); },
   stepInfo({ text }) { return stepInfo(oc, text); },
   drawing({ part, drawing }) { return drawingViews(part, oc, drawing); },
 };

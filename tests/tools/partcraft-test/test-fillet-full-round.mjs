@@ -158,9 +158,154 @@ export async function runFilletFullRoundTests({ ok, section, M = null }) {
     ok(s.status === 'error' && re.test(s.message), `${what}: ${s.message}`);
   };
   const dx = 20 * Math.tan(5 * Math.PI / 180);
-  refuse(poly([[0, 0], [4 + 2 * dx, 0], [4 + dx, 20], [dx, 20]], 30), (f) => f.type === 'plane' && near(f.n[1], 1, 1e-9), /10° apart/, 'a wedge, faces 10° apart');
   refuse(poly([[0, 0], [60, 0], [60, 20], [32, 20], [32, 5], [28, 5], [28, 20], [0, 20]], 30), (f) => f.type === 'plane' && near(f.n[1], 1, 1e-9) && near(f.at[1], 5, 1e-6), /inside face/, 'a slot floor');
   refuse(poly([[0, 0], [60, 0], [60, 5], [30.025, 5], [30.025, 20], [29.975, 20], [29.975, 5], [0, 5]], 30), (f) => f.type === 'plane' && near(f.n[1], 1, 1e-9) && near(f.at[1], 20, 1e-6), /only 0\.05 mm wide/, 'a face 0.05 mm wide');
+
+  const topOf = (r, y = 20) => r.faces.find((f) => f.type === 'plane' && f.n[1] > 0.999999 && near(f.at[1], y, 1e-6));
+  const vol = (r) => r.stats.volume;
+  const run = (part, pick) => {
+    const r0 = K.regenerate(part, M), fl = add(part, r0, [pick(r0)]), r = K.regenerate(part, M);
+    return { r0, r, fl, st: status(r, fl.id) };
+  };
+
+  section('Full round: MW.1372 neighbours that lean (even width)');
+  const draftRib = (deg) => { const d = 15 * Math.tan(deg * Math.PI / 180); return poly([[0, 0], [60, 0], [60, 5], [32 + d, 5], [32, 20], [28, 20], [28 - d, 5], [0, 5]], 30); };
+  for (const deg of [3, 5]) {
+    const { r0, r, st } = run(draftRib(deg), topOf);
+    // circle touching the top and both sides: r = (w / 2)·tan(α / 2), α = 90° + draft the corner angle for a top w wide
+    const R = 2 * Math.tan((90 + deg) / 2 * Math.PI / 180);
+    ok(st.status === 'ok' && near(st.radii[0].r, R, 1e-6), `${deg}° draft: R ${st.radii?.[0]?.r} = ${R} (${st.status} ${st.message || ''})`);
+    const cyl = r.faces.find((f) => f.type === 'cylinder' && near(f.r, R, 1e-6));
+    ok(!!cyl, `a cylinder face of that radius (${r.faces.map((f) => f.type).join()})`);
+    if (cyl) {
+      let worst = 0;
+      const t = deg * Math.PI / 180;
+      for (const sx of [1, -1]) {
+        const out = [sx * Math.cos(t), Math.sin(t), 0];
+        for (let i = 0; i < 20; i++) {
+          const q = [cyl.axis.o[0] + R * out[0], cyl.axis.o[1] + R * out[1], i * 1.5];
+          // the point is on the leaning side's plane, and the round's normal there is the side's
+          const off = sx * Math.cos(t) * (q[0] - (30 + sx * 2)) + Math.sin(t) * (q[1] - 20);
+          worst = Math.max(worst, Math.abs(off));
+        }
+      }
+      ok(worst < 1e-5, `tangent to both sides at 20 places each (off ${worst.toExponential(1)} mm)`);
+    }
+    // the corner material: two corners of angle α = 90° + draft, each r²(1/tan(α/2) − (π − α)/2)
+    const a = (90 + deg) * Math.PI / 180, lost = 2 * R * R * (1 / Math.tan(a / 2) - (Math.PI - a) / 2) * 30;
+    ok(Math.abs((vol(r0) - vol(r)) - lost) < 0.01 * lost, `volume drops ${(vol(r0) - vol(r)).toFixed(3)} (closed form ${lost.toFixed(3)})`);
+    ok(r.stats.watertight !== false && !topOf(r), 'closed, no flat left');
+  }
+  {
+    const { r0, r, st } = run(poly([[0, 0], [4 + 2 * dx, 0], [4 + dx, 20], [dx, 20]], 30), (r1) => topOf(r1));
+    ok(st.status === 'ok' && vol(r) < vol(r0), `a wedge section, sides 10° apart, is rounded (${st.status} ${st.message || ''})`);
+    const again = K.regenerate(P.readPart(P.toJSON(draftRib(3))), M);
+    ok(!!again, 'reads back');
+  }
+
+  section('Full round: MW.1372 a narrowing face (cone)');
+  /** A rib 40 long and 10 high whose width goes from w0 to w1 (along z): a loft-free way, extruded upward in the top plane. */
+  const wedge = (w0, w1, h = 10) => {
+    const part = P.newPart('Wedge'), sk = S.newSketch();
+    const pts = [[-w0 / 2, 0], [w0 / 2, 0], [w1 / 2, 40], [-w1 / 2, 40]];
+    pts.forEach((a, i) => S.addLine(sk, a, pts[(i + 1) % 4]));
+    const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(part, 'extrude', { sketch: s.id, depth: h });
+    return part;
+  };
+  const upOf = (r) => r.faces.find((f) => f.type === 'plane' && f.n[1] > 0.999999);
+  {
+    const { r0, r, st } = run(wedge(6, 2), upOf);
+    const half = Math.atan(2 / 40), R = (w) => w / 2 / Math.cos(half);   // in the slice across the strip; walls upright, so α = 90°
+    ok(st.status === 'ok', `wedge 6 → 2 mm: ${st.status} ${st.message || ''}`);
+    const cone = r.faces.find((f) => f.type === 'cone');
+    ok(!!cone, `a cone face (${r.faces.map((f) => f.type).join()})`);
+    if (cone && st.radii) {
+      const k = cone.surf.k, sin = k / Math.hypot(1, k), o = cone.axis.o, d = cone.axis.d;
+      // each plane of the three is sin(half angle) from the axis direction, and the tip is on all three
+      const planes = [r0.faces.find((f) => f.type === 'plane' && f.n[0] > 0.9), r0.faces.find((f) => f.type === 'plane' && f.n[0] < -0.9), upOf(r0)];
+      const worst = Math.max(...planes.map((f) => Math.abs(-(f.n[0] * d[0] + f.n[1] * d[1] + f.n[2] * d[2]) - sin)));
+      const tip = Math.max(...planes.map((f) => Math.abs(f.n.reduce((s2, v, i) => s2 + v * (o[i] - f.o[i]), 0))));
+      ok(worst < 1e-6 && tip < 1e-6, `tangent along all three lines (angle ${worst.toExponential(1)}, tip ${tip.toExponential(1)})`);
+      const got = [st.radii[0].r, st.radii[0].r2].sort((a, b) => a - b);
+      ok(Math.abs(got[0] - R(2)) < 0.02 * R(2) && Math.abs(got[1] - R(6)) < 0.02 * R(6), `radius ${got.map((v) => v.toFixed(3))} ≈ ${R(2).toFixed(3)}, ${R(6).toFixed(3)}`);
+    }
+    // corner area (4 − π)·r²/2, over r from 1 to 3 along 40 mm
+    const lost = (4 - Math.PI) / 2 * 40 * (1 + 3 + 9) / 3;
+    ok(Math.abs((vol(r0) - vol(r)) - lost) < 0.03 * lost, `volume drops ${(vol(r0) - vol(r)).toFixed(3)} (≈ ${lost.toFixed(3)})`);
+    ok(r.stats.watertight !== false, 'closed');
+  }
+  {
+    const part = wedge(6, 0.05);
+    const { st } = run(part, upOf);
+    ok(st.status === 'error' && /runs to a point/.test(st.message), `a strip that ends in a point: ${st.message}`);
+  }
+  {
+    const { st } = run(wedge(6, 2, 0.5), upOf);
+    ok(st.status === 'error' && /too short/.test(st.message), `walls too low for the round: ${st.message}`);
+  }
+  {
+    // slanted end faces: a block extruded with 3° of draft, so its long sides lean (a cylinder) and both ends lean too
+    const part = P.newPart('Drafted'), sk = S.newSketch(), pts = [[-3, 0], [3, 0], [3, 40], [-3, 40]];
+    pts.forEach((a, i) => S.addLine(sk, a, pts[(i + 1) % 4]));
+    const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(part, 'extrude', { sketch: s.id, depth: 10, taper: 3 });
+    const { r0, r, st } = run(part, upOf), t = Math.tan(3 * Math.PI / 180), R = (3 - 10 * t) * Math.tan(93 / 2 * Math.PI / 180);
+    ok(st.status === 'ok' && near(st.radii[0].r, R, 1e-5), `drafted block: R ${st.radii?.[0]?.r} = ${R} (${st.status} ${st.message || ''})`);
+    ok(r.stats.watertight !== false && vol(r) < vol(r0), `the round is cut by the slanted ends (${r0.stats.volume.toFixed(1)} → ${r.stats.volume.toFixed(1)})`);
+    const top = Math.max(...Array.from({ length: r.mesh.positions.length / 3 }, (_, i) => r.mesh.positions[i * 3 + 1]));
+    ok(near(top, 10, 1e-5), 'nothing above the old top');
+  }
+
+  section('Full round: MW.1372 the rim of a tube');
+  const tube = (extra = null) => {
+    const part = P.newPart('Tube'), sk = S.newSketch();
+    S.addCircle(sk, [0, 0], 10); S.addCircle(sk, [0, 0], 8);
+    const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(part, 'extrude', { sketch: s.id, depth: 20 });
+    extra?.(part);
+    return part;
+  };
+  {
+    const { r0, r, st } = run(tube(), upOf);
+    ok(st.status === 'ok' && near(st.radii[0].r, 1, 1e-6), `tube 20/16: tube radius 1 (${st.status} ${st.message || ''})`);
+    const to = r.faces.find((f) => f.type === 'torus');
+    ok(!!to && near(to.surf.r, 1, 1e-6) && near(to.surf.R, 9, 1e-6), `a torus face, R 9 r 1 (${r.faces.map((f) => f.type).join()})`);
+    // two corners per unit of the middle circle: area r²(2 − π/2), Pappus at R = 9
+    const lost = (2 - Math.PI / 2) * 2 * Math.PI * 9;
+    ok(Math.abs((vol(r0) - vol(r)) - lost) < 0.03 * lost, `volume drops ${(vol(r0) - vol(r)).toFixed(3)} (analytic ${lost.toFixed(3)})`);
+    ok(r.stats.watertight !== false && !upOf(r), 'closed, no flat left');
+  }
+  {
+    const slot = (part) => {
+      const sk = S.newSketch(), pts = [[-2, 12], [2, 12], [2, 25], [-2, 25]];   // one slot, down from the rim on the front side
+      pts.forEach((a, i) => S.addLine(sk, a, pts[(i + 1) % 4]));
+      const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+      P.addFeature(part, 'extrude', { sketch: s.id, depth: 15, op: 'cut' });
+    };
+    const part = tube(slot);
+    const r0 = K.regenerate(part, M);
+    const tops = [topOf(r0)];
+    const fl = add(part, r0, tops);
+    const r = K.regenerate(part, M), st = status(r, fl.id);
+    ok(st.status === 'ok' && r.stats.watertight !== false, `a slotted tube: ${st.status} ${st.message || ''}`);
+    const lost = vol(r0) - vol(r), full = (2 - Math.PI / 2) * 2 * Math.PI * 9;
+    ok(lost > 0.88 * full && lost < 0.96 * full, `rounded between the slot faces: volume drops ${lost.toFixed(3)} of ${full.toFixed(3)} for a whole ring`);
+    ok(r.faces.filter((f) => f.type === 'torus').length >= 1 && !topOf(r), 'a torus face, no flat rim left');
+  }
+
+  section('Full round: MW.1372 follows a changed draft, and saves');
+  {
+    const part = draftRib(3), { st, fl } = run(part, topOf);
+    const back = P.readPart(P.toJSON(part));
+    const sk = back.features.find((f) => f.type === 'sketch').sketch;
+    const d = 15 * Math.tan(6 * Math.PI / 180);
+    for (const p of sk.entities.filter((q) => q.type === 'point')) {
+      if (Math.abs(p.y - 5) < 1e-6 && p.x > 25 && p.x < 35) p.x = p.x > 30 ? 32 + d : 28 - d;
+    }
+    const r = K.regenerate(back, M), s2 = status(r, fl.id), R = 2 * Math.tan(48 * Math.PI / 180);
+    ok(st.status === 'ok' && s2.status === 'ok' && near(s2.radii[0].r, R, 1e-5), `saved, reopened, draft 3° → 6°: R ${s2.radii?.[0]?.r} (${R})`);
+  }
 
   section('Full round: the file');
   {

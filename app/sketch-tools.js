@@ -11,6 +11,8 @@
  *                                 are tied to the curve that cut them (point on line / arc / circle, or coincident
  *                                 with its end); a spline cutter adds no relation (there is no point-on-spline).
  *   extend(sk, id, at)            move the end of a line or arc nearest `at` to the next crossing along it.
+ *                                 Both take `outside` (MW.1250): curves of other sketches ([{ cv }], sketch-others.js) that bound
+ *                                 as well. They are never changed and nothing is tied to them.
  *   chainOf(sk, id) / offset(sk, chain, d, {link})
  *                                 offset a chain or loop of lines / arcs / splines (or a circle) by d to the left of
  *                                 its direction (d < 0: right). Lines and arcs exactly, corners mitred (trimmed or
@@ -29,6 +31,7 @@ import * as SP from './sketch-spline.js';
 import * as CV from './sketch-curves.js';   // ORS4.20
 import * as FW from './sketch-follow.js';
 import * as SEC from './sketch-section.js';   // MW.360   // ORS4.20 (projected edges)
+import * as OT from './sketch-others.js';   // MW.1250: a curve of another sketch
 import { t as tr } from './i18n.js';
 import { curveOf, intersect, paramOf, pointOn, rangeOf, normAng, tangentOn } from './sketch-intersect.js';
 import { dist2 as dist, dot3 as dot } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
@@ -72,8 +75,8 @@ function tieTo(sk, pid, cutter) {
   try { S.addConstraint(sk, 'coincident', [pid, cutter.id]); } catch { /* */ }   // on a line, circle, arc, ellipse, spline or conic
 }
 
-/** Crossings of curve e with every other curve: [{ t, p, by }] sorted by t (its own end points left out). */
-export function crossings(sk, e) {
+/** Crossings of curve e with every other curve: [{ t, p, by }] sorted by t (its own end points left out). `by` is null for a curve of `outside`. */
+export function crossings(sk, e, outside = []) {
   const cv = curveOf(sk, e), tol = 1e3 * tolOf(sk);
   const r = rangeOf(cv);
   const ends = r.periodic ? [] : [pointOn(cv, r.lo), pointOn(cv, r.hi)];
@@ -88,17 +91,24 @@ export function crossings(sk, e) {
       out.push({ t: x.ta, p: x.p, by: o });
     }
   }
+  for (const o of outside) {   // after the sketch's own, so one of those keeps a crossing they share
+    for (const x of intersect(cv, o.cv)) {
+      if (ends.some((q) => dist(q, x.p) <= tol)) continue;
+      if (out.some((y) => dist(y.p, x.p) <= tol)) continue;
+      out.push({ t: x.ta, p: x.p, by: null });
+    }
+  }
   return { cv, cuts: out.sort((a, b) => a.t - b.t), range: r };
 }
 
 // ---------------------------------------------------------------- trim
 
 /** The piece trim would remove at `at`: { cv, a, b, hi, period } parameters (b may pass hi on a closed curve), or null. */
-export function trimPiece(sk, id, at) {
+export function trimPiece(sk, id, at, outside = []) {
   const e = S.byId(sk, id);
   if (!e || e.type === 'point') return null;
   let x;
-  try { x = crossings(sk, e); } catch { return null; }
+  try { x = crossings(sk, e, outside); } catch { return null; }
   const { cv, cuts, range } = x;
   let tc = paramOf(cv, at);
   if (range.periodic) {
@@ -120,12 +130,13 @@ export function trimPiece(sk, id, at) {
  * Trim the piece of curve `id` under sketch point `at`. → { removed: 'curve'|'piece', made: [ids], dropped }.
  * Throws with a plain message when there is nothing it can do.
  */
-export function trim(sk, id, at) {
+export function trim(sk, id, at, outside = []) {
   const e = S.byId(sk, id);
   if (!e || e.type === 'point' || e.origin) throw new Error(tr('model.sketch_tools.trim_pick'));
   const before = snapshot(sk);
-  if (e.type === 'ellipse') return trimEllipse(sk, e, at, before);   // ORS4.20: stays an ellipse
-  const { cv, cuts, range } = crossings(sk, e);
+  if (e.src?.sketch) delete e.src;   // MW.1250: what is cut no longer follows the other sketch (it would grow back)
+  if (e.type === 'ellipse') return trimEllipse(sk, e, at, before, outside);   // ORS4.20: stays an ellipse
+  const { cv, cuts, range } = crossings(sk, e, outside);
   let tc = paramOf(cv, at);
   if (!range.periodic) tc = Math.max(range.lo, Math.min(range.hi, cv.kind === 'arc' && tc > cv.sweep ? (tc - cv.sweep < 2 * Math.PI - tc ? cv.sweep : 0) : tc));
   const done = (removed, made = []) => ({ removed, made, dropped: droppedSince(sk, before) });
@@ -192,8 +203,8 @@ export function trim(sk, id, at) {
 const ellipseKeeps = (sk, c) => ['major', 'minor', 'concentric', 'coincident', 'eminor'].includes(c.type) || (c.type === 'tangent' && !S.endMeet(sk, S.byId(sk, c.refs[0]), S.byId(sk, c.refs[1])));
 
 /** Trim an ellipse or elliptical arc: what is left is the same ellipse between new ends (two pieces when the middle goes). */
-function trimEllipse(sk, e, at, before) {
-  const { cuts } = crossings(sk, e);
+function trimEllipse(sk, e, at, before, outside) {
+  const { cuts } = crossings(sk, e, outside);
   const done = (removed, made = []) => ({ removed, made, dropped: droppedSince(sk, before) });
   const { el, t0, sweep, full } = S.ellipseRange(sk, e);
   const rel = (p) => { const d = CV.sweepOf(t0, CV.ellipseAngle(el, p)); return d >= CV.TAU - 1e-9 ? 0 : d; };
@@ -263,17 +274,20 @@ function splinePieces(sk, e, cv, ranges) {
 // ---------------------------------------------------------------- extend
 
 /** Extend the end of line / arc `id` nearest `at` to the next curve it meets. → { made, dropped }. */
-export function extend(sk, id, at) {
+export function extend(sk, id, at, outside = []) {
   const e = S.byId(sk, id);
   if (!e || (e.type !== 'line' && e.type !== 'arc')) throw new Error(tr('model.sketch_tools.extend_pick'));
   const before = snapshot(sk);
   const cv = curveOf(sk, e), tol = 1e3 * tolOf(sk);
   const key = e.type === 'line' ? (dist(at, S.pointXY(sk, e.p1)) < dist(at, S.pointXY(sk, e.p2)) ? 'p1' : 'p2') : (dist(at, S.pointXY(sk, e.s)) < dist(at, S.pointXY(sk, e.e)) ? 's' : 'e');
   let best = null;
+  const others = [];
   for (const o of sk.entities) {
     if (o.id === id || o.type === 'point') continue;
-    let co;
-    try { co = curveOf(sk, o); } catch { continue; }
+    try { others.push({ o, co: curveOf(sk, o) }); } catch { /* not a curve */ }
+  }
+  for (const q of outside) others.push({ o: null, co: q.cv });
+  for (const { o, co } of others) {
     for (const x of intersect(cv, co, { infA: true })) {
       // how far past the end, along the curve
       let gap;
@@ -285,6 +299,7 @@ export function extend(sk, id, at) {
     }
   }
   if (!best) throw new Error(tr('model.sketch_tools.extend_nothing'));
+  if (e.src?.sketch) delete e.src;
   const pid = ownPoint(sk, e, key);
   dropOnPoint(sk, pid);
   if (e.type === 'line') filterCurve(sk, id, (c) => lineKeeps(sk, c));
@@ -472,6 +487,7 @@ function copyEntities(sk, ids, f, { flip = false, ang = (a) => a, same = () => f
     for (const k of S.POINT_KEYS) if (typeof n[k] === 'string') n[k] = map.get(n[k]);
     if (n.pts) n.pts = n.pts.map((p) => map.get(p));
     delete n.proj;   // ORS4.20: a copy does not follow the part
+    if (n.src?.sketch) delete n.src;   // MW.1250: nor another sketch
     if (flip && (n.type === 'arc' || (n.type === 'ellipse' && n.s))) [n.s, n.e] = [n.e, n.s];
     for (const k of ['a0', 'a1']) if (Number.isFinite(n[k])) n[k] = ang(n[k]);
     sk.entities.push(n);
@@ -620,6 +636,18 @@ export function projectEdge(sk, frame, edge, { follow = true, construction = fal
   const ref = follow ? FW.edgeKey(edge) : null;
   if (ref) S.byId(sk, id).proj = ref;
   return { made: [id], dropped: 0, kind, follows: !!ref, err: g.kind === 'spline' ? g.err : undefined };
+}
+
+/**
+ * MW.1250: a curve of another sketch (an item of sketch-others.js otherSketchCurves) as fixed geometry. With `follow` the copy
+ * remembers the sketch and the curve and is worked out again at every rebuild (followSketches).
+ */
+export function projectCurve(sk, item, { follow = true } = {}) {
+  if (!item?.shape) throw new Error(tr('model.sketch_tools.project_pick'));
+  const g = item.shape, id = OT.addShape(sk, g);
+  S.addConstraint(sk, 'fix', [id]);
+  if (follow) S.byId(sk, id).src = { sketch: item.sketch, entity: item.entity };
+  return { made: [id], dropped: 0, kind: g.kind === 'conic' ? 'spline' : g.kind, follows: follow };
 }
 
 // ---------------------------------------------------------------- MW.360: corners, reference geometry, cuts and outlines

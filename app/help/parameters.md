@@ -3,7 +3,7 @@ title: Drive a part with parameters
 summary: Name the sizes that matter (width, thickness, bolt size), link any feature number or sketch dimension to them with =, and change the whole part from one table.
 section: tasks
 order: 102
-keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box, measured on the part, make parameter, stop measuring, word parameter, text parameter, choice parameter, picker, text box, sketch text link, font choice, arrange groups, drag a group
+keywords: parameters, picture parameter, swap logo, drawing choice, artwork, parameter groups, group, fold, main parameters, move to group, export parameters, import parameters, parameter CSV, shared parameter file, link a file, favorite parameters, build when, condition, suppress by condition, slider, drag a value, step, stops, nozzle, nozzle width, line width, where a size came from, source, measured, data sheet, guess, guesses, where used, used by, global variables, variables, equations, design intent, driving dimensions, link, expression, formula, name a dimension, linked values, create a parameter, new parameter, unknown name, parameter from a size box, measured on the part, make parameter, stop measuring, word parameter, text parameter, choice parameter, picker, text box, sketch text link, font choice, arrange groups, drag a group, Your parameters, Model sizes, parameter tabs, tab order, names carry their group, group prefix, group name in parameter name, rename parameters by group, namespace, click a dimension, use a size, one size follows another
 ---
 
 A parameter is a named number, such as `width = 120` or `margin = bolt * 1.5`. Link a depth, a hole diameter, a pattern count or a sketch dimension to it, and changing the parameter changes all of them in one step. This is how you keep design intent in the part instead of in your head.
@@ -12,11 +12,13 @@ In a part set to inches (see [Show and type sizes in inches or millimeters](topi
 
 ## Add parameters
 
-1. In the right panel, click the {{ui:Parameters}} tab.
+1. In the right panel, click the {{ui:Parameters}} tab. If it shows the sizes of the model, click the **Your parameters** tab at its head.
 2. Under **Variables**, type a name in the "name" box, for example `width`.
 3. Type its value in the next box, for example `120`, and press {{key:Enter}} (or click {{ui:Add}}).
 
 A value can be a number or an expression of other parameters: `bolt * 1.5`, `width / 2 - 10`, `if(width > 100, 6, 4)`. The **Value** column shows what it works out to. A name starts with a letter or `_` and has only letters, digits and `_`; names of functions and units (`sin`, `mm`, `pi`) are refused, and so is a loop such as `a = b` with `b = a`.
+
+To offer only a few values on one card, with labels and ranges, see [A parameter form](topic:param-form).
 
 ## Put parameters in groups
 
@@ -27,6 +29,7 @@ A long list reads better in named groups, such as **Size**, **Holes** or **Fit**
 
 The parameters in no group stay on top, under **Main**. Favorites (the star on a parameter's row) come first inside the main ones and inside each group. A part can have up to 100 groups; a group name has up to 40 characters, and two groups cannot share a name, whatever the capitals. Parameters from a linked shared file are listed above the main ones and are not put in groups.
 
+- To change the order of the parameters, drag one by its grip onto another row of the same list, or put the keyboard on the grip and press {{key:Alt}} with the up or down arrow. Favorites stay first. Moving a row is one undo step and changes no value (in the lab).
 - Click a group's name, or its caret, to fold it. A folded group stays folded when the part is opened again. Folding is not an undo step.
 - The arrows on a group's line move it up or down, the pencil renames it, and × deletes it. Deleting a group keeps its parameters: they join the main ones.
 - Adding, renaming, moving and deleting a group, and moving a parameter, are one step each: {{key:Mod+Z}} undoes it.
@@ -35,7 +38,7 @@ The parameters in no group stay on top, under **Main**. Favorites (the star on a
 
 ## Groups inside groups
 
-A group can sit inside another group, up to three levels, such as **Frame › Legs › Feet**. This is for order and for finding a name: a parameter keeps its one plain name, which stays unique in the part, so no formula, link or configuration changes. Nesting is in the lab build (0.16); nothing changes until you put a group inside another.
+A group can sit inside another group, up to three levels, such as **Frame › Legs › Feet**. This is for order and for finding a name. A parameter's name stays unique in the part, and nesting changes no name unless [Names carry their group](topic:parameters#names-carry-their-group) is on. Nesting is in the lab build (0.16); nothing changes until you put a group inside another.
 
 1. On a group's line, open the list **Put inside…** and pick the group it should go into. Groups that would make a loop, or go past three levels, are not listed. The groups are named by their path.
 2. The groups are shown as an indented tree, and the parameters of a group under its line. To bring a group back to the top, click the **Take out** button on its line.
@@ -45,13 +48,33 @@ The arrows on a group's line move it among the groups at its level. Deleting a g
 
 ### Name completion by group
 
-When you type a name in a number box, each parameter in a group shows the group's path in small letters after its name, and a line such as **Legs (group, 3)** follows the parameters. Move to that line and press {{key:Tab}} (or click it): nothing is written into the box, and the list shows the parameters of that group and the groups inside it. Typing narrows them, **‹ All parameters** goes back, and {{key:Esc}} ends it. Pick a parameter and its plain name is written, as always.
+When you type a name in a number box, each parameter in a group shows the group's path in small letters after its name, and a line such as **Legs (group, 3)** follows the parameters. Move to that line and press {{key:Tab}} (or click it): nothing is written into the box, and the list shows the parameters of that group and the groups inside it. Typing narrows them, **‹ All parameters** goes back, and {{key:Esc}} ends it. Pick a parameter and its name is written, as always.
 
 Groups are saved with the part and do not change what is built. An older PartCraft opens the part and lists the parameters ungrouped; a part it saves again no longer has the groups.
+
+## Names carry their group
+
+With this switch on, a parameter in a group is named for it: **width** in **frame** is **frame_width**, and in **frame › door** it is **frame_door_width**. So two groups can each have a width, and typing **frame_** lists what belongs to the frame. It is off for every part until you turn it on. It is in the lab build (0.16).
+
+1. In the {{ui:Parameters}} tab, under the table, tick {{ui:Names carry their group}}. It is there once the part has a group.
+2. The box lists every name that will change. Click {{ui:Turn on}}. Formulas, linked sizes, conditions, rules, configurations, pattern values, picture parameters, notes, drawing columns, {param:name} on drawings and worked-out properties follow. {{key:Mod+Z}} takes it all back in one step.
+
+While it is on:
+
+- Moving a parameter to another group, renaming a group, putting a group inside another and deleting a group rename the parameters concerned, in the same step. A parameter moved to **Main** loses the group part of its name.
+- A parameter made or renamed inside a group gets the group added to the name you type.
+- A change that would give two parameters one name, a name longer than 40 characters or a reserved word is refused, and nothing changes.
+- A name that already starts with its group's is left as it is. In the name, each group's name keeps its capitals; accents are dropped, and spaces and other characters a name cannot have become **_**.
+
+Turning the switch off leaves every name as it is now.
+
+Scripts that read a parameter by name, a saved design study or sweep, other files (a shared parameter file, an assembly) and anything outside the part are not rewritten. The app names the scripts to check.
 
 ## Find a parameter
 
 Type in the search box above the table (the one labeled **Search parameters**) to keep only the parameters whose name, formula, note, source text or group name holds every word you typed. Words are not case sensitive, and a word may be part of a name: `wal` finds `wall`. A group that holds a match is shown open, even if you folded it; its saved fold state is not changed. A line under the box says how many are shown, such as "2 of 30 shown", or "Nothing matches". Press {{key:Esc}} in the box to clear it.
+
+The panel has two tabs at its head, **Your parameters** and **Model sizes**. The search box works on both: it filters the tab that is open, and while it holds text each tab's name carries its number of matches, such as "Model sizes (3)", so you see what the other tab has.
 
 - The search works together with {{ui:Guesses only}} and {{ui:Favorites only}}: a row must pass all that are on.
 - The text is kept in this window only. It is not saved with the part, and typing in it is no undo step.
@@ -59,14 +82,16 @@ Type in the search box above the table (the one labeled **Search parameters**) t
 
 ## Every size of the part in one list
 
-Under the table, **Model sizes** lists every size of every feature in the order of the history: depths, diameters, radii, counts, spacings and each sketch dimension. It starts folded, and it is only worked out while it is open.
+The **Model sizes** tab lists every size of every feature in the order of the history: depths, diameters, radii, counts, spacings and each sketch dimension. It is only worked out while the tab is open or a search is on.
 
-1. Click {{ui:Model sizes}}. Each feature is a heading; click its name to select it in the history. A suppressed feature, or one after the rollback bar, is grayed and says so.
+1. Click the {{ui:Model sizes}} tab, or the {{ui:Model sizes}} button under the table of your parameters. Each feature is a heading; click its name to select it in the history. A suppressed feature, or one after the rollback bar, is grayed and says so.
 2. Type a number in a size's box and press {{key:Enter}}. The part is rebuilt as one step, so {{key:Mod+Z}} puts it back. A value the feature does not allow is not made, and the status line says why. If a sketch cannot be solved with the new number, it keeps its old numbers and the status line says which.
 3. Type `=wall*2` to link the size to a parameter, as in the Properties boxes. A linked box shows the **ƒ** button: click it to unlink, and the parameter's **Used by** line names the feature. A size that rests on a guessed parameter carries the guess mark.
-4. The search box above the table narrows this list too: `depth` keeps the depth rows under their features, and a feature's name keeps all of its sizes.
+4. The search box at the top of the tab narrows this list: `depth` keeps the depth rows under their features, and a feature's name keeps all of its sizes.
 
 At most 300 rows are drawn; a line under them says how many more there are. Type in the search box to narrow the list. The boxes show the part's own unit, such as inches. The assembly's parameters are a separate panel and do not have this list.
+
+To put the tabs in the other order, drag one onto the other, or go to a tab with the keyboard and press {{key:Alt+Left}} or {{key:Alt+Right}}. The arrow keys alone move between the tabs. This browser remembers the order and the tab you left open; neither is saved in the part.
 
 ## Where a size came from
 
@@ -103,6 +128,8 @@ On the {{ui:Parameters}} tab, type a new value or expression in the **Expression
 
 To change a number from the other end, see [Equations both ways](topic:equations-two-way).
 
+To give other people a few values to change, with tick boxes and pictures, make a [parameter form](topic:param-form).
+
 ## Drag a value: sliders, steps and nozzle stops
 
 A parameter with a plain number can be dragged instead of typed.
@@ -134,7 +161,20 @@ Under each parameter on the {{ui:Parameters}} tab, a line says what uses it:
 - the numbers it drives **through** other parameters, such as **Hole1 diameter (through h, d)** when `d = h + 2` and `h = w / 2`;
 - the **parameters** whose expressions use it, the **Build when** conditions that name it, the **configurations** that set it, and the **scripts** that read it (see [Write and run scripts](topic:craftscript)).
 
+Also listed: how many configuration rules read or set it, **a drawing** that writes it, the worked-out **properties** and **picture parameters** that name it, and the **design study** or last **parameter sweep** that steps it.
+
 "Not used yet." means nothing uses it: you can delete it without asking.
+
+Where configurations are listed, the same is shown in short beside each parameter: see [See what each parameter drives](topic:design-tables#see-what-each-parameter-drives).
+
+## Find and delete the parameters nothing uses
+
+In the lab build, when some parameters are not used, a line above the table says how many, with two buttons:
+
+- {{ui:Show only these}} lists only those parameters. Groups with nothing to show are left out, and the search box works inside the list. Press it again to see everything; it is off each time you open the tab.
+- {{ui:Delete unused…}} asks first, and names what will be deleted. If another parameter is used only by these, the question says so: it will be listed as unused afterwards. One {{ui:Undo}} brings them all back.
+
+A parameter that is measured on the part, is also a name in the shared parameter file, or has a note on it may be wanted although nothing uses it. It is not counted; the question lists it under its own heading with the box clear, and it is deleted only if you tick it.
 
 ## Unlink, rename, delete
 
@@ -225,7 +265,7 @@ The drawing is fitted into the box around the sketch's shapes: centered, as larg
 
 ### Put it into a sketch
 
-While a sketch is open, the {{ui:Properties}} tab has a **Picture parameter** block: choose the parameter, click {{ui:Insert its drawing}} and click in the sketch, as with an {{ui:SVG drawing}} (you can type a width, turn and mirror it). The curves stay linked: when another drawing is chosen they are replaced in the same place, fitted into the same box. Changes you made to those curves, and their relations, are replaced with them. {{ui:Keep the curves, stop following}} ends the link.
+While a sketch is open, the {{ui:Properties}} tab has a **Picture parameter** block: choose the parameter, click {{ui:Insert its drawing}} and click in the sketch, as with {{ui:SVG, PDF, EPS or STEP curves}} (you can type a width, turn and mirror it). The curves stay linked: when another drawing is chosen they are replaced in the same place, fitted into the same box. Changes you made to those curves, and their relations, are replaced with them. {{ui:Keep the curves, stop following}} ends the link.
 
 ### Let a condition choose
 
@@ -306,7 +346,19 @@ In a size box (a number box of a feature, or a sketch dimension) you can type a 
 - The name list under the box has **Create height** as its last entry. Click it, or move to it with the arrows and press {{key:Enter}}.
 - A function, `pi`, a unit or a name the Parameters tab would refuse is never offered. New parameters get the same value in every configuration.
 
-Completion offers the names an expression can use: parameters, functions and `pi`. An expression cannot read a feature's size or a measurement, so those are not listed; give the size a parameter and use that.
+Completion offers the names an expression can use: parameters, functions and `pi`. An expression cannot read a feature's size or a measurement directly, so those are not listed; give the size a parameter and use that, or click its dimension (below).
+
+## Click a dimension to use its size
+
+This is in the lab build. While the value box of a dimension or of a feature size is open, the line under it says **Click a dimension to use its size here.** Click another dimension and a parameter name goes into the box, at the cursor, so one size follows the other. You can go on typing: `*2` after the name gives twice the size.
+
+- **In a sketch**, double-click a dimension, then click another dimension of the same sketch.
+- **In the right panel**, click into a size box of a feature, for example **Depth (mm)**. The dimensions of the feature's sketch appear in the view, whether or not **Show sizes on click** is on. Tick **Sizes of all sketches** under the box to see the other sketches of the part too.
+- A box that holds only a number gives way to the name. Otherwise the name replaces what you selected.
+- Nothing changes until you accept the box ({{key:Enter}} or leaving it). Then a parameter named after the sketch and the dimension, such as `Sketch1_width`, takes the size the dimension has now, and both sizes read it. It is one step: {{key:Mod+Z}} takes it all back. {{key:Esc}} makes nothing. Rename the parameter in the Parameters tab if you like.
+- A dimension that already reads a parameter just gives that name. A dimension with a formula such as `w/2` hands the formula to the new parameter and reads its name.
+- A reference dimension, a dimension of a linked file, the dimension the box itself sets, and an angle for a length box (or the reverse) are refused, and the status bar says why.
+- Boxes that take no parameters show no line and do not take clicks this way.
 
 To try a range of values and compare the results, see [Sweep a parameter and compare the variants](topic:parameter-sweep).
 

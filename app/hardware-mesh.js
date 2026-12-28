@@ -40,15 +40,21 @@
  */
 import { openboxExtrasSolid, openboxWalls } from './openbox.js';   // 0.15
 import * as MF from './meshfaces.js';
+import { drawerSolid } from './drawerbox-mesh.js';   // 0.16 MW.1596
+import { trayTools } from './tray-mesh.js';   // 0.16 MW.1728
+import { adapterSolid } from './adapter-mesh.js';   // 0.16 MW.1627
 import * as V from './vec.js';
+import { cornerRadius, hexOutline, hexReach, hexRays } from './magnet-shape.js';   // 0.16 MW.1552
 import { hardwareProblem, holeDiameter, ribHeight, clipGeometry, clipFacts, hingeFacts, livingFacts, clickonFacts, knobFacts, bracketHole, bracketGeometry, bracketRows, bracketGussetZ, hookOutline, hookHole, hookHolePlaces, bearingGeometry, splineGeometry, SCREWS, cableclipGeometry, magnetGeometry, wallState, honeyFacts, openboxGeometry, clampGeometry, clampSecond, slotPlaces, handleGeometry, strapGeometry, pclipGeometry } from './hardware.js';
 import { ribFaceProblem } from './hardware-ribface.js';   // ORS4.29: ribs against the face under them
 import { cellOutlines } from './cellgrid-mesh.js';
 import { seatpadTools } from './seatpad-mesh.js';   // 0.14 MW.525
-import { cableSolid } from './cable-parts-mesh.js';   // 0.15 MW.650
+import { cableSolid, pathChannel } from './cable-parts-mesh.js';
+import { channelWords } from './cable-path-words.js';   // 0.16 MW.1629   // 0.15 MW.650
 import { lidFacts, CABLE_KINDS } from './cable-parts.js';
 import { FANPLATE_KINDS } from './fanplate.js';   // 0.15 MW.646
 import { fanplateSolid } from './fanplate-mesh.js';
+import { plainSections } from './plainbearing.js';   // 0.16 MW.1271
 import { wallmountTools } from './wallmount-mesh.js';   // 0.15 MW.645
 import { WALLMOUNT_KINDS } from './wallmount.js';
 import { t } from './i18n.js';
@@ -86,9 +92,10 @@ export function castWall(P, I, s, list, o, dir) {
  * the pocket's axis, d the depth into the part; `I` the triangles; `s` is -1 when (u, v, d) is a mirrored frame of the world (so a triangle's normal flips), else 1.
  * Rays go straight out from the pocket's side wall and straight down from its floor and shoulder; each reads the material up to where it leaves the part. A start
  * point that is not inside the part (the first thing met is a way in, or nothing at all) has no wall: 0. `g` is magnetGeometry's. → { beside, under } in mm.
+ * 0.16 MW.1552: for a six-sided pocket the rays start on the hexagon itself, its corners included (magnet-shape.js hexRays).
  */
 export function pocketWalls(P, I, g, s) {
-  const rp = g.pocket / 2, rw = g.wellH > 0 ? g.well / 2 : rp, e = 1e-3;
+  const hex = g.shape === 'hex', rp = cornerRadius(g.pocket, g.shape), rw = g.wellH > 0 ? g.well / 2 : g.pocket / 2, e = 1e-3;
   const cast = (list, o, dir) => castWall(P, I, s, list, o, dir);
   const range = (t, k) => { const a = P[I[t] * 3 + k], b = P[I[t + 1] * 3 + k], c = P[I[t + 2] * 3 + k]; return [Math.min(a, b, c), Math.max(a, b, c)]; };
   const all = []; for (let t = 0; t < I.length; t += 3) all.push(t);
@@ -100,15 +107,26 @@ export function pocketWalls(P, I, g, s) {
       under = Math.min(under, cast(below, r > 0 ? [r * Math.cos(a), r * Math.sin(a), depth] : [1.3e-4, 0.7e-4, depth], [0, 0, 1]));
     }
   };
-  disc(g.depth, [0, rw / 2, rw - Math.min(e, rw / 4)]);
-  if (g.wellH > 0) disc(g.seat, [rw + Math.min(e, (rp - rw) / 4), (rw + rp) / 2, rp - Math.min(e, (rp - rw) / 4)]);
+  if (hex && !(g.wellH > 0)) {   // the floor is the whole hexagon
+    disc(g.depth, [0]);
+    for (const k of [0.5, 1 - 1e-3]) for (let i = 0; i < 48; i++) {
+      const a = g.turn * Math.PI / 180 + 2 * Math.PI * i / 48 + 1.1e-4, r = k * hexReach(g.pocket, g.turn, a);
+      under = Math.min(under, cast(below, [r * Math.cos(a), r * Math.sin(a), g.depth], [0, 0, 1]));
+    }
+  } else disc(g.depth, [0, rw / 2, rw - Math.min(e, rw / 4)]);
+  if (g.wellH > 0 && !hex) disc(g.seat, [rw + Math.min(e, (rp - rw) / 4), (rw + rp) / 2, rp - Math.min(e, (rp - rw) / 4)]);
+  if (g.wellH > 0 && hex) for (let i = 0; i < 48; i++) {   // the shoulder, from the round well out to the six sides
+    const a = g.turn * Math.PI / 180 + 2 * Math.PI * i / 48 + 1.1e-4, out = hexReach(g.pocket, g.turn, a), step = Math.min(e, (out - rw) / 4);
+    for (const r of [rw + step, (rw + out) / 2, out - step]) under = Math.min(under, cast(below, [r * Math.cos(a), r * Math.sin(a), g.seat], [0, 0, 1]));
+  }
+  const sides = hex ? hexRays(g.pocket, g.turn) : Array.from({ length: 72 }, (_, i) => { const a = 2 * Math.PI * (i + 0.5) / 72 + 0.0007, c = Math.cos(a), sn = Math.sin(a); return { x: rp * c, y: rp * sn, dx: c, dy: sn }; });
   let beside = Infinity;
   const h = g.seat - g.top, ie = Math.min(e, h / 4);
   for (const d of [g.top + ie, g.top + h / 4, g.top + h / 2, g.top + 3 * h / 4, g.seat - ie]) {
     const near = all.filter((t) => { const [lo, hi] = range(t, 2); return lo <= d && hi >= d; });
     let least = Infinity, most = 0;
-    for (let i = 0; i < 72; i++) {
-      const a = 2 * Math.PI * (i + 0.5) / 72 + 0.0007, c = Math.cos(a), sn = Math.sin(a), w = cast(near, [rp * c, rp * sn, d], [c, sn, 0]);
+    for (const q of sides) {
+      const w = cast(near, [q.x, q.y, d], [q.dx, q.dy, 0]);
       least = Math.min(least, w); most = Math.max(most, w);
     }
     if (under <= 0 && most <= 0) continue;   // the floor is through and this whole ring is past the part's far side: it says nothing about the side
@@ -128,12 +146,53 @@ function sideBySide(M, list) {
   return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(P), triVerts: new Uint32Array(I) }));
 }
 
+/**
+ * 0.16 MW.1629: solids side by side as one (no boolean) with faces: each solid's triangles that meet at under 25 degrees are one face, so the bends' facets
+ * are one smooth face and the section's corners are edges. → { m, surfs, oid } for a tool; `names[k]` begins the face names of solid k.
+ */
+function facedSideBySide(M, list, names, other) {
+  const P = [], I = [], face = [], surfs = [];
+  list.forEach((m, k) => {
+    const g = m.getMesh(), np = g.numProp, base = P.length / 3, T = g.triVerts, nt = T.length / 3;
+    for (let i = 0; i < g.vertProperties.length; i += np) P.push(g.vertProperties[i], g.vertProperties[i + 1], g.vertProperties[i + 2]);
+    for (const v of T) I.push(base + v);
+    const normal = Array.from({ length: nt }, (_, t) => {
+      const [a, b, c] = [0, 1, 2].map((j) => { const v = (base + T[t * 3 + j]) * 3; return [P[v], P[v + 1], P[v + 2]]; });
+      const n = V.cross(V.sub(b, a), V.sub(c, a)), l = V.len(n);
+      return l > 0 ? V.mul(n, 1 / l) : null;
+    });
+    const edge = new Map();
+    for (let t = 0; t < nt; t++) for (let j = 0; j < 3; j++) edge.set(T[t * 3 + j] + ',' + T[t * 3 + (j + 1) % 3], t);
+    const of = new Int32Array(nt).fill(-1), smooth = Math.cos(25 * Math.PI / 180);
+    for (let seed = 0; seed < nt; seed++) {
+      if (of[seed] >= 0) continue;
+      const id = surfs.length;
+      surfs.push(other(`${names[k]}:${id}`));
+      const todo = [seed];
+      of[seed] = id;
+      while (todo.length) {
+        const t = todo.pop();
+        for (let j = 0; j < 3; j++) {
+          const u = edge.get(T[t * 3 + (j + 1) % 3] + ',' + T[t * 3 + j]);
+          if (u === undefined || of[u] >= 0 || (normal[t] && normal[u] && V.dot(normal[t], normal[u]) < smooth)) continue;
+          of[u] = id; todo.push(u);
+        }
+      }
+    }
+    for (const id of of) face.push(id);
+  });
+  const oid = M.Manifold.reserveIDs(1);
+  const m = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(P), triVerts: new Uint32Array(I), faceID: new Uint32Array(face), runIndex: new Uint32Array([0, I.length]), runOriginalID: new Uint32Array([oid]) }));
+  return { m, surfs, oid };
+}
+
 export function installHardwareMesh(FEATURES, lib) {
   const { fail, resolvePlane } = lib;
 
   FEATURES.hardware = (f, ctx) => {
     const prob = hardwareProblem(f);
-    if (prob) fail(t(prob[0], prob[1] || {}));
+    if (prob) fail(channelWords(prob[0], prob[1] || {}));   // MW.1629: t(), with the path's English until translated
+    if (f.kind === 'tray') return trayTools(f, ctx, lib);   // 0.16 MW.1728: fitted to a box step or a rim face
     if (f.kind === 'seatpad') return seatpadTools(f, ctx, lib);   // 0.14 MW.525: placed by a ray on the wall, not on a plane
     if (WALLMOUNT_KINDS.includes(f.kind)) return wallmountTools(f, ctx, { ...lib, screws: SCREWS, holeOf: bracketHole });   // 0.15 MW.645
     const frame = resolvePlane(f.plane, ctx);
@@ -152,13 +211,29 @@ export function installHardwareMesh(FEATURES, lib) {
     const warns = [];
     let m, info = null, cutM = null, solids = null;
     let places = [f.at];   // 0.15 MW.741: a magnet pocket with Four corners goes to four
+    let drawer = null;   // 0.16 MW.1596
+    let adapter = null;   // 0.16 MW.1627
+    let run = null, runFaces = null;   // 0.16 MW.1629: the channel along a path, its pieces kept apart
 
-    if (FANPLATE_KINDS.includes(f.kind)) {   // 0.15 MW.646: fan mount, fan blank, monitor plate
+    if (f.kind === 'adapter') {   // 0.16 MW.1627: see adapter-mesh.js
+      adapter = adapterSolid(f, { M, T, res, fail });
+      m = adapter.m; info = { adapter: adapter.info };
+    } else if (f.kind === 'drawerbox') {   // 0.16 MW.1596: the box and its drawer, see drawerbox-mesh.js
+      drawer = drawerSolid(f, { M, T, res });
+      m = drawer.m; info = { drawerbox: drawer.info };
+    } else if (FANPLATE_KINDS.includes(f.kind)) {   // 0.15 MW.646: fan mount, fan blank, monitor plate
       const made = fanplateSolid(f, { M, T, res, E, poly, up, circle, union, ctx, frame, castWall, fail });
       m = made.m; info = made.info;
       if (made.warn) warns.push(made.warn);
+    } else if (f.kind === 'cablechannel' && f.fitting === 'path') {   // 0.16 MW.1629: see cable-parts-mesh.js
+      run = pathChannel(f, { M, T, union, box, E, res, fail });
+      const faced2 = facedSideBySide(M, run.list.map((x) => x.m), run.list.map((x) => `${f.id}.${x.role}${x.i + 1}`), MF.other);   // i18n-ignore: face names (identifiers); not a union: a seated lid stays a body of its own
+      m = T(faced2.m);
+      runFaces = { surfs: faced2.surfs, oid: faced2.oid };
+      info = { channelPath: { pieces: run.pieces, seated: run.seated } };
+      if (f.lid !== false) { const lf = lidFacts(f); if (lf.over) warns.push(t('hardware.warn.lid_strain', { strain: String(+lf.strain.toFixed(2)), allow: String(f.allow) })); }
     } else if (CABLE_KINDS.includes(f.kind)) {   // 0.15 MW.650: cable channel, cable chain
-      m = cableSolid(f, { M, T, poly, union, box, circle, E });
+      m = cableSolid(f, { M, T, poly, union, box, circle, E, screws: SCREWS });
       if (f.kind === 'cablechannel' && f.lid !== false) { const lf = lidFacts(f); if (lf.over) warns.push(t('hardware.warn.lid_strain', { strain: String(+lf.strain.toFixed(2)), allow: String(f.allow) })); }
     } else if (f.kind === 'pulley') {   // 0.15 MW.774
       m = pulleySolid(f, { M, T, res, E, poly, up, circle, union, screws: SCREWS });
@@ -328,11 +403,12 @@ export function installHardwareMesh(FEATURES, lib) {
       if (g.holeX !== null) m = T(m.subtract(T(cylZ(f.hole / 2, f.baseT + 2 * E, -E).translate([g.holeX, 0, 0]))));
     } else if (f.kind === 'magnetpocket') {
       const g = magnetGeometry(f), z0 = f.cover > 0 ? f.cover : -E;
-      const list = [cylZ(g.pocket / 2, g.seat - z0, z0)];
+      // 0.16 MW.1552: six-sided, `pocket` across the flats (turned by its own turn; the step's turn is applied to the whole tool below)
+      const list = [g.shape === 'hex' ? up(poly([hexOutline(g.pocket, f.pocketTurn || 0)]), g.seat - z0, z0) : cylZ(g.pocket / 2, g.seat - z0, z0)];
       if (g.wellH > 0) list.push(cylZ(g.well / 2, g.wellH + E, g.seat - E));
       m = union(list);
       if (f.corners) {   // 0.15 MW.741: the four places from the face's own rectangle
-        const four = fourCorners(ctx.body ? ctx.meshNow() : null, frame, f, g.pocket / 2, f.at);
+        const four = fourCorners(ctx.body ? ctx.meshNow() : null, frame, f, cornerRadius(g.pocket, g.shape), f.at);
         if (four.err) fail(t(...four.err));
         places = four.points.map((p) => [p.x, p.y]);
       }
@@ -351,7 +427,7 @@ export function installHardwareMesh(FEATURES, lib) {
         }
         const { wl, least, at } = worst, state = wallState(least, f.wall);
         const o = V.add(frame.o, V.add(V.mul(frame.x, at[0]), V.mul(frame.y, at[1])));
-        info = { pocket: { ...wl, least, state, min: f.wall, ring: { o, x: frame.x, y: frame.y, n: V.mul(frame.n, -into), r: g.pocket / 2 } } };
+        info = { pocket: { ...wl, least, state, min: f.wall, ring: { o, x: frame.x, y: frame.y, n: V.mul(frame.n, -into), r: cornerRadius(g.pocket, g.shape), ...(g.shape === 'hex' ? { sides: 6, turn: g.turn } : {}) } } };
         if (state !== 'ok') warns.push(t('hardware.warn.pocket_' + state, { have: String(+least.toFixed(3)), wall: String(f.wall) }));
       }
     } else if (f.kind === 'nfcpocket') {   // 0.15 MW.671
@@ -539,6 +615,12 @@ export function installHardwareMesh(FEATURES, lib) {
       const ball = T(M.Manifold.sphere(g.ball / 2, Math.max(32, 4 * Math.ceil(res / 4))));
       for (let i = 0; i < g.count; i++) list.push(T(T(ball.translate([rp, 0, zc])).rotate([0, 0, 360 * i / g.count])));
       m = union(list);
+    } else if (f.kind === 'plainbearing') {   // 0.16 MW.1271: two revolved rings, one shell each
+      const segs = Math.max(res, 128);
+      m = union(plainSections(f).map((pts) => {
+        let area = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+        return T(poly([area < 0 ? [...pts].reverse() : pts]).revolve(segs));
+      }));
     } else if (f.kind === 'spline') {   // 0.14 MW.138
       const g = splineGeometry(f), e = f.entry;
       const segs = 2 * f.teeth * Math.ceil(Math.max(res, 128) / (2 * f.teeth));   // even per tooth: a vertex mid tooth and mid root land
@@ -679,8 +761,24 @@ export function installHardwareMesh(FEATURES, lib) {
         cands.push({ ref: { face: 'side', entity: w.wall }, frame: V.frameFor(n, o) });
       }
     }
+    const faced = drawer || adapter;
+    if (faced) {   // the same turn, move and mirror as the piece, for its face surfaces
+      const a = (f.angle || 0) * Math.PI / 180, mz = (cut || f.reverse) ? -1 : 1;
+      const dir = ([x, y, z]) => { const u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a), w = z * mz; return [0, 1, 2].map((k) => u * frame.x[k] + v * frame.y[k] + w * frame.n[k]); };
+      const at = (q) => { const d = dir(q); return [0, 1, 2].map((k) => frame.o[k] + f.at[0] * frame.x[k] + f.at[1] * frame.y[k] + d[k]); };
+      surfs.push(...faced.surfs(at, dir));
+    }
     ctx.candidates.set(f.id, cands);
     const place = (x) => T(T(T(x.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
-    return { tools: [...(cutM ? [{ m: place(cutM), op: 'cut', surfs: [] }] : []), { m: placed, op: cut ? 'cut' : 'add', surfs }], ...(warns.length ? { warning: warns.join(' ') } : {}), ...(info ? { info } : {}), ...(solids ? { solids } : {}) };
+    // 0.16 MW.1629: a part of its own lists the channel and the lid (each piece) as bodies
+    if (run && run.list.length > 1 && !cut && !ctx.hasBody()) {
+      let n = 0;
+      solids = run.list.map((x) => {
+        const one = place(f.reverse ? T(x.m.mirror([0, 0, 1])) : x.m), bb = one.boundingBox();
+        const id = n++ ? `${f.id}:${n}` : f.id;
+        return { id, name: '', colour: null, volume: one.volume(), box: [...bb.min, ...bb.max], shell: true };
+      });
+    }
+    return { tools: [...(cutM ? [{ m: place(cutM), op: 'cut', surfs: [] }] : []), { m: placed, op: cut ? 'cut' : 'add', ...(runFaces ? { surfs: runFaces.surfs, oid: runFaces.oid, faceHint: runFaces.surfs.length } : { surfs }) }], ...(warns.length ? { warning: warns.join(' ') } : {}), ...(info ? { info } : {}), ...(solids ? { solids } : {}) };
   };
 }

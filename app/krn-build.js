@@ -41,61 +41,105 @@
  *   result.solid = { engine, handle } stays in the worker (krn-worker.js strips it): Export › STEP reads it.
  *   clearCheckpoints(K) frees every solid the checkpoints hold.
  */
+import { mirrorWords } from './mirror-faces-words.js';
+import { pathSegments } from './sketch3d.js';   // 0.16 MW.1469
 import { holeShapeProblem } from './hole-shape.js';   // 0.15 MW.649
 import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { activeSkips, second, copyTotal } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
 import * as V from './vec.js';
+import { cornerMeets, flatPiece, intoFace, pyramidTopo } from './corner-meet.js';   // MW.1623
+import { cornersByOutline } from './rim-corners.js';   // MW.1668
+import { rimWords } from './rim-corners-words.js';
+import { cornerWords } from './corner-meet-words.js';
+import { edgeRun } from './edge-run.js';
+import { worldAxisRefusal } from './refgeom.js';
 import { madeBy } from './body-made.js';   // 0.15 MW.802
 import { pointPlaces } from './pattern-points.js';   // 0.14 MW.540
 import { copyPlan, holdNotes, copiesFailed, variableValues } from './pattern-values.js';   // 0.15 MW.783
-import { patternPlaces, ringCopies } from './pattern-extent.js';   // 0.14 MW.171
+import { gt } from './pattern-gap-words.js';
+import { patternPlaces, ringCopies, layerDirOf } from './pattern-extent.js';   // 0.14 MW.171
+import { offsetLoop, taperFailsAt } from './sweep-taper.js';   // 0.16 MW.1263: a taper angle on Sweep
+import { movedAt, linearFrames, circleFrames, sketchFrames, straightFrame } from './pattern-moved.js';   // 0.16 MW.1263: move single copies
+import { patternPlan } from './pattern-bounds.js';   // 0.16 MW.1242
 import { hasJoined, joinedPath, findCurve } from './path-joined.js';   // 0.15: a Surfaces curve as a Path pattern's path
 import { profile, insideLoops, loosePoints, byId, pointXY, curveBS } from './sketch.js';
-import { builtCount, dependsOn, FEATURE_LABELS } from './part.js';
+import { builtCount, dependsOn, FEATURE_LABELS, meshKey } from './part.js';
+import { oldChamfer, chamferRoom } from './largest-fit.js';   // MW.1712
+import { fitWords } from './largest-fit-words.js';
+import { UNITS as IMPORT_UNITS } from './meshimport.js';
 import { profileCurves, refName } from './brep.js';
 import { orderOf, setLines, edgeLines, checkRefs, walkRefs, lineScore, edgeScore } from './lineage.js';   // MW.946
+import * as TSW from './tool-sweep.js';   // MW.1530: the solid a tool leaves along a path
 import * as SF from './sweep-frames.js';   // 0.16 MW.943: splines, closed paths and paths in space
+import { measureRound, fitRound } from './sketch-round.js';   // MW.1526
 import * as CRV from './nurbs/curve.js';
-import { helixPoint } from './helix.js';
+import { faceNear } from './face-near.js';   // 0.16 MW.1458: a plane that touches a face
+import { helixPoint, roundFace } from './helix.js';
 import { sectionMark, twistMark } from './loft-mark.js';   // MW.920: where a loft section or pair crosses
-import { loftGuided, LoftRefuse } from './loft-guided.js';   // a loft with guide curves, or square / tangent ends
-import { tangentAway } from './loft-neighbor.js';
-import { sketchCurves, GordonError } from './gordon.js';
+import { twistCrossing } from './loft-cross.js';
+import { loftGuided, piecesOf, LoftRefuse } from './loft-guided.js';   // a loft with guide curves, or square / tangent ends
+import { matchLoops, sampleRing, MatchRefuse } from './loft-match.js';   // MW.1770: matching points
+import { tipOnRing, tipOnSolid, tipSkin, tipGuided, splitAtPoint, TipRefuse } from './loft-tip.js';   // 0.16: a loft that ends in a point
+import { tangentAway, curvedAway, bendAway } from './loft-neighbor.js';
+import { loftWords } from './loft-ring-words.js';   // MW.1662
+import { nestLoops, loopCentre, pairingFor } from './loft-openings.js';   // MW.1771: sections with openings
+import { sectionOf3, chains3 } from './loft-section3.js';   // 0.17 MW.1716: a flat loop of a 3D sketch as a section
+import { loft3Words } from './loft-section3-words.js';
+import { placedFrame } from './sweep-place.js';   // MW.1662: Profile position: at the start of the path
+import { centerLoft, CenterRefuse } from './loft-center.js';   // 0.16 MW.1519: the sections follow a centerline
+import { sketchCurves, samplerCurve, GordonError } from './gordon.js';
 import { lineChain } from './sheetmetal.js';   // 0.13 ORS4.45: the rib's chain of lines
+import { ribEdgeThickness, ribWedge, ribWords } from './rib.js';   // 0.16: a rib's draft
 import { WALL_CURVES, curvePiece, flipPiece, curveTangent, chainPoints, selfCrossing, engineCurve, arcAsCurve, ringHalves } from './curve-wall.js';   // 0.15 MW.714: Rib and Web from splines and ellipses
 import { regionsAt } from './brep-design.js';
+import { wordsOfFace } from './directface-mesh.js';
 import { outlineHalf, outlinesProblem } from './outlines.js';   // 0.15 MW.387: Solid from outlines on the exact kernel
 import { fillMargin, reachesBox, matchKept, fillInfo, fillMesh, interiorPoint, insideMesh } from './boundaryfill.js';
 import { fillSheets } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
+import { webTaper } from './web-draft.js';   // MW.1478: a draft on a Web
 import { chainOfSketch, regionOfChain, prismSegs, endsInside } from './split-chain.js';   // 0.15 MW.715
 import { pocketRegions, backTooWide } from './slide-pocket.js';   // 0.15 MW.735
-import { startFrame, startMoves } from './start-offset.js';   // 0.13 MW.6
+import { startFrame, startMoves, holeStartBack } from './start-offset.js';   // 0.13 MW.6
 import { leanOf, isTakenKind, takenDir } from './extrude-dir.js';
 // 0.16: Direction: Along a line
-import { holeThread, holeMinor, threadCallout as holeCallout } from './design-features.js';
-import { holeMade } from './threads.js';   // 0.14 MW.552
+import { holeThread, holeForm, holeMinor, threadCallout as holeCallout } from './design-features.js';
+import { holeMade, threadDims, coneProblem, coneThinProblem } from './threads.js';   // 0.14 MW.552
 import { rivetProblem, rivetCheck } from './rivet-nut.js';   // 0.15 MW.734
 import { farApplies } from './hole-far.js';   // 0.14 MW.189
-import { KRN_SHARED } from './kernel.js';
+import { KRN_SHARED, placeLinks } from './kernel.js';
+import { deformRefusal, deformEff, bendReach, DEFORM_MAX_TRIS } from './deform-body.js';
+import { sharedFrame, stations, sliceAt, bendTables } from './deform-bodies.js';   // 0.16 MW.1625
+import { deformWords } from './deform-words.js';
 import { meshMass } from './measure.js';   // 0.15 MW.723
 import { revolveSpin, sweepStart } from './revolve-end.js';   // 0.15 MW.652
 import { shapeProblem, shapeSweep, tubeProfiled, shapeHasFlare } from './shape.js';   // 0.15 MW.667, 0.16 MW.1049
 import { ratchetProblem, ratchetSegs, boreSegs } from './gear-math.js';   // 0.16 MW.1072: the ratchet wheel as an exact prism
 import { tubeSpecs, tubeOutline, tubeSides, tubeExact, tubeLoop } from './tube-profile.js';
+import { sew as sewShared } from './shared-faces.js';   // 0.16 MW.1468
 import { orientLoops, groupsOf, reverseSegs, prism, revolved, moveTopo, mergeTopo, rowMajor, Refuse, scaleTopo, renameTopo, topoShells, boxOf } from './krn-tools.js';
+import { isZero as isNoImportPlace, matrix4 } from './import-place.js';   // 0.16 MW.1648
 import * as BD from './bodies.js';   // 0.13 ORS4.45: a body in words
 import { checkBody } from './geom-check.js';   // 0.15: does an offset solid cut through itself?
-import { findJoints, tackSpans, stitchSpans, pairSides, beadTopo, WELD_MAX_BEADS, WELD_MAX_BODIES } from './weld-joints.js';   // 0.15: weld beads
+import { findJoints, tackSpans, stitchSpans, pairSides, beadTopo, placeSpots, spotTopo, seamSpans, seamTopo, flareTopo, overlaps, placeProjections, projectionTopo, findOpenings, openingTopo, studPlaces, studTopo, pickedStretches, WELD_MAX_BEADS, WELD_MAX_BODIES, WELD_SPOT_MAX_DEPTH } from './weld-joints.js';   // 0.15: weld beads
+import { sheetOverlaps } from './weld-sheets.js';   // MW.1521
+import { orderJoints } from './weld-order.js';   // 0.16: the welding order's numbers
+import * as WP from './weld-path.js';   // 0.16 MW.1690: beads along sketch curves
+import { wa } from './weld-path-words.js';
+import { beadAxis, flareAxis, seamAxis, roundAxis } from './weld-surface.js';   // 0.16: how a bead's surface is drawn
 import { t } from './i18n.js';
 import { applyRules, hasRules, RuleError } from './select-rules.js';   // 0.14 MW.309
 import { pipeLine, trimEnds, arcAngle } from './pipe-path.js';   // 0.14 MW.243
 import { pipeLine3, trimEnds3, tangent3, pieceLength3, crossCheck } from './pipe-path3.js';   // 0.15 MW.616: a path in space, closed paths, splines, model edges
 import * as SPL from './sketch-spline.js';
 import { conditionStates } from './build-when.js';   // 0.14 MW.227
+import { markPoint, edgesOfFace, slideAfter } from './snap-marks.js';   // 0.16 MW.1327
+import { sectionOf, rhoOf, weightOf } from './fillet-section.js';   // MW.1395
+import { straightSection, rimProfile, setbacks } from './fillet-exact.js';   // MW.1660
+import { secondWords } from './fillet-second-words.js';
 
-const LOFT_WHY = { gap: 'model.loft.rail_gap', corner: 'model.loft.rail_corner', crossed: 'model.loft.rail_crossed', order: 'model.loft.rail_order', leave: 'model.loft.rail_leave', no_face: 'model.loft.end_no_face', flat: 'model.loft.end_flat', sides: 'model.loft.shaped_sides' };
+const LOFT_WHY = { no_curve: 'model.loft.end_no_curve', sharp: 'model.loft.end_sharp', open: 'model.loft.closed_rail_open', gap: 'model.loft.rail_gap', corner: 'model.loft.rail_corner', crossed: 'model.loft.rail_crossed', order: 'model.loft.rail_order', leave: 'model.loft.rail_leave', no_face: 'model.loft.end_no_face', flat: 'model.loft.end_flat', sides: 'model.loft.shaped_sides', many: 'model.loft.point_guides_many', short: 'model.loft.point_guide_short', through_two: 'model.loft.through_two', through_flat: 'model.loft.through_flat', through_off: 'model.loft.through_off', through_guide: 'model.loft.through_guide', through_fold: 'model.loft.through_fold', through_center: 'model.loft.through_center' };   // MW.1775
 const { FEATURES: KF, FeatureError, NEEDS_KEY, resolvePlane, resolveDir, sketchOf, sideCandidates, bodyRange, prefixKeys } = KRN_SHARED;
-const fail = (m) => { throw new FeatureError(m); };
+const fail = (m, info) => { const e = new FeatureError(m); if (info) e.info = info; throw e; };
 /** 0.16 MW.1191: the normal of a flat face, or the line through two points, as the exact build finds them (ctx.faceNormal, ctx.pointOf). */
 function extrudeDirOf(f, ctx) {
   const r = takenDir(f.dir, f.id, ctx.part.features.map((g) => g.id), { faceNormal: ctx.faceNormal, pointOf: ctx.pointOf });
@@ -109,11 +153,18 @@ export class Fallback extends Error {
   constructor(feature, why, vars = {}) { super('krn fallback: ' + why); this.feature = feature; this.why = why; this.vars = vars; }   // i18n-ignore: the caller words `why`
 }
 const OPS = { add: 'union', cut: 'subtract', intersect: 'intersect', new: 'new' };   // 'new' (0.13 ORS4.45): a tool that becomes its own body; the engines never see it
+/** The options of every smlib Boolean here: no kernel integral per step (measure: false), and the volume bounds of the result
+ *  held on cc-nurbs's exact measure where the three solids have one (bounds: 'exact', lib/kernel-smlib booleanFault): the check
+ *  the benchmark runs get from measured Booleans, at no cost that could be measured on a plate with 36 cuts. */
+const SBOOL = Object.freeze({ measure: false, bounds: 'exact' });
+/** The chord the finished part is meshed at for the view (and each step's result is checked at). */
+const displayChord = (size, tol) => tol || Math.min(0.05, Math.max(0.004, 2.5e-4 * size));
 /** Features this build knows; any other type falls back. */
 /** 0.16 MW.943: why the planar sweep refuses a path or an orientation that the sweep along the path (sweepAlong) then builds. */
 const SWEEP_ALONG = new Set(['sweep_path_edge', 'sweep_path', 'sweep_path_closed', 'sweep_path_plane', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_corner', 'sweep_offset', 'sweep_twist_corner']);
-export const KRN_BUILT = new Set(['boundaryfill', 'sketch', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'offsetbody', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'rib', 'envelope', 'cells', 'web', 'panels', 'shape', 'gear', 'slidepocket', 'outlines', 'heal']);   // heal (0.16 MW.1187): the nurbs engine's own heal; shape (0.15 MW.667): the Tube only; any other ready shape, and a Tube cut to an angle, fall back   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
+export const KRN_BUILT = new Set(['boundaryfill', 'sketch', 'sketch3d', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'offsetbody', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'rib', 'envelope', 'cells', 'web', 'panels', 'shape', 'gear', 'slidepocket', 'outlines', 'heal', 'toolgroove']);   // heal (0.16 MW.1187): the nurbs engine's own heal; shape (0.15 MW.667): the Tube and a whole Box, Cylinder, Cone, Sphere, Torus or spherical Dome; any other ready shape falls back   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
 
+let nativeSeq = 0;   // the tags of solids smlib builds itself: unique across rebuilds, so a checkpoint's face names stay its own
 const stripSmlib = (n) => String(n).replace(/#\d+$/, '').replace(/\.f\d+$/, '');   // rows.js: #<k>; convert.js fromCcNurbs: .f<k>
 const TAU = 2 * Math.PI, wrap = (a) => a - TAU * Math.floor(a / TAU);
 
@@ -168,6 +219,26 @@ function curves3(segs, frame, circleCcw = true) {
     if (s.type !== 'arc') throw new Refuse('spline_side');
     const a = arcOf(s);
     return { kind: 'arc', c: W(s.c), x: frame.x, y: V.mul(frame.y, a.sg), r: s.r, t0: a.sg * a.aa, t1: a.sg * a.aa + a.sweep };
+  });
+}
+/** MW.1716: a closed spline by its control points (its seam is at the first of them). */
+function closedSpline(g, P) {
+  const bs = SPL.controlCurve(P, { closed: true, deg: g.bs.deg }), at = SPL.pointAt(bs, SPL.domain(bs)[0]);
+  return { ...g, bs, a: at, b: at, closed: true };
+}
+/** A loft section's curves: as curves3, and a spline too where the section comes from a 3D sketch (MW.1716). */
+function sectionCurves3(s, circleCcw) {
+  if (!s.space) return curves3(s.segs, s.frame, circleCcw);
+  return s.segs.map((g) => {
+    if (g.type !== 'spline') return curves3([g], s.frame, circleCcw)[0];
+    const W = (q) => V.toWorld(s.frame, q[0], q[1]);
+    let bs = g.bs;
+    if (bs.periodic) {   // the middle one of three turns: clamped at both ends, which the guided builder and the engine need
+      const many = SPL.periodicCurve(bs.P, bs.tau, 3, bs.deg), T = bs.tau[bs.n] - bs.tau[0];
+      bs = CRV.segment({ deg: bs.deg, knots: many.knots, cvs: many.poles.map(W), w: null }, bs.tau[0] + T, bs.tau[0] + 2 * T);
+    } else bs = { deg: bs.deg, knots: bs.knots, cvs: bs.poles.map(W) };
+    const knots = bs.knots.slice(), cps = bs.cvs.map((q) => q.slice());
+    return { kind: 'nurbs', degree: bs.deg, deg: bs.deg, knots, cps, cvs: cps, ...(g.closed ? { closed: true } : {}) };
   });
 }
 /** The box of 3-D curves along the world axes (a circle's and an arc's own extremes, not only their ends). */
@@ -273,15 +344,30 @@ function wholeShapeTools(f, ctx) {
     }
     topo = revolved([poly], O, up, ex, (i, li) => (typeof i === 'string' ? nm(i) : nm(poly[i].id)));
   }
-  ctx.candidates.set(f.id, f.kind === 'box' || f.kind === 'cylinder' ? [{ ref: { face: 'start' }, frame: V.frameFor(V.mul(up, -1), O) }, { ref: { face: 'end' }, frame: V.frameFor(up, V.add(O, V.mul(up, f.height))) }] : []);
+  const flip = cut ? -1 : 1;   // the face a cut leaves looks into the hole
+  ctx.candidates.set(f.id, f.kind === 'box' || f.kind === 'cylinder' ? [{ ref: { face: 'start' }, frame: V.frameFor(V.mul(up, -flip), O) }, { ref: { face: 'end' }, frame: V.frameFor(V.mul(up, flip), V.add(O, V.mul(up, f.height))) }] : []);
   return { tools: [{ topo, op: f.op }] };
 }
 
+/** vec.js matrices (column by column): none, and a file's Z up to PartCraft's Y up. */
+const V_SAME = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], Z_UP_TO_Y = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
 const TOOLS = {
+  // FX.1391: an imported body that kept the STEP file's exact solids (import-topo.js) is built from them, placed as its triangles are
+  // (kernel.js meshImport: the units' scale, and the file's Z up becomes Y up)
+  async import(f, ctx) {
+    const scale = IMPORT_UNITS[f.units] ?? 1, up = f.up === 'y' ? V_SAME : Z_UP_TO_Y;
+    let n = 0;
+    ctx.candidates.set(f.id, []);
+    return { tools: f.topo.map((t0) => {
+      const bare = { ...t0, box: boxOf(t0.vertices, t0.edges, t0.faces) };
+      const placed = moveTopo(scale === 1 ? bare : scaleTopo(bare, [scale, scale, scale], [0, 0, 0]), up);
+      return { topo: renameTopo(isNoImportPlace(f.place) ? placed : moveTopo(placed, matrix4(f.place)), () => `${f.id}.face:${n++}`), op: f.op || 'add' };   // MW.1648: then the step's placement
+    }) };
+  },
   // 0.15 MW.667: a whole Tube of any profile as an exact prism (the same face names as shape-mesh.js); 0.16 MW.1026: a polygon
   // or rounded-end Tube cut by angle too
   async shape(f, ctx) {
-    if (f.op === 'new' && wholeShape(f)) return wholeShapeTools(f, ctx);   // 0.16 MW.1189: a whole Box, Cylinder, Cone, Sphere or Torus as its own body (a STEP file's solids as shapes)
+    if (wholeShape(f)) return wholeShapeTools(f, ctx);   // 0.16 MW.1189: a whole Box, Cylinder, Cone, Sphere or Torus; 2026-12-22 (s-3215): added, cut and intersected too, not only as a new body
     if (!tubeExact(f) || shapeHasFlare(f)) throw new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS.shape });   // 0.16 MW.1049: a flared bar is built by the mesh kernel
     const prob = shapeProblem(f);
     if (prob) fail(t(prob));
@@ -374,6 +460,7 @@ const TOOLS = {
     // 0.16: Direction: Along a line (extrude-dir.js). The sheared prism: level z above the start plane is the outline moved by
     // z · s. A depth along the line is a height of depth · cos(angle to the sketch normal); "square to the sketch" is the height.
     let lean = null;
+    if (f.taperEdges?.length && (f.taper || (f.two && f.taper2))) fail(t('model.taper.edges_exact'));   // the default kernel builds it
     if (f.dir) {
       if (f.twist) fail(t('model.extrude_dir.twist'));
       if (f.taper) fail(t('model.extrude_dir.taper'));
@@ -500,6 +587,8 @@ const TOOLS = {
     let axis, a2, b2;
     if (f.axis && typeof f.axis === 'object') {
       const ax = resolveDir(f.axis, ctx);
+      const world = worldAxisRefusal(f.axis, ax, frame);   // MW.1246: Axis = World X / Y / Z
+      if (world) fail(world);
       if (Math.abs(V.dot(ax.d, frame.n)) > 1e-9 || Math.abs(V.dot(V.sub(ax.o, frame.o), frame.n)) > 1e-7 * Math.max(1, V.len(V.sub(ax.o, frame.o)))) fail(t(startMoves(f) ? 'model.start.axis_plane' : 'model.kernel.axis_in_plane'));
       a2 = V.toPlane(frame, ax.o); b2 = V.toPlane(frame, V.add(ax.o, ax.d)); axis = { id: null, construction: true };
     } else {
@@ -562,7 +651,8 @@ const TOOLS = {
 
   hole(f0, ctx) {
     const f = holeMade(f0);   // 0.14 MW.552: a hole that follows the Print clearance is made larger
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    const { sk, frame: sketchFrame } = sketchOf(ctx, f.sketch);
+    const frame = startFrame(f, sketchFrame, { fail, resolvePlane, ctx, run: f.reverse ? 1 : -1 });   // MW.1754
     const pts = loosePoints(sk).filter((p) => !p.construction);
     if (!pts.length) fail(t('model.kernel.hole_points'));
     if (!(f.d > 0)) fail(t('model.kernel.hole_diameter_zero'));
@@ -591,6 +681,14 @@ const TOOLS = {
     }
     if (f.kind === 'csink' && !(f.csinkD > f.d)) fail(t('model.kernel.csink_wider'));
     const r = (thread ? thread[2] : f.d) / 2, din = V.mul(frame.n, sign);   // a tapped hole is drilled at the tap drill's size
+    // 0.17 MW.1173: the taper of a simple or tapped hole (as the mesh kernel cuts it)
+    const tp = (f.kind === 'simple' || f.kind === 'tapped') && f.taper ? Math.tan(f.taper * Math.PI / 180) : 0, rDeep = r - depth * tp;
+    if (tp && !(rDeep > 1e-3)) fail(t('model.kernel.taper_closes', { depth: +depth.toFixed(2), d: +(2 * r).toFixed(3), angle: f.taper }));
+    if (thread && tp) {
+      const form = holeForm(f.size), g = threadDims(form, f.size, false);
+      const bad = coneProblem(form, -tp, false) || (g && coneThinProblem(g, -tp, r, Math.min(depth, f.threadDepth || depth)));
+      if (bad) fail(t(...bad));
+    }
     // the hole's section in (radius, depth): one solid of revolution per point, its faces named as the mesh kernel names them
     let section;
     if (f.kind === 'cbore') section = [[0, 0, 'mouth'], [f.cboreD / 2, 0, 'cbore'], [f.cboreD / 2, f.cboreDepth, 'cfloor'], [r, f.cboreDepth, 'wall'], [r, depth, 'floor'], [0, depth, '']];
@@ -598,14 +696,20 @@ const TOOLS = {
       const R = f.csinkD / 2, hc = (R - r) / Math.tan(f.csinkAngle * Math.PI / 360);
       if (!(hc > 0) || hc >= depth) throw new Refuse('csink_depth');
       section = [[0, 0, 'mouth'], [R, 0, 'csink'], [r, hc, 'wall'], [r, depth, 'floor'], [0, depth, '']];
-    } else section = [[0, 0, 'mouth'], [r, 0, 'wall'], [r, depth, 'floor'], [0, depth, '']];
+    } else section = [[0, 0, 'mouth'], [r, 0, 'wall'], [tp ? rDeep : r, depth, 'floor'], [0, depth, '']];
+    // MW.1754: a start under the surface is cut back to it
+    const back = startMoves(f) && ctx.hasBody() ? holeStartBack(ctx.meshNow(), frame, pts.map((p) => V.toWorld(frame, p.x, p.y)), V.mul(din, -1), section[1][0]) : 0;
+    if (back) {
+      if (section[2][0] === section[1][0]) { section[0] = [0, -back, 'mouth']; section[1] = [section[1][0], -back, section[1][2]]; }
+      else section.splice(0, 1, [0, -back, 'mouth'], [section[1][0], -back, 'entry']);   // i18n-ignore: face names (identifiers)
+    }
     const poly = section.map(([rr, z]) => ({ p: [rr, z] }));
     const tools = pts.map((p) => ({ topo: revolved(poly, V.toWorld(frame, p.x, p.y), din, frame.x, (i) => `${f.id}.${section[i][2]}:${p.id}`), op: 'cut' }));   // i18n-ignore: face names (identifiers)
     ctx.holeAxes.set(f.id, pts.map((p) => ({ o: V.toWorld(frame, p.x, p.y), d: V.mul(frame.n, -sign) })));
     if (thread) {
       // the thread is cosmetic, as the mesh kernel draws it (dashed circles, the callout on the drawing)
       ctx.threads.set(f.id, { callout: holeCallout(f), modelled: false,
-        list: pts.map((p) => ({ o: V.toWorld(frame, p.x, p.y), d: V.mul(frame.n, sign), r: thread[0] / 2, depth: f.threadDepth || (f.through ? depth - 1 : depth), r0: Math.min(thread[2], holeMinor(f.size)) / 2, r1: thread[0] / 2 })) });
+        list: pts.map((p) => ({ o: V.toWorld(frame, p.x, p.y), d: V.mul(frame.n, sign), r: thread[0] / 2, ...(tp ? { taper: -tp } : {}), depth: f.threadDepth || (f.through ? depth - 1 : depth), r0: Math.min(thread[2], holeMinor(f.size)) / 2, r1: thread[0] / 2 })) });
     }
     if (f.kind !== 'rivetnut') return { tools, count: pts.length };
     // 0.15 MW.734: the wall and the edge distance, on the body's facets before the hole is cut
@@ -614,15 +718,19 @@ const TOOLS = {
   },
 
   async lpattern(f, ctx) {
+    if (Array.isArray(f.faces)) throw new Fallback(f.id, 'feature_type', { label: t('pattern.faces.label') });   // 0.16 MW.1329: the mesh kernel builds it, and the history says so
     const { d } = resolveDir(f.dir, ctx), seeds = f.bodies?.length ? null : seedTools(f, ctx), tools = [];
-    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null, layerDir: f.layers > 1 && !second(f) && f.layerDir ? resolveDir(f.layerDir, ctx).d : null,
-      plane: (r) => resolvePlane(r, ctx), point: (r) => ctx.pointOf(r), boxes: () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)) });
+    const pl = patternPlaces(f, { dir: V.mul(d, f.reverse ? -1 : 1), dir2: second(f) ? resolveDir(f.dir2, ctx).d : null, layerDir: layerDirOf(f) ? resolveDir(layerDirOf(f), ctx).d : null,
+      plane: (r) => resolvePlane(r, ctx), point: (r) => ctx.pointOf(r), boxes: () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)),
+      points: () => (seeds ? seeds.map((sd) => ctx.topoPoints(sd.topo)) : ctx.bodyPoints(f.bodies)) });   // MW.1575
     if (pl.error) fail(pl.error);
-    const at = (i) => V.translation(pl.offsets[i]), pattern = { spacing: pl.spacing, spacing2: pl.spacing2, dir: pl.dir };
-    if (f.bodies?.length) return { ...(await ctx.copies(f, at)), pattern };
-    const skip = activeSkips(f);   // 0.13 MW.5
-    for (let i = 1; i < pl.total; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveTopo(sd.topo, at(i), `@${f.id}#${i}`) });
-    return { tools, pattern };
+    const cp = patternPlan(f, { part: ctx.part, frames: ctx.frames, total: pl.total, at: movedAt(f, (i) => V.translation(pl.offsets[i]), linearFrames(pl, second(f) ? resolveDir(f.dir2, ctx).d : null)), boxes: () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)) });   // MW.1242
+    if (cp.error) fail(cp.error);
+    const at = cp.at, pattern = { spacing: pl.spacing, spacing2: pl.spacing2, between: pl.between, dir: pl.dir, dir2: pl.dir2, layer: pl.layer, ...cp.info }, warn = cp.warning ? { warning: cp.warning } : {};
+    if (f.bodies?.length) return { ...(await ctx.copies(cp.f, at, cp.scaleOf)), pattern, ...warn };
+    const skip = activeSkips(cp.f);   // 0.13 MW.5
+    for (let i = 1; i < pl.total; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveSized(sd.topo, cp, i, `@${f.id}#${i}`) });
+    return { tools, pattern, ...warn };
   },
   async pointpattern(f, ctx) {   // 0.14 MW.540
     if (!f.sketch) fail(t('pointpattern.err.no_sketch'));
@@ -631,6 +739,7 @@ const TOOLS = {
     if (pl.error) fail(t('pointpattern.err.few'));
     const bad = [], notes = [], vars = f.values ? variableValues(ctx.part) : null;
     let unused = false;
+    const place = movedAt(f, (k) => V.translation(pl.offsets[k]), sketchFrames(frame));   // MW.1263
     for (let i = 1; i < pl.total; i++) {
       if (pl.skip.has(i)) continue;
       let own = seeds;
@@ -655,29 +764,42 @@ const TOOLS = {
           } catch (e) { if (!(e instanceof FeatureError)) throw e; bad.push([i, e.message]); continue; }
         }
       }
-      for (const sd of own) tools.push({ ...sd, topo: moveTopo(sd.topo, V.translation(pl.offsets[i]), `@${f.id}#${i}`) });
+      for (const sd of own) tools.push({ ...sd, topo: moveTopo(sd.topo, place(i), `@${f.id}#${i}`) });
     }
     if (bad.length) fail(copiesFailed(bad));
     if (unused) notes.push(t('patternvals.warn.unused'));
     return { tools, ...(notes.length ? { warning: notes.join(' ') } : {}) };
   },
   async cpattern(f, ctx) {
+    if (Array.isArray(f.faces)) throw new Fallback(f.id, 'feature_type', { label: t('pattern.faces.label') });   // 0.16 MW.1329
     const { o, d } = resolveDir(f.axis, ctx);
     const seeds = f.bodies?.length ? null : seedTools(f, ctx), tools = [];
     const ring = ringCopies(f, o, d, () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)));   // MW.1020: layers along the axis; MW.1107: rings
     if (ring.error) fail(ring.error);
-    const step = ring.step, at = ring.at;
-    if (f.bodies?.length) return ctx.copies(f, at);
-    const skip = activeSkips(f);   // 0.13 MW.5
-    for (let i = 1; i < ring.total; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveTopo(sd.topo, at(i), `@${f.id}#${i}`) });
-    return { tools, pattern: { axis: { o, d }, step } };   // 0.14 MW.540
+    const cp = patternPlan(f, { part: ctx.part, frames: ctx.frames, total: ring.total, at: movedAt(f, ring.at, circleFrames(o, d, ring.at, () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)), f.reverse)), ring: ring.rings, boxes: () => (seeds ? seeds.map((sd) => exactBoxOfTopo(sd.topo)) : ctx.bodyBoxes(f.bodies)) });   // MW.1242
+    if (cp.error) fail(cp.error);
+    const step = ring.step, pattern = { axis: { o, d }, step, ...cp.info }, warn = cp.warning ? { warning: cp.warning } : {};
+    if (f.bodies?.length) return { ...(await ctx.copies(cp.f, cp.at, cp.scaleOf)), pattern, ...warn };
+    const skip = activeSkips(cp.f);   // 0.13 MW.5
+    for (let i = 1; i < ring.total; i++) if (!skip.has(i)) for (const sd of seeds) tools.push({ ...sd, topo: moveSized(sd.topo, cp, i, `@${f.id}#${i}`) });
+    return { tools, pattern, ...warn };   // 0.14 MW.540
   },
   async mirror(f, ctx) {
+    if (Array.isArray(f.faces)) throw new Fallback(f.id, 'feature_type', { label: mirrorWords('mirror.faces.label') });   // 0.16 MW.1582: the mesh kernel builds it, and the history says so
     const frame = resolvePlane(f.plane, ctx), M4 = V.reflection(frame.o, frame.n);
     if (f.seeds === 'body') return ctx.mirrored(f, M4);
     return { tools: seedTools(f, ctx).map((sd) => ({ ...sd, topo: moveTopo(sd.topo, M4, `@${f.id}#m`) })) };
   },
 };
+
+/** 0.16 MW.1242: a copy moved and, with a size step, scaled: the scaling is done about the point that lands where it should. */
+function moveSized(topo, cp, i, suffix) {
+  const s = cp.scaleOf(i);
+  if (s === 1) return moveTopo(topo, cp.at(i), suffix);
+  const M = cp.at(i);   // column-major similarity: the motion after scaling by s about the origin is M with its 3×3 part divided by s
+  const rigid = M.map((v, k) => (k < 12 && k % 4 !== 3 ? v / s : v));
+  return moveTopo(scaleTopo(topo, [s, s, s], [0, 0, 0]), rigid, suffix);
+}
 
 function seedTools(f, ctx) {
   if (!f.seeds.length) fail(t('model.kernel.choose_seeds'));
@@ -707,14 +829,38 @@ const boxesApart = (a, b, eps) => a.min[0] > b.max[0] + eps || b.min[0] > a.max[
 
 export async function buildExact(part, K, opts = {}) {
   if (part.mirrored) throw new Fallback(null, 'mirrored');   // 0.14 MW.232: the mirrored hand is built by the mesh kernel
-  try { return await build(part, K, opts); } catch (e) {
-    // a checkpoint's solid is gone (the smlib engine lost its solids): everything is built again from the first feature, once
-    if (e && e.code === 'krn.err.handle' && CP.list.length) { clearCheckpoints(); return build(part, K, opts); }
-    throw e;
+  // part.meshOk === false: the person did not agree to the whole part becoming triangles. A step that would do that is left out
+  // (said on the step, krn.held) and the part stays exact. Absent (every older file) or true: the mesh kernel builds the part.
+  const held = new Map();
+  // FIRST the usual routing (cc-nurbs for bodies it can hold exactly, smlib for the rest). When that refuses or crashes on a step, the
+  // whole history is built again with smlib holding the bodies (`home`: nothing is handed from one engine to the other half way), and
+  // only when that cannot either is the part built as before (said on the step, the mesh kernel). A history that failed both is not
+  // tried again (K.smlibLost).
+  const key = JSON.stringify([part.features, part.meshOk ?? null, opts.upTo ?? null]);
+  let home = K.smlibLost === key ? 'lost' : K.prefer === 'smlib' ? 'smlib' : null;   // picked SMLib: it holds the bodies from the first feature
+  for (;;) {
+    try {
+      return await build(part, K, { ...opts, held, smlibHome: home === 'smlib', retry: home === null || home === 'smlib' });
+    } catch (e) {
+      if (home === 'smlib') {
+        // smlib could not either (or did not load): the usual routing, with its own reason
+        home = 'lost'; if (!(K.prefer === 'smlib' && e?.why === 'load')) K.smlibLost = key; held.clear(); clearCheckpoints(); continue;
+      }
+      if (home === null && e instanceof Fallback && retryInSmlib(e)) { home = 'smlib'; held.clear(); clearCheckpoints(); continue; }
+      // a checkpoint's solid is gone (the smlib engine lost its solids): everything is built again from the first feature, once
+      if (e && e.code === 'krn.err.handle' && CP.list.length) { clearCheckpoints(); continue; }
+      if (part.meshOk === false && e instanceof Fallback && e.feature && !held.has(e.feature)) { held.set(e.feature, { why: e.why, vars: e.vars }); clearCheckpoints(); continue; }
+      throw e;
+    }
   }
 }
 
-async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = true, tol = null, checkpoints = true } = {}) {
+/** Is this Fallback one the other exact engine can be asked about? Not a feature no exact engine builds, and not a mirrored part.
+ *  Not when the smlib engine's file did not load either: there is nothing to ask, and the history is not marked as one both
+ *  routes failed on (K.smlibLost), so the next rebuild, with the file there, takes the usual routing again. */
+const retryInSmlib = (e) => !!e.feature && e.why !== 'feature_type' && e.why !== 'mirrored' && e.why !== 'load';
+
+async function build(part, K, { smlibHome = false, retry = false, upTo = null, progress = null, step = null, mesh: wantMesh = true, tol = null, checkpoints = true, mesher = null, held = null } = {}) {
   const t0 = performance.now(), E = K.reg.get('nurbs'), N = K.N;
   let S = K.reg.get('smlib'), body = null;   // body = { engine: 'nurbs' | 'smlib', h }
   if (S && !S.loaded) S = null;
@@ -723,13 +869,16 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   let box = freshBox();
   const grow = (b, pad = 0) => { for (let k = 0; k < 3; k++) { box.min[k] = Math.min(box.min[k], b.min[k] - pad); box.max[k] = Math.max(box.max[k], b.max[k] + pad); } };
   const ctx = {
-    part, results: new Map(), frames: new Map(), candidates: new Map(), axes: new Map(), holeAxes: new Map(), tools: new Map(), refGeom: new Map(), threads: new Map(),
+    part, results: new Map(), frames: new Map(), rounds: new Map(), candidates: new Map(), axes: new Map(), holeAxes: new Map(), tools: new Map(), refGeom: new Map(), threads: new Map(),
     hasBody: () => bodies.some((e) => e.b), bodyBox: () => unionBox(),
   };
   let alias = new Map();   // an smlib face's stored name → the name PartCraft knows it by
   const notes = [];
   const pcName = (base) => { const n = alias.get(base); if (n !== undefined) return n; const s = stripSmlib(base); return alias.get(s) ?? s; };
   const engOf = (b) => (b.engine === 'smlib' ? S : E);
+  if (smlibHome && !S) S = await K.smlib();
+  /** A body made of plain topology, in the engine that holds bodies in this build. */
+  const homeBody = (topo, name) => (smlibHome ? { engine: 'smlib', h: topoToSmlib(topo, name) } : { engine: 'nurbs', h: topoToNurbs(topo, name) });
   /** Free a solid this build made, unless a checkpoint still names it. */
   const drop = (b) => { if (b && !CP.held.has(b.h)) dispose(K, b); };
   // 0.13 ORS4.45: SEVERAL BODIES. `bodies` is every body of the part, in the order they were made: [{ id, b: { engine, h }, box }]. A body
@@ -737,6 +886,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   // body at a time: `body` / `box` are that body (the FOCUS, bodies[fi]); with one body (or none) it is focused for the whole feature, so
   // everything written for one body keeps working unchanged. Body ids follow brep-bodies.js trackBodies (bodies.js header).
   let bodies = [], fi = -1, fresh = 0, curF = null;
+  let curFrac = () => {};
   let protect = new Set();   // the handles the feature found: never freed while it runs (an error puts them back)
   const unionBox = () => { const u = freshBox(); for (const [i, e] of bodies.entries()) { if (!e.b) continue; const bx = i === fi ? box : e.box; for (let k = 0; k < 3; k++) { u.min[k] = Math.min(u.min[k], bx.min[k]); u.max[k] = Math.max(u.max[k], bx.max[k]); } } if (fi < 0 && body) for (let k = 0; k < 3; k++) { u.min[k] = Math.min(u.min[k], box.min[k]); u.max[k] = Math.max(u.max[k], box.max[k]); } return u; };
   const setBody = (nb) => { if (body && !protect.has(body.h) && (!nb || nb.h !== body.h)) drop(body); body = nb; if (fi >= 0 && bodies[fi]) bodies[fi].b = nb; };
@@ -752,7 +902,68 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   const sig = (L) => L.map((e) => `${e.id}:${e.b.engine}:${e.b.h.n}`).join('|');
 
   const topoToNurbs = (topo, name = 'tool') => E.importSolid({ format: 'krn-solid', v: 1, name, 'krn.topo': topo }, { require: 'exact', measure: false }).solid;
-  const topoToSmlib = (topo, name = 'tool') => { for (const x of topo.faces) alias.set(x.name, x.name); return topoToSmlibRaw(topo, name); };
+  const topoToSmlib = (topo, name = 'tool') => {
+    if (smlibHome && topo.recipe) { const h = nativeSmlib(topo); if (h) return h; }
+    for (const x of topo.faces) alias.set(x.name, x.name);
+    return topoToSmlibRaw(topo, name);
+  };
+  /** A straight prism or a solid of revolution built by smlib's own extrude and revolve (its own seams: what it takes in as
+   *  topology it can trap on), its faces given the topology's names by the surface each lies on. → the solid, or null when smlib's
+   *  faces do not answer to the topology's one for one (the topology is then taken in, as before). */
+  function nativeSmlib(topo) {
+    const R = topo.recipe, tag = `n${++nativeSeq}`, made = [];
+    const solid = (how, args, name) => { const h = S.feature(how, null, { ...args, name }, { measure: false }).solid; made.push(h); return h; };
+    const cut = (a, b) => { const h = S.boolean(a, b, 'subtract', SBOOL).solid; made.push(h); return h; };
+    let out = null;
+    try {
+      if (R.kind === 'extrude') {
+        const run = (loop, li, past) => {
+          const at = { ...R.frame, o: V.add(R.frame.o, V.mul(R.frame.n, R.z0 - past)) };
+          return solid('extrude', { profile: curves3(loop.segs, at, loop.circleCcw), direction: R.frame.n, distance: R.h + 2 * past }, `${tag}~${li}`);
+        };
+        out = run(R.group.outer, 0, 0);
+        R.group.holes.forEach((loop, i) => { out = cut(out, run(loop, i + 1, 0.01 * R.h + 1e-3)); });
+      } else {
+        const at = (p) => V.add(V.add(R.A, V.mul(R.U, p[1])), V.mul(R.N, p[0]));
+        const run = (poly, li) => solid('revolve', { base: R.A, axis: R.U, angle: R.angle, profile: poly.map((q, i) => {
+          const p = q.p, to = poly[(i + 1) % poly.length].p, arc = q.arc;
+          if (!arc) return { kind: 'line', a: at(p), b: at(to) };
+          const sg = arc.ccw ? 1 : -1, r = Math.hypot(p[0] - arc.c[0], p[1] - arc.c[1]), aa = Math.atan2(p[1] - arc.c[1], p[0] - arc.c[0]), ab = Math.atan2(to[1] - arc.c[1], to[0] - arc.c[0]);
+          return { kind: 'arc', c: at(arc.c), x: R.N, y: V.mul(R.U, sg), r, t0: sg * aa, t1: sg * aa + (wrap(sg * (ab - aa)) || TAU) };
+        }) }, `${tag}~${li}`);
+        out = run(R.loops[0], 0);
+        for (let i = 1; i < R.loops.length; i++) out = cut(out, run(R.loops[i], i));
+      }
+      const size = Math.max(1, V.len(V.sub(topo.box.max, topo.box.min))), eps = 1e-6 * size;
+      const bx = boxOfTopo(S.topology(out));
+      const rows = S.faces(out).faces;
+      if (rows.length !== topo.faces.length || [0, 1, 2].some((k) => bx.min[k] < topo.box.min[k] - eps || bx.max[k] > topo.box.max[k] + eps)) return null;
+      const off = (s, p) => {
+        const d = V.sub(p, s.o);
+        if (s.kind === 'plane') return Math.abs(V.dot(d, s.n));
+        const h = V.dot(d, s.z), rr = V.len(V.sub(d, V.mul(s.z, h)));
+        if (s.kind === 'cylinder') return Math.abs(rr - s.r);
+        if (s.kind === 'cone') return Math.abs(rr - h * Math.tan(s.a)) * Math.cos(s.a);
+        if (s.kind === 'sphere') return Math.abs(V.len(d) - s.r);
+        if (s.kind === 'torus') return Math.abs(Math.hypot(rr - s.R, h) - s.r);
+        return Infinity;
+      };
+      const names = new Map(), taken = new Set();
+      for (const row of rows) {
+        const hit = topo.faces.map((x, k) => ({ x, k })).filter(({ x, k }) => !taken.has(k) && off(x.s, row.at) <= eps);
+        if (!hit.length) return null;
+        // several faces on one surface: the one whose corners are nearest the face's own point
+        const far = ({ x }) => { const P = x.loops.flat().map((ce) => topo.edges[Math.abs(ce) - 1]).flatMap((e) => e.v.map((v) => topo.vertices[v])); return Math.min(...P.map((q) => V.len(V.sub(q, row.at)))); };
+        const best = hit.length > 1 ? hit.reduce((a, b) => (far(b) < far(a) ? b : a)) : hit[0];
+        const base = row.base ?? row.name;
+        if (names.has(base) && names.get(base) !== best.x.name) return null;
+        names.set(base, best.x.name); taken.add(best.k);
+      }
+      for (const [base, nm] of names) { alias.set(base, nm); alias.set(nm, nm); }
+      made.splice(made.indexOf(out), 1);
+      return out;
+    } finally { for (const h of made) dispose(K, { engine: 'smlib', h }); }
+  }
   const topoToSmlibRaw = (topo, name) => S.importSolid({ format: 'krn-solid', v: 1, name, 'krn.smlib': { v: 1, vertices: topo.vertices, edges: topo.edges.map(({ c, t: tt, v }) => ({ c, t: tt, v })), faces: topo.faces.map(({ name: nm, aka, s, out, loops }) => ({ name: nm, ...(aka ? { aka } : {}), s, out, loops })) } }, { measure: false }).solid;
   const nurbsTopo = (h) => { const d = E.exportSolid(h, { as: ['krn.topo'] }); if (!d['krn.topo']) throw new Refuse((d.notes && d.notes['krn.topo']) || 'no_topology'); return d['krn.topo']; };
   /** The body in the smlib engine (handed over as exact topology), loading the engine on first use. */
@@ -771,7 +982,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const en = engOf(body), tool = { engine: body.engine, h: body.engine === 'smlib' ? topoToSmlib(topo) : topoToNurbs(topo) };
     let out;
     try {
-      out = body.engine === 'smlib' ? en.boolean(body.h, tool.h, OPS[op], { measure: false }) : en.boolean(body.h, tool.h, OPS[op], { require: 'exact', display: false });
+      out = body.engine === 'smlib' ? en.boolean(body.h, tool.h, OPS[op], SBOOL) : en.boolean(body.h, tool.h, OPS[op], { require: 'exact', display: false });
     } catch (e) {
       drop(tool);
       const cause = e && e.vars && e.vars.cause;
@@ -779,6 +990,9 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       throw e;
     }
     drop(tool);
+    // s-3329: the tool only touches the body somewhere (a hole on a wall, two holes that touch): built exactly, and said, because the
+    // wall there has no thickness
+    if (out.touches && op === 'cut' && !r.warning) r.warning = t('model.kernel.touches');
     setBody({ engine: body.engine, h: out.solid });
     return true;
   }
@@ -791,7 +1005,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         // a solid made in the smlib engine (a sweep, a loft): joined there as it is, never taken out and put back
         if (!body) { if (tl.op !== 'add') fail(t(tl.op === 'intersect' ? 'model.kernel.nothing_to_intersect' : 'model.kernel.nothing_to_cut')); setBody({ engine: 'smlib', h: tl.h }); grow(tl.box); i++; continue; }
         let out;
-        try { out = S.boolean(body.h, tl.h, OPS[tl.op], { measure: false }); }
+        try { out = S.boolean(body.h, tl.h, OPS[tl.op], SBOOL); }
         catch (e) { dispose(K, { engine: 'smlib', h: tl.h }); const cause = e && e.vars && e.vars.cause; if (cause === 'bool_empty' && tl.op !== 'add') { r.warning = t('model.kernel.nothing_left'); setBody(null); i++; continue; } throw e; }
         dispose(K, { engine: 'smlib', h: tl.h });
         setBody({ engine: 'smlib', h: out.solid });
@@ -801,7 +1015,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       }
       if (!body) {
         if (tl.op !== 'add') fail(t(tl.op === 'intersect' ? 'model.kernel.nothing_to_intersect' : 'model.kernel.nothing_to_cut'));
-        setBody(tl.engine === 'smlib' ? { engine: 'smlib', h: topoToSmlib(tl.topo, f.id) } : { engine: 'nurbs', h: topoToNurbs(tl.topo, f.id) });
+        setBody(tl.engine === 'smlib' ? { engine: 'smlib', h: topoToSmlib(tl.topo, f.id) } : homeBody(tl.topo, f.id));
         grow(tl.topo.box); i++;
         continue;
       }
@@ -828,7 +1042,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   /** A tool that becomes a body of its own (extrude / revolve / sweep / loft with New body). */
   function newBody(f, tl) {
     let nb, bx;
-    if (tl.h) { nb = { engine: 'smlib', h: tl.h }; bx = tl.box; } else { nb = tl.engine === 'smlib' ? { engine: 'smlib', h: topoToSmlib(tl.topo, f.id) } : { engine: 'nurbs', h: topoToNurbs(tl.topo, f.id) }; bx = tl.topo.box; }
+    if (tl.h) { nb = { engine: 'smlib', h: tl.h }; bx = tl.box; } else { nb = tl.engine === 'smlib' ? { engine: 'smlib', h: topoToSmlib(tl.topo, f.id) } : homeBody(tl.topo, f.id); bx = tl.topo.box; }
     bodies.push({ id: nextId(f), b: nb, box: { min: bx.min.slice(), max: bx.max.slice() } });
   }
   /** The number of separate shells of a body: its faces joined by their edges (Boolean results do not all say). */
@@ -847,7 +1061,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (boxesApart(e.box, tl.topo.box, eps) || BD.isWeldBody(part, e.id)) continue;   // a weld bead never grows into another body
       const en = engOf(e.b), tool = { engine: e.b.engine, h: e.b.engine === 'smlib' ? topoToSmlib(tl.topo) : topoToNurbs(tl.topo) }, sh0 = shellsOf(e.b);
       let out;
-      try { out = e.b.engine === 'smlib' ? en.boolean(e.b.h, tool.h, 'union', { measure: false }) : en.boolean(e.b.h, tool.h, 'union', { require: 'exact', display: false }); } finally { drop(tool); }
+      try { out = e.b.engine === 'smlib' ? en.boolean(e.b.h, tool.h, 'union', SBOOL) : en.boolean(e.b.h, tool.h, 'union', { require: 'exact', display: false }); } finally { drop(tool); }
       const sh1 = shellsOf({ engine: e.b.engine, h: out.solid });
       dispose(K, { engine: e.b.engine, h: out.solid });
       if (sh1 < sh0 + toolSh) touched.push(e);
@@ -862,6 +1076,16 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   }
   /** Two bodies as one if they touch: keep gets the union (its id), gone is removed. → true when joined. */
   async function joinBodies(keep, gone) {
+    if (smlibHome) {
+      const A = await smlibCopy(keep), B = await smlibCopy(gone);
+      let out = null;
+      try { out = S.boolean(A.h, B.h, 'union', SBOOL); } finally { if (A.made) dispose(K, { engine: 'smlib', h: A.h }); if (B.made) dispose(K, { engine: 'smlib', h: B.h }); }
+      if (shellsOf({ engine: 'smlib', h: out.solid }) >= shellsOf(keep.b) + shellsOf(gone.b)) { dispose(K, { engine: 'smlib', h: out.solid }); return false; }
+      for (const x of [keep, gone]) if (!protect.has(x.b.h)) drop(x.b);
+      keep.b = { engine: 'smlib', h: out.solid }; keep.box = { min: keep.box.min.map((v, k) => Math.min(v, gone.box.min[k])), max: keep.box.max.map((v, k) => Math.max(v, gone.box.max[k])) };
+      bodies.splice(bodies.indexOf(gone), 1);
+      return true;
+    }
     const A = await inNurbs(keep), B = await inNurbs(gone);
     let out = null;
     try { out = E.boolean(A.h, B.h, 'union', { require: 'exact', display: false }); } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); if (B.made) dispose(K, { engine: 'nurbs', h: B.h }); }
@@ -884,6 +1108,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       }
       return applySingle(f, r, tools);
     }
+    if (op === 'add' && (f.type === 'rib' || f.type === 'web')) { for (const tl of tools) await joinWall(f, r, tl); return; }   // MW.1602
     // several bodies: a cut or an intersect works on every body, an add joins what it touches (brep-bodies.js: the same rules)
     if (tools.some((tl) => tl.h)) throw new Refuse('bodies_tool_solid');
     if (op === 'add') { for (const tl of tools) await addMulti(f, r, tl); return; }
@@ -985,6 +1210,77 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     }
     return null;
   };
+  /** MW.1246: the round face a helix lies on: roundFace() of the live body's face, null (gone) or 'flat'. */
+  ctx.faceRound = (ref) => {
+    for (const bd of liveBodies()) {
+      const fc = resolveFace(rows(bd), ref);
+      if (!fc) continue;
+      if (fc.row.type !== 'cylinder' && fc.row.type !== 'cone') return 'flat';
+      const bx = unionBox(), mesh = engOf(bd).tessellate(bd.h, { tol: 1e-4 * Math.max(1, V.len(V.sub(bx.max, bx.min))) }).mesh;
+      return (mesh.triFace && roundFace(fc.row, fc.index, mesh, mesh.triFace)) || 'flat';
+    }
+    return null;
+  };
+  /** MW.1526: the round face a sketch sits on, measured on the live body (sketch-round.js), or null. */
+  ctx.roundGeom = (ref) => {
+    for (const bd of liveBodies()) {
+      const fc = resolveFace(rows(bd), ref);
+      if (!fc) continue;
+      const bx = unionBox(), mesh = engOf(bd).tessellate(bd.h, { tol: 1e-4 * Math.max(1, V.len(V.sub(bx.max, bx.min))) }).mesh;
+      const P = mesh.positions, I = mesh.indices, tris = [];
+      for (let ti = 0; mesh.triFace && ti < mesh.triFace.length; ti++) if (mesh.triFace[ti] === fc.index) tris.push(ti);
+      const vert = (ti, k) => [P[I[ti * 3 + k] * 3], P[I[ti * 3 + k] * 3 + 1], P[I[ti * 3 + k] * 3 + 2]];
+      const rec = fitRound(fc.row.type, fc.row.axis, tris, vert);
+      return rec && measureRound(rec, tris, vert);
+    }
+    return null;
+  };
+  /** MW.1458: → the face resolver of a Tangent plane: the live body's face a FaceRef means, with near(p) from its exact surface. */
+  ctx.faceAtFor = async (ref) => {
+    for (const e of bodies) {
+      if (!e.b || !resolveFace(rows(e.b), ref)) continue;
+      const A = await inNurbs(e);
+      try {
+        const fc = resolveFace(rows({ engine: 'nurbs', h: A.h }), ref);
+        if (!fc) break;
+        const doc = E.exportSolid(A.h, { as: ['krn.nurbs'] })['krn.nurbs'].doc;
+        const row = { ...fc.row, near: faceNear(N, doc, fc.index) };
+        return () => row;
+      } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
+    }
+    return () => fail(t('model.bodies.line.face_gone'));
+  };
+  /** 0.16 MW.1548: the live body's face a FaceRef means, for the reference steps (or null). */
+  ctx.faceRec = (ref) => {
+    for (const bd of liveBodies()) { const fc = resolveFace(rows(bd), ref); if (fc) return fc.row; }
+    return null;
+  };
+  /** 0.16 MW.1548: the exact curves of the free edges a reference step uses, read before the step runs (the exact document). */
+  ctx.curvesFor = async (f) => {
+    const found = new Map();
+    for (const ref of [f.edge, f.edge2, ...(f.points || []).map((p) => p?.edge)]) {
+      if (!ref?.faces) continue;
+      for (const e of bodies) {
+        const hit = e.b && resolveEdge(rows(e.b), ref);
+        if (!hit) continue;
+        if (hit.row.type !== 'curve') break;
+        const A = await inNurbs(e);
+        try {
+          const x = resolveEdge(rows({ engine: 'nurbs', h: A.h }), ref);
+          const doc = x && E.exportSolid(A.h, { as: ['krn.nurbs'] })['krn.nurbs'].doc;
+          const ed = doc?.solids?.[0]?.brep?.edges?.[x.index];
+          if (ed) found.set(ref, { t0: ed.t[0], t1: ed.t[1], point: (t) => N.analytic.cpoint(ed.c, t), deriv: (t) => N.analytic.cderiv(ed.c, t) });
+        } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
+        break;
+      }
+    }
+    ctx.curveOf = (ref) => found.get(ref) || null;
+  };
+  /** MW.1246: the live body's edge an EdgeRef means (an axis Parallel through a point along a straight edge). */
+  ctx.edgeOf = (ref) => {
+    for (const bd of liveBodies()) { const e = resolveEdge(rows(bd), ref); if (e) return e.row; }
+    return fail(t('model.brep_design.edge_gone', { a: ref.faces[0], b: ref.faces[1] }));
+  };
   ctx.pointOf = (ref) => {
     if (ref.kind === 'fixed') return [...ref.p];
     if (ref.kind === 'ref') { const q = ctx.refGeom.get(ref.feature); if (!q || q.kind !== 'point') fail(t('model.kernel.point_feature_not_built')); return q.p; }
@@ -996,15 +1292,32 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (!e) fail(t('model.brep_design.edge_gone', { a: ref.edge.faces[0], b: ref.edge.faces[1] }));
       return V.len(V.sub(e.row.a, ref.p)) <= V.len(V.sub(e.row.b, ref.p)) ? e.row.a : e.row.b;
     }
+    if (ref.kind === 'mark') { const m = markPoint(ref, markRefs()); if (m.lost) ctx.marksLost = (ctx.marksLost || 0) + 1; return m.p; }   // 0.16 MW.1327
     throw new Refuse('point_ref');
   };
+  /** 0.16 MW.1327: what snap-marks.js asks to find a saved mark again in the exact bodies as they stand now. */
+  function markRefs() {
+    const faceRow = (x) => ({ name: x.name, type: x.row.type, at: x.row.at, n: x.row.n, axis: x.row.axis });
+    const edgeRow = (e) => ({ faces: e.faces, type: e.row.type, a: e.row.a, b: e.row.b, at: e.row.at, len: e.row.len, circ: e.row.circ });
+    const find = (resolve, ref) => { for (const bd of liveBodies()) { const R = rows(bd), x = resolve(R, ref); if (x) return { x, R }; } return null; };
+    const around = new Map();
+    return {
+      face: (r) => { const hit = find(resolveFace, r); if (!hit) return null; const f = faceRow(hit.x); around.set(f, hit.R); return f; },
+      edge: (r) => { const hit = find(resolveEdge, r); return hit ? edgeRow(hit.x) : null; },
+      edgesOfFace: (f) => edgesOfFace(f, around.get(f).edges.map(edgeRow)),
+      box: (ids) => {
+        const boxes = ids.map((id) => bodies.find((e) => e.id === id)?.box).filter(Boolean);
+        return boxes.length === ids.length && boxes.length ? { min: [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k]))) } : null;
+      },
+    };
+  }
   /** What a long prism and the body share (up to next): the faces of that solid with the points of their edges. */
   ctx.common = async (parts) => {
     const out = [];
     for (const topo of parts) for (const bd of liveBodies()) {
       const en = engOf(bd), tool = { engine: bd.engine, h: bd.engine === 'smlib' ? topoToSmlib(topo) : topoToNurbs(topo) };
       let hit = null;
-      try { hit = bd.engine === 'smlib' ? en.boolean(bd.h, tool.h, 'intersect', { measure: false, aka: false }) : en.boolean(bd.h, tool.h, 'intersect', { require: 'exact', display: false }); }
+      try { hit = bd.engine === 'smlib' ? en.boolean(bd.h, tool.h, 'intersect', { ...SBOOL, aka: false }) : en.boolean(bd.h, tool.h, 'intersect', { require: 'exact', display: false }); }
       catch (e) { const cause = e && e.vars && e.vars.cause; if (cause !== 'nurbs.err.bool_empty' && cause !== 'bool_empty') { drop(tool); throw e; } }
       drop(tool);
       if (!hit) continue;
@@ -1024,7 +1337,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         const h = topoToSmlib(topo); made.push(h);
         if (!acc) { acc = h; continue; }
         let out;
-        try { out = S.boolean(acc, h, 'intersect', { measure: false }); } catch (e) { const cause = e && e.vars && e.vars.cause; if (cause === 'bool_empty' || cause === 'nurbs.err.bool_empty') empty(); throw e; }
+        try { out = S.boolean(acc, h, 'intersect', SBOOL); } catch (e) { const cause = e && e.vars && e.vars.cause; if (cause === 'bool_empty' || cause === 'nurbs.err.bool_empty') empty(); throw e; }
         made.push(out.solid); acc = out.solid;
       }
       const keep = made.splice(made.indexOf(acc), 1)[0];
@@ -1039,7 +1352,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     try { const tp = nurbsTopo(r.solid); return { ...tp, box: boxOfTopo(tp) }; } finally { E.dispose(r.solid); }
   };
   /** Each of the bodies `ids` copied under matrixOf(i), i = 1 .. count - 1, as a NEW body '<source>@<feature>#<i>' (brep-bodies.js: the same ids). */
-  async function copyBodies(f, ids, count, matrixOf) {
+  async function copyBodies(f, ids, count, matrixOf, scaleOf = null) {
     const skip = activeSkips(f);   // 0.13 MW.5
     const src = ids.map((id) => bodies.find((e) => e.id === id && e.b) || fail(t('model.brep_bodies.gone.body', { body: BD.bodyLabel(part, id) })));
     const made = [];
@@ -1049,7 +1362,17 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         try {
           for (let i = 1; i < count; i++) {
             if (skip.has(i)) continue;
-            const M4 = matrixOf(i), cp = E.transform(A.h, rowMajor(M4), { suffix: `@${f.id}#${i}`, measure: false });   // i18n-ignore: a face-name suffix (identifier)
+            const M4 = matrixOf(i), s = scaleOf ? scaleOf(i) : 1, suffix = `@${f.id}#${i}`;   // i18n-ignore: a face-name suffix (identifier)
+            let cp;
+            if (s === 1) cp = E.transform(A.h, rowMajor(M4), { suffix, measure: false });
+            else {   // 0.16 MW.1306: scaled about the origin, then moved by the motion with the scale taken out (as moveSized does)
+              let h = null;
+              try {
+                h = E.importSolid({ format: 'krn-solid', v: 1, name: 'scaled', 'krn.topo': scaleTopo(nurbsTopo(A.h), [s, s, s], [0, 0, 0]) }, { require: 'exact', measure: false }).solid;
+                cp = E.transform(h, rowMajor(M4.map((v, k) => (k < 12 && k % 4 !== 3 ? v / s : v))), { suffix, measure: false });
+              } catch (x) { if (x instanceof Refuse || x instanceof Fallback) throw x; fail(t('pattern.bounds.err.body_copy', { n: i })); }
+              finally { if (h !== null) dispose(K, { engine: 'nurbs', h }); }
+            }
             const bx = freshBox(), b0 = e.box;
             for (const x of [b0.min[0], b0.max[0]]) for (const y of [b0.min[1], b0.max[1]]) for (const z of [b0.min[2], b0.max[2]]) { const p = V.applyMat(M4, [x, y, z]); for (let k = 0; k < 3; k++) { bx.min[k] = Math.min(bx.min[k], p[k]); bx.max[k] = Math.max(bx.max[k], p[k]); } }
             made.push({ id: `${e.id}@${f.id}#${i}`, b: { engine: 'nurbs', h: cp.solid }, box: bx });
@@ -1061,7 +1384,20 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     return { count };
   }
   /** A pattern of bodies (0.13 ORS4.45): linear and circular patterns copy the listed bodies as new bodies. */
-  ctx.copies = (f, matrixOf) => copyBodies(f, f.bodies, copyTotal(f), matrixOf);
+  ctx.copies = (f, matrixOf, scaleOf) => copyBodies(f, f.bodies, copyTotal(f), matrixOf, scaleOf);
+  // 0.16 MW.1575: points of the surface of a seed's topology or of listed bodies, meshed to 0.002 mm (the gap form's sizes)
+  ctx.topoPoints = (topo) => {
+    let h = null;
+    try {
+      h = E.importSolid({ format: 'krn-solid', v: 1, name: 'sized', 'krn.topo': topo }, { require: 'exact', measure: false }).solid;
+      return E.tessellate(h, { tol: 0.002 }).mesh.positions.slice();
+    } catch (x) { if (x instanceof Refuse || x instanceof Fallback) throw x; return fail(gt('pattern.gapform.err.size')); }
+    finally { if (h !== null) dispose(K, { engine: 'nurbs', h }); }
+  };
+  ctx.bodyPoints = (ids) => ids.map((id) => {
+    const e = bodies.find((x) => x.id === id && x.b) || fail(t('model.brep_bodies.gone.body', { body: BD.bodyLabel(part, id) }));
+    return engOf(e.b).tessellate(e.b.h, { tol: 0.002 }).mesh.positions.slice();
+  });
   ctx.bodyBoxes = (ids) => ids.map((id) => (bodies.find((e) => e.id === id && e.b) || fail(t('model.brep_bodies.gone.body', { body: BD.bodyLabel(part, id) }))).box);   // 0.14 MW.171
   /** The body joined to its mirror image (the contract's transform with a reflection). */
   ctx.mirrored = async (f, M4) => {
@@ -1069,7 +1405,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!body) fail(t('model.kernel.nothing_to_mirror'));
     const en = engOf(body), cp = en.transform(body.h, rowMajor(M4), { suffix: `@${f.id}#m`, measure: false });   // i18n-ignore: a face-name suffix (identifier)
     let out;
-    try { out = body.engine === 'smlib' ? en.boolean(body.h, cp.solid, 'union', { measure: false }) : en.boolean(body.h, cp.solid, 'union', { require: 'exact', display: false }); } finally { dispose(K, { engine: body.engine, h: cp.solid }); }
+    try { out = body.engine === 'smlib' ? en.boolean(body.h, cp.solid, 'union', SBOOL) : en.boolean(body.h, cp.solid, 'union', { require: 'exact', display: false }); } finally { dispose(K, { engine: body.engine, h: cp.solid }); }
     setBody({ engine: body.engine, h: out.solid });
     const b0 = { min: box.min.slice(), max: box.max.slice() };
     for (const x of [b0.min[0], b0.max[0]]) for (const y of [b0.min[1], b0.max[1]]) for (const z of [b0.min[2], b0.max[2]]) { const p = V.applyMat(M4, [x, y, z]); grow({ min: p, max: p }); }
@@ -1105,8 +1441,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     focus(at);
   }
   const BODY = {
-    async fillet(f) { if (f.keep === true) fail(t('model.brep.keep_kernel')); if (Array.isArray(f.full)) throw new Fallback(f.id, 'feature_type', { label: t('app.fillet.full') }); owner(f, 'edges'); return edgeFeature(await ruled(f), 'fillet'); },   // 0.15 MW.891: a Full round is the mesh kernel's
-    async chamfer(f) { if (f.mode === 'corner') throw new Fallback(f.id, 'feature_type', { label: t('model.corner.label') }); owner(f, 'edges'); f = await ruled(f); return f.mode === 'two' || f.mode === 'angle' ? wedgeChamfer(f) : edgeFeature(f, 'chamfer'); },
+    async fillet(f) { if (f.keep === true) fail(t('model.brep.keep_kernel')); if (Array.isArray(f.full)) throw new Fallback(f.id, 'feature_type', { label: t('app.fillet.full') }); owner(f, 'edges'); f = await ruled(f); const old = sectionOf(f) === 'circular' && f.d2 === undefined && f.r2 === undefined && f.by !== 'width' ? chamferFits(f, true) : null, out = await edgeFeature(f, 'fillet'); return old ? { ...out, warning: old } : out; },   // 0.15 MW.891: a Full round is the mesh kernel's
+    async chamfer(f) { if (f.mode === 'corner') throw new Fallback(f.id, 'feature_type', { label: t('model.corner.label') }); owner(f, 'edges'); f = await ruled(f); const old = chamferFits(f), out = await cornerChamfer(f); return old ? { ...out, warning: old } : out; },
     async shell(f) {
       owner(f, 'faces');
       if (!body) fail(t('model.brep.no_body_shell'));
@@ -1117,7 +1453,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       await inSmlib();
       const R = rows();
       const open = f.faces.map((ref) => { const fc = resolveFace(R, ref); if (!fc) fail(t('model.brep.shell_face_gone', { face: ref.name })); return fc.index; });
-      const out = S.feature('shell', body.h, { open, thickness: f.outward ? -f.t : f.t, name: f.id }, { measure: false });
+      if (new Set(open).size >= R.faces.length) fail(t('model.brep.shell_all_open'));   // no wall would be left: the engine fails it, and the mesh fallback ran on for minutes
+      const out = S.feature('shell', body.h,{ open, thickness: f.outward ? -f.t : f.t, name: f.id }, { measure: false });
       if (out.reseamed) notes.push({ feature: f.id, note: 'shell_reseamed', n: out.reseamed });
       setBody({ engine: 'smlib', h: out.solid });
       if (f.outward) grow(box, f.t);
@@ -1128,10 +1465,11 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (f.kind === 'under') throw new Fallback(f.id, 'feature_type', { label: t('ui.design.draft.type_under') });   // 0.16 MW.1737: the mesh kernel builds the fill
       owner(f, 'faces');
       if (!body) fail(t('model.brep_design.no_body_draft'));
+      if (f.kind) throw new Refuse('draft_chain');   // MW.1652: fixed edges and a parting line are the mesh kernel's (they may have no faces)
+      if (f.chain || f.all) throw new Refuse('draft_chain');   // the tangent chain and every wall from the parting plane (no faces to pick) are the mesh kernel's too
       if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));
       if (!(Math.abs(f.angle) > 0)) fail(t('model.brep_design.draft_angle_zero'));
       const neutral = resolvePlane(f.neutral, ctx), pull = f.pull ? V.norm(resolveDir(f.pull, ctx).d) : neutral.n, a = f.angle * Math.PI / 180;
-      if (f.chain) throw new Refuse('draft_chain');   // 0.14 MW.355: the mesh kernel takes the tangent chain
       const R = rows(), smlib = body.engine === 'smlib';
       // the body's own exact topology; its faces are in the rows' order
       const topo = smlib ? S.exportSolid(body.h, { as: ['krn.smlib'] })['krn.smlib'] : nurbsTopo(body.h);
@@ -1152,16 +1490,21 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         newPlane.set(fc.index, { n: n2, d: V.dot(q, n2), o: q });
         newName.set(fc.index, `${f.id}.draft:${i}`);   // i18n-ignore: a face name (identifier)
       });
+      // SMLib first: its draft turns the faces by Booleans; what it refuses is made by the plane edit below, as before
+      if (await draftInSmlib(f, topo, newPlane, newName, neutral, pull, a)) return {};
       const moved = draftTopo(topo, newPlane);
       for (const [k, nm] of newName) { if (smlib) alias.set(nm, nm); moved.faces[k] = { ...moved.faces[k], name: nm }; delete moved.faces[k].aka; }
       setBody(smlib ? { engine: 'smlib', h: topoToSmlib(moved, f.id) } : { engine: 'nurbs', h: topoToNurbs(moved, f.id) });
       box = boxOfTopo(moved);
       return {};
     },
+    async toolgroove(f) { return toolGrooveFeature(f); },   // MW.1530
     async sweep(f) {
       // 0.16 MW.943: a Helix path with Fixed up or a guide is carried here; following the path it stays the mesh kernel's screw
+      if (f.helix && f.taper) fail(t('sweeptaper.err.helix'));   // 0.16 MW.1263
       if (f.helix) { if (f.orient !== 'binormal' && f.orient !== 'guide') throw new Refuse('sweep_helix'); return sweepAlong(f); }
-      if (f.path.some((it) => typeof it.curve === 'string')) return sweepAlong(f);
+      if (f.taper) return sweepAlong(f);   // MW.1263: the offset sections are placed one by one along the path
+      if (f.path.some((it) => typeof it.curve === 'string' || sketch3dOf(it))) return sweepAlong(f);
       try { return await sweepFeature(f); } catch (e) {
         // what the planar sweep does not take is carried along the path piece by piece (sweep-frames.js); what it takes is built as before
         if (e instanceof Refuse && SWEEP_ALONG.has(e.why)) return sweepAlong(f);
@@ -1173,9 +1516,144 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     async pipe(f) { return pipeFeature(f); },
     async loft(f) { return loftFeature(f); },
   };
+  /** The draft in the smlib engine (feature 'draft'), when its hinge is the same one: a neutral plane square to the pull.
+   *  → false when SMLib does not take it (the caller then edits the planes itself); the body is changed only on true. */
+  async function draftInSmlib(f, topo, newPlane, newName, neutral, pull, angle) {
+    if (Math.abs(Math.abs(V.dot(neutral.n, pull)) - 1) > 1e-12) return false;
+    // a face's plane in either record; `same` also takes the plane seen from its other side
+    const same = (a, b) => { const k = V.dot(a.n, b.n); return Math.abs(Math.abs(k) - 1) < 1e-9 && Math.abs(a.d - b.d * Math.sign(k)) < 1e-7 * (1 + Math.abs(b.d)); };
+    const planeOf = (s) => (s.kind === 'plane' ? { n: s.n || s.z, d: V.dot(s.o, s.n || s.z) } : null);
+    let tmp = null, res = null;
+    try {
+      if (!S) S = await K.smlib();
+      let h = body.h;
+      if (body.engine !== 'smlib') {
+        const r = await K.reg.transfer(body.h, 'smlib', { prefer: ['krn.nurbs'] });
+        tmp = h = r.solid;
+        if (r.via !== 'krn.nurbs') return false;
+      }
+      const theirs = S.exportSolid(h, { as: ['krn.smlib'] })['krn.smlib'], faces = [];
+      for (const k of newPlane.keys()) {
+        const want = planeOf(topo.faces[k].s), hit = theirs.faces.map((x, i) => [planeOf(x.s), i]).filter(([p]) => p && same(p, want));
+        if (hit.length !== 1) return false;   // several faces in one plane: which one was picked is not said by the plane
+        faces.push(hit[0][1]);
+      }
+      res = S.feature('draft', h, { faces, pull, neutral: V.dot(neutral.o, pull), angle }, { measure: false }).solid;
+      const out = S.exportSolid(res, { as: ['krn.smlib'] })['krn.smlib'];
+      // the names: every flat face of the result is the source face in its plane (a drafted one: in its new plane)
+      const from = topo.faces.map((x, k) => ({ x, k, p: newPlane.has(k) ? newPlane.get(k) : planeOf(x.s) })), found = new Set();
+      out.faces = out.faces.map((fc) => {
+        const p = planeOf(fc.s), hit = p ? from.filter((q) => q.p && same(p, q.p)) : [];
+        if (hit.length !== 1) return fc;
+        const { x, k } = hit[0], name = newName.get(k) || x.name;
+        found.add(k);
+        const got = { ...fc, name };
+        if (!newName.has(k) && x.aka) got.aka = x.aka; else delete got.aka;
+        return got;
+      });
+      // every drafted face must still be there; one that went is draftTopo's to refuse (draft_fold)
+      if ([...newPlane.keys()].some((k) => !found.has(k))) return false;
+      for (const fc of out.faces) if (fc.name) alias.set(fc.name, fc.name);
+      setBody({ engine: 'smlib', h: topoToSmlib(out, f.id) });
+      box = boxOfTopo(out);
+      return true;
+    } catch (e) {
+      if (e && typeof e.code === 'string' && e.code.startsWith('krn.err.')) return false;
+      throw e;
+    } finally { for (const x of [res, tmp]) if (x) { try { S.dispose(x); } catch { /* gone */ } } }
+  }
+  /**
+   * MW.1623: what happens where three or more chamfered edges meet. With no choice made each engine builds as before, and the
+   * result says how many such points there are and what was made there (the panel shows it). With a choice made the edges are
+   * cut as wedges that run on (mitred) and, for Flat, each point is taken off by an exact pyramid under one flat face.
+   */
+  /** MW.1712: the room check of the mesh kernel on the exact solid, for straight edges between two flat faces whose own edges are
+   *  all straight (their reach is then exact). Refuses in words; a chamfer saved before the rule passes and gets the warning. */
+  function chamferFits(f, round = false) {
+    const size = round ? f.r : f.d;
+    if (!body || !(size > 0) || !f.edges.length) return null;
+    const R = rows(), crows = [], seen = new Set();
+    for (const ref of f.edges) {
+      const e = resolveEdge(R, ref);
+      if (!e || seen.has(e.index) || e.row.type !== 'line') continue;
+      seen.add(e.index);
+      const [fa, fb] = e.of;
+      if (!fa || !fb || fa.row.type !== 'plane' || fb.row.type !== 'plane') continue;
+      const own = (fc) => R.edges.filter((x) => x.of.includes(fc));
+      if ([fa, fb].some((fc) => own(fc).some((x) => x.row.type !== 'line'))) continue;
+      const first = [...ref.faces].sort()[!round && f.flip ? 1 : 0], one = fa.name === first || fa.aka.includes(first) ? fa : fb, two = one === fa ? fb : fa;
+      const a = e.row.a, dir = V.norm(V.sub(e.row.b, e.row.a)), mid = V.add(a, V.mul(dir, V.len(V.sub(e.row.b, a)) / 2));
+      const into = (fc) => { const w = V.norm(V.cross(fc.row.n, dir)); return V.dot(V.sub(fc.row.at, mid), w) < 0 ? V.mul(w, -1) : w; };
+      const u1 = into(one), u2 = into(two);
+      let d1 = f.d, d2 = f.d;
+      if (round) [d1, d2] = setbacks(f.r, u1, u2, one.row.n, two.row.n);
+      else if (f.mode === 'two') d2 = f.d2;
+      else if (f.mode === 'angle') { const al = f.angle * Math.PI / 180; d2 = f.d * Math.sin(al) / Math.sin(Math.PI - al - Math.acos(Math.max(-1, Math.min(1, V.dot(u1, u2))))); }
+      for (const [fc, u, s] of [[one, u1, d1], [two, u2, d2]]) {
+        let reach = 0;
+        for (const x of own(fc)) for (const p of [x.row.a, x.row.b]) reach = Math.max(reach, V.dot(V.sub(p, a), u));
+        crows.push({ face: fc.name, a, u, s, reach, ...(round ? { of: f.r } : {}) });
+      }
+    }
+    const tight = chamferRoom(crows, size, round);
+    if (!tight) return null;
+    if (!oldChamfer(f)) fail(tight.message, tight.info);
+    return fitWords(round ? 'kernel.mesh.fillet_old' : 'kernel.mesh.chamfer_old');
+  }
+  async function cornerChamfer(f) {
+    const before = body && f.edges.length ? rows() : null;
+    const own = () => (f.mode === 'two' || f.mode === 'angle' ? wedgeChamfer(f) : edgeFeature(f, 'chamfer'));
+    let meets = [], edges = [], idx = [];
+    const worked = new Map();
+    if (before) {
+      edges = before.edges.map((x) => ({ a: x.row.a, b: x.row.b, type: x.row.type, faces: x.faces, of: x.of, key: x.key }));
+      f.edges.forEach((ref, k) => { const e = resolveEdge(before, ref); if (e) { const i = before.edges.indexOf(e); idx.push(i); worked.set(i, { k, sides: [] }); } });
+      meets = cornerMeets({ edges }, worked);
+    }
+    if (!meets.length) return own();
+    if (!f.cornerCut) {
+      const out = await own();
+      const flat = rows().faces.some((x) => x.name?.startsWith(`${f.id}.corner:`) || x.aka.some((a) => a.startsWith(`${f.id}.corner:`)));
+      return { ...out, cornerMeets: meets.length, cornerMade: flat ? 'flat' : 'miter' };
+    }
+    const other = (why) => new Fallback(f.id, 'feature_type', { label: cornerWords('ui.cornercut.label') + ' · ' + cornerWords(why) });
+    const why = `ui.cornercut.${f.cornerCut}`;
+    // the wedges are right only for straight outside edges between flat faces, with no run carrying on past a picked edge
+    const faceOf = (e, name) => e.of.find((x) => x.name === name || x.aka.includes(name));
+    const into = (e, one) => {
+      const a = faceOf(e, one), b = e.of.find((x) => x !== a);
+      return a && b && a.row.type === 'plane' && b.row.type === 'plane' && e.type === 'line' ? intoFace(edges, a.name, e.a, e.b, a.row.n, b.row.n) : null;
+    };
+    const isOutside = (x) => (into(edges[x.ei], edges[x.ei].faces[0]) && into(edges[x.ei], edges[x.ei].faces[1]) ? true : null);
+    const distances = new Map();
+    for (const [i, rec] of worked) {
+      const e = edges[i], ref = f.edges[rec.k], first = [...ref.faces].sort()[f.flip ? 1 : 0];
+      const one = faceOf(e, first) || e.of[0], two = e.of.find((x) => x !== one);
+      const u1 = into(e, one.name)?.w, u2 = two && into(e, two.name)?.w;
+      if (!u1 || !u2 || (f.run && edgeRun({ faces: before.faces.map((x) => ({ ...x.row, name: x.name })), edges }, i).length > 1)) throw other(why);
+      let d2 = f.d;
+      if (f.mode === 'two') d2 = f.d2;
+      else if (f.mode === 'angle') { const al = f.angle * Math.PI / 180, th = Math.acos(Math.max(-1, Math.min(1, V.dot(u1, u2)))); d2 = f.d * Math.sin(al) / Math.sin(Math.PI - al - th); }
+      if (!(f.d > 0) || !(d2 > 0)) return own();
+      rec.sides = [{ face: one.name, u: u1, w: f.d }, { face: two.name, u: u2, w: d2 }];
+      distances.set(rec.k, d2);
+    }
+    const pieces = [];
+    if (f.cornerCut === 'flat') {
+      for (const [n, meet] of meets.entries()) {
+        const piece = flatPiece(null, meet, worked, isOutside);
+        if (piece.error === 'room') fail(cornerWords('model.cornercut.room', { at: meet.p.map((x) => String(+x.toFixed(3))).join(', ') }));
+        if (piece.error) throw other(why);
+        pieces.push({ topo: pyramidTopo(piece, `${f.id}.corner:${n}`), op: 'cut' });   // i18n-ignore: a face name (identifier)
+      }
+    }
+    const out = await wedgeChamfer(f, distances, pieces);
+    return { ...out, cornerMeets: meets.length };
+  }
   async function edgeFeature(f, kind) {
     // 0.14 MW.136: a radius per edge is the mesh kernel's: the whole part is built there and says why
     if (kind === 'fillet' && f.by === 'width') throw new Fallback(f.id, 'feature_type', { label: t('model.fillet.width_label') });
+    if (kind === 'fillet' && (sectionOf(f) !== 'circular' || f.d2 !== undefined)) return sectionFillet(f);   // MW.1660
     if (!body) fail(t(kind === 'fillet' ? 'model.brep.no_body_round' : 'model.brep.no_body_chamfer'));
     const size = kind === 'fillet' ? f.r : f.d;
     if (!(size > 0)) fail(t(size < 0 ? (kind === 'fillet' ? 'model.brep.radius_negative' : 'model.brep.distance_negative') : kind === 'fillet' ? 'model.brep.radius_positive' : 'model.brep.distance_positive'));
@@ -1190,6 +1668,9 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (seen.has(e.index)) continue;
       seen.add(e.index); picked.push(e);
     }
+    // MW.1668: the engine's filleter does not make a round at an inside corner of two edges: the standard solid builds that step
+    const rim = kind === 'fillet' ? cornersByOutline(R.edges.map((x) => ({ ...x.row, of: x.of })), picked.map((x) => ({ ...x.row, of: x.of }))) : null;
+    if (rim?.inside) throw new Fallback(f.id, 'feature_type', { label: rimWords('ui.rimcorner.handed') });
     // a radius that changes along the edge: the kernel's own variable-radius round, from r at the edge's start to r2 at its end
     // (the kernel's edge direction; Flip swaps the two). Its faces are splines: the part is reported approximate.
     const args = kind === 'fillet' ? (variable ? { radius: f.flip ? f.r2 : f.r, radius2: f.flip ? f.r : f.r2 } : { radius: size }) : { distance: size };
@@ -1197,14 +1678,102 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (variable) notes.push({ feature: f.id, note: 'fillet_variable_spline' });
     setBody({ engine: 'smlib', h: out.solid });
     nameNew(f, picked);
-    return { count: picked.length };
+    return { count: picked.length, ...(rim?.outside ? { rimInside: 0, rimOutside: rim.outside } : {}) };
+  }
+  /**
+   * MW.1660: a Fillet with a shaped section and/or a second distance: the section as one rational curve, pushed along a straight
+   * edge between two flat faces or turned about the axis of a full round rim, then cut off (or added). Picked edges that meet, runs
+   * and anything else are refused in words: no facets pass for exact.
+   */
+  async function sectionFillet(f) {
+    if (!body) fail(t('model.brep.no_body_round'));
+    const section = sectionOf(f), two = f.d2 !== undefined, rho = section === 'tangent' ? weightOf(f) : rhoOf(f);
+    if (two && !(f.d2 > 0)) fail(t('model.brep.d2_positive'));
+    if (two && typeof f.r2 === 'number') fail(secondWords('kernel.mesh.fillet_two_variable'));
+    if (two && f.keep === true) fail(secondWords('kernel.mesh.fillet_two_keep'));
+    if (two && section === 'circular') fail(secondWords('kernel.mesh.fillet_two_circular'));
+    if (f.keep === true || typeof f.r2 === 'number' || Array.isArray(f.full)) fail(t(section === 'tangent' ? 'model.brep.fillet_tangent_exact' : 'model.brep.fillet_section_exact'));
+    if (!(f.r > 0)) fail(t('model.brep.radius_positive'));
+    if (!f.edges.length) fail(t('model.brep.pick_edges'));
+    await inSmlib();
+    const R = rows(), tools = [], seen = new Set(), used = [], named = [];
+    const size = Math.max(1, V.len(V.sub(box.max, box.min)));
+    const say = (v) => String(Math.round(v * 10) / 10);
+    const tooBig = (s, room, max) => fail(two ? secondWords('kernel.mesh.fillet_two_room', { size: say(s), room: say(room), max: say(max) }) : t('kernel.mesh.round_too_big', { size: say(s), room: say(room), max: say(max) }), { code: 'round_no_fit', max: Math.floor(f.r * room / s * 10 + 1e-6) / 10, ratio: room / s });
+    f.edges.forEach((ref, k) => {
+      const e = resolveEdge(R, ref);
+      if (!e) fail(t('model.brep.round_edge_gone', { a: ref.faces[0], b: ref.faces[1] }));
+      if (seen.has(e.index)) return;
+      seen.add(e.index);
+      if (f.run && edgeRun({ faces: R.faces.map((x) => ({ ...x.row, name: x.name })), edges: R.edges.map((x) => ({ ...x.row, faces: x.faces, at: x.at })) }, e.index).length > 1) fail(secondWords('model.brep.fillet_shape_corner'));
+      // corners where picked edges meet are not built on the exact path
+      for (const p of [e.row.a, e.row.b]) if (e.row.type === 'line' && used.some((q) => V.len(V.sub(p, q)) <= 1e-7 * size)) fail(secondWords('model.brep.fillet_shape_corner'));
+      used.push(e.row.a, e.row.b);
+      const [fa, fb] = e.of;
+      if (!fa || !fb) fail(secondWords('model.brep.fillet_shape_faces'));
+      // the first size goes on the first face by name, or on the other one with Swap sides (the default solid's rule)
+      const first = [...ref.faces].sort()[f.swap ? 1 : 0], one = fa.name === first || fa.aka.includes(first) ? fa : fb, other = one === fa ? fb : fa;
+      const tag = `${f.id}~r${k}`;
+      let made, run;
+      if (e.row.type === 'line' && fa.row.type === 'plane' && fb.row.type === 'plane') {
+        const a = e.row.a, dir = V.norm(V.sub(e.row.b, a)), L = V.len(V.sub(e.row.b, a)), mid = V.add(a, V.mul(dir, L / 2));
+        /** The direction in face `fc`, square to the edge, that runs into it (towards the face's own point). */
+        const into = (fc) => { const w = V.norm(V.cross(fc.row.n, dir)); return V.dot(V.sub(fc.row.at, mid), w) < 0 ? V.mul(w, -1) : w; };
+        const uA = into(one), uB = into(other), nA = one.row.n, nB = other.row.n, convex = V.dot(uA, nB) < 0;
+        const [sA, sB] = two ? [f.r, f.d2] : setbacks(f.r, uA, uB, nA, nB);
+        if (!(sA > 0 && sB > 0)) fail(t('model.brep.round_no_fit', { size: f.r }), { code: 'round_no_fit' });
+        for (const [fc, u, s] of [[one, uA, sA], [other, uB, sB]]) {
+          let reach = 0;
+          for (const x of R.edges) if (x.of.includes(fc)) for (const p of [x.row.a, x.row.b, x.at]) reach = Math.max(reach, V.dot(V.sub(p, a), u));
+          if (s > reach * (1 + 1e-9)) tooBig(s, reach, s * reach / s);
+        }
+        // a cut runs a little past both ends, which is right only where the body ends there; an added round stops at the ends
+        const m = convex ? 0.02 * L + 1e-3 * size : 0;
+        if (convex) for (const [end, away] of [[e.row.a, V.mul(dir, -1)], [e.row.b, dir]]) {
+          for (const fc of R.faces) {
+            if (fc === fa || fc === fb) continue;
+            const touches = R.edges.some((x) => x.of.includes(fc) && (V.len(V.sub(x.row.a, end)) <= 1e-9 * size || V.len(V.sub(x.row.b, end)) <= 1e-9 * size));
+            if (touches && !(fc.row.type === 'plane' && V.dot(fc.row.n, away) > 1e-9)) fail(secondWords('model.brep.fillet_shape_end'));
+          }
+        }
+        made = straightSection({ O: V.sub(a, V.mul(dir, m)), uA, uB, nA, nB, sA, sB, section, rho });
+        run = () => S.feature('extrude', null, { profile: made.profile, direction: dir, distance: L + 2 * m, name: tag }, { measure: false }).solid;
+      } else if (e.row.type === 'circle' && e.row.circ && [fa, fb].some((x) => x.row.type === 'plane') && [fa, fb].some((x) => x.row.type === 'cylinder')) {
+        const flat = fa.row.type === 'plane' ? fa : fb, wall = flat === fa ? fb : fa, n = V.norm(flat.row.n), c = e.row.circ.c, Rr = e.row.circ.r;
+        if (V.len(V.sub(e.row.a, e.row.b)) > 1e-7 * size) fail(secondWords('model.brep.fillet_shape_faces'));   // an arc: not a full rim
+        const along = (p) => V.dot(V.sub(p, c), n), radial = (p) => { const v = V.sub(p, c); return V.len(V.sub(v, V.mul(n, V.dot(v, n)))); };
+        const onFace = (fc) => R.edges.filter((x) => x.of.includes(fc)).flatMap((x) => [x.row.a, x.row.b, x.at]);
+        const zs = onFace(wall).map(along), uz = Math.max(...zs) > -Math.min(...zs) ? 1 : -1, height = Math.max(...zs.map((z) => z * uz));
+        const other2 = onFace(flat).map(radial).filter((r) => Math.abs(r - Rr) > 1e-7 * size);
+        const ur = other2.length ? (Math.max(...other2) > Rr ? 1 : -1) : radial(flat.row.at) > Rr * (1 + 1e-7) ? 1 : -1;
+        const room = ur < 0 ? Rr : other2.length ? Math.max(...other2) - Rr : Infinity;
+        // the first size is along the face named first, the second along the other (both the radius without a second distance)
+        const ds = !two ? f.r : one === flat ? f.r : f.d2, dw = !two ? f.r : one === flat ? f.d2 : f.r;
+        if (dw > height * (1 + 1e-9)) fail(t('kernel.mesh.rim_wall', { what: FEATURE_LABELS.fillet, size: say(dw), room: say(height), max: say(height) }), { code: 'rim_no_fit', ratio: height / dw });
+        if (ds > room * (1 + 1e-9)) fail(t(ur < 0 ? 'kernel.mesh.rim_radius' : 'kernel.mesh.rim_room', { what: FEATURE_LABELS.fillet, size: say(ds), room: say(room), max: say(room) }), { code: 'rim_no_fit', ratio: room / ds });
+        const phase = V.norm(V.sub(V.sub(e.row.a, c), V.mul(n, along(e.row.a))));
+        made = rimProfile({ c, n, phase, R: Rr, ur, uz, ds, dw, section, rho });
+        run = () => S.feature('revolve', null, { profile: made.profile, base: c, axis: n, angle: TAU, name: tag }, { measure: false }).solid;
+      } else fail(secondWords('model.brep.fillet_shape_faces'));
+      let h;
+      try { h = run(); } catch (err) { if (err instanceof Refuse) throw err; fail(secondWords('model.brep.fillet_shape_engine', { why: err.vars?.cause || err.code || err.message })); }
+      const curved = `${tag}.side:${made.side}`, blend = `${f.id}.blend:${k}`;
+      named.push(blend);
+      tools.push(smlibTool(h, made.convex ? 'cut' : 'add', (base) => (base === curved ? blend : `${f.id}.fr${k}.${base.slice(tag.length + 1) || base}`)));
+    });
+    const r = {};
+    // every cut first, then every add (apply works one kind at a time)
+    for (const op of ['cut', 'add']) { const list = tools.filter((x) => x.op === op); if (list.length) await apply(f, r, list); }
+    if (body) for (const n of named) alias.set(n, n);
+    if (body && !rows().faces.some((x) => named.includes(x.name))) fail(secondWords('model.brep.fillet_shape_engine', { why: 'no_face' }));
+    return { count: named.length, ...(r.warning ? { warning: r.warning } : {}) };
   }
   /**
    * A chamfer with two distances (or a distance and an angle): a wedge cut along a STRAIGHT edge between two FLAT faces, exact.
    * The wedge runs a little past both ends of the edge, which is right only where the body ends there (every other face at an end
    * faces away along the edge): anything else is refused, not approximated.
    */
-  async function wedgeChamfer(f) {
+  async function wedgeChamfer(f, distances = null, pieces = []) {
     if (!body) fail(t('model.brep.no_body_chamfer'));
     if (!(f.d > 0)) fail(t('model.brep.distance_positive'));
     if (f.mode === 'two' && !(f.d2 > 0)) fail(t('model.brep.d2_positive'));
@@ -1221,7 +1790,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (e.row.type !== 'line' || !fa || !fb || fa.row.type !== 'plane' || fb.row.type !== 'plane') throw new Refuse('chamfer_mode');
       // the face the first distance is measured on: faces[0] of the reference (sorted), or faces[1] when flipped (brep.js: the same rule)
       const first = [...ref.faces].sort()[f.flip ? 1 : 0], one = fa.name === first || fa.aka.includes(first) ? fa : fb, two = one === fa ? fb : fa;
-      const d1 = f.d, d2 = f.mode === 'two' ? f.d2 : f.d * Math.tan(f.angle * Math.PI / 180);
+      const d1 = f.d, d2 = distances ? distances.get(k) : f.mode === 'two' ? f.d2 : f.d * Math.tan(f.angle * Math.PI / 180);
       const dir = V.norm(V.sub(e.row.b, e.row.a)), L = V.len(V.sub(e.row.b, e.row.a));
       // in each face, the direction from the edge into the face (square to the edge, in the face's plane, away from the other face)
       const into = (fc, other) => { let w = V.norm(V.cross(fc.row.n, dir)); if (V.dot(w, other.row.n) > 0) w = V.mul(w, -1); return w; };
@@ -1244,7 +1813,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       tools.push({ topo: prism({ outer: { segs, circleCcw: true }, holes: [] }, fr, 0, L + 2 * m, (kind, sg) => (kind === 'side' && sg.id === 'bevel' ? `${f.id}.bevel:${k}` : `${f.id}.wedge${k}.${kind}${sg ? ':' + sg.id : ''}`)), op: 'cut' });   // i18n-ignore: face names (identifiers)
     });
     const r = {};
-    await apply(f, r, tools);
+    await apply(f, r, [...tools, ...pieces]);
     if (body && body.engine === 'smlib') for (let k = 0; k < f.edges.length; k++) alias.set(`${f.id}.bevel:${k}`, `${f.id}.bevel:${k}`);   // i18n-ignore: a face name (identifier)
     return { count: tools.length, ...(r.warning ? { warning: r.warning } : {}) };
   }
@@ -1275,7 +1844,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
           let cut = null;
           for (const past of [0, 1 + 0.01 * h]) {
             const core = run(g.holes[i], i + 1, z0 - past, z0 + h + past);
-            try { cut = S.boolean(solid, core, 'subtract', { measure: false }); } catch (e) { if (past) throw e; } finally { dispose(K, { engine: 'smlib', h: core }); }
+            try { cut = S.boolean(solid, core, 'subtract', SBOOL); } catch (e) { if (past) throw e; } finally { dispose(K, { engine: 'smlib', h: core }); }
             if (cut) break;
           }
           dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid;
@@ -1319,7 +1888,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * sweeps exactly what the same profile sweeps along the sketch's path.
    */
   async function sweepFeature(f) {
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    let { sk, frame } = sketchOf(ctx, f.sketch);
     const pc = profileCurves(sk);
     if (pc.error) fail(t('model.brep_design.sweep_profile_error', { why: pc.error[0].toLowerCase() + pc.error.slice(1) }));
     if (!pc.loops.length) fail(t('model.brep_design.sweep_no_loop'));
@@ -1327,6 +1896,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!OPS[f.op]) throw new Refuse('new_body');
     if (f.orient === 'guide' || f.orient === 'fixed') throw new Refuse('sweep_orient', { orient: f.orient });
     const path = pathOf(f.path, f.name);
+    if (f.profileAt === 'start') frame = placedFrame(frame, path.segs[0].a, startTangent(path.segs[0], path.n), f.profileTurn);   // MW.1662: moved once, before the builder
     // the profile sits at one end of the path
     const sc = Math.max(1, V.len(V.sub(path.end, path.start))), off = (p) => Math.abs(V.dot(V.sub(p, frame.o), frame.n));
     let segs = path.segs;
@@ -1366,6 +1936,99 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     await apply(f, r, tools);
     return r.warning ? { warning: r.warning } : {};
   }
+  /**
+   * MW.1530 Tool groove: the solid a flat, ball-end, bull-nose or plain ball tool leaves as its tip runs along the path
+   * (tool-sweep.js writes one exact body per run of moves; here they are read by the exact engine and joined in pairs).
+   */
+  async function toolGrooveFeature(f) {
+    await inSmlib();
+    if (!S) S = await K.smlib();
+    // the tool stands upright: along +Y (the part's up), or along the axis of the setup the moves came from. The moves are worked
+    // out with that axis as their Z (a sketch's path is turned into those coordinates) and the solids are placed back.
+    const fr = f.frame || { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] };
+    const turn = (v) => [V.dot(v, fr.x), V.dot(v, fr.y), V.dot(v, fr.z)], at = (p) => turn(V.sub(p, fr.o));
+    let moves = f.moves;
+    if (!moves) {
+      if (!f.path.length) fail(t('toolgroove.err.path'));
+      moves = sweepPieces({ path: f.path, name: f.name }).pieces.map((p) => {
+        if (p.kind === 'line') return { k: 'line', a: at(p.a), b: at(p.b) };
+        if (p.kind === 'arc') {
+          const n = turn(V.norm(p.n)), a = at(p.a), c = at(p.c), b = p.b ? at(p.b) : a;
+          if (Math.abs(Math.abs(n[2]) - 1) < 1e-9 && Math.abs(a[2] - c[2]) < 1e-7) return { k: 'arc', a, b, c: [c[0], c[1]], sweep: n[2] > 0 ? p.sweep : -p.sweep };
+          return { k: 'arc3', a, b, c, n, sweep: p.sweep };
+        }
+        return { k: 'curve', f: (u) => { const [q, d] = p.d(p.lo + (p.hi - p.lo) * u); return [at(q), turn(V.mul(d, p.hi - p.lo))]; } };
+      });
+    }
+    // the tip runs below the path by the depth, along the tool's axis
+    const drop = f.depth || 0, down = (p) => [p[0], p[1], p[2] - drop];
+    moves = moves.map((m) => (m.k === 'curve' ? { k: 'curve', f: (u) => { const [p, d] = m.f(u); return [down(p), d]; } }
+      : { ...m, a: down(m.a), b: down(m.b), ...(m.k === 'arc3' ? { c: down(m.c) } : {}) }));
+    let low = Infinity, high = -Infinity;
+    for (const m of moves) for (const p of m.k === 'curve' ? Array.from({ length: 65 }, (_, k) => m.f(k / 64)[0]) : [m.a, m.b]) { low = Math.min(low, p[2]); high = Math.max(high, p[2]); }
+    const sphere = f.tool.kind === 'sphere', reach = Math.max(f.tool.d, 1);
+    let top = high + (f.shank ?? reach);
+    if (f.shank == null && liveBodies().length && !sphere) {
+      // up past the body the groove is cut in, so it opens upward
+      const bx = unionBox();
+      for (let c = 0; c < 8; c++) {
+        const w = [c & 1 ? bx.max[0] : bx.min[0], c & 2 ? bx.max[1] : bx.min[1], c & 4 ? bx.max[2] : bx.min[2]];
+        top = Math.max(top, V.dot(V.sub(w, fr.o), fr.z) + 1);
+      }
+    }
+    let pieces;
+    try { pieces = TSW.pathPieces(f.tool, moves, top, f.id); } catch (e) {
+      if (!(e instanceof TSW.SweepRefuse)) throw e;
+      fail(t('toolgroove.err.' + (['top', 'corner', 'diameter', 'empty', 'fit'].includes(e.code) ? e.code : 'shape')));
+    }
+    const place = [fr.x[0], fr.y[0], fr.z[0], fr.o[0], fr.x[1], fr.y[1], fr.z[1], fr.o[1], fr.x[2], fr.y[2], fr.z[2], fr.o[2], 0, 0, 0, 1];
+    const read = (topo) => {
+      const data = { format: 'krn-solid', v: 1, name: f.id, 'krn.smlib': { v: 1, vertices: topo.vertices, edges: topo.edges.map(({ c, t: tt, v }) => ({ c, t: tt, v })), faces: topo.faces.map(({ name, s, out, loops }) => ({ name, s, out, loops })) } };
+      // the engine's two ways of placing the seams of round faces: rings read best as they are, rods with the seams cleared
+      const ways = !topo.ridge && topo.faces.some((x) => x.s.kind === 'torus') ? [{}, { seams: 'clear' }] : [{ seams: 'clear' }, {}];
+      let err;
+      for (const w of ways) {
+        try {
+          let h = S.importSolid(data, { measure: false, ...w }).solid;
+          for (const m of [topo.place, place]) if (m) { const moved = S.transform(h, m, { measure: false }).solid; S.dispose(h); h = moved; }
+          return h;
+        } catch (e) { if (e && e.code === 'krn.err.handle') throw e; err = e; }
+      }
+      throw err;
+    };
+    // a body of overlapping round passes the engine refuses is written about another origin and read again
+    const readAny = (topo) => {
+      for (let k = 0; ; k++) {
+        try { return read(k ? topo.retry(k) : topo); } catch (e) { if ((e && e.code === 'krn.err.handle') || !topo.retry || k === 3) throw e; }
+      }
+    };
+    const total = 2 * pieces.length;
+    let done = 0, list = [];
+    const tick = () => { done++; curFrac(0.95 * done / total); };
+    const free = () => { for (const x of list) S.dispose(x.h); };
+    for (const p of pieces) {
+      try { list.push({ h: readAny(p.topo), from: p.move + 1, to: p.move + 1 }); } catch (e) { if (e && e.code === 'krn.err.handle') throw e; free(); fail(t('toolgroove.err.move', { n: p.move + 1 })); }
+      tick();
+    }
+    // in pairs, then pairs of pairs: each join is between bodies of about one size
+    while (list.length > 1) {
+      const next = [];
+      for (let k = 0; k < list.length; k += 2) {
+        if (k + 1 === list.length) { next.push(list[k]); continue; }
+        const x = list[k], y = list[k + 1];
+        let h = null;
+        for (const [p, q] of [[x, y], [y, x]]) { try { h = S.boolean(p.h, q.h, OPS.add, SBOOL).solid; break; } catch (e) { if (e && e.code === 'krn.err.handle') throw e; } }
+        if (h === null) { for (const z of [...next, ...list.slice(k)]) S.dispose(z.h); fail(t('toolgroove.err.join', { a: x.from, b: y.to })); }
+        S.dispose(x.h); S.dispose(y.h);
+        next.push({ h, from: x.from, to: y.to });
+        tick();
+      }
+      list = next;
+    }
+    const made = smlibTool(list[0].h, f.op, (nm) => (nm.startsWith(f.id + '.') ? nm : `${f.id}.${nm.replace(/\W/g, '')}`));   // i18n-ignore: face names (identifiers)
+    ctx.tools.set(f.id, [{ op: f.op }]);
+    return { tools: [made], info: { toolgroove: { moves: moves.length, pieces: pieces.length, fit: pieces.some((p) => p.fit) ? TSW.FIT_TOL : null, top, low } } };
+  }
   /** 0.16 MW.943: a path item list, or a Helix, as the pieces sweep-frames.js walks. */
   function sweepPieces(f) {
     if (f.helix) {
@@ -1402,7 +2065,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * faces); every other piece is skinned through copies of the profile (approximate); the pieces are then joined.
    */
   async function sweepAlong(f, checkOnly = false) {
-    const { sk, frame } = sketchOf(ctx, f.sketch);
+    let { sk, frame } = sketchOf(ctx, f.sketch);
     const pc = profileCurves(sk);
     if (pc.error) fail(t('model.brep_design.sweep_profile_error', { why: pc.error[0].toLowerCase() + pc.error.slice(1) }));
     if (!pc.loops.length) fail(t('model.brep_design.sweep_no_loop'));
@@ -1410,12 +2073,14 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!OPS[f.op]) throw new Refuse('new_body');
     if (!f.helix && !f.path.length) fail(t('model.brep_design.path_pick'));
     let { pieces, closed } = sweepPieces(f);
+    const carried = f.profileAt === 'start';   // MW.1662: the profile is moved to the start of the path, which stays where it starts
+    if (carried) { const w = SF.walker(pieces[0]).at(0); frame = placedFrame(frame, w.p, w.t, f.profileTurn); }
     const groups = orientLoops(pc.loops);
     const all = groups.flatMap((g) => curves3(g.outer.segs, frame, g.outer.circleCcw)), box = curveBox(all), mid = V.mul(V.add(box.min, box.max), 0.5);
     const sc = Math.max(1, V.len(V.sub(box.max, box.min)), ...pieces.map((p) => SF.walker(p).len));
     const off = (p) => Math.abs(V.dot(V.sub(p, frame.o), frame.n));
     // the path starts where the profile is drawn
-    if (closed) {
+    if (carried) { /* already there */ } else if (closed) {
       const hit = SF.planeCrossing(pieces, frame.o, frame.n, mid, 1e-6 * sc);
       if (!hit) fail(t('model.brep_design.sweep_profile_off_loop'));
       const len = SF.walker(pieces[hit.i]).len, rest = [...pieces.slice(hit.i + 1), ...pieces.slice(0, hit.i)];
@@ -1432,6 +2097,9 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (Math.abs(V.dot(SF.walker(pieces[0]).at(0).t, frame.n)) < 0.1) fail(t('model.brep_design.sweep_profile_along'));
     const twist = f.helix ? 0 : f.twist || 0, scale = f.helix ? 1 : f.scale ?? 1;
     if (closed && (Math.abs(scale - 1) > 1e-12 || Math.abs(twist % 360) > 1e-9)) fail(t('model.brep_design.sweep_closed_turn'));
+    const tn = f.taper ? Math.tan(f.taper * Math.PI / 180) : 0;   // MW.1263: sweep-taper.js
+    if (tn && closed) fail(t('sweeptaper.err.closed'));
+    if (tn && Math.abs(scale - 1) > 1e-12) fail(t('sweeptaper.err.scale'));
     const mode = f.orient === 'guide' ? 'guide' : f.orient === 'fixed' ? 'fixed' : f.orient === 'binormal' ? 'up' : 'rmf';
     let up = [0, 1, 0], guide = null;
     if (f.orient === 'binormal') up = f.binormal ? V.norm(resolveDir(f.binormal, ctx).d) : fail(t('model.brep_design.sweep_pick_binormal'));
@@ -1451,23 +2119,30 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       fail(m);
     }
     const stations = frames.runs.flatMap((r) => r.pieces);
+    if (tn) {
+      const s = taperFailsAt(groups, tn, frames.length);
+      if (s !== null) fail(t('sweeptaper.err.fails', { len: V.fmt(s, 2), total: V.fmt(frames.length, 2) }));
+    }
     const tools = [];
     if (!checkOnly) await inSmlib();
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi], loops = [g.outer, ...g.holes].map((l) => ({ l, curves: curves3(l.segs, frame, l.circleCcw) }));
-      const outline = loops[0].curves.flatMap((c) => {
+      // MW.1263: a widening taper is checked against its widest outline
+      const widest = tn > 0 ? curves3(offsetLoop(g.outer, tn * frames.length), frame, g.outer.circleCcw) : loops[0].curves;
+      const outline = widest.flatMap((c) => {
         if (c.kind === 'line') return [c.a, V.add(c.a, V.mul(V.sub(c.b, c.a), 0.5))];
         const full = c.kind === 'circle', n = full ? 32 : 12, a0 = full ? 0 : c.t0, a1 = full ? TAU : c.t1;
         return Array.from({ length: full ? n : n + 1 }, (_, i) => { const th = a0 + (a1 - a0) * i / n; return V.add(c.c, V.add(V.mul(c.x, c.r * Math.cos(th)), V.mul(c.y, c.r * Math.sin(th)))); });
       });
-      const bad = SF.selfHit(frames, outline);
+      const bad = SF.selfHit(frames, outline, checkOnly);
       if (checkOnly && !bad) continue;
       if (bad) {
         const st = stations.flatMap((b) => b.stations).find((x) => x.p === bad.at);
         failAt(t('model.brep_design.sweep_along.' + bad.why, where(bad.s, bad.at)), ring(bad.at, st?.t || [0, 0, 1], 1.3 * reach));
       }
       if (checkOnly) continue;
-      const section = (b, st, curves) => curves.map((c) => {
+      const sectionCurves = (ls, st) => ls.flatMap((l) => (tn ? curves3(offsetLoop(l.l, tn * st.s), frame, l.l.circleCcw) : l.curves));
+      const section = (b, st, ls) => sectionCurves(ls, st).map((c) => {
         const put = (X) => SF.place(frames, b, st, X);
         const c2 = b.start || b.end ? SF.asNurbs(c) : c;
         if (c2.kind === 'line') return { kind: 'line', a: put(c2.a), b: put(c2.b) };
@@ -1479,30 +2154,30 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       // how a piece is made: a straight move or a turn about the arc's axis when the profile's frame does just that, else a skin
       const exactly = (b) => {
         const first = b.stations[0], last = b.stations[b.stations.length - 1];
-        if (twist || Math.abs(scale - 1) > 1e-12 || b.start || b.end) return null;
+        if (twist || tn || Math.abs(scale - 1) > 1e-12 || b.start || b.end) return null;
         const turned = (v, n, a) => V.add(V.add(V.mul(v, Math.cos(a)), V.mul(V.cross(n, v), Math.sin(a))), V.mul(n, V.dot(n, v) * (1 - Math.cos(a))));
         if (b.piece.kind === 'line') return V.len(V.sub(first.u, last.u)) < 1e-9 ? 'extrude' : null;
         if (b.piece.kind === 'arc' && mode !== 'fixed' && V.len(V.sub(turned(first.u, V.norm(b.piece.n), b.piece.sweep), last.u)) < 1e-7) return 'revolve';
         return null;
       };
-      const made = (b, curves, name) => {
+      const made = (b, ls, name) => {
         const how = exactly(b), first = b.stations[0];
-        if (how === 'extrude') return S.feature('extrude', null, { profile: section(b, first, curves), direction: first.t, distance: b.len, name }, { measure: false }).solid;
-        if (how === 'revolve') return S.feature('revolve', null, { profile: section(b, first, curves), base: b.piece.c, axis: V.norm(b.piece.n), angle: b.piece.sweep, name }, { measure: false }).solid;
+        if (how === 'extrude') return S.feature('extrude', null, { profile: section(b, first, ls), direction: first.t, distance: b.len, name }, { measure: false }).solid;
+        if (how === 'revolve') return S.feature('revolve', null, { profile: section(b, first, ls), base: b.piece.c, axis: V.norm(b.piece.n), angle: b.piece.sweep, name }, { measure: false }).solid;
         const cubic = b.stations.length >= 4;
-        const out = S.feature('loft', null, { sections: b.stations.map((st) => section(b, st, curves)), degree: cubic ? 3 : 1, name }, { measure: false });
+        const out = S.feature('loft', null, { sections: b.stations.map((st) => section(b, st, ls)), degree: cubic ? 3 : 1, name }, { measure: false });
         if (cubic || out.method !== 'exact') approximate = true;
         return out.solid;
       };
       // each piece is made with its own holes cut out, then the pieces are joined (two closed rings are not cut from each other)
       // (a straight or round piece takes the holes in its one profile)
       const piece = (b, k) => {
-        if (loops.length > 1 && exactly(b)) return made(b, loops.flatMap((l) => l.curves), `${f.id}.op${k}`);
-        let one = made(b, loops[0].curves, `${f.id}.op${k}`);
+        if (loops.length > 1 && exactly(b)) return made(b, loops, `${f.id}.op${k}`);
+        let one = made(b, [loops[0]], `${f.id}.op${k}`);
         try {
           for (let j = 1; j < loops.length; j++) {
-            const core = made(b, loops[j].curves, `${f.id}.h${j}p${k}`);
-            try { const cut = S.boolean(one, core, 'subtract', { measure: false }); dispose(K, { engine: 'smlib', h: one }); one = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
+            const core = made(b, [loops[j]], `${f.id}.h${j}p${k}`);
+            try { const cut = S.boolean(one, core, 'subtract', SBOOL); dispose(K, { engine: 'smlib', h: one }); one = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
           }
         } catch (e) { dispose(K, { engine: 'smlib', h: one }); throw e; }
         return one;
@@ -1512,12 +2187,14 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         stations.forEach((b, k) => {
           const one = piece(b, k);
           if (!solid) { solid = one; return; }
-          try { const u = S.boolean(solid, one, 'union', { measure: false }); dispose(K, { engine: 'smlib', h: solid }); solid = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
+          try { const u = S.boolean(solid, one, 'union', SBOOL); dispose(K, { engine: 'smlib', h: solid }); solid = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
         });
       } catch (e) {
         if (solid) dispose(K, { engine: 'smlib', h: solid });
         if (e instanceof FeatureError || e instanceof Refuse) throw e;
         console.warn('sweep along the path:', e?.message || e);
+        const hit = SF.selfHit(frames, outline, true);   // the engine failed: say it when the sweep runs through itself
+        if (hit) failAt(t('model.brep_design.sweep_along.' + hit.why, where(hit.s, hit.at)), ring(hit.at, [0, 0, 1], 1.3 * reach));
         throw new Refuse('sweep_failed');
       }
       if (approximate) notes.push({ feature: f.id, note: 'loft_spline' });
@@ -1550,6 +2227,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     // 0.15 MW.616: an open path of lines and arcs in ONE plane is the planar sweep below; every other path (model edges, sketches in
     // several planes, circles, splines, closed loops) is built piece by piece in pipe3Feature
     let path = null;
+    if (f.path.some((it) => sketch3dOf(it))) return pipe3Feature(f);   // a 3D sketch is always built piece by piece
     try { path = pathOf(f.path, f.name); } catch (e) { if (!(e instanceof Refuse) || !['sweep_path_edge', 'sweep_path', 'sweep_path_closed', 'sweep_path_plane'].includes(e.why)) throw e; }
     if (!path) return pipe3Feature(f);
     const line = pipeLine(path.segs, path.n, { d: f.d, bend: f.bend || 0 });
@@ -1576,7 +2254,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (inner) {
         solid = swept(segs, [R], f.id);
         const core = swept(inner, [bore], f.id + '.core');
-        try { const cut = S.boolean(solid, core, 'subtract', { measure: false }); dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
+        try { const cut = S.boolean(solid, core, 'subtract', SBOOL); dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
       } else solid = swept(segs, wall > 0 ? [R, bore] : [R], f.id);
     } catch (e) {
       if (solid) dispose(K, { engine: 'smlib', h: solid });
@@ -1600,6 +2278,11 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * end to end, open or closed) is rounded by pipe-path3.js; every piece of the center line is then swept by the engine (a straight
    * piece, a turn about an axis, a spline) and the pieces are joined, so the volume is the circle's area times the center line.
    */
+  /** 0.16 MW.1469: a path item that names a 3D sketch → its solved geometry, else null. */
+  function sketch3dOf(it) {
+    const g = typeof it.sketch === 'string' ? ctx.part.features.find((x) => x.id === it.sketch) : null;
+    return g?.type === 'sketch3d' ? ctx.results.get(g.id)?.sketch3d || g.sketch3d : null;
+  }
   function pathOf3(items, fname) {
     const raw = [], PI = Math.PI;
     const rotv = (v, n, ang) => V.add(V.add(V.mul(v, Math.cos(ang)), V.mul(V.cross(n, v), Math.sin(ang))), V.mul(n, V.dot(n, v) * (1 - Math.cos(ang))));
@@ -1632,6 +2315,20 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
           if (V.len(V.sub(r.a, r.b)) <= 1e-9 * Math.max(1, r.circ.r)) raw.push(...halves(c, n, r.a));
           else raw.push(arcP(c, V.dot(V.cross(V.sub(r.a, c), V.sub(e.at, c)), n) > 0 ? n : V.mul(n, -1), r.a, r.b));
         } else fail(t('model.pipe.edge_kind', { type: String(r.type) }));
+        continue;
+      }
+      const space = sketch3dOf(it);
+      if (space) {
+        const segs = pathSegments(space, it.entities || null);
+        if (!segs.length) fail(t('model.brep_design.path_none', { name: fname }));
+        for (const s of segs) {
+          if (!s.curve) raw.push({ kind: 'line', a: s.a, b: s.b });
+          else if (s.arc) raw.push(...(s.closed ? halves(s.arc.c, s.arc.n, s.a) : [arcP(s.arc.c, s.arc.n, s.a, s.b)]));   // MW.1509: a true arc
+          else if (s.closed) {   // MW.1492: a closed spline goes in as two halves, like a closed Surfaces curve
+            const [lo, hi] = CRV.domain(s.curve), m = CRV.point(s.curve, (lo + hi) / 2);
+            raw.push({ kind: 'curve3', curve: s.curve, half: 0, a: s.a, b: m }, { kind: 'curve3', curve: s.curve, half: 1, a: m, b: s.b });
+          } else raw.push({ kind: 'curve3', curve: s.curve, a: s.a, b: s.b });
+        }
         continue;
       }
       const { sk, frame } = sketchOf(ctx, it.sketch), want = it.entities ? new Set(it.entities) : null, Wp = (q) => V.toWorld(frame, q[0], q[1]);
@@ -1670,7 +2367,14 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   async function pipe3Feature(f) {
     const mm = (x) => V.fmt(x, 3), R = f.d / 2, wall = f.wall || 0, bore = R - wall;
     const { pieces, closed, sc } = pathOf3(f.path, f.name);
-    const line = pipeLine3(pieces, { d: f.d, bend: f.bend || 0, closed });
+    // MW.1492: the Pipe's center line takes a spline in space forwards and whole, so halves are cut out and turned ones reversed
+    const forward = pieces.map((s) => {
+      if (s.kind !== 'curve3') return s;
+      let c = s.curve;
+      if (s.half !== undefined) { const [lo, hi] = CRV.domain(c), m = (lo + hi) / 2; c = s.half ? CRV.segment(c, m, hi) : CRV.segment(c, lo, m); }
+      return { kind: 'curve3', a: s.a, b: s.b, curve: s.rev ? CRV.reverse(c) : c };
+    });
+    const line = pipeLine3(forward, { d: f.d, bend: f.bend || 0, closed });
     if (line.error) fail(t('model.pipe.' + line.error, Object.fromEntries(Object.entries(line.vars).map(([k, v]) => [k, k === 'n' || k === 'm' ? v : mm(v)]))));
     const segs = line.segs;
     const tight = crossCheck(segs, f.d, closed);
@@ -1680,6 +2384,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     await inSmlib();
     const curveOf = (s) => {
       if (s.kind === 'line') return { kind: 'line', a: s.a, b: s.b };
+      if (s.kind === 'curve3') return { kind: 'nurbs', degree: s.curve.deg, knots: s.curve.knots, cps: s.curve.cvs.map((q) => [q[0], q[1], q[2]]), ...(s.curve.w ? { w: s.curve.w } : {}) };
       if (s.kind === 'arc') { const x = V.norm(V.sub(s.a, s.c)); return { kind: 'arc', c: s.c, x, y: V.cross(s.n, x), r: s.r, t0: 0, t1: s.sweep }; }
       return { kind: 'nurbs', degree: s.bs.deg, knots: s.bs.knots, cps: s.bs.poles.map((q) => V.toWorld(s.frame, q[0], q[1])), ...(s.bs.w ? { w: s.bs.w } : {}) };
     };
@@ -1695,7 +2400,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       for (let k = 0; k < list.length; k++) {
         const one = tube(list[k], radii, `${f.id}.${tag}${k}`);
         if (!acc) { acc = one; continue; }
-        try { const u = S.boolean(acc, one, 'union', { measure: false }); dispose(K, { engine: 'smlib', h: acc }); acc = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
+        try { const u = S.boolean(acc, one, 'union', SBOOL); dispose(K, { engine: 'smlib', h: acc }); acc = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
       }
       return acc;
     };
@@ -1704,7 +2409,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (inner) {
         solid = joined(segs, [R], 'p');
         const core = joined(inner, [bore], 'core');
-        try { const cut = S.boolean(solid, core, 'subtract', { measure: false }); dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
+        try { const cut = S.boolean(solid, core, 'subtract', SBOOL); dispose(K, { engine: 'smlib', h: solid }); solid = cut.solid; } finally { dispose(K, { engine: 'smlib', h: core }); }
       } else solid = joined(segs, wall > 0 ? [R, bore] : [R], 'p');
     } catch (e) {
       if (solid) dispose(K, { engine: 'smlib', h: solid });
@@ -1768,7 +2473,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         const made = S.feature('loft', null, { sections: moves.map((m) => curves.map(m)), degree: 3, name: j ? `${f.id}.h${j}` : f.id }, { measure: false });
         if (made.method !== 'exact') method = 'approximate';
         if (!j) { solid = made.solid; return; }
-        const cut = S.boolean(solid, made.solid, 'subtract', { measure: false });
+        const cut = S.boolean(solid, made.solid, 'subtract', SBOOL);
         dispose(K, { engine: 'smlib', h: made.solid }); dispose(K, { engine: 'smlib', h: solid });
         solid = cut.solid;
       });
@@ -1869,7 +2574,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   }
 
   /**
-   * Loft: through sketch sections (one closed loop each), on the smlib engine's skin. Ruled = straight between neighbours;
+   * Loft: through sketch sections (one closed loop each, or one outline with openings: MW.1771), on the smlib engine's skin. Ruled = straight between neighbours;
    * smooth = a spline through the sections (two sections are the same either way). Each loop is turned the same way round and
    * started at the corner nearest the first loop's start. Not built: a point or a face as a section. With guide curves or an end
    * condition (square, tangent) the faces are our own (loft-guided.js) and only the finished solid is handed to the engine.
@@ -1877,38 +2582,117 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   async function loftFeature(f) {
     if (f.sections.length < 2) fail(t('model.brep_design.loft_two_sections'));
     if (!OPS[f.op]) throw new Refuse('new_body');
-    const railed = !!(f.rails && f.rails.length), shaped = railed || !!(f.startCond || f.endCond);
+    const ring = f.closed === true;   // MW.1662: the last section joins the first; a ring has no ends, so their conditions rest
+    const railed = !!(f.rails && f.rails.length);
+    // MW.1775: sections the loft crosses square need our own faces
+    const through = f.sections.some((s) => s.through), shaped = railed || (!ring && (through || !!(f.startCond || f.endCond)));
+    if (through && f.ruled) fail(t('model.loft.through_ruled'));
+    if (ring) {
+      if (f.sections.length < 3) fail(loftWords('model.loft.closed_three'));
+      if (f.sections.some((s) => s.point)) fail(loftWords('model.loft.closed_point'));
+      if (f.centerline?.length) fail(loftWords('model.loft.closed_center'));
+    }
+    if (f.centerline?.length && (f.startCond?.kind === 'curvature' || f.endCond?.kind === 'curvature')) fail(loftWords('model.loft.curve_center'));
+    // a point closes the loft to a tip: only the first or the last section, and it sets its own end
+    let tip = null, order = f.sections.map((s, i) => [s, i]);
+    const at = order.filter(([s]) => s.point).map(([, i]) => i);
+    if (at.length) {
+      if (at.some((i) => i !== 0 && i !== f.sections.length - 1)) fail(t('model.brep_design.loft_point_end'));
+      if (at.length > 1) fail(t('model.loft.point_both'));
+      const first = at[0] === 0;
+      if (first ? f.startCond : f.endCond) fail(t('model.loft.point_end_cond'));
+      tip = { first, cond: (first ? f.endCond : f.startCond) || null };
+      order = order.filter(([s]) => !s.point);
+      if (first) order.reverse();   // built towards the point
+    }
     if (shaped && f.ruled) fail(t('model.loft.ruled_shaped'));
+    const centred = !!(f.centerline && f.centerline.length);   // MW.1519
+    if (centred && tip) fail(t('model.loft.center_point'));
+    if (centred && f.ruled) fail(t('model.loft.center_ruled'));
     if (railed && f.rails.some((x) => !x.sketch)) fail(t('model.loft.rail_sketch_only'));
-    const secs = f.sections.map((s, i) => {
-      if (s.point) throw new Refuse('loft_point');
+    let beside = null;   // MW.1716: the normal of the section before, so that a 3D loop's plane faces the same way
+    const secs = order.map(([s, i]) => {
       if (s.face) throw new Refuse('loft_face');
-      const { f: sf, sk, frame } = sketchOf(ctx, s.sketch), pc = profileCurves(sk);
+      const { f: sf, sk, frame, space } = sectionSource(f, s, beside), pc = profileCurves(sk);
+      beside = frame.n;
       const crossed = sectionMark(sk, frame, sf, i + 1);   // MW.920: before the loop checks, a figure eight is named for what it is
       if (crossed) failAt(t('model.loft.section_crosses', crossed.vars), crossed.at);
       if (pc.error) fail(t('model.brep_design.loft_section_error', { name: sf.name, why: pc.error }));
-      if (pc.loops.length !== 1) fail(t('model.brep_design.loft_loops', { name: sf.name, n: pc.loops.length }));
-      const l = pc.loops[0], c2 = l.poly.reduce((a, p) => [a[0] + p[0] / l.poly.length, a[1] + p[1] / l.poly.length], [0, 0]);
-      let ar = 0;
-      for (let i = 0; i < l.poly.length; i++) { const p = l.poly[i], q = l.poly[(i + 1) % l.poly.length]; ar += p[0] * q[1] - q[0] * p[1]; }
-      return { sf, sk, frame, segs: l.segs, ccw: ar > 0, centre: V.toWorld(frame, c2[0], c2[1]) };
+      const nest = nestLoops(pc.loops.map((l) => l.poly));   // MW.1771: the loop that holds the others is the outside
+      if (nest.code === 'apart') fail(t('model.brep_design.loft_loops', { name: sf.name, n: pc.loops.length }));
+      if (nest.code) fail(t('model.loft.open_' + nest.code, { name: sf.name }));   // i18n-keys: model.loft.open_island model.loft.open_cross
+      const of = (l) => {
+        const c2 = l.poly.reduce((a, p) => [a[0] + p[0] / l.poly.length, a[1] + p[1] / l.poly.length], [0, 0]);
+        let ar = 0;
+        for (let i = 0; i < l.poly.length; i++) { const p = l.poly[i], q = l.poly[(i + 1) % l.poly.length]; ar += p[0] * q[1] - q[0] * p[1]; }
+        // MW.1716: a closed spline has no corner of its own: its seam stands for one
+        const segs = space ? l.segs.map((g) => (g.type === 'spline' && g.closed ? closedSpline(g, g.bs.P) : g)) : l.segs;
+        return { sf, sk, frame, segs, space, ccw: ar > 0, centre: V.toWorld(frame, c2[0], c2[1]), drawn: segs, idx: i };   // MW.1770: matching points count on the loop as drawn
+      };
+      const out = of(pc.loops[nest.outer]);
+      out.through = s.through ? { n: frame.n, strength: s.throughStrength ?? 1 } : null;   // MW.1775
+      out.holes = nest.holes.map((h) => ({ ...of(pc.loops[h]), through: out.through, at: loopCentre(pc.loops[h].poly) }));
+      out.at = loopCentre(pc.loops[nest.outer].poly);
+      return out;
     });
-    // every loop runs counter-clockwise about the way from the first section to the last
-    let D = V.sub(secs[secs.length - 1].centre, secs[0].centre);
-    if (V.len(D) < 1e-9) D = secs[0].frame.n;
-    for (const s of secs) {
-      const want = V.dot(s.frame.n, D) > 0;
-      if (s.segs.length === 1 && s.segs[0].type === 'circle') { s.circleCcw = want; continue; }
-      if (s.ccw !== want) s.segs = reverseSegs(s.segs);
+    // MW.1771: every section has the same number of openings; each opening is lofted through its own loop of every section
+    const holed = secs.find((s) => s.holes.length);
+    let pairing = [];
+    if (holed) {
+      const other = secs.find((s) => s.holes.length !== holed.holes.length);
+      if (other) fail(t('model.loft.open_count', { name: other.sf.name, n: other.holes.length, first: holed.sf.name, m: holed.holes.length }));
+      if (tip) fail(t('model.loft.open_point'));
+      pairing = pairingFor(f.holes, secs.map((s) => ({ centre: s.at, holes: s.holes.map((h) => h.at) })));
     }
+    const openings = pairing.map((o) => secs.map((s, i) => s.holes[o[i]]));
+    if (tip) {
+      const near = secs[secs.length - 1];
+      if (near.space && near.segs.some((g) => g.type === 'spline')) fail(loft3Words('model.loft3.tip_spline'));
+      tip.p = [...ctx.pointOf(f.sections[tip.first ? 0 : f.sections.length - 1].point)];
+      const high = (p) => V.dot(V.sub(p, near.frame.o), near.frame.n), h = high(tip.p), eps = 1e-6 * Math.max(1, V.len(V.sub(tip.p, near.centre)));
+      // the view's mark (loft-mark.js): a ring about the point, in the outline's plane
+      const mark = { p: tip.p, x: near.frame.x, y: V.cross(near.frame.n, near.frame.x), r: Math.max(0.5, 0.06 * V.len(V.sub(tip.p, near.centre))), sketch: near.sf.id };
+      if (Math.abs(h) <= eps) failAt(t('model.loft.point_flat', { name: near.sf.name }), mark);
+      // the point on the same side as the section before it: the tip would fold back through the loft
+      const h2 = secs.length > 1 ? high(secs[secs.length - 2].centre) : 0;
+      if (Math.abs(h2) > eps && h2 * h > 0) failAt(t('model.loft.point_back', { name: near.sf.name }), mark);
+    }
+    // every loop runs counter-clockwise about the way from the first section to the last (or to the point)
+    let D = V.sub(tip ? tip.p : secs[secs.length - 1].centre, secs[0].centre);
+    if (V.len(D) < 1e-9) D = secs[0].frame.n;
+    for (const [i, s] of [secs, ...openings].flatMap((list) => [...list.entries()])) {
+      // round a ring each loop turns about the way the ring runs at its own place
+      const way = ring ? V.sub(secs[(i + 1) % secs.length].centre, secs[(i + secs.length - 1) % secs.length].centre) : D;
+      const want = V.dot(s.frame.n, way) > 0;
+      s.along = V.mul(s.frame.n, want ? 1 : -1);
+      if (s.segs.length === 1 && s.segs[0].type === 'circle') { s.circleCcw = want; continue; }
+      if (s.ccw !== want) s.segs = reverseSegs(s.segs).map((g) => (!s.space || g.type !== 'spline' ? g : g.closed ? closedSpline(g, g.bs.P.slice().reverse()) : { ...g, bs: SPL.reverse(g.bs) }));
+    }
+    const W = (s, p) => V.toWorld(s.frame, p[0], p[1]);
+    const open = openings.length ? (solid, namer) => cutOpenings(f, secs, openings, D, solid, namer) : (solid, namer) => ({ solid, namer });
+    if (ring) { await inSmlib(); return ringLoft(f, secs, open); }
+    if (centred) { await inSmlib(); return shapedLoft(f, secs, null, null, open); }
+    return plainLoft(f, secs, D, open, tip, shaped);
+  }
+
+  /** A loft without a ring or centerline: the section curves, then the tip, the guided builder or the engine's own skin.
+   *  `open` cuts the openings (MW.1771). */
+  async function plainLoft(f, secs, D, open, tip, shaped) {
     const W = (s, p) => V.toWorld(s.frame, p[0], p[1]);
     // the corner the other loops are matched to: the start of the first section that is not a circle. Beside such a section a circle is
     // handed over as one arc per side, cut level with that section's corners, else the sides twist against each other (FX.890)
     const isCircle = (s) => s.segs.length === 1 && s.segs[0].type === 'circle';
     const lead = secs.find((s) => !isCircle(s)), first = lead ? W(lead, lead.segs[0].a) : null;
-    const sections = secs.map((s, i) => {
+    // MW.1770: matching points say which point goes with which, in place of the start corner rule
+    let matched = null;
+    if (f.match?.length) { await inSmlib(); matched = matchSections(f, secs); matched.rings.forEach((r, i) => { secs[i].pts = sampleRing(K.N, r); }); }
+    const sections = matched ? matched.rings : secs.map((s, i) => {
       if (s.segs.length === 1 && s.segs[0].type === 'circle') {
-        const sg = s.segs[0], n = V.mul(s.frame.n, s.circleCcw ? 1 : -1), ref = lead ? V.sub(first, lead.centre) : secs[0].frame.x, x = V.norm(V.sub(ref, V.mul(n, V.dot(ref, n))));
+        const sg = s.segs[0], n = V.mul(s.frame.n, s.circleCcw ? 1 : -1), ref = lead ? V.sub(first, lead.centre) : secs[0].frame.x;
+        let flat = V.sub(ref, V.mul(n, V.dot(ref, n)));
+        // MW.1519: a plane that stands square to that direction: turn the direction with the plane instead (a zero direction builds nothing)
+        if (V.len(flat) < 1e-6 * V.len(ref)) { const from = secs[0].frame.n, m = V.dot(from, n) < 0 ? V.mul(from, -1) : from, axis = V.cross(m, n), c = V.dot(m, n); flat = V.add(V.add(V.mul(ref, c), V.cross(axis, ref)), V.mul(axis, V.dot(axis, ref) / (1 + c))); }
+        const x = V.norm(flat);
         const c = W(s, sg.c), y = V.cross(n, x);
         if (!lead || lead.segs.length < 2) return [{ kind: 'circle', c, x, y, r: sg.r }];
         // the corners' angles about their own centre, from the first corner; evenly spaced when they do not run one way round
@@ -1918,10 +2702,20 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         return cut.map((t0, k) => ({ kind: 'arc', c, x, y, r: sg.r, t0, t1: k + 1 < N ? cut[k + 1] : TAU }));
       }
       if (first && s !== lead) { let k = 0, bd = Infinity; s.segs.forEach((sg, j) => { const d = V.len(V.sub(W(s, sg.a), first)); if (d < bd) { bd = d; k = j; } }); s.segs = [...s.segs.slice(k), ...s.segs.slice(0, k)]; }
-      return curves3(s.segs, s.frame);
+      // MW.1716: the seam of a closed spline goes to the control point nearest the first section's start corner
+      if (first && s !== lead && s.space && s.segs.length === 1 && s.segs[0].type === 'spline') {
+        const g = s.segs[0], P = g.bs.P;
+        let best = null, bd = Infinity;
+        P.forEach((_, k) => { const c = closedSpline(g, [...P.slice(k), ...P.slice(0, k)]), d = V.len(V.sub(W(s, c.a), first)); if (d < bd) { bd = d; best = c; } });
+        s.segs = [best];
+      }
+      return sectionCurves3(s);
     });
     await inSmlib();
-    if (shaped) return shapedLoft(f, secs, sections, isCircle(secs[0]) && lead ? lead : secs[0]);
+    // the loop whose curves name the side faces; with matching points one side of it may give several faces
+    const named = matched ? { segs: matched.from.map((j) => secs[matched.lead].segs[j]) } : isCircle(secs[0]) && lead ? lead : secs[0];
+    if (tip) return tipLoft(f, secs, sections, named, tip, D);
+    if (shaped) return shapedLoft(f, secs, sections, named, open);
     const degree = f.ruled ? 1 : Math.min(3, sections.length - 1);
     // MW.920: two neighbors whose joining lines cross make a solid that cuts through itself: name the pair and the place
     const twist = () => {
@@ -1929,67 +2723,358 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (x) failAt(t('model.loft.sections_twist', x.vars), x.at);
     };
     // with two flat, level sections of equal sides (or ruled), the sides are straight lines: the test is exact, so it also catches a solid that was built
-    const straight = degree === 1 && secs.every((s) => Math.abs(V.dot(s.frame.n, secs[0].frame.n)) > 1 - 1e-9 && s.segs.length === secs[0].segs.length);
+    const straight = degree === 1 && secs.every((s) => Math.abs(V.dot(s.frame.n, secs[0].frame.n)) > 1 - 1e-9 && (matched || s.segs.length === secs[0].segs.length));
     if (straight) twist();
     let made;
     try { made = S.feature('loft', null, { sections, degree, name: f.id }, { measure: false }); }
     catch (e) { twist(); throw e; }
-    const ids = (isCircle(secs[0]) && lead ? lead : secs[0]).segs.map((sg) => sg.id);
+    const ids = named.segs.map((sg) => sg.id), used = new Set();
     let extra = 0;
-    const tools = [smlibTool(made.solid, f.op, (nm) => {
+    const cut = await open(made.solid, (nm) => {
       const rest = nm.startsWith(f.id + '.') ? nm.slice(f.id.length + 1) : nm, m = /^side:(\d+)$/.exec(rest);
       if (rest === 'start' || rest === 'end') return `${f.id}.${rest}`;
-      return m && ids[+m[1]] !== undefined ? `${f.id}.side:${ids[+m[1]]}` : `${f.id}.side:x${extra++}`;   // i18n-ignore: face names (identifiers)
-    })];
+      const id = m ? ids[+m[1]] : undefined;
+      if (id === undefined || used.has(id)) return `${f.id}.side:x${extra++}`;   // i18n-ignore: face names (identifiers)
+      used.add(id);
+      return `${f.id}.side:${id}`;
+    });
+    if (cut.raw) return { ...cut, method: made.method };
+    const tools = [smlibTool(cut.solid, f.op, cut.namer)];
     const counts = secs.map((s) => s.segs.length), differ = new Set(secs.filter((s) => !(lead && isCircle(s))).map((s) => s.segs.length)).size > 1, r = {};
-    if (made.method !== 'exact') notes.push({ feature: f.id, note: 'loft_spline' });
+    if (made.method !== 'exact' || cut.spline) notes.push({ feature: f.id, note: 'loft_spline' });
     ctx.tools.set(f.id, [{ op: f.op }]);
     try { await apply(f, r, tools); } catch (e) { twist(); throw e; }
-    const warning = differ ? t('model.krn.loft_sides_differ', { counts: counts.join(', ') }) : r.warning;
+    const warning = differ && !matched ? t('model.krn.loft_sides_differ', { counts: counts.join(', ') }) : r.warning;
     return warning ? { warning } : {};
   }
 
-  /** Loft with guide curves and / or end conditions: loft-guided.js makes the faces, the engine takes the finished solid. */
-  async function shapedLoft(f, secs, sections, ids0) {
+  /** MW.1770: the loops turned and cut by the loft's matching points (loft-match.js); `rings` = the loops as built. */
+  function matchSections(f, secs, rings = secs.map((s) => sectionCurves3(s, s.circleCcw))) {
+    const drawn = secs.map((s) => sectionCurves3({ ...s, segs: s.drawn }, true));
+    try { return matchLoops(K.N, { rings, drawn, lines: f.match, at: secs.map((s) => s.idx), names: secs.map((s) => s.sf.name) }); }
+    catch (e) {
+      if (e instanceof MatchRefuse) fail(t('model.loft.match_' + e.code, e.vars));   // i18n-keys: model.loft.match_lost model.loft.match_shared model.loft.match_order model.loft.match_counts
+      throw e;
+    }
+  }
+
+  /**
+   * MW.1771: each opening is a loft of its own through one hole of every section — the same kind (ruled or smooth, closed, along
+   * the centerline; guides and end conditions shape the outside only) — cut out of the outer loft. Its faces are named `.h<j>`
+   * until the whole is named. What is left must be the outer volume less the openings': anything else means an opening runs into
+   * the outside wall or into another opening.
+   */
+  async function cutOpenings(f, secs, openings, D, outer, outerName) {
+    const raw = (solid, namer) => ({ raw: true, solid, namer }), made = [], names = [];
+    const volume = (h) => Math.abs(S.measure(h).volume);
+    let solid = outer, spline = false;
+    try {
+      let whole = volume(outer), taken = 0;
+      for (const [k, list] of openings.entries()) {
+        const id = `${f.id}.h${k + 1}`, g = { ...f, id, rails: undefined, startCond: undefined, endCond: undefined, match: undefined };   // matching points and guides are the outline's
+        const hole = g.closed ? await ringLoft(g, list, raw) : g.centerline?.length ? await shapedLoft(g, list, null, null, raw, secs) : await plainLoft(g, list, D, raw, null, list.some((s) => s.through));
+        made.push(hole.solid);
+        if (hole.method && hole.method !== 'exact') spline = true;
+        names.push({ id, name: hole.namer });
+        taken += volume(hole.solid);
+        const next = S.boolean(solid, hole.solid, 'subtract', { measure: false }).solid;
+        if (solid !== outer) dispose(K, { engine: 'smlib', h: solid });
+        solid = next;
+      }
+      const left = volume(solid), shells = shellsOf({ engine: 'smlib', h: solid });
+      if (Math.abs(left - (whole - taken)) > Math.max(2e-3 * taken, 1e-6 * whole) || shells !== (f.closed ? 1 + openings.length : 1)) fail(t('model.loft.open_wall'));
+    } catch (e) {
+      if (solid !== outer) dispose(K, { engine: 'smlib', h: solid });
+      dispose(K, { engine: 'smlib', h: outer });
+      if (e instanceof FeatureError || e instanceof Refuse || e instanceof Fallback) throw e;
+      fail(t('model.loft.open_wall'));
+    } finally { for (const h of made) dispose(K, { engine: 'smlib', h }); }
+    dispose(K, { engine: 'smlib', h: outer });
+    return {
+      solid, spline,
+      namer: (nm) => {
+        const o = names.find((x) => nm.startsWith(x.id + '.'));
+        if (!o) return outerName(nm);
+        const named = o.name(nm);   // the hole's own curve names the face; a face without one keeps the opening's number
+        return named.startsWith(`${o.id}.side:x`) ? named : named.replace(o.id + '.', f.id + '.');
+      },
+    };
+  }
+
+  /** MW.1716: the guide curves in a 3D sketch: the listed ones, else all that are no section and no centerline of this loft. */
+  function rails3(f, g, item) {
+    const sk3 = ctx.results.get(g.id)?.sketch3d || g.sketch3d;
+    const taken = new Set();
+    for (const s of f.sections) if (s.sketch === g.id) for (const id of sectionOf3(sk3, s.entities || null).ids || []) taken.add(id);
+    for (const c of f.centerline || []) if (c.sketch === g.id) for (const id of c.entities || []) taken.add(id);
+    if (item.entities?.some((id) => taken.has(id))) fail(loft3Words('model.loft3.overlap', { name: g.name }));
+    const ids = item.entities || pathSegments(sk3).map((c) => c.id).filter((id) => !taken.has(id));
+    const r = chains3(sk3, ids);
+    if (r.refusal) fail(loft3Words('model.loft3.' + r.refusal.code, { name: g.name, ...r.refusal.vars }));
+    return r.chains.map((c) => samplerCurve(c.f, { closed: c.closed, breaks: c.breaks, seamBreak: c.closed, label: g.name }));
+  }
+
+  /** MW.1716: the plane sketch and frame of a section: a drawn sketch's own, or those of a flat loop of a 3D sketch. */
+  function sectionSource(f, s, toward) {
+    const g = ctx.part.features.find((x) => x.id === s.sketch);
+    if (g?.type !== 'sketch3d') return sketchOf(ctx, s.sketch);
+    const sk3 = ctx.results.get(g.id)?.sketch3d || g.sketch3d;
+    const r = sectionOf3(sk3, s.entities || null, { toward });
+    if (r.refusal) fail(loft3Words('model.loft3.' + r.refusal.code, { name: g.name, ...r.refusal.vars }));
+    // one curve cannot be both a section and the centerline
+    const used = new Set(r.ids);
+    for (const item of f.centerline || []) {
+      if (item.sketch !== g.id) continue;
+      const taken = item.entities || pathSegments(sk3).map((c) => c.id);
+      if (taken.some((id) => used.has(id))) fail(loft3Words('model.loft3.overlap', { name: g.name }));
+    }
+    return { f: g, sk: r.sk, frame: r.frame, space: true };
+  }
+
+  /** A loft's guide curves: one per chain of every ticked sketch, named by sketch (and curve, when a sketch holds several). */
+  function guideCurves(f, apex = null) {
     const guides = [];
     for (const rail of f.rails || []) {
-      const { f: gf, sk, frame } = sketchOf(ctx, rail.sketch);
-      let found;
-      try { found = sketchCurves(sk, frame, { entities: rail.entities || null, label: gf.name }); }
-      catch (e) { if (e instanceof GordonError) fail(e.message); throw e; }
-      found.forEach((c, i) => guides.push({ name: found.length > 1 ? t('model.loft.rail_numbered', { name: gf.name, n: i + 1 }) : gf.name, f: c.f, breaks: c.breaks }));
+      let gf, found;
+      const g3 = ctx.part.features.find((x) => x.id === rail.sketch);
+      if (g3?.type === 'sketch3d') { gf = g3; found = rails3(f, g3, rail); }   // MW.1716
+      else {
+        const drawn = sketchOf(ctx, rail.sketch);
+        gf = drawn.f;
+        try { found = sketchCurves(drawn.sk, drawn.frame, { entities: rail.entities || null, label: gf.name }); }
+        catch (e) { if (e instanceof GordonError) fail(e.message); throw e; }
+      }
+      // into a point, a chain that runs through it is two guides
+      const list = apex ? splitAtPoint(found, apex) : found;
+      list.forEach((c, i) => guides.push({ name: list.length > 1 ? t('model.loft.rail_numbered', { name: gf.name, n: i + 1 }) : gf.name, f: c.f, breaks: c.breaks }));
     }
-    const names = secs.map((s) => s.sf.name);
-    const faces = [f.startCond, f.endCond].some((c) => c && c.kind === 'tangent') ? neighborFaces() : null;
-    const condition = (c, k) => {
-      if (!c) return null;
-      const across = secs[k].frame.n;
-      const dir = c.kind === 'square' ? () => across : (point, along) => tangentAway(faces, point, along, across, names[k]);
-      return { kind: c.kind, strength: c.strength ?? 1, dir };
+    return guides;
+  }
+
+  const throughOf = (secs) => (secs.some((s) => s.through) ? secs.map((s) => s.through) : null);   // MW.1775
+
+  /** A loft ending in a point (loft-tip.js): `secs` and `sections` run towards the point. */
+  async function tipLoft(f, secs, sections, ids0, tip, D) {
+    const near = secs[secs.length - 1], nearRing = sections[sections.length - 1];
+    const twist = () => { const x = secs.length > 1 && twistMark(secs, D); if (x) failAt(t('model.loft.sections_twist', x.vars), x.at); };
+    /** The edge of the neighboring outline a point lies on. */
+    const segmentOf = (p) => {
+      let best = 0, bd = Infinity;
+      nearRing.forEach((g, i) => {
+        let d;
+        if (g.kind === 'line') { const ab = V.sub(g.b, g.a), u = Math.min(1, Math.max(0, V.dot(V.sub(p, g.a), ab) / V.dot(ab, ab))); d = V.len(V.sub(p, V.add(g.a, V.mul(ab, u)))); }
+        else {
+          let a = Math.atan2(V.dot(V.sub(p, g.c), g.y), V.dot(V.sub(p, g.c), g.x));
+          if (g.kind === 'arc') while (a < g.t0 - 1e-6) a += TAU;
+          d = g.kind === 'arc' && a > g.t1 + 1e-6 ? Infinity : V.len(V.sub(p, V.add(g.c, V.add(V.mul(g.x, g.r * Math.cos(a)), V.mul(g.y, g.r * Math.sin(a))))));
+        }
+        if (d < bd) { bd = d; best = i; }
+      });
+      return best;
     };
-    let made;
+    let solid, spline = false, guided = null, pieces = null, ends = null;
+    const guides = guideCurves(f, tip.p);
     try {
-      const out = loftGuided(K.N, { sections, guides, start: condition(f.startCond, 0), end: condition(f.endCond, secs.length - 1), names, name: f.id });
-      made = { ...out, solid: S.importSolid({ format: 'krn-solid', v: 1, name: f.id, 'krn.smlib': { v: 1, ...out.topo } }, { measure: false }).solid };
+      let topo;
+      if (guides.length) {
+        // MW.1518: guide curves through every outline to the point; the start end keeps free, square or tangent
+        twist();
+        let start = null;
+        if (tip.cond) {
+          start = endCondition(tip.cond, secs[0]);
+        }
+        const out = tipGuided(K.N, sections, tip.p, guides, { name: f.id, start, names: secs.map((s) => s.sf.name), section: secs[0].sf.name, through: throughOf(secs) });
+        topo = out.topo; pieces = out.pieces; guided = { dev: out.dev, guides: guides.length }; ends = out.ends || null;
+        spline = true;
+      } else if (secs.length === 1 && !tip.cond && !secs[0].through) topo = tipOnRing(K.N, nearRing, tip.p, { name: f.id, section: near.sf.name });
+      else if (f.ruled && !tip.cond) {
+        // straight sides: the other sections as the engine lofts them, its end face replaced by the tip
+        twist();
+        const rest = S.feature('loft', null, { sections, degree: 1, name: f.id }, { measure: false });
+        try { topo = tipOnSolid(K.N, S.exportSolid(rest.solid, { as: ['krn.smlib'] })['krn.smlib'], `${f.id}.end`, tip.p, { name: f.id, segmentOf }); }
+        finally { dispose(K, { engine: 'smlib', h: rest.solid }); }
+        spline = rest.method !== 'exact';
+      } else {
+        twist();
+        let start = null;
+        if (tip.cond) {
+          start = endCondition(tip.cond, secs[0]);
+        }
+        topo = tipSkin(K.N, sections, tip.p, { name: f.id, start, section: secs[0].sf.name, through: throughOf(secs), names: secs.map((s) => s.sf.name) });
+        spline = true;
+      }
+      ends = topo.ends || ends;
+      solid = S.importSolid({ format: 'krn-solid', v: 1, name: f.id, 'krn.smlib': { v: 1, vertices: topo.vertices, edges: topo.edges, faces: topo.faces } }, { measure: false }).solid;
     } catch (e) {
-      if (e instanceof LoftRefuse) fail(t(LOFT_WHY[e.code] || 'model.loft.shaped_failed', e.vars));
+      if (e instanceof LoftRefuse && e.code === 'corner' && f.match?.length) fail(t('model.loft.match_guide', e.vars));
+      if (e instanceof LoftRefuse) fail(loftWords(LOFT_WHY[e.code] || 'model.loft.point_failed', e.vars));
+      if (e instanceof TipRefuse && e.code === 'sides') fail(t(guides.length ? 'model.loft.shaped_sides' : 'model.loft.point_sides', e.vars));
       if (e instanceof FeatureError || e instanceof Refuse || e instanceof Fallback) throw e;
-      fail(t('model.loft.shaped_failed'));
+      twist();
+      fail(t('model.loft.point_failed'));
     }
     const ids = ids0.segs.map((sg) => sg.id), used = new Set();
     let extra = 0;
-    const tools = [smlibTool(made.solid, f.op, (nm) => {
+    const tools = [smlibTool(solid, f.op, (nm) => {
       const rest = nm.startsWith(f.id + '.') ? nm.slice(f.id.length + 1) : nm, m = /^side:(\d+)$/.exec(rest);
-      if (rest === 'start' || rest === 'end') return `${f.id}.${rest}`;
-      const id = m ? ids[made.pieces[+m[1]]] : undefined;
+      // the cap stands where the outline is: at the start of the loft, or at its end when the point comes first
+      if (rest === 'start' || rest === 'end') return `${f.id}.${tip.first ? 'end' : 'start'}`;
+      const id = m ? ids[pieces ? pieces[+m[1]] : +m[1]] : undefined;
       if (id === undefined || used.has(id)) return `${f.id}.side:x${extra++}`;   // i18n-ignore: face names (identifiers)
       used.add(id);
       return `${f.id}.side:${id}`;
     })];
+    if (spline) notes.push({ feature: f.id, note: 'loft_spline' });
     const r = {};
     ctx.tools.set(f.id, [{ op: f.op }]);
     await apply(f, r, tools);
-    return { ...(r.warning ? { warning: r.warning } : {}), ...(guides.length ? { gordon: { dev: made.dev, guides: guides.length } } : {}) };
+    return { ...(r.warning ? { warning: r.warning } : {}), ...(guided ? { gordon: guided } : {}), ...(ends ? { loftEnds: ends } : {}) };
+  }
+
+  /** Loft with guide curves and / or end conditions: loft-guided.js makes the faces, the engine takes the finished solid. */
+  /** A loft's centerline (MW.1519, loft-center.js): the sections made ready and the side faces built along the chain. */
+  function centered(f, secs, names, start, end, about = null) {
+    const { pieces, closed } = sweepPieces({ path: f.centerline, name: f.name });
+    const rings = secs.map((s) => sectionCurves3(s, s.circleCcw));
+    const planes = secs.map((s) => ({ o: s.frame.o, n: s.frame.n, name: s.sf.name }));
+    const match = f.match?.length ? (loops) => matchSections(f, secs, loops) : null;   // MW.1770
+    try { return centerLoft(K.N, { pieces, closed, rings, planes, start, end, match, standing: about && about.map((s) => sectionCurves3(s, s.circleCcw)), through: throughOf(secs) }); } catch (e) {
+      if (e instanceof Refuse || e instanceof FeatureError || e instanceof Fallback) throw e;
+      if (e instanceof CenterRefuse && e.code === 'sides') fail(t('model.loft.shaped_sides', e.vars));
+      if (e instanceof CenterRefuse) {
+        const words = t('model.loft.center_' + e.code, e.vars);   // i18n-keys: model.loft.center_corner model.loft.center_closed model.loft.center_miss model.loft.center_order model.loft.center_tight
+        if (!e.at) fail(words);
+        failAt(words, { p: e.at, x: [1, 0, 0], y: [0, 0, 1], r: Math.max(1, 0.03 * Math.max(...pieces.map((p) => SF.walker(p).len))), sketch: secs[0].sf.id });
+      }
+      throw e;
+    }
+  }
+
+  /** How the loft leaves a section, as loft-guided.js takes it. Curvature also reads how the faces beside it bend (MW.1662). */
+  function endCondition(c, sec) {
+    if (!c) return null;
+    const across = sec.frame.n, name = sec.sf.name;
+    if (c.kind === 'square') return { kind: c.kind, strength: c.strength ?? 1, dir: () => across };
+    const faces = neighborFaces();
+    const cond = { kind: c.kind, strength: c.strength ?? 1, dir: (point, along) => tangentAway(faces, point, along, across, name) };
+    if (c.kind === 'curvature') {
+      cond.face = (point) => curvedAway(faces, point, across, name);
+      cond.bend = (point, along, d1) => bendAway(cond.face(point), d1, along, name);
+    }
+    return cond;
+  }
+
+  /** MW.1662: a closed loft. The start corner of every section follows the one before it round the ring; what is left over when
+   *  it comes round (sections not in one plane-turn) is shared out evenly. */
+  async function ringLoft(f, secs, open) {
+    const n = secs.length, W = (s, p) => V.toWorld(s.frame, p[0], p[1]);
+    const isCircle = (s) => s.segs.length === 1 && s.segs[0].type === 'circle';
+    const guides = guideCurves(f);
+    if (f.ruled && guides.length) fail(t('model.loft.ruled_shaped'));
+    const turn = (v, a, b) => { const axis = V.cross(a, b), c = V.dot(a, b); return 1 + c < 1e-9 ? v : V.add(V.add(V.mul(v, c), V.cross(axis, v)), V.mul(axis, V.dot(axis, v) / (1 + c))); };
+    const flat = (v, nn) => V.sub(v, V.mul(nn, V.dot(v, nn)));
+    const L = Math.max(0, secs.findIndex((s) => !isCircle(s))), lead = isCircle(secs[L]) ? null : secs[L];
+    const order = Array.from({ length: n }, (_, j) => (L + j) % n);
+    const matched = f.match?.length ? matchSections(f, secs) : null;   // MW.1770
+    let r = V.norm(flat(lead ? V.sub(W(lead, lead.segs[0].a), lead.centre) : secs[L].frame.x, secs[L].along));
+    const refs = [r];
+    for (let j = 1; j <= n; j++) { r = V.norm(flat(turn(r, secs[order[j - 1]].along, secs[order[j % n]].along), secs[order[j % n]].along)); refs.push(r); }
+    const over = Math.atan2(V.dot(V.cross(refs[n], refs[0]), secs[L].along), V.dot(refs[n], refs[0]));
+    const sections = new Array(n);
+    let cut = null;
+    if (matched) matched.rings.forEach((ring, i) => { sections[i] = ring; });
+    else order.forEach((i, j) => {
+      const s = secs[i], nn = s.along, a = (over * j) / n;
+      const x = V.norm(V.add(V.mul(refs[j], Math.cos(a)), V.mul(V.cross(nn, refs[j]), Math.sin(a)))), y = V.cross(nn, x);
+      if (isCircle(s)) {
+        const sg = s.segs[0], c = W(s, sg.c);
+        if (!cut) sections[i] = [{ kind: 'circle', c, x, y, r: sg.r }];
+        else sections[i] = cut.map((t0, k) => ({ kind: 'arc', c, x, y, r: sg.r, t0, t1: k + 1 < cut.length ? cut[k + 1] : TAU }));
+        return;
+      }
+      let k = 0, best = -Infinity;
+      s.segs.forEach((sg, q) => { const d = V.dot(V.norm(V.sub(W(s, sg.a), s.centre)), x); if (d > best + 1e-9) { best = d; k = q; } });
+      s.segs = [...s.segs.slice(k), ...s.segs.slice(0, k)];
+      sections[i] = sectionCurves3(s);
+      if (i === L && s.segs.length > 1) {   // circles beside an outline with corners are cut level with them
+        const N = s.segs.length, at = s.segs.map((l) => { const d = V.sub(W(s, l.a), s.centre); return (Math.atan2(V.dot(d, y), V.dot(d, x)) + TAU) % TAU; });
+        at[0] = 0;
+        cut = at.every((v, q) => !q || v > at[q - 1] + 1e-6) ? at : at.map((_, q) => (TAU * q) / N);
+      }
+    });
+    // two neighbors whose joining lines cross make a solid that cuts through itself (MW.920), the last and the first too
+    const points = (ring) => piecesOf(K.N, ring).flatMap((c) => { const [a, b] = K.N.curve.domain(c); return Array.from({ length: 16 }, (_, q) => K.N.curve.point(c, a + ((b - a) * q) / 16)); });
+    const pts = sections.map(points);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (pts[i].length !== pts[j].length) continue;   // loft-guided.js refuses sides that differ
+      const hit = twistCrossing(pts[i], pts[j], V.sub(secs[j].centre, secs[i].centre));
+      if (hit) failAt(t('model.loft.sections_twist', { a: i + 1, b: j + 1, first: secs[i].sf.name, second: secs[j].sf.name }), { p: hit, x: secs[i].frame.x, y: V.cross(secs[i].frame.n, secs[i].frame.x), r: Math.max(0.5, 0.06 * V.len(V.sub(pts[i][0], secs[i].centre))), sketch: secs[i].sf.id });
+    }
+    const names = secs.map((s) => s.sf.name);
+    let made;
+    try {
+      const out = loftGuided(K.N, { sections, guides, names, name: f.id, closed: true, ruled: f.ruled === true, through: throughOf(secs) });
+      made = { ...out, solid: S.importSolid({ format: 'krn-solid', v: 1, name: f.id, 'krn.smlib': { v: 1, ...out.topo } }, { measure: false }).solid };
+    } catch (e) {
+      if (e instanceof LoftRefuse && e.code === 'corner' && matched) fail(t('model.loft.match_guide', e.vars));
+      if (e instanceof LoftRefuse) fail(loftWords(LOFT_WHY[e.code] || 'model.loft.closed_failed', e.vars));
+      if (e instanceof FeatureError || e instanceof Refuse || e instanceof Fallback) throw e;
+      fail(t('model.loft.closed_failed'));
+    }
+    const ids = (matched ? matched.from.map((j) => secs[matched.lead].segs[j]) : secs[L].segs).map((sg) => sg.id), used = new Set();
+    let extra = 0;
+    const done = await open(made.solid, (nm) => {
+      const rest = nm.startsWith(f.id + '.') ? nm.slice(f.id.length + 1) : nm, m = /^side:(\d+)$/.exec(rest);
+      const id = m ? ids[made.pieces[+m[1]]] : undefined;
+      if (id === undefined || used.has(id)) return `${f.id}.side:x${extra++}`;   // i18n-ignore: face names (identifiers)
+      used.add(id);
+      return `${f.id}.side:${id}`;
+    });
+    if (done.raw) return done;
+    const tools = [smlibTool(done.solid, f.op, done.namer)];
+    const res = {};
+    ctx.tools.set(f.id, [{ op: f.op }]);
+    await apply(f, res, tools);
+    return { ...(res.warning ? { warning: res.warning } : {}), ...(guides.length ? { gordon: { dev: made.dev, guides: guides.length } } : {}), ...(made.cross ? { through: made.cross } : {}) };
+  }
+
+  async function shapedLoft(f, secs, sections, ids0, open, about = null) {
+    const guides = guideCurves(f);
+    const names = secs.map((s) => s.sf.name);
+    let made, center = null;
+    const start = endCondition(f.startCond, secs[0]), end = endCondition(f.endCond, secs[secs.length - 1]);
+    try {
+      if (f.centerline && f.centerline.length) { center = centered(f, secs, names, start, end, about); sections = center.sections; ids0 = secs[center.lead]; }
+      const out = loftGuided(K.N, { sections, guides, start, end, names, name: f.id, along: center ? center.along : null, through: throughOf(secs) });
+      made = { ...out, solid: S.importSolid({ format: 'krn-solid', v: 1, name: f.id, 'krn.smlib': { v: 1, ...out.topo } }, { measure: false }).solid };
+    } catch (e) {
+      if (e instanceof LoftRefuse && e.code === 'corner' && f.match?.length) fail(t('model.loft.match_guide', e.vars));
+      if (e instanceof LoftRefuse) fail(loftWords(LOFT_WHY[e.code] || 'model.loft.shaped_failed', e.vars));
+      if (e instanceof FeatureError || e instanceof Refuse || e instanceof Fallback) throw e;
+      // MW.1775: the engine will not take a skin that cuts through itself
+      const marked = secs.find((s) => s.through);
+      if (marked) fail(t('model.loft.through_fold', { section: marked.sf.name }));
+      fail(t('model.loft.shaped_failed'));
+    }
+    const ids = ids0.segs.map((sg) => sg.id), used = new Set();
+    let extra = 0;
+    const cut = await open(made.solid, (nm) => {
+      const rest = nm.startsWith(f.id + '.') ? nm.slice(f.id.length + 1) : nm, m = /^side:(\d+)$/.exec(rest);
+      if (rest === 'start' || rest === 'end') return `${f.id}.${rest}`;
+      const id = m ? ids[center && center.from ? center.from[made.pieces[+m[1]]] : made.pieces[+m[1]]] : undefined;
+      if (id === undefined || used.has(id)) return `${f.id}.side:x${extra++}`;   // i18n-ignore: face names (identifiers)
+      used.add(id);
+      return `${f.id}.side:${id}`;
+    });
+    if (cut.raw) return cut;
+    const tools = [smlibTool(cut.solid, f.op, cut.namer)];
+    const r = {};
+    ctx.tools.set(f.id, [{ op: f.op }]);
+    await apply(f, r, tools);
+    // MW.1519: the card draws the loops put along the centerline faintly while the centerline is picked
+    const shown = center ? { loft: { copies: center.stations.length - secs.length, loops: center.stations.map((s) => center.loops.loopAt(s, 12).map((p) => p.map((v) => +v.toFixed(3)))) } } : {};
+    return { ...(r.warning ? { warning: r.warning } : {}), ...(guides.length ? { gordon: { dev: made.dev, guides: guides.length } } : {}), ...(made.ends && Object.keys(made.ends).length ? { loftEnds: made.ends } : {}), ...(made.cross ? { through: made.cross } : {}), ...shown };
   }
   /** The exact topology of every body as it stands (a tangent end reads the faces beside the section). */
   function neighborFaces() {
@@ -2125,22 +3210,29 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     return [-sg * w[1] / l, sg * w[0] / l];
   }
   /** MW.714: the body holds a free-form face (a spline or ellipse wall, a sweep): it cannot be handed back to the nurbs engine. */
-  const freeBody = () => !!body && body.engine === 'smlib' && S.topology(body.h).faces.some((x) => x.s.kind === 'nurbs');
+  let stockH = [];   // MW.1602: the bodies in the smlib engine while curveWalls cuts (the same order as stock())
   /**
    * 0.15 MW.714: a wall whose sides are free curves. The closed `profile` is extruded `height` along `dir` in the smlib engine,
    * the body is cut from it, the shells `keep(tp)` passes are offered to `pick` ([{ tp, h }] → the ones kept; `all`: every
    * shell's topology) and each comes back as a tool to
    * add. A shell that runs out of the part is never read back (the engine may not take such a piece): faces renamed by `name(i)`. `along`: points on the curved sides, so the tool's box holds their bulge.
    */
-  async function curveWalls({ profile, dir, height, tag, empty, keep, pick, name, along }) {
-    await inSmlib();
+  async function curveWalls({ profile, dir, height, tag, empty, keep, pick, name, along, clip = null, solid = null }) {
+    if (body) await inSmlib(); else if (!S) S = await K.smlib();
     const made = [], shells = [];
+    stockH = [];
     try {
-      const slab = S.feature('extrude', null, { profile, direction: dir, distance: height, name: tag }, { measure: false }).solid;
+      if (body) stockH.push(body.h);
+      else for (const e of stock()) { const c = await smlibCopy(e); if (c.made) made.push(c.h); stockH.push(c.h); }
+      let slab = solid ? solid() : S.feature('extrude', null, { profile, direction: dir, distance: height, name: tag }, { measure: false }).solid;   // solid: MW.1478, a drafted web's ruled strip
       made.push(slab);
+      if (clip) {   // a drafted rib: the slab is what the region shares with the wedge
+        const w = topoToSmlibRaw(clip, 'wedge'); made.push(w);
+        slab = S.boolean(slab, w, 'intersect', SBOOL).solid; made.push(slab);
+      }
       let diff;
-      try { diff = S.boolean(slab, body.h, 'subtract', { measure: false }).solid; } catch (e) { if (emptyBool(e)) fail(empty()); throw e; }
-      made.push(diff);
+      diff = slab;
+      for (const h of stockH) { try { diff = S.boolean(diff, h, 'subtract', SBOOL).solid; } catch (e) { if (emptyBool(e)) fail(empty()); throw e; } made.push(diff); }
       const all = shellTopos(S.topology(diff));
       for (const tp of all.filter(keep)) { const h = topoToSmlibRaw(tp, 'piece'); made.push(h); shells.push({ tp, h }); }
       let i = 0;
@@ -2157,9 +3249,71 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * sketch plane, is the slab. The slab less the body falls into shells; the rib is the one beside the chain (a probe point inside it).
    * A shell that reaches the slab's far side is open and refused. Faces `<id>.rib:<n>` (brep-rib.js: the same rule, built on the engine).
    */
+  // MW.1602: what a rib or a web is fitted to: the one body, or in a part of several bodies all of them
+  const stock = () => (body ? [{ b: body, box }] : bodies.filter((e) => e.b));
+  const freeStock = () => stock().some((e) => e.b.engine === 'smlib' && S.topology(e.b.h).faces.some((x) => x.s.kind === 'nurbs'));
+  /** The middle of the stock (volume-weighted over several bodies), or null. */
+  function stockCentroid() {
+    if (body) return engOf(body).measure(body.h).centroid;
+    let sum = 0;
+    const c = [0, 0, 0];
+    for (const e of stock()) { const m = engOf(e.b).measure(e.b.h); if (!m.centroid) return null; const v = Math.abs(m.volume) || 0; sum += v; for (let k = 0; k < 3; k++) c[k] += v * m.centroid[k]; }
+    return sum > 0 ? c.map((x) => x / sum) : null;
+  }
+  /** `slab` (nurbs) less every body of the stock. → the last Boolean's result; `empty()` words a slab with nothing left. The caller frees result.solid. */
+  async function cutByStock(slab, empty) {
+    let cur = slab, out = null;
+    for (const e of stock()) {
+      const A = await inNurbs(e);
+      try { out = E.boolean(cur, A.h, 'subtract', { require: 'exact', display: false }); }
+      catch (x) { if (emptyBool(x)) fail(empty()); throw x; }
+      finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); if (cur !== slab) dispose(K, { engine: 'nurbs', h: cur }); }
+      cur = out.solid;
+    }
+    return out;
+  }
+  /** A body as a solid of the smlib engine: { h, made } (made: a handle to free). The body itself is left as it is. */
+  async function smlibCopy(e) {
+    if (e.b.engine === 'smlib') return { h: e.b.h, made: false };
+    if (!S) S = await K.smlib();
+    const r = await K.reg.transfer(e.b.h, 'smlib', { prefer: ['krn.nurbs'] });
+    if (r.via !== 'krn.nurbs') { dispose(K, { engine: 'smlib', h: r.solid }); throw new Refuse('handover', { via: r.via }); }
+    return { h: r.solid, made: true };
+  }
+  /** Does the wall `tl` overlap this body or meet it on a face? (Their union then has fewer shells than the two apart.) */
+  async function wallMeets(e, tl) {
+    const bx = tl.topo ? tl.topo.box : tl.box, eps = 1e-6 * Math.max(1, V.len(V.sub(bx.max, bx.min)));
+    if (boxesApart(e.box, bx, eps)) return false;
+    let tool, A, out;
+    try {
+      if (tl.topo) {
+        tool = { engine: e.b.engine, h: e.b.engine === 'smlib' ? topoToSmlib(tl.topo) : topoToNurbs(tl.topo) };
+        const apart = shellsOf(e.b) + topoShells(tl.topo);
+        out = e.b.engine === 'smlib' ? S.boolean(e.b.h, tool.h, 'union', SBOOL) : E.boolean(e.b.h, tool.h, 'union', { require: 'exact', display: false });
+        return shellsOf({ engine: e.b.engine, h: out.solid }) < apart;
+      }
+      A = await smlibCopy(e);
+      const apart = shellsOf({ engine: 'smlib', h: A.h }) + shellsOf({ engine: 'smlib', h: tl.h });
+      out = S.boolean(A.h, tl.h, 'union', SBOOL);
+      return shellsOf({ engine: 'smlib', h: out.solid }) < apart;
+    } finally {
+      if (out) dispose(K, { engine: tl.topo ? e.b.engine : 'smlib', h: out.solid });
+      if (tool) drop(tool);
+      if (A?.made) dispose(K, { engine: 'smlib', h: A.h });
+    }
+  }
+  /** Join on, in a part of several bodies: each wall joins the one body it meets; a wall that meets two or more is refused. */
+  async function joinWall(f, r, tl) {
+    const met = [];
+    for (const e of bodies.slice()) if (!BD.isWeldBody(part, e.id) && await wallMeets(e, tl)) met.push(e);
+    if (met.length > 1) fail(ribWords('rib.err.join_many'));
+    if (!met.length) fail(t(f.type === 'web' ? 'model.bodies.web.open' : 'rib.err.inside'));
+    focus(bodies.indexOf(met[0]));
+    await applySingle(f, r, [tl]);
+    unfocus();
+  }
   BODY.rib = async (f) => {
-    if (bodies.length > 1) throw new Refuse('rib_bodies');
-    if (!body) fail(t('rib.err.no_body'));
+    if (!bodies.length) fail(t('rib.err.no_body'));
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const ents = sk.entities.filter((e) => !e.construction && e.type !== 'point');
     if (ents.some((e) => e.type === 'conic')) fail(t('rib.err.conic'));
@@ -2181,14 +3335,13 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       for (const x of cch) for (const q of x.k === 'l' ? [false, true] : [false, true, 'mid']) { const tg = ribTangent(x, q); if (tg[0] * chord[0] + tg[1] * chord[1] < 0.02) fail(t('rib.err.crosses')); }
       for (const x of cch) if (x.k === 's') { const q = chainPoints([x]); for (let i = 1; i < q.length; i++) if ((q[i][0] - q[i - 1][0]) * chord[0] + (q[i][1] - q[i - 1][1]) * chord[1] < -1e-9) fail(t('rib.err.crosses')); }
     }
-    const cmw = engOf(body).measure(body.h).centroid;
+    const cmw = stockCentroid();
     if (!cmw) throw new Refuse('rib_centroid');
     const cm = V.toPlane(frame, cmw), left = [-chord[1], chord[0]], mid0 = [(pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2];
     const toward = (cm[0] - mid0[0]) * left[0] + (cm[1] - mid0[1]) * left[1] >= 0 ? 1 : -1, side = toward * (f.flip ? -1 : 1), D = [left[0] * side, left[1] * side];
     const ext = [[pts[0][0] - d0[0] * Eext, pts[0][1] - d0[1] * Eext], ...pts.slice(1, -1), [pts[n - 1][0] + d1[0] * Eext, pts[n - 1][1] + d1[1] * Eext]];
     const far = ext.map((p) => [p[0] + D[0] * Eext, p[1] + D[1] * Eext]).reverse();
-    let poly = [...ext, ...far], area = 0;
-    let segs;
+    const straight = [...ext, ...far];
     const lift = f.side === 'mid' ? -f.t / 2 : f.side === 'front' ? 0 : -f.t;
     // the shell beside the chain holds the point a little off the middle of a chain piece, at mid-thickness
     const k = Math.floor((n - 1) / 2), ms = curved ? cch[Math.floor(cch.length / 2)] : null;
@@ -2196,6 +3349,15 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const probe = V.add(V.toWorld(frame, mid2[0], mid2[1]), V.mul(frame.n, lift + f.t / 2));
     const h = 0.25 * f.t, pc = V.add(probe, V.add(V.mul(frame.x, D[0] * 0.5 * h), V.mul(frame.y, D[1] * 0.5 * h))), pf = { o: V.sub(pc, V.add(V.mul(frame.x, h), V.add(V.mul(frame.y, h), V.mul(frame.n, h)))), x: frame.x, y: frame.y, n: frame.n };   // a little off the chain, into the rib's side: the chain's plane does not run through the probe's corners
     const probeSquare = () => prism({ outer: { segs: [[0, 0], [2 * h, 0], [2 * h, 2 * h], [0, 2 * h]].map((p, i, a) => ({ type: 'line', a: p, b: a[(i + 1) % 4], id: 'p' + i })), circleCcw: true }, holes: [] }, pf, 0, 2 * h, () => 'probe');
+    // 0.16: a draft. s = the distance along D from the chain's point farthest against D (the free edge)
+    const drafted = f.draft > 0, s0 = drafted ? Math.min(...(curved ? chainPoints(cch, 720) : pts).map((p) => p[0] * D[0] + p[1] * D[1])) : 0;
+    /** [least, most] s of a piece, from its surface mesh. */
+    const sRange = (engine, hh) => {
+      const P = engine.tessellate(hh, { tol: Math.max(1e-4, 1e-3 * f.t) }).mesh.positions;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < P.length; i += 3) { const c = V.toPlane(frame, [P[i], P[i + 1], P[i + 2]]), s = c[0] * D[0] + c[1] * D[1] - s0; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+      return [lo, hi];
+    };
     // open: the piece runs out to the far side of the slab, so the edge never meets the body on that side
     const openCheck = (rb) => { if (isOpen(rb)) fail(t('rib.err.open')); };
     const isOpen = (rb) => {
@@ -2204,13 +3366,23 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const reach = Math.max(...corners.map((c) => (c[0] - mid2[0]) * D[0] + (c[1] - mid2[1]) * D[1])), along = Math.max(...corners.map((c) => Math.abs((c[0] - mid2[0]) * chord[0] + (c[1] - mid2[1]) * chord[1])));
       return reach > 0.5 * Eext || along > 0.5 * Eext;
     };
-    if (wavy || freeBody()) {   // a wall on a body with a free-form face is cut in the same engine
+    /** The rib's piece: the slab t thick, or with `w` (ribWedge) the region clipped by the wedge. → { tools, s }. */
+    const build = async (w, other = false) => {
+    const low = w ? lift + f.t / 2 - w.half - 1 : lift, high = w ? 2 * (w.half + 1) : f.t;   // where the region's prism starts and how tall it is
+    let clip = null, s = null;
+    if (w) {
+      const S3 = V.add(V.mul(frame.x, D[0]), V.mul(frame.y, D[1])), back = s0 - (mid0[0] * D[0] + mid0[1] * D[1]);
+      const o = V.add(V.toWorld(frame, mid0[0] + D[0] * back, mid0[1] + D[1] * back), V.mul(frame.n, lift + f.t / 2));
+      clip = prism({ outer: { segs: w.poly.map((p, i, a) => ({ type: 'line', a: p, b: a[(i + 1) % a.length], id: 'w' + i })), circleCcw: true }, holes: [] },
+        { o, x: S3, y: frame.n, n: V.cross(S3, frame.n) }, -3 * Eext, 6 * Eext, () => `${f.id}.wedge`);   // i18n-ignore: face names (identifiers)
+    }
+    if (other || wavy || (w && curved) || freeStock()) {   // a wall on a body with a free-form face is cut in the same engine
       const dd = (p) => [p[0] + D[0] * Eext, p[1] + D[1] * Eext], e0 = ext[0], e1 = ext[ext.length - 1], L = (a, b) => ({ k: 'l', a, b });
       const run = curved ? cch : pts.slice(1).map((p, i) => L(pts[i], p));
       const loop = [L(e0, pts[0]), ...run, L(pts[n - 1], e1), L(e1, dd(e1)), L(dd(e1), dd(e0)), L(dd(e0), e0)];
-      const W = (p) => V.add(V.toWorld(frame, p[0], p[1]), V.mul(frame.n, lift));
+      const W = (p) => V.add(V.toWorld(frame, p[0], p[1]), V.mul(frame.n, low));
       const line = curved ? chainPoints(cch) : pts;   // the curve's own reach in the box (its vertices alone miss a bulge)
-      return { tools: await curveWalls({ profile: loop.map((x) => engineCurve(x.k === 'a' ? arcAsCurve(x) : x, W)), dir: frame.n, height: f.t, tag: `${f.id}.slab`, empty: () => t('rib.err.inside'),
+      const tools = await curveWalls({ profile: loop.map((x) => engineCurve(x.k === 'a' ? arcAsCurve(x) : x, W)), dir: frame.n, height: high, clip, tag: `${f.id}.slab`, empty: () => t('rib.err.inside'),
         keep: (tp) => !isOpen(tp.box),
         pick: (shells, all) => {
           const pr = topoToSmlibRaw(probeSquare(), 'probe');
@@ -2219,12 +3391,15 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
           try {
             const hit = shells.find((sh) => shared(sh.h) > 0);
             // no closed piece beside the chain: it runs in the body, or the piece beside it is one that runs out of the part
-            if (!hit) fail(t(all.some((tp) => isOpen(tp.box)) && !(shared(body.h) > 0.5 * (2 * h) ** 3) ? 'rib.err.open' : 'rib.err.inside'));
+            if (!hit) fail(t(all.some((tp) => isOpen(tp.box)) && !stock().some((e, i) => shared(stockH[i]) > 0.5 * (2 * h) ** 3) ? 'rib.err.open' : 'rib.err.inside'));
+            if (drafted) s = sRange(S, hit.h);
             return [hit];
           } finally { dispose(K, { engine: 'smlib', h: pr }); }
         },
-        name: (i) => `${f.id}.rib:${i}`, along: line.flatMap((p) => [W(p), V.add(W(p), V.mul(frame.n, f.t))]) }) };   // i18n-ignore: a face name (identifier)
+        name: (i) => `${f.id}.rib:${i}`, along: line.flatMap((p) => [W(p), V.add(W(p), V.mul(frame.n, high))]) });   // i18n-ignore: a face name (identifier)
+      return { tools, s };
     }
+    let area = 0, segs, poly = straight;
     if (curved) {   // the loop: tangent line in, the chain, tangent line out, across and back along the far side; oriented counter-clockwise
       const e0 = ext[0], e1 = ext[ext.length - 1], dd = (p) => [p[0] + D[0] * Eext, p[1] + D[1] * Eext];
       let loop = [{ k: 'l', a: e0, b: pts[0] }, ...cch, { k: 'l', a: pts[n - 1], b: e1 }, { k: 'l', a: e1, b: dd(e1) }, { k: 'l', a: dd(e1), b: dd(e0) }, { k: 'l', a: dd(e0), b: e0 }];
@@ -2240,11 +3415,13 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     let slab, diff, shells = [];
     const made = [];
     try {
-      slab = topoToNurbs(prism({ outer: { segs, circleCcw: true }, holes: [] }, { o: V.add(frame.o, V.mul(frame.n, lift)), x: frame.x, y: frame.y, n: frame.n }, 0, f.t, () => `${f.id}.slab`), 'slab'); made.push(slab);
-      const A = await inNurbs({ b: body, box });
-      try {
-        try { diff = E.boolean(slab, A.h, 'subtract', { require: 'exact', display: false }); } catch (e) { if (emptyBool(e)) fail(t('rib.err.inside')); throw e; }
-      } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
+      slab = topoToNurbs(prism({ outer: { segs, circleCcw: true }, holes: [] }, { o: V.add(frame.o, V.mul(frame.n, low)), x: frame.x, y: frame.y, n: frame.n }, 0, high, () => `${f.id}.slab`), 'slab'); made.push(slab);
+      if (clip) {
+        const wg = topoToNurbs(clip, 'wedge'); made.push(wg);
+        slab = E.boolean(slab, wg, 'intersect', { require: 'exact', display: false }).solid;
+        made.push(slab);
+      }
+      diff = await cutByStock(slab, () => t('rib.err.inside'));
       made.push(diff.solid);
       for (const tp of shellTopos(nurbsTopo(diff.solid))) {
         const h = topoToNurbs(tp, 'piece'); made.push(h);
@@ -2254,10 +3431,32 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const hit = shells.find((sh) => { try { return E.boolean(sh.h, pr, 'intersect', { require: 'exact', display: false }).volume > 0; } catch (e) { if (emptyBool(e)) return false; throw e; } });
       if (!hit) fail(t('rib.err.inside'));
       openCheck(hit.tp.box);
+      if (drafted) s = sRange(E, hit.h);
       let i = 0;
       const named = { ...hit.tp, faces: hit.tp.faces.map((fc) => ({ ...fc, name: `${f.id}.rib:${i++}` })) };   // i18n-ignore: a face name (identifier)
-      return { tools: [{ topo: named, op: 'add' }] };
+      return { tools: [{ topo: named, op: 'add' }], s };
+    } catch (e) {
+      if (e instanceof FeatureError) throw e;
+      // 0.16: what this engine refuses (the chain's carried-on line through a corner of the body, a sloped face on a curved wall) is cut in the other
+      return await build(w, true);
     } finally { for (const h of made) dispose(K, { engine: 'nurbs', h }); }
+    };
+    // MW.1602: join off = the same fit, and the wall is kept as a body of its own (apply(): op 'new')
+    const kept = (tools) => (f.join === false ? tools.map((x) => ({ ...x, op: 'new' })) : tools);
+    if (!drafted) return { tools: kept((await build(null)).tools) };
+    // the rib without draft gives how deep it goes; the wedge is then built to fit that
+    const drop = (tools) => { for (const x of tools) if (x.h !== undefined) dispose(K, { engine: x.engine, h: x.h }); };
+    const first = await build(null);
+    drop(first.tools);
+    const edge = ribEdgeThickness(f, first.s[0], first.s[1]);
+    if (edge.max !== undefined) fail(t('rib.err.draft_zero', { a: f.draft, t: f.t, max: edge.max }));
+    for (let cap = first.s[1] + Math.max(f.t, 0.1 * first.s[1]), again = false; ; again = true) {
+      let r;
+      try { r = await build(ribWedge(f, edge, cap, 3 * Eext)); } catch (e) { if (e?.message === t('rib.err.open')) fail(t('rib.err.draft_wide')); throw e; }
+      if (again || r.s[1] < cap - 1e-4) return { tools: kept(r.tools) };
+      drop(r.tools);
+      cap = 2 * r.s[1];
+    }
   };
 
   // ---------------------------------------------------------------- path pattern (0.13 ORS4.45)
@@ -2369,7 +3568,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       for (let k = 1; k <= n; k++) { let q = s0 + dir * (walked + dist * k / n); if (path.closed) q = ((q % path.L) + path.L) % path.L; const tt = path.at(q).t; R = BD.mat3Mul(BD.minimalRotation(tPrev, tt), R); tPrev = tt; }
       walked = offs[i]; turns.push(R);
     }
-    const matrixOf = (i) => BD.rigid(turns[i], base.p, V.sub(path.at(st[i]).p, base.p));
+    const matrixOf = movedAt(f, (i) => BD.rigid(turns[i], base.p, V.sub(path.at(st[i]).p, base.p)), (i) => straightFrame(V.mul(path.at(st[i]).t, dir)));
     if (useBodies) return copyBodies(f, f.bodies, f.count, matrixOf);
     const tools = [];
     const skipP = activeSkips(f);   // 0.14 MW.540: copies of a Path pattern left out (bodies: copyBodies)
@@ -2402,7 +3601,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const org = [0, 0, 0]; org[ax] = lo[ax]; org[u] = cu; org[v] = cv;
       tp = prism({ outer: { segs: [{ type: 'circle', c: [0, 0], r, id: 'side' }], circleCcw: true }, holes: [] }, { o: org, x: E3(u), y: E3(v), n: E3(ax) }, 0, hi[ax] - lo[ax], (kind) => `${f.id}.${kind}`);   // i18n-ignore: face names (identifiers)
     }
-    bodies.push({ id: nextId(f), b: { engine: 'nurbs', h: topoToNurbs(tp, f.id) }, box: { min: tp.box.min.slice(), max: tp.box.max.slice() } });
+    bodies.push({ id: nextId(f), b: homeBody(tp, f.id), box: { min: tp.box.min.slice(), max: tp.box.max.slice() } });
     return {};
   };
 
@@ -2414,7 +3613,6 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * in (their exact box lies inside the body's box), the rest run out of the part. join: added to the body; else each wall is a body.
    */
   BODY.web = async (f) => {
-    if (bodies.length > 1) throw new Refuse('web_bodies');
     if (!bodies.length) fail(t('rib.err.no_body'));
     if (!f.sketch) fail(t('model.bodies.web.no_sketch'));
     const { sk, frame } = sketchOf(ctx, f.sketch);
@@ -2446,30 +3644,45 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     }
     // the strip's extent along the sketch normal: the exact box of the body (bodies)
     const un = freshBox();
-    if (freeBody()) {   // MW.714: its extent from the surface mesh (it cannot be handed back for the exact box)
-      const p = S.tessellate(body.h, { tol: 0.01 }).mesh.positions;
-      for (let i = 0; i < p.length; i++) { const k = i % 3; un.min[k] = Math.min(un.min[k], p[i]); un.max[k] = Math.max(un.max[k], p[i]); }
+    if (freeStock()) {   // MW.714: its extent from the surface mesh (it cannot be handed back for the exact box)
+      for (const e of stock()) {
+        const c = await smlibCopy(e);
+        try { const p = S.tessellate(c.h, { tol: 0.01 }).mesh.positions; for (let i = 0; i < p.length; i++) { const k = i % 3; un.min[k] = Math.min(un.min[k], p[i]); un.max[k] = Math.max(un.max[k], p[i]); } }
+        finally { if (c.made) dispose(K, { engine: 'smlib', h: c.h }); }
+      }
     } else for (const e of bodies) { const A = await inNurbs(e); try { const bx = exactBoxOfTopo(nurbsTopo(A.h)); for (let k = 0; k < 3; k++) { un.min[k] = Math.min(un.min[k], bx.min[k]); un.max[k] = Math.max(un.max[k], bx.max[k]); } } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); } }
     let zlo = Infinity, zhi = -Infinity;
     for (const x of [un.min[0], un.max[0]]) for (const y of [un.min[1], un.max[1]]) for (const z of [un.min[2], un.max[2]]) { const d = V.dot(V.sub([x, y, z], frame.o), frame.n); zlo = Math.min(zlo, d); zhi = Math.max(zhi, d); }
     const Eext = 4 * Math.max(1, V.len(V.sub(un.max, un.min)) + V.len(V.sub(V.mul(V.add(un.max, un.min), 0.5), frame.o)));
     const [dl, dr] = f.side === 'mid' ? [f.t / 2, f.t / 2] : f.side === 'left' ? [f.t, 0] : f.side === 'right' ? [0, f.t] : [f.t, f.t];
     const tang0 = (x, end) => { if (x.k === 's') return curveTangent(x, end); if (x.k === 'l') { const d = [x.b[0] - x.a[0], x.b[1] - x.a[1]], l = Math.hypot(...d); return [d[0] / l, d[1] / l]; } const p = end ? x.b : x.a, w = [p[0] - x.c[0], p[1] - x.c[1]], l = Math.hypot(...w), sg = x.ccw ? 1 : -1; return [-sg * w[1] / l, sg * w[0] / l]; };
+    // MW.1478: `tap` null = walls of one thickness; else the drafted walls (web-draft.js). → { pieces, walls, wallFaces }
+    const strips = async (tap) => {
     const made = [];
     const pieces = [], walls = [];
     let wallFaces = 0;
+    // the strip's height and how far each side has moved out at its two ends
+    let za = zlo, zb = zhi, ga = 0, gb = 0;
+    if (tap) {
+      const margin = Math.min(0.02, tap.edge / (4 * tap.tan));   // past the free edge, never so far that the thin end closes
+      if (tap.sg > 0) zb = Math.min(zhi, tap.free + margin); else za = Math.max(zlo, tap.free - margin);
+      ga = tap.grow(za); gb = tap.grow(zb);
+    }
+    const slabOf = (group) => {
+      const at = { o: V.add(frame.o, V.mul(frame.n, za)), x: frame.x, y: frame.y, n: frame.n };
+      if (!tap) return prism(group, at, 0, zb - za, () => `${f.id}.web`);   // i18n-ignore: a face name (identifier)
+      try { return prism(group, at, 0, zb - za, () => `${f.id}.web`, { d0: -ga, d1: -gb }); } catch { return fail(t('model.bodies.web.draft_wide', { a: f.draft })); }   // i18n-ignore: a face name (identifier)
+    };
     try {
       for (const ch0 of [...chains, ...rings]) {
         if (!ch0.ring) { const xs = selfCrossing(chainPoints(ch0)); if (xs) fail(t('model.bodies.web.self', { at: xs.map((v) => +v.toFixed(2)).join(', ') })); }
         // 0.15 MW.714: a chain with a spline or an ellipse, or a whole one: its sides are free curves (curveWalls)
-        if (freeBody() || ch0.bs || (!ch0.ring && ch0.some((x) => x.k === 's'))) { walls.push(...await curvedWeb(ch0, { frame, dl, dr, zlo, zhi, un, Eext, sc, tang0, tag: `${f.id}.slab`, name: () => `${f.id}.web:${wallFaces++}` })); continue; }
+        if (freeStock() || ch0.bs || (!ch0.ring && ch0.some((x) => x.k === 's'))) { walls.push(...await curvedWeb(ch0, { frame, dl, dr, zlo: za, zhi: zb, taper: tap ? { ga, gb, a: f.draft } : null, un, Eext, sc, tang0, tag: `${f.id}.slab`, name: () => `${f.id}.web:${wallFaces++}` })); continue; }
         if (ch0.ring) {   // a closed curve: the wall is the ring between two circles, mid: ± t / 2 about the circle; left: inside it; right: outside it
           const rin = ch0.r - dl, rout = ch0.r + dr;
           if (!(rin > 1e-9 * sc)) fail(t('model.bodies.web.radius', { r: +ch0.r.toFixed(3) }));
-          const ringSlab = topoToNurbs(prism({ outer: { segs: [{ type: 'circle', c: ch0.c, r: rout, id: 'wo' }], circleCcw: true }, holes: dl + dr > 0 ? [{ segs: [{ type: 'circle', c: ch0.c, r: rin, id: 'wi' }], circleCcw: false }] : [] }, { o: V.add(frame.o, V.mul(frame.n, zlo)), x: frame.x, y: frame.y, n: frame.n }, 0, zhi - zlo, () => `${f.id}.web`), 'web'); made.push(ringSlab);   // i18n-ignore: a face name (identifier)
-          const A0 = await inNurbs({ b: body || bodies[0].b, box });
-          let diff0;
-          try { try { diff0 = E.boolean(ringSlab, A0.h, 'subtract', { require: 'exact', display: false }); } catch (e) { if (emptyBool(e)) fail(t('model.bodies.web.inside')); throw e; } } finally { if (A0.made) dispose(K, { engine: 'nurbs', h: A0.h }); }
+          const ringSlab = topoToNurbs(slabOf({ outer: { segs: [{ type: 'circle', c: ch0.c, r: rout, id: 'wo' }], circleCcw: true }, holes: dl + dr > 0 ? [{ segs: [{ type: 'circle', c: ch0.c, r: rin, id: 'wi' }], circleCcw: false }] : [] }), 'web'); made.push(ringSlab);   // i18n-ignore: a face name (identifier)
+          const diff0 = await cutByStock(ringSlab, () => t('model.bodies.web.inside'));
           made.push(diff0.solid);
           for (const tp of shellTopos(nurbsTopo(diff0.solid))) {
             const bx = exactBoxOfTopo(tp), e0 = 1e-7 * Math.max(1, V.len(V.sub(un.max, un.min)));
@@ -2508,10 +3721,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; }
         const oriented = area < 0 ? loop.slice().reverse().map((x) => (x.k === 'l' ? { k: 'l', a: x.b, b: x.a } : { ...x, a: x.b, b: x.a, ccw: !x.ccw })) : loop;
         const segs2 = oriented.map((x, i) => (x.k === 'l' ? { type: 'line', a: x.a, b: x.b, id: 'w' + i } : { type: 'arc', a: x.a, b: x.b, c: x.c, r: x.r, mid: mid(x), id: 'w' + i }));
-        const slab = topoToNurbs(prism({ outer: { segs: segs2, circleCcw: true }, holes: [] }, { o: V.add(frame.o, V.mul(frame.n, zlo)), x: frame.x, y: frame.y, n: frame.n }, 0, zhi - zlo, () => `${f.id}.web`), 'web'); made.push(slab);   // i18n-ignore: a face name (identifier)
-        const A = await inNurbs({ b: body || bodies[0].b, box });
-        let diff;
-        try { try { diff = E.boolean(slab, A.h, 'subtract', { require: 'exact', display: false }); } catch (e) { if (emptyBool(e)) fail(t('model.bodies.web.inside')); throw e; } } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
+        const slab = topoToNurbs(slabOf({ outer: { segs: segs2, circleCcw: true }, holes: [] }), 'web'); made.push(slab);   // i18n-ignore: a face name (identifier)
+        const diff = await cutByStock(slab, () => t('model.bodies.web.inside'));
         made.push(diff.solid);
         for (const tp of shellTopos(nurbsTopo(diff.solid))) {
           const bx = exactBoxOfTopo(tp), e0 = 1e-7 * Math.max(1, V.len(V.sub(un.max, un.min)));
@@ -2519,6 +3730,23 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         }
       }
     } finally { for (const h of made) dispose(K, { engine: 'nurbs', h }); }
+    return { pieces, walls, wallFaces };
+    };
+    let out = await strips(null);
+    if (f.draft > 0 && (out.pieces.length || out.walls.length)) {
+      // the walls' extent along the normal, from the walls of one thickness
+      let lo = Infinity, hi = -Infinity;
+      const see = (x, y, z) => { const d = V.dot(V.sub([x, y, z], frame.o), frame.n); lo = Math.min(lo, d); hi = Math.max(hi, d); };
+      for (const tp of out.pieces) for (const q of tp.vertices) see(...q);
+      for (const w of out.walls) { const p = S.tessellate(w.h, { tol: 0.01 }).mesh.positions; for (let i = 0; i < p.length; i += 3) see(p[i], p[i + 1], p[i + 2]); }
+      for (const w of out.walls) dispose(K, { engine: w.engine, h: w.h });
+      const cmw = stockCentroid();
+      if (!cmw) throw new Refuse('rib_centroid');
+      const tap = webTaper(f, dl + dr, lo, hi, V.dot(V.sub(cmw, frame.o), frame.n));
+      if (tap.max !== undefined) fail(t('model.bodies.web.draft_zero', { a: f.draft, t: +(dl + dr).toFixed(3), max: tap.max }));
+      out = await strips(tap);
+    }
+    const { pieces, walls, wallFaces } = out;
     if (!pieces.length && !walls.length) fail(t('model.bodies.web.open'));
     let n = wallFaces;
     const named = pieces.map((tp) => ({ ...tp, faces: tp.faces.map((fc) => ({ ...fc, name: `${f.id}.web:${n++}` })) }));   // i18n-ignore: a face name (identifier)
@@ -2536,7 +3764,9 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * The walls kept are the shells the body closes in, as for every web. → tools.
    */
   const WEB_FIT = 1e-5;
-  async function curvedWeb(ch0, { frame, dl, dr, zlo, zhi, un, Eext, sc, tang0, tag, name }) {
+  async function curvedWeb(ch0, { frame, dl: dl0, dr: dr0, zlo, zhi, un, Eext, sc, tang0, tag, name, taper = null }) {
+    // MW.1478: a drafted wall is ruled between its outlines at the two ends of the strip
+    const outlines = (dl, dr) => {
     const aside = (x, d) => {
       if (d === 0) return x;
       for (const [u0, u1] of SPL.spans(x.bs)) for (let i = 0; i <= 64; i++) {
@@ -2548,11 +3778,12 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const [lo, hi] = SPL.domain(fit);
       return fit.periodic ? { ring: true, bs: fit } : { k: 's', a: SPL.pointAt(fit, lo), b: SPL.pointAt(fit, hi), bs: fit };
     };
-    let loop;
+    let loop, outer;
     if (ch0.ring && !ch0.bs) {   // a circle: its two sides are circles
       if (!(ch0.r - dl > 1e-9 * sc)) fail(t('model.bodies.web.radius', { r: +ch0.r.toFixed(3) }));
       const [cx, cy] = ch0.c;
       loop = [ch0.r + dr, ...(dl + dr > 0 ? [ch0.r - dl] : [])].flatMap((r) => [1, -1].map((u) => arcAsCurve({ a: [cx + u * r, cy], b: [cx - u * r, cy], c: [cx, cy], r, ccw: true })));
+      outer = 2;
     } else if (ch0.ring) {
       const q = SPL.tessellate(ch0.bs, 32);
       let area = 0;
@@ -2560,6 +3791,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const ccw = area > 0, sides = [aside(ch0, ccw ? -dr : dr), aside(ch0, ccw ? dl : -dl)].map((c) => ringHalves(c.bs));
       for (const h of sides) { const xs = selfCrossing(chainPoints(h), true); if (xs) fail(t('model.bodies.web.cross')); }
       loop = sides.flat();
+      outer = sides[0].length;
     } else {
       const t0 = tang0(ch0[0], false), t1 = tang0(ch0[ch0.length - 1], true), p0 = ch0[0].a, p1 = ch0[ch0.length - 1].b;
       const ch = [{ k: 'l', a: [p0[0] - t0[0] * Eext, p0[1] - t0[1] * Eext], b: p0 }, ...ch0, { k: 'l', a: p1, b: [p1[0] + t1[0] * Eext, p1[1] + t1[1] * Eext] }];
@@ -2590,9 +3822,30 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       loop = [...L, { k: 'l', a: L[L.length - 1].b, b: R[0].a }, ...R, { k: 'l', a: R[R.length - 1].b, b: L[0].a }];
       if (selfCrossing(chainPoints(loop), true)) fail(t('model.bodies.web.cross'));
     }
-    const W = (p) => V.add(V.toWorld(frame, p[0], p[1]), V.mul(frame.n, zlo));
+    return { loop, outer };
+    };
+    const at = (z) => (p) => V.add(V.toWorld(frame, p[0], p[1]), V.mul(frame.n, z));
+    const W = at(zlo);
+    let loop, solid = null;
+    if (!taper) loop = outlines(dl0, dr0).loop;
+    else {
+      // words name the curve: where it starts
+      const where = (ch0.ring ? (ch0.c || SPL.pointAt(ch0.bs, SPL.domain(ch0.bs)[0])) : ch0[0].a).map((v) => +v.toFixed(2)).join(', ');
+      const sorry = () => fail(t('model.bodies.web.draft_offset', { a: taper.a, at: where }));
+      const ends = [taper.ga, taper.gb].map((g) => { try { return outlines(dl0 + g, dr0 + g); } catch (e) { if (e instanceof Refuse) throw e; return sorry(); } });
+      loop = ends[0].loop;
+      solid = () => {
+        const loftOf = (from, to) => S.feature('loft', null, { sections: ends.map((e, i) => e.loop.slice(from, to).map((x) => engineCurve(x, at(i ? zhi : zlo)))), degree: 1, name: tag }, { measure: false }).solid;
+        try {
+          const n = ends[0].outer;
+          if (n === undefined || n >= loop.length) return loftOf(0);
+          const big = loftOf(0, n), hole = loftOf(n);
+          try { return S.boolean(big, hole, 'subtract', SBOOL).solid; } finally { for (const h of [big, hole]) dispose(K, { engine: 'smlib', h }); }
+        } catch { return sorry(); }
+      };
+    }
     const line = loop.filter((x) => x.k === 's').flatMap((x) => chainPoints([x], 16));
-    return curveWalls({ profile: loop.map((x) => engineCurve(x, W)), dir: frame.n, height: zhi - zlo, tag, empty: () => t('model.bodies.web.inside'), name,
+    return curveWalls({ solid, profile: loop.map((x) => engineCurve(x, W)), dir: frame.n, height: zhi - zlo, tag, empty: () => t('model.bodies.web.inside'), name,
       keep: (tp) => tp.vertices.every((q) => q.every((v, k) => v >= un.min[k] - 0.02 && v <= un.max[k] + 0.02)),   // its corners (tp.box takes a whole circle for an arc)
       pick: (shells) => shells.filter(({ h }) => {
         // the shell's own extent, from its surface mesh (vertices alone miss a curved side's bulge)
@@ -2922,8 +4175,14 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   };
 
   /** A body as weld-joints.js reads it: its triangles, and its flat faces with their straight edges. */
-  async function weldBody(e) {
-    const A = await inNurbs(e), bd = { engine: 'nurbs', h: A.h };
+  async function weldBody(e, sheets = false) {   // sheets (MW.1521, projections): each face's exact surface too
+    let A;
+    try { A = await inNurbs(e); } catch (x) {
+      // MW.1521: a free-form sheet has no plain topology to hand over; a projection weld only reads its faces
+      if (!sheets || !(x instanceof Refuse) || x.why !== 'no_topology') throw x;
+      A = { h: (await K.reg.transfer(e.b.h, 'nurbs', { prefer: ['krn.nurbs'] })).solid, made: true };
+    }
+    const bd = { engine: 'nurbs', h: A.h };
     try {
       const size = V.len(V.sub(e.box.max, e.box.min));
       let mesh = null;
@@ -2937,45 +4196,341 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         if (mesh.triFace[k] >= 0 && faces[mesh.triFace[k]]) faces[mesh.triFace[k]].tris.push(tri);
       }
       for (const ed of R.edges) if (ed.row.type === 'line') for (const fc of ed.of) if (fc) faces[at.get(fc)].edges.push([ed.row.a, ed.row.b]);
-      return { id: e.id, faces, tris };
+      // 0.16: every edge of a flat face as a curve (lines and arcs), for the openings a plug or slot weld fills
+      for (const ed of R.edges) {
+        const r = ed.row, on = ed.of.filter(Boolean);
+        if (on.length < 2 || on[0] === on[1]) continue;
+        let c = null;
+        if (r.type === 'line') c = { type: 'line', a: r.a, b: r.b };
+        else if (r.type === 'circle' && r.circ) {
+          const o = r.circ.c, turn = (p, q) => { const u = V.norm(V.sub(p, o)), v = V.norm(V.sub(q, o)); return Math.atan2(V.len(V.cross(u, v)), V.dot(u, v)); };
+          const closed = r.closed || V.len(V.sub(r.a, r.b)) <= 1e-6, rad = r.circ.r ?? V.len(V.sub(r.a, o));
+          c = { type: 'arc', a: r.a, b: closed ? r.a : r.b, c: o, r: rad, sweep: closed ? 2 * Math.PI : turn(r.a, r.at) + turn(r.at, r.b) };
+        }
+        for (const fc of on) if (faces[at.get(fc)].flat) (faces[at.get(fc)].curves ??= []).push(c || { type: 'other', a: r.a, b: r.b });
+      }
+      // 0.16: cylinder faces, for the laps of rolled sheets (seam welds)
+      R.faces.forEach((x, k) => {
+        const F = faces[k], row = x.row;
+        if (row.type !== 'cylinder' || !row.axis || !F.tris.length) return;
+        const d = V.norm(row.axis.d), radial = (p) => { const w = V.sub(p, row.axis.o); return V.sub(w, V.mul(d, V.dot(w, d))); };
+        const onAxis = (p) => V.len(radial(p)) <= 1e-3;
+        let turn = 0;   // out of the solid, away from the axis or towards it
+        const mids = F.tris.map((t) => V.mul(V.add(V.add(t[0], t[1]), t[2]), 1 / 3));
+        F.tris.forEach((t, i) => { turn += V.dot(V.cross(V.sub(t[1], t[0]), V.sub(t[2], t[0])), radial(mids[i])); });
+        const round = { o: row.axis.o, d, r: row.r, out: turn > 0, circles: [], lines: [], mid: mids[0], area: row.area, plain: true };
+        for (const ed of R.edges) {
+          if (!ed.of.includes(x) || (ed.of[0] === x && ed.of[1] === x)) continue;
+          const e = ed.row;
+          if (e.type === 'line' && V.len(V.cross(V.sub(e.b, e.a), d)) <= 1e-6 * V.len(V.sub(e.b, e.a))) round.lines.push(e.a);
+          else if (e.type === 'circle' && e.circ && V.len(V.cross(V.norm(e.circ.n), d)) <= 1e-6 && onAxis(e.circ.c)) round.circles.push(e.circ.c);
+          else round.plain = false;
+        }
+        F.round = round;
+      });
+      const full = (n) => (A.made ? pcName(n) : n);
+      const edgeRows = R.edges.map((x) => ({ ...x, faces: x.faces.map(full), of: x.of.map((y) => y && { ...y, name: full(y.name), aka: y.aka.map(full) }) }));   // picked edges are found by name
+      if (sheets) {
+        const doc = E.exportSolid(A.h, { as: ['krn.nurbs'] })['krn.nurbs'].doc, items = new Map(doc.items.map((it) => [it.id, it]));
+        R.faces.forEach((x, k) => {
+          const F = faces[k], row = x.row;
+          F.o = row.o; if (row.type === 'sphere') F.ball = { c: row.c, r: row.r };
+          F.surf = items.get(doc.solids[0].faces[k])?.surface || null;
+        });
+      }
+      return { id: e.id, faces, tris, edgeRows };
     } finally { if (A.made) dispose(K, { engine: 'nurbs', h: A.h }); }
   }
   /**
    * Weld (0.15): fillet and edge weld beads on the straight joints between bodies (weld-joints.js), each bead or tack a body
    * of its own, never joined to the parts. Worked out again at every rebuild, so the beads follow the parts.
    */
-  BODY.weld = async (f) => {
+  BODY.weld = async (f) => {   // f.seam (0.16): seam welds along lapped sheets
     unfocus();
+    if (f.along) return weldAlong(f);   // MW.1690: a free bead along sketch curves
     const real = bodies.filter((e) => e.b && !BD.isWeldBody(part, e.id) && !BD.isReferenceBody(part, e.id));
     const picked = f.bodies.length ? f.bodies.map((id) => entryOf(id, 'body')).filter((e) => real.includes(e)) : real;
-    if (picked.length < 2) fail(t('model.bodies.weld.need'));
+    // 0.16: plug, slot and stud welds; beads along picked edges. Both can work on one body.
+    const plugging = f.plug === true, picking = f.picked === true;
+    if (picked.length < (plugging || picking ? 1 : 2)) fail(t('model.bodies.weld.need'));
+    // 0.16: projection welds under the points of a sketch, on the overlaps; no beads on the other joints
+    const projecting = f.projections === true;
+    let points = null, sketchFrame = null;
+    if (projecting) {
+      if (f.projShape === 'ring' && !(f.projRing < f.projDiameter / 2)) fail(t('model.bodies.weld.proj_ring_wide'));
+      if (f.projShape === 'oval' && !(f.projLength >= f.projWidth)) fail(t('model.bodies.weld.proj_oval_short'));
+      if (!f.projSketch) fail(t('model.bodies.weld.proj_no_sketch'));
+      const { sk, frame } = sketchOf(ctx, f.projSketch);
+      sketchFrame = frame;
+      points = loosePoints(sk).filter((p) => !p.construction).map((p) => V.toWorld(frame, p.x, p.y));   // the places the Hole step takes
+      if (!points.length) fail(t('model.bodies.weld.proj_no_points'));
+    }
     if (real.length > WELD_MAX_BODIES) fail(t('model.bodies.weld.too_many', { n: WELD_MAX_BODIES }));
     const made = new Map();
-    for (const e of real) made.set(e, await weldBody(e));
-    const found = findJoints(picked.map((e) => made.get(e)), { gap: f.gap, leg: f.leg, width: f.width, height: f.height, covers: [...made.values()] });
+    for (const e of real) made.set(e, await weldBody(e, projecting));
+    // 0.16: how each bead's surface is drawn, by body id (the view only; the geometry is the same with and without)
+    const process = f.surface !== false ? f.process || '' : '', surfaces = {};
+    const surface = (bead) => { if (bead) surfaces[bodies[bodies.length - 1].id] = bead; };
+    const drawn = () => (Object.keys(surfaces).length ? { surfaces } : {});
+    if (plugging) return weldPlugs(f, picked.map((e) => made.get(e)), [...made.values()]);
+    const spotting = f.spots === true;   // 0.16: a row of spot welds where sheets lap; no beads on the other joints
+    const seaming = f.seam === true;   // 0.16: a seam weld strip inside lapped sheets; no beads on the other joints either
+    if (spotting && f.spotBy !== 'count' && !(f.spotPitch >= f.spotDiameter)) fail(t('model.bodies.weld.spot_pitch_short'));
+    const flaring = !spotting && !seaming && f.flare === true;   // 0.16 MW.1313: the grooves beside round faces only
+    const found = picking ? pickedJoints(f, [...made.values()]) : findJoints(picked.map((e) => made.get(e)), { gap: f.gap, leg: f.leg, width: f.width, height: f.height, covers: [...made.values()], laps: spotting || seaming || projecting, round: seaming || projecting, ...(flaring ? { flares: true, fill: f.flareFill } : {}) });
+    if (flaring) found.joints = found.joints.filter((J) => J.kind === 'flarebevel' || J.kind === 'flarev');
+    if (spotting || seaming) found.joints.sort((a, b) => (b.kind === 'lap') - (a.kind === 'lap'));
     const off = new Set(f.off), list = [];
+    if (projecting) {   // the ticks are on whole overlaps (two faces), not on their edges
+      const laps = overlaps(found.joints), byBody = new Map([...made.values()].map((b) => [b.id, b]));
+      // MW.1521: faces that lie on each other with no straight edge (discs, domes, cones, free-form sheets)
+      laps.push(...sheetOverlaps(picked.map((e) => made.get(e)), { gap: f.gap, skip: new Set(laps.map((o) => o.key)) }));
+      for (const o of laps) list.push({ key: o.key, kind: 'lap', overlap: true, ...(o.round ? { round: true } : {}), bodies: o.bodies, length: 0, on: !off.has(o.key) });
+      const size = { shape: f.projShape, diameter: f.projDiameter, ringWidth: f.projRing, length: f.projLength, width: f.projWidth, turn: f.projTurn, into: f.projInto };
+      const got = placeProjections(points, laps.filter((o) => !off.has(o.key)), byBody, size, { frame: sketchFrame, gap: f.gap, covers: [...made.values()] });
+      got.welds.forEach((w, i) => {
+        const topo = projectionTopo(w, size, (kind, n) => `${f.id}.weld${i + 1}:${kind}${n === null ? '' : n}`);
+        const id = nextId(f), of = list.find((J) => J.key === w.key);
+        if (of) (of.made ??= []).push(id);
+        bodies.push({ id, b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+        const oval = size.shape === 'oval';
+        surface(roundAxis(process, w.o, w.n, oval ? size.length : size.diameter, w.x, oval ? size.width : size.diameter));
+      });
+      const place = new Map(orderJoints(list, f.order).map((J, i) => [J.key, i + 1]));
+      for (const J of list) J.n = place.get(J.key) ?? null;
+      const warn = [...(laps.length ? [] : [t('model.bodies.weld.proj_no_lap', { gap: f.gap })]), ...(found.capped || got.capped ? [t('model.bodies.weld.capped')] : []), ...(got.deep ? [t('model.bodies.weld.proj_deep', { n: WELD_SPOT_MAX_DEPTH })] : [])];
+      return { weld: { joints: list, beads: got.welds.length, total: 0, projections: got.welds.length, leftOut: { off: got.off, crowded: got.crowded, blocked: got.blocked, ...(got.bent ? { bent: got.bent } : {}) }, ...drawn() }, ...(warn.length ? { warning: warn.join(' ') } : {}) };
+    }
+    const seam = { seams: 0, off: 0, crowded: 0, blocked: 0, deep: false }, seamed = [];
+    const spot = { spots: 0, off: 0, crowded: 0, blocked: 0, deep: false }, placed = [], byId = new Map([...made.values()].map((b) => [b.id, b]));
     if (f.stitch === true && !(f.stitchPitch >= f.stitchLength)) fail(t('model.bodies.weld.pitch_short'));
     const sides = f.stitch === true && f.stitchSides === 'staggered', paired = f.stitch === true ? pairSides(found.joints, picked.map((e) => made.get(e))) : null;
-    let beads = 0, total = 0, capped = found.capped;
+    let beads = 0, welds = 0, total = 0, capped = found.capped, fillCut = false;
+    const passes = !spotting && !seaming && !flaring && f.passes > 1 ? f.passes : 1;
+    // `made`: the bodies of each listed joint (a joint that stops being made is kept on screen, weld-kept.js)
+    let from = bodies.length, last = null;
+    const tally = () => { if (last) last.made = bodies.slice(from).map((e) => e.id); from = bodies.length; };
     for (const J of found.joints) {
       const on = !off.has(J.key);
-      list.push({ key: J.key, kind: J.kind, bodies: J.bodies, length: J.length, on });
+      tally();
+      list.push(last = { key: J.key, kind: J.kind, bodies: J.bodies, length: J.length, on, ...(picking ? { pick: J.pick } : {}), ...(J.kind === 'lap' ? { side: J.stretches[0].inward.map((x) => -x) } : {}), ...(J.round ? { round: true, ...(J.stretches[0].place ? { place: J.stretches[0].place } : {}) } : {}), ...(flaring ? { fill: J.stretches[0].fill } : {}) });   // side: the way the lap's edge faces
       if (!on) continue;
+      if (flaring) {   // the two sides of one bar share their rhythm; staggered shifts the second
+        const both = found.joints.filter((x) => x.pair === J.pair), all = both.flatMap((x) => x.stretches);
+        const origin = Math.min(...all.map((s) => s.t0)), end = Math.max(...all.map((s) => s.t1)), shift = both[0] !== J && f.stitch === true && f.stitchSides === 'staggered' ? f.stitchPitch / 2 : 0;
+        for (const s of J.stretches) {
+          fillCut ||= s.cut;
+          for (const [from, to] of f.stitch === true ? stitchSpans(s.t0, s.t1, f.stitchLength, f.stitchPitch, shift, origin, end, WELD_MAX_BEADS - beads + 1) : f.tacks ? tackSpans(s.t1 - s.t0, f.tackLength, f.pitch) : [[0, s.t1 - s.t0]]) {
+            if (beads >= WELD_MAX_BEADS) { capped = true; break; }
+            const k = beads + 1, topo = flareTopo(s, from, to, (kind, i) => `${f.id}.weld${k}:${kind}${i === null ? '' : i}`);
+            bodies.push({ id: nextId(f), b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+            surface(flareAxis(process, s, from, to));
+            beads++; welds++; total += to - from;
+          }
+        }
+        continue;
+      }
+      if (seaming) {
+        if (J.kind !== 'lap') continue;
+        const size = { width: f.seamWidth, inset: f.seamInset, show: f.seamShow, into: f.seamInto };
+        const got = seamSpans(J, byId, size, { covers: [...made.values()], placed: seamed, most: WELD_MAX_BEADS - beads });
+        for (const key of ['off', 'crowded', 'blocked']) seam[key] += got[key];
+        seam.deep ||= got.deep; capped ||= got.capped;
+        for (const run of got.runs) {
+          const k = beads + 1, topo = seamTopo(run, size, (kind, i) => `${f.id}.weld${k}:${kind}${i === null ? '' : i}`);
+          bodies.push({ id: nextId(f), b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+          surface(seamAxis(process, run, size));
+          beads++; seam.seams++; total += run.to - run.from;
+        }
+        continue;
+      }
+      if (spotting) {
+        if (J.kind !== 'lap') continue;
+        const got = placeSpots(J, byId, { diameter: f.spotDiameter, inset: f.spotInset, by: f.spotBy, pitch: f.spotPitch, count: f.spotCount }, { covers: [...made.values()], placed, most: WELD_MAX_BEADS - beads });
+        for (const key of ['off', 'crowded', 'blocked']) spot[key] += got[key];
+        spot.deep ||= got.deep; capped ||= got.capped;
+        for (const s of got.spots) {
+          const k = beads + 1, topo = spotTopo(s, f.spotDiameter, (kind) => `${f.id}.weld${k}:${kind}`);
+          bodies.push({ id: nextId(f), b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+          surface(roundAxis(process, s.at, s.n, f.spotDiameter));
+          beads++; spot.spots++;
+        }
+        continue;
+      }
       const jr = J.stretches.length ? [Math.min(...J.stretches.map((s) => s.t0)), Math.max(...J.stretches.map((s) => s.t1))] : [0, 0];
       const pr = paired?.get(J.key), origin = pr ? pr.origin : jr[0], shift = pr && pr.side === 1 && sides ? f.stitchPitch / 2 : 0;
       for (const s of J.stretches) {
         const L = s.t1 - s.t0;
         for (const [from, to] of f.stitch === true ? stitchSpans(s.t0, s.t1, f.stitchLength, f.stitchPitch, shift, origin, jr[1], WELD_MAX_BEADS - beads + 1) : f.tacks ? tackSpans(L, f.tackLength, f.pitch) : [[0, L]]) {
-          if (beads >= WELD_MAX_BEADS) { capped = true; break; }
-          const k = beads + 1, topo = beadTopo(s, from, to, f, (kind, i) => `${f.id}.weld${k}:${kind}${i === null ? '' : i}`);
-          bodies.push({ id: nextId(f), b: { engine: 'nurbs', h: topoToNurbs(topo, f.id) }, box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
-          beads++; total += to - from;
+          const n = s.kind === 'fillet' ? passes : 1;   // 0.16: a fillet's passes are bodies of their own, the root first
+          if (beads + n > WELD_MAX_BEADS) { capped = true; break; }   // a weld is made whole or not at all
+          const k = welds + 1;
+          for (let p = 1; p <= n; p++) {
+            const topo = beadTopo(s, from, to, f, (kind, i) => `${f.id}.weld${k}${n > 1 ? 'p' + p : ''}:${kind}${i === null ? '' : i}`, p, n);
+            bodies.push({ id: nextId(f), b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+            surface(beadAxis(process, s, from, to, f, p, n));
+            beads++;
+          }
+          welds++; total += to - from;
         }
       }
     }
-    const warn = [...(found.joints.length ? [] : [t('model.bodies.weld.none', { gap: f.gap })]), ...(capped ? [t('model.bodies.weld.capped')] : [])];
-    return { weld: { joints: list, beads, total }, ...(warn.length ? { warning: warn.join(' ') } : {}) };
+    tally();
+    const place = new Map(orderJoints(list, f.order).map((J, i) => [J.key, i + 1]));   // the beads are built as found; only the list says the order
+    for (const J of list) J.n = place.get(J.key) ?? null;
+    const warn = [...(found.joints.length || picking ? [] : [t(flaring ? 'model.bodies.weld.flare_none' : 'model.bodies.weld.none', { gap: f.gap })]), ...(fillCut ? [t('model.bodies.weld.flare_cut')] : []), ...(capped ? [passes > 1 ? t('model.bodies.weld.capped_passes', { n: passes }) : t('model.bodies.weld.capped')] : []),
+      ...((spotting || seaming) && found.joints.length && !found.joints.some((J) => J.kind === 'lap') ? [t(seaming ? 'model.bodies.weld.seam_no_lap' : 'model.bodies.weld.no_lap', { gap: f.gap })] : []),
+      ...(spot.deep ? [t('model.bodies.weld.spot_deep', { n: WELD_SPOT_MAX_DEPTH })] : []),
+      ...(seam.deep ? [t('model.bodies.weld.seam_deep', { n: WELD_SPOT_MAX_DEPTH })] : []),
+      ...(found.missing?.length ? [t('model.bodies.weld.pick_missing', { n: found.missing.length })] : []),
+      ...(picking && !f.picks.length ? [t('model.bodies.weld.pick_none')] : [])];
+    return { weld: { joints: list, beads, total, ...(picking ? { missing: found.missing } : {}), ...(flaring ? { flares: welds } : {}), ...(fillCut ? { fillCut } : {}), ...(passes > 1 ? { passes, welds, onePass: list.some((J) => J.on && J.kind === 'edge') } : {}), ...drawn(), ...(spotting ? { spots: spot.spots, leftOut: { off: spot.off, crowded: spot.crowded, blocked: spot.blocked } } : {}), ...(seaming ? { seams: seam.seams, leftOut: { off: seam.off, crowded: seam.crowded, blocked: seam.blocked } } : {}) }, ...(warn.length ? { warning: warn.join(' ') } : {}) };
   };
+
+  /**
+   * 0.16 MW.1690: Weld with Bead: Along a path: a bead swept along sketch curves, tied to no joint and no face (weld-path.js).
+   * No other body is asked for. A chain the section cannot follow is refused alone; the others are built.
+   */
+  async function weldAlong(f) {
+    if (f.stitch === true && !(f.stitchPitch >= f.stitchLength)) fail(t('model.bodies.weld.pitch_short'));
+    const { curves, lost } = WP.pathCurves(f.along, (sid) => weldSketch(sid));
+    const { chains, branched } = WP.chains(curves);
+    const sec = WP.section({ shape: f.alongShape, d: f.alongD, leg: f.leg, turn: f.alongTurn });
+    const off = new Set(f.off), list = [], tight = [];
+    let beads = 0, total = 0, capped = false;
+    for (const c of chains) {
+      const on = !off.has(c.key), J = { key: c.key, kind: 'path', bodies: [], length: c.length, on, ids: c.curves.map((x) => x.id), sketch: c.curves[0].sketch };
+      if (!on) { list.push(J); continue; }
+      const spans = WP.weldSpans(f, c.length, WELD_MAX_BEADS - beads + 1), made = [];
+      let bad = false;
+      for (const [from, to] of spans) {
+        if (beads >= WELD_MAX_BEADS) { capped = true; break; }
+        const whole = from <= 0 && to >= c.length * (1 - 1e-9), closed = c.closed && whole;
+        const pieces = whole ? c.pieces : WP.cutPieces(c.pieces, from, to);
+        let tube;
+        try { tube = WP.tube(pieces, c.normal, sec, closed); } catch (e) { if (!(e instanceof SF.SweepProblem)) throw e; bad = true; break; }
+        if (tube.bad) { bad = true; break; }
+        await inSmlib();
+        const k = beads + 1;
+        let solid = null;
+        try { solid = sweptSection(tube, sec, closed, `${f.id}.weld${k}`); } catch (e) { if (e && e.code === 'krn.err.handle') throw e; bad = true; break; }
+        const tool = smlibTool(solid, 'new', (nm) => `${f.id}.weld${k}:${/\.start$/.test(nm) ? 'start' : /\.end$/.test(nm) ? 'end' : 'side' + nm.replace(/\D/g, '')}`);   // i18n-ignore: face names (identifiers)
+        const id = nextId(f);
+        bodies.push({ id, b: { engine: 'smlib', h: solid }, box: { min: tool.box.min.slice(), max: tool.box.max.slice() } });
+        made.push(id); beads++; total += to - from;
+      }
+      // a chain is welded whole or not at all
+      if (bad) { tight.push(c.key); for (const id of made) { const i = bodies.findIndex((e) => e.id === id); drop(bodies[i].b); bodies.splice(i, 1); beads--; } total -= spans.slice(0, made.length).reduce((m, [a, b]) => m + b - a, 0); J.refused = 'tight'; }
+      else J.made = made;
+      list.push(J);
+    }
+    for (const c of branched) list.push({ key: c.key, kind: 'path', bodies: [], length: c.length, on: true, refused: 'branch', ids: [c.id], sketch: c.sketch });
+    const place = new Map(orderJoints(list, f.order).map((J, i) => [J.key, i + 1]));
+    for (const J of list) J.n = place.get(J.key) ?? null;
+    return { weld: { joints: list, beads, total, along: true, curves: curves.map((c) => ({ key: c.key, sketch: c.sketch, id: c.id, length: c.length })), missing: [] }, ...WP.weldWarning(t, wa, f, { curves, lost, tight, branched, capped }) };
+  }
+  /** A sketch as weld-path.js reads it, when it is there and built. */
+  function weldSketch(sid) {
+    const g = ctx.part.features.find((x) => x.id === sid), r = g && ctx.results.get(sid);
+    if (!g || r?.status !== 'ok') return null;
+    if (g.type === 'sketch3d') { const sk = r.sketch3d || g.sketch3d; return sk ? { sk, space: true } : null; }
+    return g.type === 'sketch' && ctx.frames.get(sid) ? sketchOf(ctx, sid) : null;
+  }
+  /** The exact solid of a section swept along a tube's frames (weld-path.js): straight pieces extruded, arcs revolved, the rest skinned, then joined. */
+  function sweptSection(tube, sec, closed, name) {
+    const { frames, put, U, up } = tube, p0 = frames.first.p;
+    const curves = sec.round ? [{ kind: 'circle', c: p0, x: U, y: up, r: sec.round }] : sec.pts.map((q, i) => ({ kind: 'line', a: put(q), b: put(sec.pts[(i + 1) % sec.pts.length]) }));
+    const stations = frames.runs.flatMap((r) => r.pieces);
+    const section = (b, st) => curves.map((c) => {
+      const at = (X) => SF.place(frames, b, st, X), c2 = b.start || b.end ? SF.asNurbs(c) : c;
+      if (c2.kind === 'line') return { kind: 'line', a: at(c2.a), b: at(c2.b) };
+      if (c2.kind === 'nurbs') return { ...c2, cps: c2.cps.map(at) };
+      const o = at(c2.c), dir = (v) => V.norm(V.sub(at(V.add(c2.c, v)), o));
+      return { ...c2, c: o, x: dir(c2.x), y: dir(c2.y) };
+    });
+    const turned = (v, n, a) => V.add(V.add(V.mul(v, Math.cos(a)), V.mul(V.cross(n, v), Math.sin(a))), V.mul(n, V.dot(n, v) * (1 - Math.cos(a))));
+    const piece = (b, k) => {
+      const first = b.stations[0], last = b.stations[b.stations.length - 1], tag = `${name}p${k}`;
+      if (!b.start && !b.end) {
+        if (b.piece.kind === 'line' && V.len(V.sub(first.u, last.u)) < 1e-9) return S.feature('extrude', null, { profile: section(b, first), direction: first.t, distance: b.len, name: tag }, { measure: false }).solid;
+        if (b.piece.kind === 'arc' && V.len(V.sub(turned(first.u, V.norm(b.piece.n), b.piece.sweep), last.u)) < 1e-7) return S.feature('revolve', null, { profile: section(b, first), base: b.piece.c, axis: V.norm(b.piece.n), angle: b.piece.sweep, name: tag }, { measure: false }).solid;
+      }
+      return S.feature('loft', null, { sections: b.stations.map((st) => section(b, st)), degree: b.stations.length >= 4 ? 3 : 1, name: tag }, { measure: false }).solid;
+    };
+    let solid = null;
+    try {
+      stations.forEach((b, k) => {
+        const one = piece(b, k);
+        if (!solid) { solid = one; return; }
+        try { const u = S.boolean(solid, one, 'union', SBOOL); dispose(K, { engine: 'smlib', h: solid }); solid = u.solid; } finally { dispose(K, { engine: 'smlib', h: one }); }
+      });
+    } catch (e) { if (solid) dispose(K, { engine: 'smlib', h: solid }); throw e; }
+    return solid;
+  }
+
+  /** 0.16: Weld with Bead: Plug and slot: one bead filling each ticked opening, and studs at the points of a sketch. */
+  function weldPlugs(f, scope, all) {
+    const off = new Set(f.off), list = [], openings = findOpenings(scope, { gap: f.gap, covers: all });
+    let beads = 0, capped = openings.capped;
+    const leftOut = { off: 0, blocked: 0 };
+    const process = f.surface !== false ? f.process || '' : '', surfaces = {};
+    const add = (J, topoFor, round) => {
+      list.push(J);
+      if (!J.on) return;
+      if (beads >= WELD_MAX_BEADS) { capped = true; return; }
+      const k = ++beads, topo = topoFor((kind, i) => `${f.id}.weld${k}:${kind}${i === null || i === undefined ? '' : i}`), id = nextId(f);
+      bodies.push({ id, b: homeBody(topo, f.id), box: { min: topo.box.min.slice(), max: topo.box.max.slice() } });
+      J.made = [id];
+      const bead = round && roundAxis(process, ...round);
+      if (bead) surfaces[id] = bead;
+    };
+    for (const o of openings.list) {
+      if (o.blocked) { leftOut.blocked++; continue; }
+      add({ key: o.key, kind: o.kind, bodies: o.bodies, length: 0, on: !off.has(o.key), ...(o.kind === 'slot' ? { width: o.width, slot: o.length } : { diameter: o.diameter }) }, (name) => openingTopo(o, f.plugDepth || 0, name), [o.c, o.up, o.kind === 'slot' ? o.length : o.diameter, o.x, o.kind === 'slot' ? o.width : o.diameter]);
+    }
+    if (f.studSketch) {
+      const { sk, frame } = sketchOf(ctx, f.studSketch);
+      const points = loosePoints(sk).filter((p) => !p.construction).map((p) => ({ id: p.id, p: V.toWorld(frame, p.x, p.y) }));
+      if (!points.length) fail(t('model.bodies.weld.stud_no_points'));
+      const got = studPlaces(all, points, { diameter: f.studDiameter, length: f.studLength });
+      leftOut.off += got.off; leftOut.blocked += got.blocked;
+      for (const s of got.at) {
+        const key = `stud|${f.studSketch}|${s.id}`;
+        add({ key, kind: 'stud', bodies: [s.body, s.body], length: 0, on: !off.has(key), diameter: f.studDiameter, stud: f.studLength }, (name) => studTopo(s, f.studDiameter, f.studLength, name), [s.p, s.n, f.studDiameter]);
+      }
+    }
+    const place = new Map(orderJoints(list, f.order).map((J, i) => [J.key, i + 1]));
+    for (const J of list) J.n = place.get(J.key) ?? null;
+    const warn = [...(list.length || f.studSketch ? [] : [t('model.bodies.weld.plug_none', { gap: f.gap })]), ...(capped ? [t('model.bodies.weld.capped')] : [])];
+    return { weld: { joints: list, beads, total: 0, plugs: beads, leftOut, ...(Object.keys(surfaces).length ? { surfaces } : {}) }, ...(warn.length ? { warning: warn.join(' ') } : {}) };
+  }
+
+  /**
+   * 0.16: the joints of Bead: Along picked edges, one per pick, read by the same loop that welds found joints. A pick is an
+   * edge of a body, found again by its name, or a line of a sketch. `missing`: the picks that give nothing now.
+   */
+  function pickedJoints(f, all) {
+    const joints = [], missing = [], seen = new Map(), byId = new Map(all.map((b) => [b.id, b]));
+    f.picks.forEach((p, i) => {
+      let ends = null, key = null;
+      if (p.sketch) {
+        const sk = ctx.frames.get(p.sketch) && ctx.part.features.find((g) => g.id === p.sketch)?.sketch, line = sk && sk.entities.find((x) => x.id === p.line && x.type === 'line');
+        if (line) { const { frame } = sketchOf(ctx, p.sketch), at = (id) => V.toWorld(frame, ...pointXY(sk, id)); ends = [at(line.p1), at(line.p2)]; }
+        key = `pick|sketch|${p.sketch}|${p.line}`;
+      } else {
+        const bd = byId.get(p.body), e = bd && resolveEdge({ edges: bd.edgeRows }, p.edge);
+        if (e && e.row.type === 'line') ends = [e.row.a, e.row.b];
+        key = `pick|edge|${p.body}|${p.edge.faces.join('&')}`;
+      }
+      const n = (seen.get(key) || 0) + 1;
+      seen.set(key, n);
+      if (n > 1) key += `|${n}`;
+      const got = ends && pickedStretches(all, ends[0], ends[1], { gap: f.gap, leg: f.leg });
+      if (!got) { missing.push({ pick: i, key, why: ends ? 'face' : 'gone' }); return; }
+      joints.push({ key, kind: got.kind, bodies: got.bodies, stretches: got.stretches, length: got.stretches.reduce((m, s) => m + s.t1 - s.t0, 0), pick: i });
+    });
+    return { joints, missing, capped: false };
+  }
 
   BODY.removebody = async (f) => {
     unfocus();
@@ -3035,7 +4590,22 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
    * A shape the kernel cannot offset (no result, a face lost or turned over, a result that cuts through itself) is a feature
    * error in words, so the part stays as it was.
    */
-  async function offsetSolidOf(e, d) {
+  /** MW.1443: the height direction a sideways offset keeps: a world axis, a flat face's normal, a round face's or a reference
+   *  axis, or an edge; read again at every build, so it follows the model. null = every face is offset. */
+  function heightOf(s) {
+    if (!s) return null;
+    if (s.axis) return { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[s.axis];
+    const r = s.ref;
+    let v = null;
+    if (r.kind === 'face') {
+      for (const bd of liveBodies()) { const fc = resolveFace(rows(bd), r.face); if (!fc) continue; v = fc.row.type === 'plane' ? fc.row.n : (fc.row.axis ? fc.row.axis.d : null); break; }
+    } else if (r.kind === 'edge') {
+      for (const bd of liveBodies()) { const x = resolveEdge(rows(bd), r.edge)?.row; if (!x) continue; v = x.type === 'line' ? V.sub(x.b, x.a) : x.type === 'circle' && x.circ ? x.circ.n : null; break; }
+    } else v = resolveDir(r, ctx).d;
+    if (!v || !(V.len(v) > 1e-12)) fail(t('model.bodies.offset.sides_ref'));
+    return V.norm(v);
+  }
+  async function offsetSolidOf(e, d, axis = null) {
     if (!S) S = await K.smlib();
     let src = e.b.h, temp = false;
     if (e.b.engine !== 'smlib') {
@@ -3048,8 +4618,15 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const name = BD.bodyLabel(part, e.id);
     const no = () => fail(t(d > 0 ? 'model.bodies.offset.cannot_grow' : 'model.bodies.offset.cannot_shrink', { name, d: Math.abs(d) }));
     let out;
-    try { out = S.feature('offset', src, { distance: d }, { measure: false }); }
-    catch (err) { if (err && err.code === 'krn.err.failed' && /^offset_/.test((err.vars || {}).cause || '')) no(); throw err; }
+    try { out = S.feature('offset', src, { distance: d, ...(axis ? { sides: { axis } } : {}) }, { measure: false }); }
+    catch (err) {
+      const cause = err && err.code === 'krn.err.failed' ? (err.vars || {}).cause || '' : '';
+      // MW.1443: sideways only says which of its refusals it is
+      const why = /^offset_sides_(faces|turned|cuts|fit|whole|empty)$/.exec(cause);
+      if (why) fail(t(`model.bodies.offset.sides_${why[1]}`, { name, d: `${d > 0 ? '+' : '−'}${Math.abs(d)}` }));
+      if (/^offset_/.test(cause)) no();
+      throw err;
+    }
     finally { if (temp) dispose(K, { engine: 'smlib', h: src }); }
     const tm = S.tessellate(out.solid, {});
     if (!tm.closed || checkBody(tm.mesh).faults.some((x) => x.kind === 'selfcross' || x.kind === 'inverted')) { dispose(K, { engine: 'smlib', h: out.solid }); no(); }
@@ -3058,8 +4635,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     return { h: out.solid, box };
   }
   /** A Combine tool grown by the cut gap, as inNurbs hands a tool over. */
-  async function grownTool(e, gap) {
-    const g = await offsetSolidOf(e, gap);
+  async function grownTool(e, gap, axis) {
+    const g = await offsetSolidOf(e, gap, axis);
     try { return await inNurbs({ b: { engine: 'smlib', h: g.h } }); } finally { dispose(K, { engine: 'smlib', h: g.h }); }
   }
 
@@ -3070,7 +4647,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     // none named = every body but the weld beads
     const es = f.bodies.length ? f.bodies.map((id) => entryOf(id, 'body')) : bodies.filter((e) => !BD.isWeldBody(part, e.id));
     const made = [];
-    try { for (const e of es) made.push(await offsetSolidOf(e, f.d)); }
+    const axis = heightOf(f.sides);   // MW.1443
+    try { for (const e of es) made.push(await offsetSolidOf(e, f.d, axis)); }
     catch (err) { for (const m of made) dispose(K, { engine: 'smlib', h: m.h }); throw err; }
     es.forEach((e, k) => { if (!protect.has(e.b.h)) drop(e.b); e.b = { engine: 'smlib', h: made[k].h }; e.box = made[k].box; });
     return { count: es.length };
@@ -3081,44 +4659,98 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (!bodies.length) fail(t('model.brep_bodies.combine.no_bodies'));
     if (!f.target) fail(t('model.brep_bodies.combine.pick_target'));
     if (!f.tools.length) fail(t('model.brep_bodies.combine.pick_tools'));
-    if (f.tools.includes(f.target)) fail(t('model.brep_bodies.combine.target_is_tool'));
-    const tgt = entryOf(f.target, 'target'), tls = f.tools.map((id) => entryOf(id, 'tool'));
+    const ids = BD.combineTargets(f);   // MW.1779: the main target first
+    if (ids.some((id) => f.tools.includes(id))) fail(t('model.brep_bodies.combine.target_is_tool'));
+    const tgts = ids.map((id) => entryOf(id, 'target')), tls = f.tools.map((id) => entryOf(id, 'tool'));
     const gap = BD.cutGap(f);   // 0.15: what is cut out is each tool grown by the gap; the tool bodies themselves stay as they are
-    const A = await inNurbs(tgt);
-    let cur = A.h, curMade = A.made;
+    const gapAxis = heightOf(BD.sidesOf(f));   // MW.1443
     const op = f.op === 'join' ? 'union' : f.op === 'cut' ? 'subtract' : 'intersect';
     const keeping = BD.keepsRemoved(f);   // 0.15 MW.680: the common part of the target and each tool, taken before the tool is
-    const O = BD.combineOpts(f);   // 0.16 MW.1188: Options. This engine folds the tools one after another already and unites faces of one surface in every boolean, so Merge faces has nothing more to do; a Tolerance is not used (said in the step's note)
+    const O = BD.combineOpts(f);   // 0.16 MW.1188: Options. This engine folds the tools one after another already and unites faces of one surface in every boolean, so Merge faces (at any level, MW.1309) changes nothing here and the panel says it always merges; a Tolerance is not used (said in the step's note)
     const named = (tl, why) => { const e = new FeatureError(t('model.brep_bodies.combine.tool_failed', { body: BD.bodyLabel(part, tl.id), why })); e.tool = tl.id; return e; };
-    let taken = null;
-    try {
-      for (const tl of tls) {
-        const B = gap ? await grownTool(tl, gap) : await inNurbs(tl);
-        let T = null, out;
-        try {
-          T = renamed(B.h, (n) => `${n}@${f.id}`, 'tool');   // the tool faces it brings gain @<combine> (brep-bodies.js)
-          if (keeping) { const hit = shared(cur, T); if (hit) { const have = taken; taken = null; taken = unite(have, hit); } }
-          try { out = E.boolean(cur, T, op, { require: 'exact', display: false }); }
-          catch (e) {
-            const why = t(f.op === 'cut' ? 'model.brep_bodies.combine.cut_all' : f.op === 'intersect' ? 'model.brep_bodies.combine.no_overlap' : 'model.brep_bodies.combine.no_solid');
-            if (emptyBool(e)) { if (O.each) throw named(tl, why); fail(why); }
-            if (O.each && !(e && e.code === 'krn.err.handle') && !(e instanceof FeatureError)) throw named(tl, t('model.brep_bodies.combine.tool_unfit'));
-            throw e;
+    // 0.16 MW.1468: Shared faces. 'On one surface' is what this engine's boolean always does with faces on one surface. 'Identical'
+    // joins bodies whose touching faces are identical by sewing them, with no boolean; otherwise the boolean below does it.
+    const faceMode = BD.sharedFaces(f), started = performance.now();
+    let isSewn = false, unmatched = 0;
+    // MW.1779: a join makes ONE body of every target and tool (the other targets are used up like tools); a cut or an intersect
+    // works each target with the same tools. Every result is made BEFORE any body changes: a failure leaves the part as it was.
+    const joining = f.op === 'join';
+    const mains = joining ? [tgts[0]] : tgts;
+    const used = joining ? [...tgts.slice(1), ...tls] : tls;
+    const temps = [], made = [], removed = [], originals = [];
+    const free = (h) => { if (h) dispose(K, { engine: 'nurbs', h }); };
+    const toolSolid = new Map();   // entry → its solid in the nurbs engine (grown by the gap), shared by the targets
+    const solidOf = async (tl) => {
+      if (!toolSolid.has(tl)) { const B = gap ? await grownTool(tl, gap, gapAxis) : await inNurbs(tl); toolSolid.set(tl, B); if (B.made) temps.push(B.h); }
+      return toolSolid.get(tl);
+    };
+    const one = async (tgt, k) => {
+      const A = await inNurbs(tgt);
+      if (A.made) temps.push(A.h);
+      let cur = A.h, curMade = false, taken = null, sewn = null;
+      const mark = k ? `@${f.id}#${k + 1}` : `@${f.id}`;   // the tool faces it brings; the number keeps names apart between targets
+      try {
+        if (faceMode === 'identical' && joining) {
+          try {
+            const topos = [nurbsTopo(cur)];
+            for (const tl of used) topos.push(renameTopo(nurbsTopo((await solidOf(tl)).h), (n) => `${n}${mark}`));
+            const b = boxOfNurbs(cur), r = sewShared(topos, 1e-7 * Math.max(1, V.len(V.sub(b.max, b.min))));
+            if (r?.topo) sewn = topoToNurbs(r.topo, 'body'); else unmatched = r?.unmatched || 0;
+          } catch (e) {
+            if (!(e instanceof Refuse) && !(e && typeof e.code === 'string')) throw e;   // a face the sewing cannot lay out: the boolean does it
+            sewn = null;
           }
-        } finally { if (T) dispose(K, { engine: 'nurbs', h: T }); if (B.made) dispose(K, { engine: 'nurbs', h: B.h }); }
-        if (curMade) dispose(K, { engine: 'nurbs', h: cur });
-        cur = out.solid; curMade = true;
+          if (sewn) { cur = sewn; curMade = true; isSewn = true; }
+        }
+        for (const tl of sewn ? [] : used) {
+          const B = await solidOf(tl);
+          let T = null, out;
+          try {
+            T = renamed(B.h, (n) => `${n}${mark}`, 'tool');   // the tool faces it brings gain @<combine> (brep-bodies.js)
+            if (keeping) { const hit = shared(cur, T); if (hit) { const have = taken; taken = null; taken = unite(have, hit); } }
+            try { out = E.boolean(cur, T, op, { require: 'exact', display: false }); }
+            catch (e) {
+              const why = t(f.op === 'cut' ? 'model.brep_bodies.combine.cut_all' : f.op === 'intersect' ? 'model.brep_bodies.combine.no_overlap' : 'model.brep_bodies.combine.no_solid');
+              if (emptyBool(e)) { if (O.each) throw named(tl, why); fail(why); }
+              if (O.each && !(e && e.code === 'krn.err.handle') && !(e instanceof FeatureError)) throw named(tl, t('model.brep_bodies.combine.tool_unfit'));
+              throw e;
+            }
+          } finally { free(T); }
+          if (curMade) free(cur);
+          cur = out.solid; curMade = true;
+        }
+      } catch (e) {
+        free(taken); if (curMade) free(cur);
+        if (mains.length < 2 || !(e instanceof FeatureError)) throw e;
+        const err = new FeatureError(t('model.brep_bodies.combine.target_failed', { body: BD.bodyLabel(part, tgt.id), why: e.message }));
+        if (e.tool) err.tool = e.tool;
+        throw err;
       }
-    } catch (e) { if (taken) dispose(K, { engine: 'nurbs', h: taken }); if (curMade) dispose(K, { engine: 'nurbs', h: cur }); if (A.made && cur !== A.h) dispose(K, { engine: 'nurbs', h: A.h }); throw e; }
-    if (A.made && cur !== A.h) dispose(K, { engine: 'nurbs', h: A.h });
-    const removed = taken ? asRemoved(taken, f) : null;
-    put(tgt, cur);
-    if (!f.keep && !gap) for (const e of tls) { bodies.splice(bodies.indexOf(e), 1); if (!protect.has(e.b.h)) drop(e.b); }
-    if (removed) keepBodies(f, [removed]);
-    const out = {};
-    if (O.tol || O.merge || O.each) out.info = { combine: { tol: 0, merge: O.merge, each: O.each, ...(O.tol ? { tolAsked: O.tol } : {}) } };   // the report line: no tolerance was used here
+      made.push({ tgt, cur });
+      if (taken) removed.push(asRemoved(taken, f));
+    };
+    try {
+      if (f.keepTarget) for (const e of tgts) {   // the untouched copies, as Move body with copy names them
+        const A = await inNurbs(e);
+        if (A.made) temps.push(A.h);
+        originals.push({ of: e, h: renamed(A.h, (n) => `${n}@${f.id}#1`, 'body') });
+      }
+      for (let k = 0; k < mains.length; k++) await one(mains[k], k);
+    } catch (e) {
+      for (const m of made) free(m.cur);
+      for (const h of removed) free(h);
+      for (const o of originals) free(o.h);
+      throw e;
+    } finally { for (const h of temps) free(h); }
+    for (const m of made) put(m.tgt, m.cur);
+    for (const o of originals) bodies.splice(bodies.indexOf(o.of) + 1, 0, { id: BD.keptOriginalId(f, o.of.id), b: { engine: 'nurbs', h: o.h }, box: boxOfNurbs(o.h) });
+    const gone = [...(joining ? tgts.slice(1) : []), ...(f.keep || gap ? [] : tls)];
+    for (const e of gone) { bodies.splice(bodies.indexOf(e), 1); if (!protect.has(e.b.h)) drop(e.b); }
+    if (removed.length) keepBodies(f, removed);
+    const out = { info: { shared: { mode: faceMode || 'full', how: isSewn ? 'sewn' : faceMode === 'surface' ? 'always' : 'full', unmatched, ms: performance.now() - started } } };
+    if (O.tol || O.merge || O.each) out.info.combine = { tol: 0, merge: O.merge, each: O.each, ...(O.tol ? { tolAsked: O.tol } : {}) };   // the report line: no tolerance was used here
     if (O.tol) out.warning = t('model.brep_bodies.combine.tol_not_here', { tol: O.tol });
-    if (keeping && !removed) out.warning = t('model.bodies.removed_none');
+    if (keeping && !removed.length) out.warning = t('model.bodies.removed_none');
     return out;
   };
 
@@ -3168,6 +4800,12 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     }
     return fail(t('model.brep_bodies.move.unknown'));
   }
+  /** 0.16 MW.1327: an Align written by a dragged mark slides From onto To within what the faces or lines leave free. */
+  function slid(f, M4) {
+    if (!f.slide || f.mode !== 'align' || !f.from || !f.to) return M4;
+    const along = f.align === 'line' ? { d: BD.lineOf(f.lines[1], moveRefs()).d } : { n: planeOf(f.planes[1]).n };
+    return slideAfter(M4, ctx.pointOf(f.from), ctx.pointOf(f.to), along);
+  }
   /** 0.14 MW.183: what bodies.js asks to work out a frame or a line, answered from the exact bodies. */
   function moveRefs() {
     const find = (resolve, ref) => { for (const bd of liveBodies()) { const R = rows(bd), x = resolve(R, ref); if (x) return x; } return null; };
@@ -3213,7 +4851,8 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const es = f.bodies.map((id) => entryOf(id, 'body'));
     if (f.mode === 'space') return spaceBodies(f, es);
     const frames = f.mode === 'frames' ? BD.frameMove(f, moveRefs()) : null;
-    const M4 = frames ? frames.M : moveMatrix(f);
+    ctx.marksLost = 0;
+    const M4 = BD.withOffset(f, frames ? frames.M : slid(f, moveMatrix(f)));   // MW.1498: the free drag's offset
     if (!M4.every(Number.isFinite)) fail(t('model.brep_bodies.move.not_finite'));
     const move = { bodies: {}, ...(frames ? { from: frames.from, to: frames.to } : {}) };   // the page maps picks back and draws the frames
     if (f.mode === 'rotate') { const ax = axisOf(f); move.axis = { o: [...ax.o], d: [...ax.d] }; }   // 0.15 MW.875: the page puts the turn ring on it
@@ -3225,7 +4864,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (f.copy) bodies.splice(bodies.indexOf(e) + 1, 0, { id: `${e.id}@${f.id}#1`, b: { engine: 'nurbs', h: cp.solid }, box: boxOfNurbs(cp.solid) });
       else put(e, cp.solid);
     }
-    return { count: es.length, move };
+    return { count: es.length, move, ...(ctx.marksLost ? { warning: t('model.bodies.mark_lost') } : {}) };   // 0.16 MW.1327
   };
 
   /**
@@ -3456,7 +5095,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
         let sum = 0, sides = 0;
         for (const [op, side] of [['intersect', 1], ['subtract', 2]]) {
           let r;
-          try { r = smlib ? S.boolean(A.h, tool, op, { measure: false }) : E.boolean(A.h, tool, op, { require: 'exact', display: false }); }
+          try { r = smlib ? S.boolean(A.h, tool, op, SBOOL) : E.boolean(A.h, tool, op, { require: 'exact', display: false }); }
           catch (x) { if (emptyBool(x)) continue; throw x; }
           made.push(r.solid);
           const vol = engine.measure(r.solid).volume;
@@ -3608,7 +5247,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
   // ---------------------------------------------------------------------------------------------- the history
   const built = upTo === null ? builtCount(part) : Math.min(upTo, part.features.length);
   let first = 0, cached = null;
-  const keys = checkpoints ? prefixKeys(part) : null;   // after solving the sketches, so a rebuild of an unchanged part hashes the same
+  const keys = checkpoints && !part.layoutLinks?.some((l) => l.partLink.place?.onto) ? prefixKeys(part) : null;   // MW.1810: such a link moves its steps as it builds   // after solving the sketches, so a rebuild of an unchanged part hashes the same
   if (keys) {
     const q = CP.list.findIndex((c) => c.res !== part.resolution || c.n > keys.length || c.key !== keys[c.n - 1]);
     if (q >= 0) cpDrop(q);
@@ -3616,7 +5255,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     if (c) {
       first = c.n; bodies = c.bodies.map((e) => ({ id: e.id, b: e.b, box: { min: e.box.min.slice(), max: e.box.max.slice() } })); alias = new Map(c.alias);
       for (const [k, v] of c.results) ctx.results.set(k, { ...v });
-      for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) for (const [a, b] of c[k]) ctx[k].set(a, b);
+      for (const k of ['frames', 'rounds', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) for (const [a, b] of c[k]) ctx[k].set(a, b);
       notes.push(...c.notes);
       if (bodies.some((e) => e.b.engine === 'smlib') && !S) S = await K.smlib();
       if (c.n === built && c.tables) cached = c;
@@ -3628,7 +5267,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     while (CP.list.length && CP.list[CP.list.length - 1].n > n) cpDrop(CP.list.length - 1);
     while (CP.list.length >= CP_MAX && cpThin());
     const c = { n, key: keys[n - 1], res: part.resolution, bodies: bodies.map((e) => ({ id: e.id, b: e.b, box: { min: e.box.min.slice(), max: e.box.max.slice() } })), alias: new Map(alias), notes: notes.slice(), results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), tables: null };
-    for (const k of ['frames', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) c[k] = new Map(ctx[k]);
+    for (const k of ['frames', 'rounds', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) c[k] = new Map(ctx[k]);
     for (const e of c.bodies) hold(e.b);
     CP.list.push(c); lastCp = c;
   };
@@ -3645,10 +5284,245 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     return l;
   };
 
+  // ---- one body on the mesh kernel, the others exact -------------------------------------------------------------------------
+  // A step the exact kernel cannot build takes only its own body to the mesh kernel: that body's steps are built by `mesher`
+  // (the mesh kernel on a part of just those steps) and shown beside the exact bodies. Whenever it cannot be told for certain
+  // which body a step belongs to, or the mesh build of that body does not match the exact one, the whole part falls back as before.
+  const groups = [];   // [{ id, ids: Set(feature ids), box, run: the mesh build, err: the Fallback that began it }]
+  const REF_TYPES = new Set(['sketch', 'sketch3d', 'plane', 'axis', 'point']);
+  const WHOLE_OPS = new Set(['combine', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'offsetbody', 'lpattern', 'cpattern', 'pointpattern', 'mirror']);
+  const refIds = (ref, kind) => (kind === 'face' ? [ref.name] : ref.faces).map((n) => featureOf(n));
+  const groupOfRef = (ref, kind) => groups.find((g) => refIds(ref, kind).some((id) => g.ids.has(id)));
+  /** The exact bodies and the mesh groups a step names: { hit: Set(body id), mine: Set(group), lost }. */
+  function namedBy(f) {
+    const hit = new Set(), mine = new Set();
+    let lost = false;
+    const refs = new Map();
+    walkRefs(f, (ref, path, kind) => { refs.set(ref, kind); });
+    for (const x of f.faces || []) if (x?.name) refs.set(x, 'face');   // a reference by name alone (a script's part)
+    for (const x of f.edges || []) if (x?.faces) refs.set(x, 'edge');
+    for (const [ref, kind] of refs) {
+      const e = bodies.find((x) => x.b && (kind === 'face' ? resolveFace(rows(x.b), ref) : resolveEdge(rows(x.b), ref)));
+      if (e) { hit.add(e.id); continue; }
+      const g = groupOfRef(ref, kind);
+      if (g) mine.add(g); else lost = true;
+    }
+    for (const id of [f.body, ...(f.bodies || [])]) {
+      if (!id) continue;
+      const g = groups.find((x) => x.id === id);
+      if (g) mine.add(g); else if (bodies.some((e) => e.id === id)) hit.add(id);
+    }
+    for (const id of dependsOn(f)) { const g = groups.find((x) => x.ids.has(id)); if (g && !REF_TYPES.has(part.features.find((x) => x.id === id)?.type)) mine.add(g); }
+    return { hit, mine, lost };
+  }
+  /** The mesh kernel on the reference features and the steps `ids`: → its result when every one of them built, else null. */
+  async function meshTry(ids, over) {
+    const run = await mesher();
+    return run({ ...part, rollback: null, features: part.features.filter((x, j) => j < built && (ids.has(x.id) || REF_TYPES.has(x.type))).map((x) => over?.get(x.id) || x).map((x) => (x.op === 'new' ? { ...x, op: 'add' } : x)) });   // the mesh kernel has one body: a body's first step adds
+  }
+  async function meshRun(ids, over) {
+    const r = await meshTry(ids, over);   // over (MW.1494): steps cut down to the faces of this one body
+    return r && r.mesh && r.faces && r.mesh.triFace && r.stats && [...ids].every((id) => r.results.get(id)?.status === 'ok') ? r : null;
+  }
+  const meshBox = (r) => ({ min: [...r.stats.bbox.min], max: [...r.stats.bbox.max] });
+  /** The box of an exact body's own surface (the running `box` of a body may be wider: an arc counts as its whole circle). */
+  function exactBox(b, size) {
+    const P0 = engOf(b).tessellate(b.h, { tol: 1e-3 * size }).mesh.positions, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < P0.length; i++) { const k = i % 3; if (P0[i] < min[k]) min[k] = P0[i]; if (P0[i] > max[k]) max[k] = P0[i]; }
+    return { min, max };
+  }
+  /** Step f joins the mesh group g: → false when the mesh kernel cannot build that body with it. */
+  async function joinMesh(g, f) {
+    const ids = new Set([...g.ids, f.id]), r = await meshRun(ids, g.over);
+    if (!r) return false;
+    g.ids = ids; g.run = r; g.box = meshBox(r);
+    return true;
+  }
+  const saidByMesh = (g, f) => ctx.results.set(f.id, { ...g.run.results.get(f.id), bodies: [g.id], made: [{ id: g.id, from: [g.id] }] });
+  /** The step the exact kernel refused (err): its body goes to the mesh kernel → true; false: the whole part must. */
+  async function toMesh(i, f, err) {
+    if (!mesher || !(err instanceof Fallback) || err.feature !== f.id) return false;
+    try {
+      const { hit, mine, lost } = namedBy(f);
+      if (!lost && spansBodies(f, hit, mine)) return await toSeveral(i, f, err);
+      if (lost || hit.size + mine.size > 1) return false;
+      if (mine.size) { const [g] = mine; if (!(await joinMesh(g, f))) return false; saidByMesh(g, f); return true; }
+      let ids = new Set();
+      let body = null;
+      if (hit.size) {
+        body = bodies.find((e) => hit.has(e.id));
+        ids = await stepsOf(i, body);
+        if (!ids) return false;
+      }
+      ids.add(f.id);
+      const r = await meshRun(ids);
+      if (!r) return false;
+      // a step that names no body is a body of its own only when it says so or stays clear of every other one
+      if (!body && f.op !== 'new' && [...bodies, ...groups].some((e) => !boxesApart(e.box, meshBox(r), 1e-6))) return false;
+      if (body) { bodies.splice(bodies.indexOf(body), 1); drop(body.b); }
+      const g = { id: body ? body.id : f.id, ids, run: r, box: meshBox(r), err };
+      groups.push(g); saidByMesh(g, f);
+      return true;
+    } catch (e) { if (e && e.code === 'krn.err.handle') throw e; return false; }
+  }
+
+  /** The steps that made the exact body, when the mesh build of them is this body (the same volume and box within the facets' error): → Set of ids | null. */
+  async function stepsOf(i, body) {
+    const ids = new Set(), need = new Set([body.id]);
+    for (let j = i - 1; j >= 0; j--) {
+      const made = (ctx.results.get(part.features[j].id)?.status === 'ok' && ctx.results.get(part.features[j].id).made) || [];
+      const own = made.filter((m) => need.has(m.id));
+      if (!own.length) continue;
+      ids.add(part.features[j].id);
+      for (const m of own) for (const from of m.from) need.add(from);
+    }
+    const base = await meshRun(ids), vol = engOf(body.b).measure(body.b.h).volume;
+    const size = Math.max(1e-9, V.len(V.sub(body.box.max, body.box.min))), box3 = exactBox(body.b, size);
+    if (!base || Math.abs(base.stats.volume - vol) > 0.01 * vol || [0, 1, 2].some((k) => Math.abs(base.stats.bbox.min[k] - box3.min[k]) > 0.01 * size || Math.abs(base.stats.bbox.max[k] - box3.max[k]) > 0.01 * size)) return null;
+    return ids;
+  }
+  // 0.17 MW.1494: Offset face, Move face and Merge faces with faces on several bodies hand over every body they touch.
+  const SEVERAL = new Set(['offsetface', 'moveface', 'mergefaces']);
+  const everyBody = (f) => f.type === 'mergefaces' && f.all === true && !f.faces?.length;
+  const spansBodies = (f, hit, mine) => SEVERAL.has(f.type) && !f.copy && (hit.size + mine.size > 1 || (everyBody(f) && bodies.length + groups.length > 1));
+  /** Each touched body gets the step with its own faces. All of them build, or none is changed and the step says which body and why. */
+  async function toSeveral(i, f, err) {
+    if (!mesher) return false;
+    const units = new Map();   // exact body or mesh group → its faces, the body of the first picked face first
+    const unit = (x) => units.get(x) || units.set(x, []).get(x);
+    for (const ref of f.faces || []) {
+      const x = bodies.find((e) => e.b && resolveFace(rows(e.b), ref)) || groupOfRef(ref, 'face');
+      if (!x) return false;
+      unit(x).push(ref);
+    }
+    if (everyBody(f)) for (const x of [...bodies, ...groups]) unit(x);
+    if (units.size < 2) return false;
+    // an edge the step runs along or turns about may lie on any of the bodies: it is measured here, once
+    let line = null;
+    const edge = f.turn?.axis?.edge || f.dir?.edge;
+    if (edge) {
+      for (const e of bodies) {
+        const got = e.b && resolveEdge(rows(e.b), edge);
+        if (got && got.row.a && got.row.b && got.row.type === 'line') { line = { d: V.norm(V.sub(got.row.b, got.row.a)), a: got.row.a }; break; }
+      }
+      if (!line) return false;
+    }
+    const through = f.turn?.through?.p ? { kind: 'fixed', p: f.turn.through.p } : f.turn?.through;
+    let turnAt = through, along = null;
+    const done = [], name = (id) => BD.bodyLabel(part, id);
+    const refuse = (why, x, faces, info) => {
+      const r = ctx.results.get(f.id);
+      // MW.1766: the panel reads the code: the body that refused says whether a smaller size may fit
+      if (info?.code) r.info = { ...r.info, code: info.code }; else if (r.info?.code) delete r.info.code;
+      r.status = 'error';
+      r.message = faces.length ? t('offsetface.err.on_body', { why, face: wordsOfFace(part, faces[0].name), body: name(x.id) }) : why;
+      return true;
+    };
+    for (const [x, faces] of units) {
+      const exactOne = !x.run;
+      const ids = exactOne ? await stepsOf(i, x) : new Set(x.ids);
+      if (!ids) return refuse(t('moveface.err.krn_body', { body: name(x.id) }), x, faces);
+      ids.add(f.id);
+      const copy = { ...f, ...(everyBody(f) ? {} : { faces }), ...(line ? { _line: line } : {}), ...(along ? { _dir: along } : {}) };
+      if (copy.turn && turnAt) copy.turn = { ...copy.turn, through: turnAt };
+      const over = new Map(x.over || []).set(f.id, copy);
+      const run = await meshTry(ids, over), got = run?.results.get(f.id);
+      if (!run?.mesh || !run.faces || !run.mesh.triFace || !run.stats || [...ids].some((id) => run.results.get(id)?.status !== 'ok')) return refuse(got?.message || t('moveface.err.krn_body', { body: name(x.id) }), x, faces, got?.info);
+      if (f.turn && !turnAt && got.info?.turnedFaces) turnAt = { kind: 'fixed', p: got.info.turnedFaces.through };
+      if (edge && !f.turn && !along && got.info?.movedFace) along = got.info.movedFace.dir;
+      done.push({ x, exactOne, ids, over, run, got, faces: faces.length, volume0: exactOne ? engOf(x.b).measure(x.b.h).volume : x.run.stats.volume });
+    }
+    // every body built: now they change
+    for (const d of done) {
+      const g = d.exactOne ? { id: d.x.id, err } : d.x;
+      Object.assign(g, { ids: d.ids, over: d.over, run: d.run, box: meshBox(d.run) });
+      if (d.exactOne) { bodies.splice(bodies.indexOf(d.x), 1); drop(d.x.b); groups.push(g); }
+      d.id = g.id;
+    }
+    const key = { offsetface: 'offsetFace', moveface: f.turn ? 'turnedFaces' : 'movedFace', mergefaces: 'mergedFaces' }[f.type];
+    const parts = done.map((d) => d.got.info?.[key]).filter(Boolean), sum = (k) => parts.reduce((s, p) => s + (p[k] || 0), 0), all = (k) => parts.flatMap((p) => p[k] || []);
+    const info = parts.length ? { ...parts[parts.length - 1] } : {};
+    if (f.type === 'mergefaces') Object.assign(info, { groups: sum('groups'), faces: sum('faces'), into: all('into'), gone: all('gone') });
+    else Object.assign(info, { faces: all('faces'), checked: parts.every((p) => p.checked), ...(parts.some((p) => p.walls) ? { walls: all('walls') } : {}),
+      bodies: done.map((d) => ({ id: d.id, name: name(d.id), faces: d.faces, volume0: d.volume0, volume: d.run.stats.volume })),
+      volume0: done.reduce((s, d) => s + d.volume0, 0), volume: done.reduce((s, d) => s + d.run.stats.volume, 0), ...(key === 'movedFace' ? { area: sum('area'), moved: sum('moved') } : {}) });
+    const warning = done.map((d) => d.got.warning).find(Boolean), made = done.map((d) => d.id);
+    ctx.results.set(f.id, { status: 'ok', info: { [key]: info }, ...(warning ? { warning } : {}), bodies: made, made: made.map((id) => ({ id, from: [id] })) });
+    return true;
+  }
+
+  // ---- 0.16 MW.1625: Deform, wrap round an axis, with several bodies ------------------------------------------------------------
+  // Each chosen body is bent from its triangles as it stands in the build (so letters sketched on a plate need no plate to be rebuilt),
+  // with one shared start, length and cut. From then on it is a body on the mesh side (groups), marked `wrap`: it keeps its id, name and
+  // face names, and it cannot be rebuilt from its steps, so a later step that names it says so.
+  const wrapGroup = () => groups.some((g) => g.wrap);
+  function wrapBodies(i, f) {
+    const r = ctx.results.get(f.id), refuse = (message) => { r.status = 'error'; r.message = message; };
+    const prob = deformRefusal(f);
+    if (prob) return refuse(t(prob.key, prob.vars));
+    const name = (id) => BD.bodyLabel(part, id);
+    let order = [];
+    for (let j = i - 1; j >= 0; j--) { const x = ctx.results.get(part.features[j].id); if (x?.status === 'ok' && Array.isArray(x.bodies)) { order = x.bodies; break; } }
+    const all = [...new Set([...order, ...bodies.map((e) => e.id), ...groups.map((g) => g.id)])];
+    const picked = [];
+    for (const id of all.filter((x) => f.bodies.includes(x))) {
+      const x = bodies.find((e) => e.id === id), g = groups.find((e) => e.id === id);
+      if (x || g) picked.push({ id, x, g });
+    }
+    const lost = f.bodies.find((id) => !picked.some((p) => p.id === id));
+    if (lost) return refuse(deformWords('deform.err.body_gone', { name: name(lost) }));
+    const locked = picked.find((p) => BD.isShapeLocked(part, p.id));
+    if (locked) return refuse(t('bodies.locked.why', { name: name(locked.id) }));
+    // every body's triangles, cut to the same chord
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of picked) { const b = p.x ? p.x.box : p.g.box; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b.min[k]); hi[k] = Math.max(hi[k], b.max[k]); } }
+    const chord = tol || Math.min(0.05, Math.max(0.004, 2.5e-4 * Math.max(1e-6, V.len(V.sub(hi, lo)))));
+    for (const p of picked) {
+      if (p.g) { p.tb = { mesh: p.g.run.mesh, faces: p.g.run.faces, edges: p.g.run.edges, stats: p.g.run.stats }; continue; }
+      p.tb = tables(p.x.b, engOf(p.x.b), { tol: chord, pcName, smlib: p.x.b.engine === 'smlib', order: orderOf(part) });
+    }
+    const eff = deformEff(f), ax = resolveDir(f.dir, ctx), frame = sharedFrame(eff, ax, picked.map((p) => p.tb.mesh));
+    if (!frame) return refuse(t('deform.err.flat'));
+    const at = stations(frame, picked.map((p) => p.tb.mesh));
+    // all or none: every body is checked and built before one is changed
+    let tris = 0;
+    try {
+      for (const p of picked) {
+        const cut = sliceAt(p.tb.mesh, frame.origin, frame.axis, at);
+        if ((tris += cut.indices.length / 3) > DEFORM_MAX_TRIS) throw Object.assign(new Error('deform: too many triangles'), { tooMany: true, tris });   // i18n-ignore: developer error, worded below
+        const { R: rad, reach } = bendReach(cut.positions, frame.o);
+        if (reach >= rad * 0.999) return refuse(deformWords(f.by === 'radius' ? 'deform.err.bend_radius_body_by' : 'deform.err.bend_radius_body', { name: name(p.id), radius: String(+rad.toFixed(3)), reach: String(+reach.toFixed(3)) }));
+        p.out = bendTables(p.tb, frame, at);
+        if (!(p.out.info.volume > 0)) return refuse(deformWords('deform.err.not_solid_body', { name: name(p.id) }));
+      }
+    } catch (e) {
+      if (!e.tooMany) throw e;
+      return refuse(t('deform.err.too_many', { tris: String(Math.round(e.tris)), cap: String(DEFORM_MAX_TRIS), edge: String(+frame.maxEdge.toFixed(3)) }));
+    }
+    let radius = 0;   // the farthest the bodies reach from the axis: the size the handles are drawn at
+    for (const p of picked) {
+      const P = p.tb.mesh.positions;
+      for (let k = 0; k < P.length; k += 3) { const q = V.sub([P[k], P[k + 1], P[k + 2]], frame.origin); radius = Math.max(radius, V.len(V.sub(q, V.mul(frame.axis, V.dot(q, frame.axis))))); }
+    }
+    const err = new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS[f.type] || f.type });
+    for (const p of picked) {
+      const g = p.g || { id: p.id };
+      Object.assign(g, { wrap: true, err: g.err || err, ids: new Set([...(g.ids || [p.id, ...p.id.match(/f\d+/g)]), f.id]), run: { ...(g.run || {}), ...p.out.tb, results: new Map() }, box: { min: [...p.out.tb.stats.bbox.min], max: [...p.out.tb.stats.bbox.max] } });
+      if (p.x) { bodies.splice(bodies.indexOf(p.x), 1); drop(p.x.b); groups.push(g); }
+    }
+    const sum = (k) => picked.reduce((s, p) => s + p.out.info[k], 0), made = picked.map((p) => p.id);
+    const info = { origin: frame.origin, axis: frame.axis, radius, kind: f.kind, length: frame.length, maxEdge: frame.maxEdge, volume0: sum('volume0'), volume: sum('volume'), tris0: sum('tris0'), tris: sum('tris'), moved: sum('moved'), kept: sum('kept'), flat: sum('flat'), curved: sum('curved'),
+      bodies: picked.map((p) => ({ id: p.id, name: name(p.id) })) };
+    ctx.results.set(f.id, { status: 'ok', info: { deformed: info }, ...(frame.hi - frame.lo < 1e-9 * frame.length ? { warning: t('deform.warn.outside', { length: String(+frame.length.toFixed(3)) }) } : {}),
+      bodies: all.filter((id) => bodies.some((e) => e.id === id) || groups.some((g) => g.id === id)), made: made.map((id) => ({ id, from: [id] })) });
+  }
+
   const when = conditionStates(part);   // 0.14 MW.227
+  let holding = false;
   for (let i = first; i < part.features.length; i++) {
     const f = part.features[i];
     if (progress && built) progress(Math.min(1, i / built));
+    if (step && i < built) step(f.id, i + 1, built);   // 0.16 MW.1349: the step the engine is on, for Stop
     const r = { status: 'ok' };
     ctx.results.set(f.id, r);
     if (i >= built) { r.status = 'rolled'; continue; }
@@ -3656,7 +5530,7 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     const w = when.get(f.id);
     if (w?.off) { r.status = 'suppressed'; r.when = true; continue; }
     if (w?.error) r.warning = t('when.error', { error: w.error });
-    const blocked = dependsOn(f).map((d) => [d, ctx.results.get(d)]).find(([, x]) => !x || x.status !== 'ok');
+    const blocked = (f.type === 'weld' && f.along ? [] : dependsOn(f.partLink ? { ...f, partLink: undefined } : f)).map((d) => [d, ctx.results.get(d)]).find(([, x]) => !x || x.status !== 'ok');   // MW.1690: a lost path is said by the step itself
     if (blocked) {
       const g = part.features.find((x) => x.id === blocked[0]);
       r.status = 'skipped';
@@ -3664,7 +5538,23 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       continue;
     }
     if (f.type === 'import' && f.reference === true && f.mesh) continue;   // 0.14 MW.248: a reference body is shown (refimport.js), never built: the exact kernel keeps going
-    if (!KRN_BUILT.has(f.type)) throw new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS[f.type] || f.type });
+    if (held?.has(f.id)) { r.status = 'skipped'; r.held = held.get(f.id); holding = true; continue; }
+    const placeLost = placeLinks(f, ctx);   // MW.1810: before the step, with the exact build's own faces and points
+    if (f.type === 'deform' && f.bodies?.length) { wrapBodies(i, f); continue; }   // 0.16 MW.1625
+    if (groups.length) {
+      const { hit, mine } = namedBy(f), every = WHOLE_OPS.has(f.type) && !f.bodies?.length && !f.features?.length && !f.faces?.length;
+      if ([...mine].some((g) => g.wrap) || (every && wrapGroup())) { r.status = 'error'; r.message = deformWords('deform.err.after_wrap'); continue; }   // MW.1625
+      if (spansBodies(f, hit, mine) && !hasRules(f)) { if (await toSeveral(i, f, groups[0].err)) continue; throw groups[0].err; }
+      if (every || mine.size > 1 || (mine.size && (hit.size || REF_TYPES.has(f.type))) || (hasRules(f))) throw groups[0].err;
+      if (mine.size) { const [g] = mine; if (!(await joinMesh(g, f))) throw g.err; saidByMesh(g, f); continue; }
+    }
+    // an import is built here only from its exact solids, while its triangles are the ones they were read with
+    const exactImport = f.type === 'import' && f.topo && f.mesh && f.topoKey === meshKey(f.mesh) && !f.lk && !f.refSolids?.length;
+    if (!KRN_BUILT.has(f.type) && !exactImport) {
+      const e = new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS[f.type] || f.type });
+      if (await toMesh(i, f, e)) continue;
+      throw e;
+    }
     ctx.solveInfo = null;
     // MW.946: this step's face and edge references against the bodies as they are now (which piece; which are lost)
     let refs = 0;
@@ -3693,16 +5583,26 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
     };
     ctx.followed ||= new Map();
     const startList = bodies.map((e) => ({ id: e.id, b: e.b, box: { min: e.box.min.slice(), max: e.box.max.slice() } })), alias0 = new Map(alias), notes0 = notes.length;
+    curFrac = (x) => { if (progress && built) progress(Math.min(1, (i + x) / built)); };   // MW.1530: how far the step itself is
     protect = new Set(startList.map((e) => e.b.h)); fresh = 0; curF = f; fi = -1; body = null; box = freshBox();
     if (bodies.length === 1) focus(0);   // one body: the whole feature works on it, as before; with several, each feature step picks its own
     try {
       let out;
       if (TOOLS[f.type]) out = await TOOLS[f.type](f, ctx);
       else if (BODY[f.type]) out = await BODY[f.type](f);
-      else out = KF[f.type](f, ctx) || {};   // sketch, plane, axis, point: kernel.js's own (no solid is made)
+      else {
+        ctx.faceAt = f.type === 'plane' && f.mode === 'tangent' && f.face ? await ctx.faceAtFor(f.face) : null;   // MW.1458
+        if (f.type === 'plane' || f.type === 'axis' || f.type === 'point') await ctx.curvesFor(f);   // MW.1548
+        out = KF[f.type](f, ctx) || {};
+      }   // sketch, plane, axis, point: kernel.js's own (no solid is made)
       if (out.solve) r.solve = out.solve;
+      if (out.sketch3d) r.sketch3d = out.sketch3d;   // 0.16 MW.1469
+      if (placeLost) r.warning = placeLost;
       if (out.warning) r.warning = out.warning;
       if (out.count) r.count = out.count;
+      if (out.cornerMeets) r.cornerMeets = out.cornerMeets;   // MW.1623
+      if (out.rimInside !== undefined) { r.rimInside = out.rimInside; r.rimOutside = out.rimOutside; }   // MW.1668
+      if (out.cornerMade) r.cornerMade = out.cornerMade;
       if (out.spinAngle) r.spinAngle = out.spinAngle;   // 0.15 MW.652
       if (out.rivet) r.rivet = out.rivet;   // 0.15 MW.734
       if (out.boards) r.boards = out.boards;   // 0.14 MW.427: the sizes of the boards, for the cut list
@@ -3714,16 +5614,48 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       if (out.move) r.move = out.move;   // 0.14 MW.183
       if (out.pipe) r.pipe = out.pipe;   // 0.14 MW.243: the center line's length and bends, for the panel
       if (out.gordon) r.gordon = out.gordon;   // a loft's guide curves: how closely it follows them, for the panel
+      if (out.loftEnds) r.loftEnds = out.loftEnds;   // MW.1662: the curvature ends as measured, for the panel
+      if (out.through) r.through = out.through;   // MW.1775: the angle left at the sections crossed square
+      if (out.loft) r.loft = out.loft;   // MW.1519: the loops along a centerline
       if (out.weld) r.weld = out.weld;   // 0.15: the joints found and what was welded, for the panel
       if (out.tools) {
         ctx.tools.set(f.id, out.tools);
         const keeping = BD.keepsRemoved(f), taken = keeping ? await removedBy(f, out.tools) : [];   // 0.15 MW.680
+        const cutting = out.tools.length > 0 && out.tools.every((tl) => tl.op === 'cut');
+        const volumeNow = () => { try { return bodies.reduce((a, e) => a + (e.b ? engOf(e.b).measure(e.b.h).volume : 0), 0); } catch (e1) { if (e1 && e1.code === 'krn.err.handle') throw e1; return null; } };
+        unfocus();
+        const before = cutting ? volumeNow() : null;
+        if (bodies.length === 1) focus(0);
         try { await apply(f, r, out.tools); unfocus(); } catch (e) { for (const h of taken) dispose(K, { engine: 'nurbs', h }); throw e; }
         if (taken.length) keepBodies(f, taken); else if (keeping) r.warning = t('model.bodies.removed_none');
+        unfocus();
+        // a step that also reaches a body on the mesh kernel is built there too; one that would grow it cannot be kept apart
+        let onMesh = false;
+        for (const g of groups) {
+          if (out.tools.every((tl) => tl.op === 'new')) break;   // MW.1602
+          if (!out.tools.some((tl) => { const b = tl.topo?.box || tl.box; return f.end === 'through' || !b || !boxesApart(b, g.box, 1e-6); })) continue;
+          if (g.wrap) fail(deformWords('deform.err.after_wrap'));   // MW.1625
+          if (out.tools.some((tl) => tl.op === 'add') || !(await joinMesh(g, f))) throw g.err;
+          onMesh = true;
+        }
+        const after = before === null ? null : volumeNow();
+        if (cutting && !onMesh && !r.warning && after !== null && Math.abs(before - after) <= 1e-9 * Math.max(1, Math.abs(before))) r.warning = t('model.kernel.cut_missed');
       }
       unfocus();
       // 0.15 MW.802: which bodies this step changed or made, asked before the old solids go. A record only: a solid that cannot be measured never fails the step
       if (r.status === 'ok') { try { r.made = madeBy(f, startList, bodies, lookAt); if (r.made.gone?.length) r.gone = r.made.gone; } catch (e1) { if (e1 && e1.code === 'krn.err.handle') throw e1; } }
+      // The smlib engine meshes a Boolean's result only when it holds spline geometry: an analytic result that came out open
+      // (a face missing) would go on into the next step. Every smlib body this step made or changed is meshed once here, at the
+      // chord of the view, and a body whose mesh does not close is refused on this step (the engine's own check, `bool_open`).
+      // The last step's bodies are meshed for the view anyway (tables), which refuses the same way.
+      if (r.status === 'ok' && S && !(i + 1 === built && wantMesh)) {
+        const had = new Set(startList.map((e) => e.b.h));
+        const changed = bodies.filter((e) => e.b && e.b.engine === 'smlib' && !had.has(e.b.h));
+        if (changed.length) {
+          const bx = unionBox(), chord = displayChord(Math.max(1e-6, V.len(V.sub(bx.max, bx.min))), tol);
+          for (const e of changed) if (!S.tessellate(e.b.h, { tol: chord }).closed) throw new Refuse('bool_open');
+        }
+      }
       const live = new Set(bodies.map((e) => e.b.h));
       for (const e of startList) if (!live.has(e.b.h)) drop(e.b);
       if (r.status === 'ok') r.bodies = bodies.map((e) => e.id);
@@ -3733,31 +5665,48 @@ async function build(part, K, { upTo = null, progress = null, mesh: wantMesh = t
       const mine = [...bodies.filter((e2) => e2.b).map((e2) => e2.b), ...(body ? [body] : [])];
       for (const b2 of mine) if (!protect.has(b2.h)) drop(b2);
       bodies = startList; body = null; fi = -1; box = freshBox(); alias = alias0; notes.length = notes0;
-      if (e instanceof Fallback) throw e;
       if (e && e.code === 'krn.err.handle') throw e;
-      if (!(e instanceof FeatureError)) throw new Fallback(f.id, 'error', { error: e && e.message ? e.message : String(e) });
+      if (e instanceof Fallback || !(e instanceof FeatureError)) {
+        const fb = e instanceof Fallback ? e : new Fallback(f.id, 'error', { error: e && e.message ? e.message : String(e) });
+        ctx.tools.delete(f.id);
+        if (retry && retryInSmlib(fb)) throw fb;   // buildExact asks the smlib engine about the whole history first
+        if (await toMesh(i, f, fb)) continue;
+        throw fb;
+      }
       // a mistake in the feature, as on the mesh kernel: it is skipped and the body stays as it was
       r.status = 'error'; r.message = e.message;
       if (e.at) r.at = e.at;
+      if (e.info) r.info = e.info;   // MW.1712: a refused size says which and, where known, the largest
       if (e.tool) r.tool = e.tool;   // 0.16 MW.1188
-      if (f.type === 'sketch' && ctx.solveInfo) r.solve = ctx.solveInfo;
+      if ((f.type === 'sketch' || f.type === 'sketch3d') && ctx.solveInfo) r.solve = ctx.solveInfo;
       ctx.tools.delete(f.id);
     }
     protect = new Set();
     // keep the state after this feature when it changed the bodies (and after the last one built, whatever it was)
-    if (keys && (i + 1 === built || !lastCp || sig(lastCp.bodies) !== sig(bodies))) cpTake(i + 1);
+    if (keys && !groups.length && !holding && (i + 1 === built || !lastCp || sig(lastCp.bodies) !== sig(bodies))) cpTake(i + 1);
   }
+  if (groups.length && !bodies.length && !wrapGroup()) throw groups[0].err;   // nothing is left exact: the whole part, as before (MW.1625: wrapped bodies stay as they are)
   for (const id of [...ctx.threads.keys()]) if (ctx.results.get(id)?.status !== 'ok') ctx.threads.delete(id);
   const tBuild = performance.now() - t0;
-  const out = { resumed: first, ...(ctx.followed?.size ? { followed: [...ctx.followed] } : {}), results: ctx.results, mesh: null, stats: null, bodies: [], faceBody: [], frames: ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces: null, edges: null, named: false, threads: ctx.threads,
+  const out = { resumed: first, ...(ctx.placed?.size ? { placed: [...ctx.placed] } : {}), ...(ctx.followed?.size ? { followed: [...ctx.followed] } : {}), results: ctx.results, mesh: null, stats: null, bodies: [], faceBody: [], frames: ctx.rounds.size ? new Map([...ctx.frames, ...ctx.rounds]) : ctx.frames, candidates: ctx.candidates, axes: ctx.axes, holeAxes: ctx.holeAxes, refGeom: ctx.refGeom, faces: null, edges: null, named: false, threads: ctx.threads,
     krn: { engine: bodies.some((e) => e.b.engine === 'smlib') ? 'smlib' : 'nurbs', method: 'exact', smlib: !!S, resumed: first, ...(notes.length ? { notes: notes.slice() } : {}), ms: { build: tBuild, tables: 0 } },
     solid: bodies.length ? { engine: bodies[0].b.engine, handle: bodies[0].b.h } : null, solids: bodies.map((e) => ({ id: e.id, engine: e.b.engine, handle: e.b.h })) };
-  if (bodies.length && wantMesh) {
-    const bb = unionBox(), size = Math.max(1e-6, V.len(V.sub(bb.max, bb.min))), chord = tol || Math.min(0.05, Math.max(0.004, 2.5e-4 * size));
+  if (held?.size) out.krn.held = [...held].map(([feature, h]) => ({ feature, ...h }));
+  if (groups.length) {
+    const { feature, why, vars } = groups[0].err;
+    out.krn.fallback = { feature, why, vars, partial: true, bodies: groups.map((g) => g.id), exact: bodies.length, ...(groups.every((g) => g.wrap) ? { wrap: true } : {}) };   // wrap (MW.1625): nothing went wrong, the bodies are wrapped
+    for (const g of groups) for (const k of ['frames', 'threads', 'sheetmetal', 'toolBoxes']) for (const [a, b] of g.run[k] || []) if (g.ids.has(a)) (out[k] ||= new Map()).set(a, b);
+  }
+  if ((bodies.length || groups.length) && wantMesh) {
+    const bb = unionBox();
+    for (const g of groups) for (let k = 0; k < 3; k++) { bb.min[k] = Math.min(bb.min[k], g.box.min[k]); bb.max[k] = Math.max(bb.max[k], g.box.max[k]); }
+    const size = Math.max(1e-6, V.len(V.sub(bb.max, bb.min))), chord = displayChord(size, tol);
+    if (step) step(null, built, built, 'display');   // the steps are built: what runs now is the picture and the tables (a part of very many faces takes its time here)
     let tb;
     if (cached && cached.tables && cached.tables.tol === chord) tb = copyTables(cached.tables);
     else {
-      try { tb = tablesAll(bodies, { tol: chord, pcName, engOf, order: orderOf(part) }); }
+      const meshed = groups.map((g) => ({ e: { id: g.id }, tb: { mesh: g.run.mesh, faces: g.run.faces, edges: g.run.edges, stats: { ...g.run.stats, centroid: meshMass(g.run.mesh).centre, method: 'approximate', measured: { method: 'approximate', by: 'mesh', verified: true } } } }));
+      try { tb = tablesAll(bodies, { tol: chord, pcName, engOf, order: orderOf(part), meshed }); }
       catch (e0) { const e = refused({ id: lastBuilt(part, ctx) }, e0); if (e && e.code === 'krn.err.handle') throw e; if (e instanceof Fallback) throw e; throw new Fallback(lastBuilt(part, ctx), 'error', { error: e && e.message ? e.message : String(e) }); }
       // the finished part's tables stay with its checkpoint (a copy: the page takes the arrays it is sent)
       const c = keys && CP.list.find((x) => x.n === built);
@@ -3868,9 +5817,9 @@ function distToRow(e, p) {
  * triangles, faces and edges are laid end to end. Adds `bodies` ([{ id, solids, volume, bbox }]) and `faceBody` (the body id of each
  * face row), what the body list, the picking of a body and the hiding of one read. A face name is in one body only.
  */
-function tablesAll(list, { tol, pcName, engOf, order }) {
-  const parts = list.map((e) => ({ e, tb: tables(e.b, engOf(e.b), { tol, pcName, smlib: e.b.engine === 'smlib', order }) }));
-  const bodiesOut = parts.map(({ e, tb }) => ({ id: e.id, solids: tb.stats.bodies, volume: tb.stats.volume, bbox: tb.stats.bbox }));
+function tablesAll(list, { tol, pcName, engOf, order, meshed = [] }) {
+  const parts = [...list.map((e) => ({ e, tb: tables(e.b, engOf(e.b), { tol, pcName, smlib: e.b.engine === 'smlib', order }) })), ...meshed];
+  const bodiesOut = parts.map(({ e, tb }) => ({ id: e.id, solids: tb.stats.bodies, volume: tb.stats.volume, bbox: tb.stats.bbox, ...(tb.stats.measured.verified === false ? { unverified: true } : {}) }));
   const faceBody = parts.flatMap(({ e, tb }) => tb.faces.map(() => e.id));
   if (parts.length === 1) { const { tb } = parts[0]; return { ...tb, bodies: bodiesOut, faceBody }; }
   const rank = { exact: 2, surface: 1, approximate: 0 };
@@ -3895,7 +5844,7 @@ function tablesAll(list, { tol, pcName, engOf, order }) {
   const bbox = { min: [0, 1, 2].map((k) => Math.min(...st.map((x) => x.bbox.min[k]))), max: [0, 1, 2].map((k) => Math.max(...st.map((x) => x.bbox.max[k]))) };
   const centroid = st.every((x) => x.centroid) && vol > 0 ? [0, 1, 2].map((k) => st.reduce((a, x) => a + x.centroid[k] * x.volume, 0) / vol) : null;
   const stats = { volume: vol, area: st.reduce((a, x) => a + x.area, 0), centroid, genus: st.reduce((a, x) => a + x.genus, 0), tris: nt, bodies: st.reduce((a, x) => a + x.bodies, 0), bbox, faces: faces.length, edges: edges.length,
-    method: worst, measured: { method: worst, by: st[0].measured.by }, tol };
+    method: worst, measured: { method: worst, by: st[0].measured.by, verified: st.every((x) => x.measured.verified !== false), ...(st.some((x) => x.measured.pending) ? { pending: true } : {}) }, tol };
   const sp = st.reduce((a, x) => a + (x.spline || 0), 0);
   if (sp) { stats.spline = sp; const w = st.find((x) => x.why); if (w) stats.why = w.why; }
   return { mesh, stats, faces, edges, bodies: bodiesOut, faceBody };
@@ -3907,8 +5856,14 @@ function tablesAll(list, { tol, pcName, engOf, order }) {
  */
 function tables(body, en, { tol, pcName, smlib, order = null }) {
   const F = en.faces(body.h).faces, Eg = en.edges(body.h).edges, m = en.measure(body.h);
-  const tm = en.tessellate(body.h, { tol });
+  // faithful (as the benchmark runs ask): a mesh that does not close, or that encloses a volume more than 2 % off the measured
+  // one, is not shown (krn.err.failed, cause mesh_open | mesh_volume). The measure is taken first, so this costs nothing more.
+  const tm = en.tessellate(body.h, { tol, faithful: true });
   if (!tm.closed || !tm.mesh.triFace) throw new Refuse('display_open');
+  // Is the number above one to rely on? cc-nurbs's exact measure is; the nurbs engine's 'surface' measure is (the benchmark's
+  // require: 'surface'); SMLib's own integral of a solid with fitted geometry is not until it has been taken twice (measure's
+  // verify, which runs for seconds on some solids: asked afterwards, see verifyBuild) and an approximate measure never is.
+  const verified = smlib ? m.verified === true : m.method !== 'approximate';
   const P = tm.mesh.positions, I = tm.mesh.indices, slot = new Map(F.map((x, i) => [x.index ?? i, i]));
   const TF = Int32Array.from(tm.mesh.triFace, (v) => slot.get(v) ?? -1);
   const nm = (n) => (smlib ? pcName(n) : n);
@@ -3955,11 +5910,13 @@ function tables(body, en, { tol, pcName, smlib, order = null }) {
   });
   // the edges the view draws: every mesh edge between triangles of two faces, on the edge row of that pair it lies along
   const half = new Map(), segs = [], segEdge = [];
+  // MW.1521: a weld with curved ends is many flat faces; the lines between two facets of one surface are not drawn
+  const facet = names.map((n) => /\.weld\d+:(end|start|side|hole)(?=\d+$)/.exec(n)?.[0]);
   for (let ti = 0; ti < nt; ti++) for (let k = 0; k < 3; k++) {
     const a = indices[ti * 3 + k], b = indices[ti * 3 + (k + 1) % 3], key = a < b ? a * 4294967296 + b : b * 4294967296 + a, o = half.get(key);
     if (o === undefined) { half.set(key, ti); continue; }
     const fa = TF[o], fb = TF[ti];
-    if (fa === fb || fa < 0 || fb < 0) continue;
+    if (fa === fb || fa < 0 || fb < 0 || (facet[fa] && facet[fa] === facet[fb])) continue;
     const list = pairs.get(Math.min(fa, fb) + '|' + Math.max(fa, fb));
     if (!list) continue;
     const pa = pt(a), pb = pt(b);
@@ -3977,7 +5934,7 @@ function tables(body, en, { tol, pcName, smlib, order = null }) {
   const mesh = { positions, indices, triFeature, featIds, triFace: TF };
   if (!TF.includes(-1)) Object.assign(mesh, { edgeSegs: Float32Array.from(segs), segEdge: Int32Array.from(segEdge) });
   const stats = { volume: m.volume, area: m.area, centroid: m.centroid || null, genus, tris: nt, bodies: comps, bbox: { min: bmin, max: bmax }, faces: faces.length, edges: edges.length,
-    method: m.method, measured: { method: m.method, by: m.by || (smlib ? 'kernel' : 'nurbs') }, tol };
+    method: m.method, measured: { method: m.method, by: m.by || (smlib ? 'kernel' : 'nurbs'), verified, ...(!verified && smlib ? { pending: true } : {}) }, tol };
   // an smlib body that holds a spline edge or face is a B-rep but not certified to 1e-9: said, never hidden
   if (smlib) { const sp = Eg.filter((x) => x.type === 'curve').length + F.filter((x) => x.type === 'other').length; if (sp) { stats.spline = sp; if (m.method !== 'exact') stats.why = 'spline_geometry'; } }
   return { mesh, stats, faces, edges };

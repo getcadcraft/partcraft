@@ -154,7 +154,7 @@ export function installSheet(FEATURES, lib) {
   };
 
   // 0.12 ORS4.3: the features added later are built by the mesh kernel only (sheet-mesh.js)
-  for (const k of ['sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
+  for (const k of ['sheetloft', 'sheetcontour', 'sheetroll', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetgusset', 'sheetconvert', 'sheetflatcut', 'sheetprojcut']) FEATURES[k] = () => fail(t('sheet.err.mesh_only'));
 
   return { openChain };
 }

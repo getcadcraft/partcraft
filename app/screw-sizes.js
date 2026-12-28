@@ -55,6 +55,17 @@ export const INCH_CAP_HEAD = { '#0': [0.096, 0.06], '#1': [0.118, 0.073], '#2': 
 /** 82 degree flat head: the diameter at the sharp corner, inches. OUR starting values: twice the screw's diameter to 3/8, then the usual flat head steps. */
 export const INCH_FLAT_HEAD = { '#0': 0.12, '#1': 0.146, '#2': 0.172, '#3': 0.198, '#4': 0.224, '#5': 0.25, '#6': 0.276, '#8': 0.328, '#10': 0.38, '#12': 0.432, '1/4': 0.5, '5/16': 0.625, '3/8': 0.75, '7/16': 0.812, '1/2': 0.875, '9/16': 1, '5/8': 1.125, '3/4': 1.375, '7/8': 1.625, '1': 1.875 };
 export const INCH_FLAT_ANGLE = 82;
+/** 0.17 MW.1173: clearance holes for inch screws by ASME B18.2.8, inches [close, normal, loose]. #12 and 9/16 are not listed: our rule.
+ *  All 54 figures match a published chart of ASME B18.2.8-1999 (amesweb.info, read 2026-12-23); not read from the standard itself. */
+export const INCH_CLEARANCE_TABLE = { '#0': [.067, .076, .094], '#1': [.081, .089, .104], '#2': [.094, .102, .116], '#3': [.106, .116, .128], '#4': [.12, .128, .144], '#5': [.141, .156, .172], '#6': [.154, .17, .185], '#8': [.18, .196, .213], '#10': [.206, .221, .238], '1/4': [.266, .281, .297], '5/16': [.328, .344, .359], '3/8': [.391, .406, .422], '7/16': [.453, .469, .484], '1/2': [.531, .562, .609], '5/8': [.656, .688, .734], '3/4': [.781, .812, .906], '7/8': [.906, .938, 1.031], '1': [1.031, 1.094, 1.156] };
+/** 0.17 MW.1173: 82 degree flat head machine screws (ASME B18.6.3), the largest head diameter at the sharp corner, inches.
+ *  #2 to 3/8 and 1/2 match published charts of the standard (read 2026-12-23); #0, #1 and 7/16 match only a chart of the undercut head.
+ *  Not listed: 9/16 and up (ours: no published sharp-corner figure was found). Not read from the standard itself. */
+export const INCH_FLAT_HEAD_TABLE = { '#0': 0.119, '#1': 0.146, '#2': 0.172, '#3': 0.199, '#4': 0.225, '#5': 0.252, '#6': 0.279, '#8': 0.332, '#10': 0.385, '#12': 0.438, '1/4': 0.507, '5/16': 0.635, '3/8': 0.762, '7/16': 0.812, '1/2': 0.875 };
+/** The hole types whose diameters come from a clearance table (an inch nut pocket has none). */
+export const CLEAR_KINDS = ['simple', 'cbore', 'csink'];
+/** A hole that says its clearance comes from the standard's table (an older PartCraft would put our rule's size back). */
+export const usesClearTable = (part) => part.features.some((f) => f.type === 'hole' && f.clearFrom === 'table');
 export const isInch = (size) => INCH_SIZES.includes(size);
 /** Our clearance rule for inch screws, inches over the major diameter (the published inch tables disagree with one another, so this is stated here and in the help):
  *  close D + max(0.006, D/32) · normal D + max(0.012, D/16) · loose D + max(0.024, 3D/32). Close < normal < loose for every size. */
@@ -103,11 +114,13 @@ export function screwValues(f) {
 
 /** The figures of a hole for a Unified inch screw (0.14 MW.340). A nut pocket has no inch table: only the clearance diameter is filled. */
 function inchValues(f, s) {
-  const d = inchClearance(s)[Math.max(0, FITS.indexOf(f.fit || 'normal'))];
+  const fromTable = f.clearFrom === 'table', k = Math.max(0, FITS.indexOf(f.fit || 'normal'));   // 0.17 MW.1173: absent = our rule
+  const listed = fromTable && INCH_CLEARANCE_TABLE[s];
+  const d = listed ? round(listed[k] * 25.4) : inchClearance(s)[k];
   switch (f.kind) {
     case 'simple': case 'nut': return f.kind === 'nut' ? null : { d };
     case 'cbore': { const c = INCH_CAP_HEAD[s]; return c ? { d, cboreD: round(c[0] * 25.4 + cboreAllowance(nominalOf(s))), cboreDepth: round(c[1] * 25.4 + CBORE_EXTRA_DEPTH) } : null; }
-    case 'csink': return { d, csinkD: round(INCH_FLAT_HEAD[s] * 25.4), csinkAngle: INCH_FLAT_ANGLE };
+    case 'csink': return { d, csinkD: round(((fromTable && INCH_FLAT_HEAD_TABLE[s]) || INCH_FLAT_HEAD[s]) * 25.4), csinkAngle: INCH_FLAT_ANGLE };
     case 'insert': { const v = insertHole(s); return v ? { d: v[0], depth: v[1] } : null; }
     default: { const v = selfTapHole(s); return v ? { d: v } : null; }
   }
@@ -131,7 +144,9 @@ export function backToTable(f, field) {
 }
 /** Pick a screw size (null = none: the numbers stay as they are and the screw leaves the feature). */
 export function setScrew(f, size) {
-  if (!size) { delete f.screw; delete f.fit; delete f.typed; return f; }
+  if (!size) { delete f.screw; delete f.fit; delete f.typed; delete f.clearFrom; return f; }
+  if (!isInch(size)) delete f.clearFrom;
+  else if (!isInch(f.screw)) f.clearFrom = 'table';   // 0.17 MW.1173: a hole that gets its first inch screw; one that had one keeps its choice
   f.screw = size; f.fit ||= 'normal';
   return applyScrew(f);
 }

@@ -7,13 +7,19 @@
  * engine (kernel-smlib/ + the WebAssembly module in assets/vendor/smlib, fetched only when a fillet, chamfer or shell asks for it).
  *
  * Messages in:  { id, op, args }   ops: init { smlibUrl, manifoldUrl } · regen { part, upTo } · step { part, name } · brep { part } (0.13 MW.3)
- *               · i18nInit (worker-i18n.js)
+ *               · verify { part, upTo, budget } · i18nInit (worker-i18n.js)
  * Messages out: { id, ok: true, result, heap } | { id, ok: false, error } | { id, progress }
  *
  * regen → the mesh kernel's result shape (krn-build.js) + `krn`:
  *   { engine: 'nurbs' | 'smlib', method: 'exact' | 'approximate', why?, measure, smlib (the WebAssembly engine is loaded), ms }
  *   or, when the contract cannot build the part, the MESH kernel's own rebuild of the whole part with
  *   krn = { engine: 'mesh', fallback: { feature, why, vars } }: the page says so in words; nothing approximate is called exact.
+ * verify → the measure of the part as the last rebuild left it, taken the way the benchmark runs take it (the engines' measure with
+ *   verify: SMLib's own integral of a solid with fitted geometry is handed out only when a second, differently laid out copy gives the
+ *   same number). regen answers at once with the plain integral and says stats.measured.pending; the page asks this afterwards and
+ *   shows the number as not yet checked until the answer is here. → { ok, bodies: [{ id, ok, volume, area, centroid, why? }], ms }
+ * The smlib engine is made with a spare instance (createSmlibEngine spare: true): a WebAssembly trap in one operation is then a
+ *   refusal of that operation (cause `engine_crash`, worded by the add-on) and the very next call works, on the spare.
  * clear → every solid the worker holds is freed (krn-build.js keeps checkpoints of the history between rebuilds)
  * step → { ok: true, text, method, curves, engine, fitted, edgeDev, fittedEdges } from the kernel's own solid (the contract's toStep: true surfaces and true edge
  *   curves), or { ok: false, why, vars } when that solid cannot be written (the page then writes its mesh-kernel STEP and says so).
@@ -40,8 +46,9 @@ function setup({ smlibUrl, manifoldUrl }) {
     N, reg, manifold,   // 0.15: Boundary fill asks which spaces surfaces close off
     /** The smlib engine: registered and its WebAssembly fetched on the first call, never before. */
     async smlib() {
-      if (!smlib) smlib = reg.register(createSmlibEngine({ nurbs: N, load: () => import(urls.smlibUrl).then((m) => m.default()) }));
+      if (!smlib) smlib = reg.register(createSmlibEngine({ nurbs: N, spare: true, load: () => import(urls.smlibUrl).then((m) => m.default()) }));
       if (!smlib.loaded) { const t0 = performance.now(); await smlib.ready(); smlibMs = Math.round(performance.now() - t0); }
+      else smlib.ready().catch(() => {});   // a spare that took over after a trap: the next spare loads behind the build
       return smlib;
     },
   };
@@ -59,12 +66,14 @@ async function manifold() {
 const freeAll = () => { clearCheckpoints(); try { K.reg.get('nurbs').dispose(); } catch { /* nothing held */ } try { if (smlib && smlib.loaded) smlib.dispose(); } catch { /* nothing held */ } };
 
 const OPS = {
-  init(args) { if (!K) setup(args); return { ms: 0 }; },
+  init(args) { if (!K) { setup(args); K.prefer = args.prefer || null; } return { ms: 0 }; },   // prefer: the engine picked in the status bar (a change restarts the worker)
   async regen({ part, upTo = null, tol = null }, ctx) {   // tol (0.15 MW.856): the chord tolerance of an export's build
     let last = 0;
     const progress = (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } };
+    const step = (id, n, count, phase) => ctx.progress({ step: id, n, count, ...(phase ? { phase } : {}) });   // 0.16 MW.1349: never held back, so Stop knows the step; phase 'display': the steps are built, the picture is being made
     try {
-      const r = await buildExact(part, K, { upTo, progress, ...(tol ? { tol } : {}) });
+      const mesher = async () => { const mm = await manifold(); return (p) => regenerate(p, mm, { checkpoints: false }); };   // one body on the mesh kernel, the others exact
+      const r = await buildExact(part, K, { upTo, progress, step, mesher, ...(tol ? { tol } : {}) });
       const sketches = {};
       for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
       delete r.solid; delete r.solids;
@@ -73,21 +82,51 @@ const OPS = {
     } catch (e) {
       if (!(e instanceof Fallback)) { freeAll(); throw e; }
       freeAll();
-      const t0 = performance.now(), r = regenerate(part, await manifold(), { upTo, progress, checkpoints: false });
+      const t0 = performance.now(), r = regenerate(part, await manifold(), { upTo, progress, step, checkpoints: false });
       const sketches = {};
       for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
       return { ...r, sketches, krn: { engine: 'mesh', method: 'mesh', fallback: { feature: e.feature, why: e.why, vars: e.vars || {} }, smlib: !!(smlib && smlib.loaded), ms: { build: performance.now() - t0, tables: 0 } } };
     }
   },
+  /** The verified measure of the part the last rebuild built (its checkpoint: nothing is built again). `budget` (ms) is all the
+   *  verification may take: a body it runs out on is answered `ok: false, why: 'time'`, like one whose two integrals disagree
+   *  (`why: 'measure_unverified'`). The page then says the number is not verified; nothing here changes the part. */
+  async verify({ part, upTo = null, budget = 10000 }) {
+    let built = null;
+    const t0 = performance.now();
+    try {
+      const r = built = await buildExact(part, K, { mesh: false, upTo });
+      const bodies = [];
+      for (const sd of r.solids || []) {
+        const en = K.reg.get(sd.engine), left = budget - (performance.now() - t0);
+        try {
+          if (!(left > 0)) { bodies.push({ id: sd.id, ok: false, why: 'time' }); continue; }
+          const m = en.measure(sd.handle, sd.engine === 'smlib' ? { verify: true, verifyBudget: left } : {});
+          bodies.push({ id: sd.id, ok: sd.engine === 'smlib' ? m.verified === true : m.method !== 'approximate', volume: m.volume, area: m.area, centroid: m.centroid || null, method: m.method, by: m.by || sd.engine });
+        } catch (e) {
+          const v = (e && e.vars) || {};
+          if (!e || e.code !== 'krn.err.failed' || v.cause !== 'measure_unverified') throw e;
+          bodies.push({ id: sd.id, ok: false, why: v.vars && v.vars.why === 'time' ? 'time' : 'measure_unverified' });
+        }
+      }
+      return { ok: bodies.length > 0 && bodies.every((b) => b.ok), bodies, ms: performance.now() - t0 };
+    } catch (e) {
+      // the part does not build as it did (a fallback, a solid gone with a restarted engine): nothing is verified, and the page says so
+      const v = (e && e.vars) || {};
+      const why = e instanceof Fallback || e instanceof Refuse ? e.why : e && typeof e.code === 'string' ? String(v.cause || e.code.replace(/^krn\.err\./, '')) : null;
+      if (why === null) throw e;
+      return { ok: false, bodies: [], why, ms: performance.now() - t0 };
+    } finally { freeBuild(K, built); }
+  },
   /** Free every solid the worker holds (the checkpoints): a part closed, memory wanted back. The next rebuild starts from the first feature. */
   clear() { freeAll(); return { ok: true }; },
   /** The bodies a STEP or BREP file is written from, Z up, all in the nurbs engine: every body of the part, or just `body` (0.13 ORS4.45: one body alone). */
-  async step({ part, name = 'Part', body = null, skip = [] }) {
+  async step({ part, name = 'Part', body = null, skip = [], motion = null, motions = null }) {
     let built = null;
     try {
       // the part as the last rebuild left it: with checkpoints this builds nothing again
       const r = built = await buildExact(part, K, { mesh: false });
-      return await stepOfBuild(K, r, { name, body, skip });
+      return await stepOfBuild(K, r, { name, body, skip, motion, motions });
     } catch (e) {
       const v = (e && e.vars) || {};
       const why = e instanceof Fallback || e instanceof Refuse ? e.why : e && typeof e.why === 'string' && !e.code ? e.why : e && typeof e.code === 'string' ? (v.why || String(v.cause || e.code.replace(/^krn\.err\./, '')).replace(/^nurbs\.err\./, '')) : null;

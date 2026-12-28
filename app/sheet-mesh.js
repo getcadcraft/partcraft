@@ -28,11 +28,19 @@ import { frameOf, wallReach, refusal, reachOf, maxRadius, rebendTools, applyTool
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile, pointXY, insideLoops } from './sketch.js';
-import { bentProfile, sheetOf, bendOf, ownBendOf, lineChain, flangeLengthTo, upToLength, segmentPlan, segmentReliefs, LIMITS } from './sheetmetal.js';
+import { bentProfile, sheetOf, bendOf, ownBendOf, lineChain, flangeLengthTo, upToLength, segmentPlan, segmentReliefs, bumpPlan, LIMITS } from './sheetmetal.js';
+import { limitsOf, rowOf } from './sheet-limits.js';
 import { findEdge, findFace } from './brep.js';
 import { flangeOutline } from './sheet-profile.js';
 import { formSizeProblem, formFootprint, formTools, FORM_MAX, TURNS } from './sheet-form.js';
+import { formWords } from './sheet-form-words.js';   // 0.16 MW.1676
+import { foldTool } from './sheet-foldmap.js';
+import { gussetProblem, gussetPlaces, gussetTools, gussetShape, tangentAt, NO_GUSSET_BENDS } from './sheet-gusset.js';
 import { t } from './i18n.js';
+import { installSheetRoll, rollEnd } from './sheet-roll.js';   // 0.16 MW.1430: Contour roll
+import { convertRound, installSheetFlatcut } from './sheet-flatcut.js';   // 0.16 MW.1523
+import { installSheetProjcut } from './sheet-projcut.js';   // 0.16 MW.1801
+import { loftProfile, buildLoft } from './sheet-loft.js';   // 0.16 MW.1431: Lofted sheet
 
 export const RMIN = 0.02;   // of the thickness
 const DEG = Math.PI / 180;
@@ -131,7 +139,7 @@ function sectionPoly(r, th, theta, L, nseg, eps) {
 const segCount = (theta, res) => Math.max(6, Math.ceil(Math.abs(theta) / (2 * Math.PI) * res));
 
 export function installSheetMesh(FEATURES, lib) {
-  const { fail, sketchOf, bodyFaces, pointOf } = lib;
+  const { fail, sketchOf, bodyFaces, pointOf, resolveDir } = lib;
 
   // ------------------------------------------------------------ the state
   /** The sheet as the features before f left it. */
@@ -169,7 +177,7 @@ export function installSheetMesh(FEATURES, lib) {
   }
 
   // ------------------------------------------------------------ edges
-  const sizeOf = (st) => Math.max(1, ...st.pieces.filter((p) => p.k === 'panel').flatMap((p) => p.region.flat().map((q) => Math.hypot(...q))));
+  const sizeOf = (st) => Math.max(1, ...st.pieces.filter((p) => p.k === 'panel').flatMap((p) => p.region.flat().map((q) => Math.hypot(...q))), ...st.pieces.filter((p) => p.k === 'roll').map((p) => p.size));
   /** The panel that has the straight edge A–B on one of its faces, with v that face's outward normal and u out of the edge. */
   function panelAt(st, A, B, v, u) {
     const tol = 2e-4 * Math.max(1, sizeOf(st) / 100), mid = V.mul(V.add(A, B), 0.5);
@@ -194,6 +202,11 @@ export function installSheetMesh(FEATURES, lib) {
   /** A straight edge of the sheet → { panel, A, B, e, u (out of the edge), v (the face the flange bends toward), len }. */
   function straightEdge(ctx, st, B, er, flip) {
     const tol = 1e-3 * Math.max(1, sizeOf(st) / 100);
+    const end = rollEnd(st, er.a, er.b, tol);   // MW.1430: the straight end of a roll (its wall is curved: the tangent wall there)
+    if (end) {
+      if (flip) { const v = V.mul(end.v, -1); return { ...end, v, A: V.add(end.A, V.mul(v, st.t)), B: V.add(end.B, V.mul(v, st.t)) }; }
+      return end;
+    }
     const on = (fc, q) => Math.abs(V.dot(V.sub(q, fc.o), fc.n)) <= tol;
     const cands = B.faces.filter((fc) => fc.type === 'plane' && er.faces.includes(fc.name) && on(fc, er.a) && on(fc, er.b));
     for (const big of cands) for (const side of cands) {
@@ -1125,8 +1138,143 @@ export function installSheetMesh(FEATURES, lib) {
     return best;
   }
 
+  // ------------------------------------------------------------ 0.16 MW.1676: a formed shape across a bend, and a form from a body
+  /** The body of this part a punch was copied from, left out of the sheet: → the body without it, or null when there is none to leave out. */
+  function withoutPunchBody(ctx, from) {
+    if (!from) return null;
+    const parts = ctx.body.decompose().map((m) => ctx.T(m));
+    if (parts.length < 2) return null;
+    const same = (b) => [0, 1, 2].every((k) => Math.abs(b.min[k] - from.min[k]) < 1e-2 && Math.abs(b.max[k] - from.max[k]) < 1e-2);
+    const keep = parts.filter((m) => !same(m.boundingBox()));
+    if (keep.length === parts.length || !keep.length) return null;
+    return keep.length === 1 ? keep[0] : ctx.T(ctx.M.Manifold.union(keep));
+  }
+  const bendRef = (ref) => { const c = ref.lastIndexOf('.'); return [ref.slice(0, c), +ref.slice(c + 1)]; };
+  const BEND_FORM_TYPES = new Set(['sheetflange', 'sheetmiter', 'sheetcontour', 'sheetbend', 'sheetconvert']);
+  /** A bend's two walls when a shape may be pressed across it: [{ panel, from(s), dir, name }, …] (parent, leg), else null. */
+  function bendWalls(ctx, st, bend) {
+    const made = ctx.part.features.find((x) => x.id === bend.fid);
+    if (bend.virtual || bend.sec.arc || !made || !BEND_FORM_TYPES.has(made.type)) return null;
+    const parent = st.pieces.find((p) => p.id === bend.parent), leg = st.pieces.find((p) => p.k === 'panel' && p.parent === bend.id);
+    if (parent?.k !== 'panel' || !leg) return null;
+    const { o, e, u, v } = bend.sec, sin = Math.sin(bend.theta), cos = Math.cos(bend.theta);
+    const edge0 = (s) => V.add(o, V.mul(e, s));
+    const edge1 = (s) => V.add(edge0(s), V.add(V.mul(u, bend.r3 * sin), V.mul(v, bend.r3 * (1 - cos))));
+    const named = (p) => ctx.part.features.find((x) => x.id === p.feat)?.name || made.name;
+    return [{ panel: parent, from: edge0, dir: V.mul(u, -1), name: named(parent) }, { panel: leg, from: edge1, dir: V.add(V.mul(u, cos), V.mul(v, sin)), name: named(leg) }];
+  }
+  /** The triangles (as [a, b] corner triples) that fill the loops of a cross-section. */
+  function fillOf(cs, M) {
+    const loops = cs.toPolygons();
+    if (!loops.length) return [];
+    const flat = loops.flat();
+    return M.triangulate(loops).map((tr) => [0, 1, 2].map((k) => [flat[tr[k]][0], flat[tr[k]][1]]));
+  }
+  const hullOf = (loops, M, T) => { const h = T(M.CrossSection.hull([T(new M.CrossSection(loops, 'Positive'))])); return h.toPolygons()[0].map((q) => [q[0], q[1]]); };
+  /**
+   * One shape pressed across a bend at `s` along it, its middle `d` across the flat strip. acc: { adds, cuts, forms (bend id → entries),
+   * ghosts (panel id → entries), tools (cache) }. The shape is built flat (the wall's frame) and carried round by sheet-foldmap.js.
+   */
+  function pressOnBend(ctx, st, f, bend, s, d, i, tag, acc) {
+    const th = st.t, res = ctx.part.resolution || 64, M = ctx.M, T = ctx.T, name = f.name;
+    const n3 = (v) => +(+v).toFixed(3);
+    const walls = bendWalls(ctx, st, bend);
+    if (!walls) fail(formWords('sheet.form.err.bend_kind', { name }));
+    const deg = bend.theta / DEG;
+    if (!(deg >= 30 - 1e-6 && deg <= 150 + 1e-6)) fail(formWords('sheet.form.err.bend_angle', { name, angle: n3(deg) }));
+    if (bend.r3 < 0.3 * th - 1e-9) fail(formWords('sheet.form.err.bend_tight', { name, min: n3(0.3 * th) }));
+    const inside = f.flip === true;
+    if (!acc.tools) { try { acc.tools = formTools(M, T, f, th, res, 0.04 * th); } catch (e) { fail(e.message); } }
+    const ang = ((TURNS.includes(f.shape) ? f.angle : 0) * Math.PI) / 180, cos = Math.cos(ang), sin = Math.sin(ang);
+    const { e, u, v } = bend.sec, sg = V.dot(e, V.cross(u, v)) > 0 ? 1 : -1, dirX = (inside ? 1 : -1) * sg;
+    const turned = ([x, y]) => [x * cos - y * sin, x * sin + y * cos];
+    const toStrip = (p) => { const [x, y] = turned(p); return [s + dirX * x, d + y]; };
+    const fp = formFootprint({ ...f, angle: 0 }, [0, 0], res, th);
+    const h = acc.tools.add.boundingBox().max[2] - th;
+    if (inside && h > bend.r3 - 0.1 * th + 1e-6) fail(formWords('sheet.form.err.bend_deep', { name, have: n3(h), max: n3(bend.r3 - 0.1 * th) }));
+    const loop = ccw(fp.loop.map(toStrip)), hull = hullOf([loop], M, T);
+    const around = T(T(new M.CrossSection([ccw(hull)], 'Positive')).offset(th, 'Round', 2, Math.max(16, res / 2)));
+    const ring = around.toPolygons()[0].map((q) => [q[0], q[1]]), ss = ring.map((q) => q[0]);
+    if (Math.min(...ss) < bend.s0 - 1e-6 || Math.max(...ss) > bend.s1 + 1e-6) fail(formWords('sheet.form.err.bend_wide', { name, len: n3(bend.s1 - bend.s0) }));
+    // the gussets and the other shapes on this bend
+    const meets = (other) => T(around.intersect(T(new M.CrossSection([ccw(other)], 'Positive')))).area() > 1e-9;
+    if ((bend.gussets || []).some((g) => Math.min(...ss) < g.s + g.width / 2 && Math.max(...ss) > g.s - g.width / 2)) fail(formWords('sheet.form.err.bend_other', { name }));
+    if ([...(bend.forms || []), ...(acc.forms.get(bend.id) || [])].some((o) => meets(o.outline))) fail(formWords('sheet.form.err.bend_other', { name }));
+    // the walls it runs onto are whole there
+    walls.forEach((w, k) => {
+      const part = k === 0 ? clipLoops([ring], 0, 1, 0) : clipLoops([ring], 0, -1, -bend.ba);
+      if (!part.length) return;
+      const at = ([a, b]) => { const l = panelLocal(w.panel, V.add(w.from(a), V.mul(w.dir, k === 0 ? -b : b - bend.ba))); return [l[0], l[1]]; };
+      const onWall = ccw(part[0].map(at)), cs = T(new M.CrossSection([onWall], 'Positive'));
+      let region = w.panel.region;
+      for (const c of w.panel.clips || []) region = clipLoops(region, c.na, c.nb, c.c);
+      const bad = () => fail(formWords('sheet.form.err.bend_wall', { name, wall: w.name }));
+      if (T(cs.subtract(T(new M.CrossSection(region, 'EvenOdd')))).area() > 1e-5 * Math.max(1, cs.area())) bad();
+      for (const o of [...(w.panel.forms || []).filter((o) => o.fid !== f.id), ...(acc.ghosts.get(w.panel.id) || []).filter((o) => o.id !== `${f.id}.${i}`)]) if (T(cs.intersect(T(new M.CrossSection([ccw(o.outline)], 'Positive')))).area() > 1e-9) bad();
+      const slabM = slab(ctx, w.panel, cs, 0, th);
+      if (T(ctx.body.intersect(slabM)).volume() < slabM.volume() * (1 - 5e-4)) bad();
+      const list = acc.ghosts.get(w.panel.id) || [];
+      list.push({ id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, ghost: true, outline: onWall });
+      acc.ghosts.set(w.panel.id, list);
+    });
+    // the tools: turned, moved across the strip, carried round
+    const surfs = () => [MF.other(`${f.id}.form:${i}`)];   // i18n-ignore: a face name (identifier)
+    for (const [key, list, op] of [['add', acc.adds, 'add'], ['cut', acc.cuts, 'cut'], ['slit', acc.cuts, 'cut'], ['cut2', acc.cuts, 'cut']]) {
+      if (!acc.tools[key]) continue;
+      const flatTool = T(T(acc.tools[key].rotate([0, 0, ang / DEG])).translate([0, d, 0]));
+      const folded = foldTool(M, T, flatTool, bend, th, inside, (x) => s + dirX * x);
+      if (folded.status() !== 'NoError' || folded.isEmpty()) fail(formWords('sheet.form.err.bend_wall', { name, wall: walls[0].name }));
+      list.push({ m: folded, op, surfs: surfs() });
+    }
+    // what the flat pattern draws, in strip coordinates
+    const seg = (sg2) => sg2.map(toStrip), middle = toStrip([0, 0]);
+    let fill = around;
+    const circle = (c, r) => T(M.CrossSection.circle(r, 64).translate(c));
+    if (fp.hole) fill = T(fill.subtract(circle(toStrip(fp.hole.c), fp.hole.r)));
+    let tris;
+    if (fp.fill) { fill = T(fill.subtract(circle(middle, fp.circle.r))); tris = [...fillOf(fill, M), ...fp.fill.map((tr) => tr.map(toStrip))]; } else tris = fillOf(fill, M);
+    const list = acc.forms.get(bend.id) || [];
+    list.push({ id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, s, d, angle: TURNS.includes(f.shape) ? f.angle : 0, up: bend.aIsV ? inside : !inside,
+      outline: loop, strip: ring, fill: tris, circle: fp.circle ? { c: middle, r: fp.circle.r } : null,
+      ...(fp.cuts ? { cuts: fp.cuts.map(seg) } : {}), ...(fp.marks ? { marks: fp.marks.map(seg) } : {}), ...(fp.tabs ? { tabs: fp.tabs.map(toStrip) } : {}), ...(fp.hole ? { hole: { r: fp.hole.r } } : {}) });
+    acc.forms.set(bend.id, list);
+  }
+  /** The bend whose flat strip the world point w (on a wall's plane) falls on: { bend, s, d } or null. */
+  function bendUnder(ctx, st, w, tol) {
+    for (const bend of st.pieces) {
+      if (bend.k !== 'bend' || !bendWalls(ctx, st, bend)) continue;
+      const parent = st.pieces.find((p) => p.id === bend.parent), l = panelLocal(parent, w);
+      if (!(Math.abs(l[2]) <= tol || Math.abs(l[2] - st.t) <= tol)) continue;
+      const q = panelFlat(parent, l[0], l[1]), { fo, fs, fd } = bend.fm, dx = q[0] - fo[0], dy = q[1] - fo[1], det = fs[0] * fd[1] - fs[1] * fd[0];
+      const s = (dx * fd[1] - dy * fd[0]) / det, d = (fs[0] * dy - fs[1] * dx) / det;
+      if (d >= 0 && d <= bend.ba && s >= bend.s0 && s <= bend.s1) return { bend, s, d };
+    }
+    return null;
+  }
+  const withBendForms = (st, acc) => {
+    st.pieces = st.pieces.map((p) => (acc.forms.has(p.id) ? { ...p, forms: [...(p.forms || []), ...acc.forms.get(p.id)] } : acc.ghosts.has(p.id) ? { ...p, forms: [...(p.forms || []), ...acc.ghosts.get(p.id)] } : p));
+  };
+  /** Place = On a bend: the shape at its distance along the bend, once or in a row. */
+  function formOnBend(f, ctx, st) {
+    needBody(ctx);
+    const bad = formSizeProblem(f, st.t);
+    if (bad) fail(bad);
+    if (!f.bend) fail(formWords('sheet.form.err.bend_pick', { name: f.name }));
+    const [fid, k] = bendRef(f.bend), bend = st.pieces.filter((p) => p.k === 'bend' && p.fid === fid)[k];
+    if (!bend) fail(formWords('sheet.form.err.bend_gone', { name: f.name }));
+    const count = f.count, acc = { adds: [], cuts: [], forms: new Map(), ghosts: new Map(), tools: null };
+    for (let i = 0; i < count; i++) {
+      const s = bend.s0 + (f.spacing === 'even' ? (count === 1 ? f.from : (bend.s1 - bend.s0) * (i + 1) / (count + 1)) : f.from + i * f.spacing);
+      pressOnBend(ctx, st, f, bend, s, bend.ba / 2 + f.across, i, count > 1 ? `${f.name} ${i + 1}` : f.name, acc);
+    }
+    withBendForms(st, acc);
+    const body = f.shape === 'body' ? withoutPunchBody(ctx, f.punch.from) : null;
+    return { ...(body ? { body } : {}), tools: [...acc.adds, ...acc.cuts], warning: store(ctx, f, st), info: { forms: count } };
+  }
+
   FEATURES.sheetform = (f, ctx) => {
     const st = edit(stateFor(ctx, f), f);
+    if (f.place === 'bend') return formOnBend(f, ctx, st);
     needBody(ctx);
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const th = st.t, res = ctx.part.resolution || 64, M = ctx.M, T = ctx.T;
@@ -1149,6 +1297,7 @@ export function installSheetMesh(FEATURES, lib) {
     };
     const adds = [], cuts = [];
     const made = new Map();   // panel id → the forms this feature put on it
+    const onBends = { adds, cuts, forms: new Map(), ghosts: new Map(), tools: null };   // MW.1676: points that fall on a bend's flat strip
     const cs = (loops, rule = 'EvenOdd') => T(new M.CrossSection(loops, rule));
     for (let i = 0; i < places.length; i++) {
       const pl = places[i], tag = places.length > 1 ? `${f.name} ${i + 1}` : f.name;
@@ -1159,7 +1308,12 @@ export function installSheetMesh(FEATURES, lib) {
         const l = panelLocal(pc, w), a = Math.abs(l[2]) <= tol, b = Math.abs(l[2] - th) <= tol;
         if ((a || b) && insideLoops(pc.region, [l[0], l[1]])) { panel = pc; onA = a; break; }
       }
-      if (!panel) fail(t('sheet.form.err.off_wall', { n: i + 1, name: f.name }));
+      if (!panel) {
+        const under = bendUnder(ctx, st, w, tol);
+        if (!under) fail(t('sheet.form.err.off_wall', { n: i + 1, name: f.name }));
+        pressOnBend(ctx, st, f, under.bend, under.s, under.d, i, tag, onBends);
+        continue;
+      }
       const raise = V.mul(panel.nB, (onA ? -1 : 1) * (f.flip ? -1 : 1));   // the side the shape stands out on
       const sgn = V.dot(raise, panel.nB) > 0 ? 1 : -1;
       const ang = ((TURNS.includes(f.shape) ? f.angle : 0) * Math.PI) / 180;
@@ -1188,7 +1342,7 @@ export function installSheetMesh(FEATURES, lib) {
         fail(t('sheet.form.err.near_edge', { n: i + 1, name: f.name, need: +need.toFixed(3) }));
       }
       // 2) no other shape in the way (footprint plus the thickness)
-      for (const o of [...(panel.forms || []), ...(made.get(panel.id) || [])]) {
+      for (const o of [...(panel.forms || []), ...(made.get(panel.id) || []), ...(onBends.ghosts.get(panel.id) || [])]) {
         if (T(around.intersect(cs([ccw(o.outline)]))).area() > 1e-9) fail(t('sheet.form.err.other', { n: i + 1, name: f.name, other: o.name }));
       }
       // 3) and no hole or cut: the metal there is the whole wall
@@ -1199,15 +1353,114 @@ export function installSheetMesh(FEATURES, lib) {
       adds.push({ m: T(tools.add.transform(mat)), op: 'add', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
       cuts.push({ m: T(tools.cut.transform(mat)), op: 'cut', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
       for (const k of ['slit', 'cut2']) if (tools[k]) cuts.push({ m: T(tools[k].transform(mat)), op: 'cut', surfs: [MF.other(`${f.id}.form:${i}`)] });   // i18n-ignore: a face name (identifier)
+      let bodyFill = null;
+      if (f.shape === 'body') {   // MW.1676: what face A no longer shows: the punch's outline, and on the raised side the grown shell's too
+        let area = cs([loop]);
+        if (sgn < 0) area = T(M.CrossSection.union([area, ...T(tools.add.slice(th + 1e-5)).toPolygons().map((p) => cs([ccw(p.map(toPanel))]))]));
+        bodyFill = fillOf(area, M);
+      }
       const list = made.get(panel.id) || [];
-      list.push({ id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, centre, outline: loop, circle: fp.circle ? { c: centre, r: fp.circle.r } : null,
+      list.push({ ...(bodyFill ? { fill: bodyFill } : {}), id: `${f.id}.${i}`, fid: f.id, name: tag, shape: f.shape, centre, outline: loop, circle: fp.circle ? { c: centre, r: fp.circle.r } : null,
         angle: TURNS.includes(f.shape) ? f.angle : 0, up: sgn < 0,
         ...(fp0.cuts ? { cuts: fp0.cuts.map((sg) => sg.map(toPanel)) } : {}), ...(fp0.marks ? { marks: fp0.marks.map((sg) => sg.map(toPanel)) } : {}),
         ...(fp0.tabs ? { tabs: fp0.tabs.map(toPanel) } : {}), ...(fp0.fill ? { fill: fp0.fill.map((tr) => tr.map(toPanel)) } : {}), ...(fp0.hole ? { hole: { c: toPanel(fp0.hole.c), r: fp0.hole.r } } : {}) });
       made.set(panel.id, list);
     }
     st.pieces = st.pieces.map((p) => (made.has(p.id) ? { ...p, forms: [...(p.forms || []), ...made.get(p.id)] } : p));
-    return { tools: [...adds, ...cuts], warning: store(ctx, f, st), info: { forms: places.length } };
+    withBendForms(st, onBends);
+    const body = f.shape === 'body' ? withoutPunchBody(ctx, f.punch.from) : null;
+    return { ...(body ? { body } : {}), tools: [...adds, ...cuts], warning: store(ctx, f, st), info: { forms: places.length } };
+  };
+
+  // ------------------------------------------------------------ 0.16: a gusset pressed across a bend (sheet-gusset.js)
+  /** How far a wall runs from p0 (the panel's coordinates) along the unit direction d before its outline, a hole or a clip ends it. */
+  function wallRun(panel, p0, d) {
+    let wall = panel.region;
+    for (const c of panel.clips || []) wall = clipLoops(wall, c.na, c.nb, c.c);
+    const q = [p0[0] + d[0] * 1e-4, p0[1] + d[1] * 1e-4];
+    if (!insideLoops(wall, q)) return 0;
+    let best = Infinity;
+    for (const loop of wall) for (let i = 0; i < loop.length; i++) {
+      const a = loop[i], b = loop[(i + 1) % loop.length], ex = b[0] - a[0], ey = b[1] - a[1], den = d[0] * ey - d[1] * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const wx = a[0] - q[0], wy = a[1] - q[1], u = (wx * ey - wy * ex) / den, v = (wx * d[1] - wy * d[0]) / den;
+      if (u >= 0 && u < best && v >= -1e-9 && v <= 1 + 1e-9) best = u;
+    }
+    return best === Infinity ? 0 : best + 1e-4;
+  }
+  /** A bend's two walls for a gusset across [s - w/2, s + w/2]: { len, name, panel, K(x), dir } each, or null when the bend takes none. */
+  function gussetWalls(ctx, st, bend, centres, width) {
+    const made = ctx.part.features.find((x) => x.id === bend.fid);
+    if (bend.virtual || bend.sec.arc || !made || NO_GUSSET_BENDS.includes(made.type)) return null;
+    const parent = st.pieces.find((p) => p.id === bend.parent), leg = st.pieces.find((p) => p.k === 'panel' && p.parent === bend.id);
+    if (parent?.k !== 'panel' || !leg) return null;
+    const { o, e, u, v } = bend.sec, th = st.t;
+    const sin = Math.sin(bend.theta), cos = Math.cos(bend.theta);
+    const edge0 = (s) => V.add(o, V.mul(e, s));
+    const edge1 = (s) => V.add(edge0(s), V.add(V.mul(u, bend.r3 * sin), V.mul(v, bend.r3 * (1 - cos))));
+    const walls = [{ panel: parent, from: edge0, dir: V.mul(u, -1) }, { panel: leg, from: edge1, dir: V.add(V.mul(u, cos), V.mul(v, sin)) }];
+    return walls.map((w) => {
+      const d = [V.dot(w.dir, w.panel.x), V.dot(w.dir, w.panel.y)];
+      let len = Infinity;
+      for (const c of centres) for (const x of [-width / 2, 0, width / 2]) {
+        // a place off the bend is refused by its own code, so it is measured at the nearest end
+        const s = Math.max(bend.s0 + 1e-3, Math.min(bend.s1 - 1e-3, c + x));
+        const l = panelLocal(w.panel, w.from(s));
+        len = Math.min(len, wallRun(w.panel, [l[0], l[1]], d));
+      }
+      const feat = ctx.part.features.find((x) => x.id === w.panel.feat);
+      return { ...w, d, th, len, name: feat?.name || made.name };
+    });
+  }
+  const gussetWords = (name, b) => {
+    const n = (v) => +(+v).toFixed(3);
+    switch (b.code) {
+      case 'kind': return t('sheet.gusset.err.kind', { name });
+      case 'angle': return t('sheet.gusset.err.angle', { name, angle: n(b.angle) });
+      case 'narrow': return t('sheet.gusset.err.narrow', { name, min: n(b.min) });
+      case 'short': return t('sheet.gusset.err.short', { name, min: n(b.min) });
+      case 'overlap': return t('sheet.gusset.err.overlap', { name, step: n(b.step), width: n(b.width) });
+      case 'wide': return t('sheet.gusset.err.wide', { name, len: n(b.len) });
+      default: return t('sheet.gusset.err.long', { name, wall: b.wall, max: n(b.max) });
+    }
+  };
+  FEATURES.sheetgusset = (f, ctx) => {
+    const st = edit(stateFor(ctx, f), f);
+    needBody(ctx);
+    if (!f.bend) fail(t('sheet.gusset.err.pick', { name: f.name }));
+    const cut = f.bend.lastIndexOf('.'), fid = f.bend.slice(0, cut), k = +f.bend.slice(cut + 1);
+    const bend = st.pieces.filter((p) => p.k === 'bend' && p.fid === fid)[k];
+    if (!bend) fail(t('sheet.gusset.err.gone', { name: f.name }));
+    const th = st.t, M = ctx.M, T = ctx.T;
+    const centres = gussetPlaces(f, bend.s0, bend.s1);
+    const walls = gussetWalls(ctx, st, bend, centres, f.width);
+    const bad = gussetProblem({ r3: bend.r3, theta: bend.theta, s0: bend.s0, s1: bend.s1, walls }, f, th);
+    if (bad) fail(gussetWords(f.name, bad));
+    const { e, u, v, o } = bend.sec, x = V.cross(u, v);   // right-handed (the gusset is the same both ways along the bend)
+    const tools = gussetTools(M, T, bend, f, th), tan = tangentAt(bend.r3, bend.theta);
+    if ((bend.forms || []).some((o) => centres.some((c) => Math.min(...o.strip.map((q) => q[0])) < c + f.width / 2 && Math.max(...o.strip.map((q) => q[0])) > c - f.width / 2))) fail(formWords('sheet.form.err.bend_other', { name: f.name }));
+    const adds = [], cuts = [];
+    const list = [...(bend.gussets || [])];
+    centres.forEach((c, i) => {
+      if (list.some((g) => Math.abs(g.s - c) < (g.width + f.width) / 2 + 1e-6)) fail(t('sheet.gusset.err.other', { name: f.name }));
+      // the walls under it are whole: no hole, no cut, no other shape
+      for (const w of walls) {
+        const at = (s, a) => { const l = panelLocal(w.panel, V.add(w.from(s), V.mul(w.dir, a))); return [l[0], l[1]]; };
+        const lp = tools.shape.lp;
+        const foot = ccw([at(c - f.width / 2, 0), at(c + f.width / 2, 0), at(c + f.width / 2, lp), at(c - f.width / 2, lp)]);
+        const cs = T(new M.CrossSection([foot], 'Positive'));
+        for (const o2 of w.panel.forms || []) if (T(cs.intersect(T(new M.CrossSection([ccw(o2.outline)], 'Positive')))).area() > 1e-9) fail(t('sheet.gusset.err.wall', { name: f.name, wall: w.name }));
+        const slabM = slab(ctx, w.panel, cs, 0, th);
+        if (T(ctx.body.intersect(slabM)).volume() < slabM.volume() * (1 - 2e-4)) fail(t('sheet.gusset.err.wall', { name: f.name, wall: w.name }));
+      }
+      const mat = V.basisMatrix(x, u, v, V.add(o, V.mul(e, c)));
+      const surfs = () => [MF.other(`${f.id}.form:${i}`)];   // i18n-ignore: a face name (identifier)
+      adds.push({ m: T(tools.add.transform(mat)), op: 'add', surfs: surfs() });
+      cuts.push({ m: T(tools.cut.transform(mat)), op: 'cut', surfs: surfs() });
+      list.push({ id: `${f.id}.${i}`, fid: f.id, name: centres.length > 1 ? `${f.name} ${i + 1}` : f.name, s: c, width: f.width, style: f.style, sinHalf: Math.sin(bend.theta / 2), H: tools.shape.H, edge: tools.shape.edge, lp: tan < f.reach ? tools.shape.lp : 0 });
+    });
+    st.pieces = st.pieces.map((p) => (p.id === bend.id ? { ...p, gussets: list } : p));
+    return { tools: [...adds, ...cuts], warning: store(ctx, f, st), info: { gussets: centres.length, added: tools.shape.added } };
   };
 
   // ------------------------------------------------------------ corner closure
@@ -1319,14 +1572,11 @@ export function installSheetMesh(FEATURES, lib) {
     return { panel: pc, P, v, u };
   }
 
-  /**
-   * Bend the sheet itself: the strip d0 … d0 + len across the line through P (on face v), measured along u, is rolled into
-   * the bend; what lies beyond it turns with the bend's end. The metal is kept, so the flat does not change.
-   */
-  function splitBend(ctx, f, st, line, { d0, theta, r, al, name, tag }) {
+  /** The strip d0 … d0 + len of the body across the line (splitBend's, and a whole row of small bends): the sheet must have
+   *  straight sides over all of it, else `words()` is the refusal. → { e, S, box, cs (its section), sLo, sHi } */
+  function stripAcross(ctx, st, line, d0, len, words) {
     const { M } = ctx, th = st.t, { panel, P, u, v } = line;
-    const e = V.cross(u, v), r3 = Math.max(r, RMIN * th), len = al.ba, d1 = d0 + len;
-    const S = V.add(P, V.mul(u, d0)), res = ctx.part.resolution || 64, nseg = segCount(theta, res);
+    const e = V.cross(u, v), S = V.add(P, V.mul(u, d0));
     const corners = panel.region.flat().map(([a, b]) => V.dot(V.sub(panelPoint(panel, a, b), P), e));
     const margin = 1e-3 * Math.max(1, th), sLo = Math.min(...corners) - margin, sHi = Math.max(...corners) + margin, slab = 1e-3 * Math.max(1, th);
     const body = ctx.body;
@@ -1340,25 +1590,21 @@ export function installSheetMesh(FEATURES, lib) {
     const local = ctx.T(strip.transform(toLocal));
     const cs = ctx.T(local.slice(len * 2e-3)), cs2 = ctx.T(local.slice(len * (1 - 2e-3)));
     const area = cs.area(), diff = ctx.T(cs.subtract(cs2)).area() + ctx.T(cs2.subtract(cs)).area();
-    if (!(area > 1e-9) || diff > 1e-4 * area || Math.abs(local.volume() - area * len) > 1e-4 * area * len) fail(t('sheet.line.err.straight_sides', { width: +len.toFixed(3) }));
+    if (!(area > 1e-9) || diff > 1e-4 * area || Math.abs(local.volume() - area * len) > 1e-4 * area * len) fail(words());
+    return { e, S, box, cs, sLo, sHi, fromLocal };
+  }
+
+  /**
+   * Bend the sheet itself: the strip d0 … d0 + len across the line through P (on face v), measured along u, is rolled into
+   * the bend; what lies beyond it turns with the bend's end. The metal is kept, so the flat does not change.
+   */
+  function splitBend(ctx, f, st, line, { d0, theta, r, al, name, tag }) {
+    const { M } = ctx, th = st.t, { panel, P, u, v } = line;
+    const r3 = Math.max(r, RMIN * th), len = al.ba, res = ctx.part.resolution || 64, nseg = segCount(theta, res);
+    const { e, S, box, cs, sLo, sHi, fromLocal } = stripAcross(ctx, st, line, d0, len, () => t('sheet.line.err.straight_sides', { width: +len.toFixed(3) }));
+    const body = ctx.body;
     const rest = ctx.T(body.subtract(box));
-    const comps = rest.decompose().map((m) => ctx.T(m));
-    const fixed = [], moved = [];
-    const tol = 2e-3 * Math.max(1, th);
-    for (const m of comps) {
-      const gm = m.getMesh(), np = gm.numProp;
-      let near = false, farSide = false;
-      for (let i = 0; i < gm.vertProperties.length; i += np) {
-        const q = V.sub([gm.vertProperties[i], gm.vertProperties[i + 1], gm.vertProperties[i + 2]], S);
-        const h = V.dot(q, v), s = V.dot(q, e), d = V.dot(q, u);
-        if (h < -th - tol || h > tol || s < sLo - tol || s > sHi + tol) continue;
-        if (Math.abs(d) <= tol) near = true;
-        if (Math.abs(d - len) <= tol) farSide = true;
-      }
-      if (near && farSide) fail(t('sheet.line.err.loop'));
-      (farSide ? moved : fixed).push(m);
-    }
-    if (!moved.length || !fixed.length) fail(t('sheet.line.err.crosses'));
+    const { fixed, moved } = bothSides(ctx, st, line, { rest, e, S, len, sLo, sHi });
     const C = V.add(S, V.mul(v, r3));
     const M4 = V.matMul(V.rotationAbout(C, e, theta / DEG), V.translation(V.mul(u, -len)));
     // the strip rolled about the axis, with a hair of straight metal at each end so the three pieces join
@@ -1380,6 +1626,35 @@ export function installSheetMesh(FEATURES, lib) {
       MF.plane(nm('cap'), e, V.add(S, V.mul(e, bb.min[1]))), MF.plane(nm('cap'), e, V.add(S, V.mul(e, bb.max[1])))];
     ctx.toolSurfs.set(bendM.originalID(), bendSurfs);
     ctx.origin.set(bendM.originalID(), f.id);
+    join(ctx, f, fixed, bendM, moved, M4);
+    return splitState(f, st, line, { S, e, len, theta, r, r3, al, nseg, name, M4, bb });
+  }
+
+  /** What is left of the body with the strip taken out: the pieces that stay and the pieces beyond it, which turn. */
+  function bothSides(ctx, st, line, { rest, e, S, len, sLo, sHi }) {
+    const th = st.t, { u, v } = line;
+    const comps = rest.decompose().map((m) => ctx.T(m));
+    const fixed = [], moved = [];
+    const tol = 2e-3 * Math.max(1, th);
+    for (const m of comps) {
+      const gm = m.getMesh(), np = gm.numProp;
+      let near = false, farSide = false;
+      for (let i = 0; i < gm.vertProperties.length; i += np) {
+        const q = V.sub([gm.vertProperties[i], gm.vertProperties[i + 1], gm.vertProperties[i + 2]], S);
+        const h = V.dot(q, v), s = V.dot(q, e), d = V.dot(q, u);
+        if (h < -th - tol || h > tol || s < sLo - tol || s > sHi + tol) continue;
+        if (Math.abs(d) <= tol) near = true;
+        if (Math.abs(d - len) <= tol) farSide = true;
+      }
+      if (near && farSide) fail(t('sheet.line.err.loop'));
+      (farSide ? moved : fixed).push(m);
+    }
+    if (!moved.length || !fixed.length) fail(t('sheet.line.err.crosses'));
+    return { fixed, moved };
+  }
+  /** The fixed pieces, the bent metal and the turned pieces, one body again. */
+  function join(ctx, f, fixed, bendM, moved, M4) {
+    const { M } = ctx;
     // what turns: one body again under its own id, with its faces' surfaces turned along with it
     const movingOld = ctx.T(moved.length === 1 ? moved[0] : M.Manifold.compose(moved));
     const surfs = [];
@@ -1390,6 +1665,10 @@ export function installSheetMesh(FEATURES, lib) {
     const next = ctx.T(M.Manifold.union([...fixed, bendM, moving]));
     if (next.status() !== 'NoError' || next.isEmpty()) fail(t('sheet.err.build'));
     ctx.body = next;
+  }
+  /** The sheet's own record of one bend: the panel is cut in two at the strip, and everything hanging beyond it turns too. */
+  function splitState(f, st, line, { S, e, len, theta, r, r3, al, nseg, name, M4, bb }) {
+    const th = st.t, { panel, u, v } = line;
     // the sheet: the panel is cut in two at the strip, and everything hanging beyond it turns too
     const across = (pc) => { const nu = [V.dot(u, pc.x), V.dot(u, pc.y)], c0 = V.dot(V.sub(pc.o, S), u); return { nu, c0 }; };
     const { nu, c0 } = across(panel);
@@ -1424,6 +1703,56 @@ export function installSheetMesh(FEATURES, lib) {
           : p.id === panel.id ? { ...p, parent: bend.id, j: nearJ } : p));
     }
     return { far: st.pieces.find((p) => p.id === far.id), M4 };
+    }
+
+  /**
+   * 0.16: a row of n small bends with `straight` flat between their strips, the first strip starting at d0. The metal of
+   * the whole row is made as one solid and joined once (joining bend by bend lets faces that lie on each other lose
+   * slivers of metal); the sheet's record gets the bends one by one, as if made in turn.
+   */
+  function splitRow(ctx, f, st, line, { d0, width, straight, n, theta, r, al }) {
+    const { M } = ctx, th = st.t, { u, v } = line;
+    const r3 = Math.max(r, RMIN * th), len = al.ba, res = ctx.part.resolution || 64, nseg = segCount(theta, res);
+    const { e, S, box, cs, sLo, sHi } = stripAcross(ctx, st, line, d0, width, () => t('sheet.bump.err.sides', { width: +width.toFixed(3) }));
+    const { fixed, moved } = bothSides(ctx, st, line, { rest: ctx.T(ctx.body.subtract(box)), e, S, len: width, sLo, sHi });
+    const tanAt = (a) => V.add(V.mul(u, Math.cos(a)), V.mul(v, Math.sin(a))), upAt = (a) => V.add(V.mul(v, Math.cos(a)), V.mul(u, -Math.sin(a)));
+    const bb = cs.bounds(), hair = 5e-5 * Math.max(1, th), nm = (k) => `${f.id}.side:${k}`;   // i18n-ignore: a face name (identifier)
+    const surfs = [MF.plane(nm('cap'), e, V.add(S, V.mul(e, bb.min[1]))), MF.plane(nm('cap'), e, V.add(S, V.mul(e, bb.max[1])))];
+    // stations along face v: where it is and which way the sheet heads there (a hair of straight metal at each end)
+    const stations = [{ o: V.sub(S, V.mul(u, hair)), a: 0 }];
+    const steps = [];   // per bend: the turn that carries what lies beyond its strip
+    let at = S, a = 0;
+    for (let i = 0; i < n; i++) {
+      const C = V.add(at, V.mul(upAt(a), r3)), tag = i ? String(i + 1) : '';
+      for (let k = 0; k <= nseg; k++) stations.push({ o: V.sub(C, V.mul(upAt(a + theta * k / nseg), r3)), a: a + theta * k / nseg });
+      surfs.push(MF.cylinder(nm('iarc' + tag), C, e, r3), MF.cylinder(nm('oarc' + tag), C, e, r3 + th));
+      a += theta;
+      at = V.sub(C, V.mul(upAt(a), r3));
+      if (i < n - 1) {
+        surfs.push(MF.plane(nm('iflat' + tag), upAt(a), at), MF.plane(nm('oflat' + tag), upAt(a), V.sub(at, V.mul(upAt(a), th))));
+        at = V.add(at, V.mul(tanAt(a), straight));
+      }
+    }
+    stations.push({ o: V.add(at, V.mul(tanAt(a), hair)), a });
+    const last = stations.length - 1;
+    const shape = (p) => {
+      const h = p[0], s = p[1], w = stations[Math.round(p[2])], q = V.add(V.add(w.o, V.mul(e, s)), V.mul(upAt(w.a), h));
+      p[0] = q[0]; p[1] = q[1]; p[2] = q[2];
+    };
+    const rowM = ctx.T(ctx.T(ctx.T(cs.extrude(last, last - 1)).warp(shape)).asOriginal());
+    ctx.toolSurfs.set(rowM.originalID(), surfs);
+    ctx.origin.set(rowM.originalID(), f.id);
+    // the record, bend by bend; `all` is the turns made so far, one after another
+    let here = line, from = d0, all = null;
+    for (let i = 0; i < n; i++) {
+      const P0 = V.add(here.P, V.mul(here.u, from)), e0 = V.cross(here.u, here.v);
+      const C = V.add(P0, V.mul(here.v, r3)), M4 = V.matMul(V.rotationAbout(C, e0, theta / DEG), V.translation(V.mul(here.u, -len)));
+      const far = splitState(f, st, here, { S: P0, e: e0, len, theta, r, r3, al, nseg, name: `${f.name} ${i + 1}`, M4, bb: cs.bounds() }).far;   // i18n-ignore: a bend's name
+      all = all ? V.matMul(M4, all) : M4;
+      here = { panel: far, P: V.applyMat(M4, V.add(P0, V.mul(here.u, len))), u: V.applyDir(M4, here.u), v: V.applyDir(M4, here.v) };
+      from = straight;
+    }
+    join(ctx, f, fixed, rowM, moved, all);
   }
 
   const bendRadius = (f, st) => (f.r === null || f.r === undefined ? st.r : f.r);
@@ -1432,10 +1761,27 @@ export function installSheetMesh(FEATURES, lib) {
     const st = edit(stateFor(ctx, f), f);
     const line = sheetLine(ctx, f, st);
     const r = bendRadius(f, st), theta = f.angle * DEG, warnings = [];
+    if (f.bump) return bumpRow(ctx, f, st, line, r, theta, warnings);
     const al = allowance(st, theta, r, warnings);
     splitBend(ctx, f, st, line, { d0: -al.ba / 2, theta, r, al, name: f.name, tag: '' });   // the drawn line is the middle of the bend
     return { warning: store(ctx, f, st, warnings) };
   };
+
+  /** 0.16: the bend as a row of small bends (bumpPlan), centred on the drawn line, each with the sheet's own radius. */
+  function bumpRow(ctx, f, st, line, r, total, warnings) {
+    const th = st.t, minFlange = rowOf(limitsOf(ctx.part)).f * th;
+    const plan = bumpPlan(f.angle, f.bump.radius, th, r, f.bump, { k: st.k, minFlange, allow: (a) => bendOf(st, a, r).ba });
+    if (!plan.ok) {
+      const words = { n: plan.n, strip: +plan.strip.toFixed(2), min: +minFlange.toFixed(2), max: plan.max, step: f.bump.step };
+      fail(t(!plan.max ? 'sheet.bump.err.none' : plan.why === 'many' ? 'sheet.bump.err.step' : 'sheet.bump.err.flange', words));
+    }
+    const theta = total / plan.n, al = allowance(st, theta, r, warnings);
+    const d0 = -(plan.n - 1) * plan.pitch / 2 - al.ba / 2, width = (plan.n - 1) * plan.pitch + al.ba;
+    // the whole row first, and a little past it: a hole or a notch in it, or a sheet that ends inside it, refuses it whole
+    stripAcross(ctx, st, line, d0, width + 0.01 * th, () => t('sheet.bump.err.sides', { width: +width.toFixed(3) }));
+    splitRow(ctx, f, st, line, { d0, width, straight: plan.straight, n: plan.n, theta, r, al });
+    return { warning: store(ctx, f, st, warnings) };
+  }
 
   FEATURES.sheetjog = (f, ctx) => {
     const st = edit(stateFor(ctx, f), f);
@@ -1485,7 +1831,19 @@ export function installSheetMesh(FEATURES, lib) {
     const { I, pt, trisOf, vertsOf, normalOf, partners } = solidFaces(B);
     const i0 = findFace(B.faces, f.face);
     if (i0 < 0) fail(t('sheet.convert.err.gone'));
-    if (B.faces[i0].type !== 'plane') fail(t('sheet.convert.err.flat'));
+    if (B.faces[i0].type !== 'plane') {   // MW.1523: a round shell (a tube or a cone) is one rolled piece
+      f.round = true;   // marks the file for an older PartCraft (part.js)
+      const st = edit(newState(f, 'converted', { t: 1, r: f.r, k: f.k, table: f.table || null }), f), warnings = [];
+      let made;
+      try { made = convertRound(f, ctx, { fail, allowance, segCount }, { B, solid: solidFaces(B), i0, st, warnings }); } catch (e) {console.log(e.stack);
+        if (!e.roll) throw e;
+        fail(t('sheet.roll.err.' + e.roll, e.params || {}));
+      }
+      if (probe) return null;
+      ctx.candidates.set(f.id, []);
+      const warning = store(ctx, f, st, warnings);
+      return { tools: made.tools, warning, info: { sheet: { t: made.info.t, bends: 0, radii: [], sharp: 0, tongues: 0, collars: 0, holes: [] }, round: made.info } };
+    }
     const first = partners(i0);
     if (!first.length) fail(t('sheet.convert.err.no_thickness'));
     let th = Math.min(...first);
@@ -1540,6 +1898,7 @@ export function installSheetMesh(FEATURES, lib) {
     const done = new Map([[i0, root]]), usedRound = new Set(), queue = [i0], warnings = [];
     const mean = (pts) => V.mul(pts.reduce((s, p) => V.add(s, p), [0, 0, 0]), 1 / pts.length);
     let sharp = 0, count = 0, collars = 0;
+    const radii = new Set();   // 0.17 ORS4.30: the inside radii of the solid's own bends (0 = a sharp corner)
     const lineThrough = (segs) => {
       const pts = segs.flat(), c = pts[0];
       let far = pts[1];
@@ -1677,6 +2036,7 @@ export function installSheetMesh(FEATURES, lib) {
         const fm = { fo: flatOf(PF, startA), fs: linOf(PF, e), fd: linOf(PF, u) };
         const along = line.pts.map((p) => V.dot(V.sub(p, c), e)), s0 = Math.min(...along), s1 = Math.max(...along);
         count++;
+        radii.add(+(G3 === null ? 0 : rIn).toFixed(3));
         const bend = st.add({ k: 'bend', parent: PF.id, j: V.add(startA, V.mul(e, (s0 + s1) / 2)), sec: { o: onV, e, u, v }, r3: G3 === null ? 0 : rIn, r: rIn, theta, aIsV: aInner, ba: al.ba, deduction: al.deduction, from: al.from,
           s0, s1, fm, nseg: segCount(theta, ctx.part.resolution || 64), up: aInner, bendName: `${f.name} ${count}`, fid: f.id, virtual: G3 === null, clipOf: PF.id });   // i18n-ignore: a bend's name
         if (probe) {   // MW.896: what a rebuild of this bend needs (the corner of the two faces, the walls, the extent along the axis)
@@ -1722,7 +2082,7 @@ export function installSheetMesh(FEATURES, lib) {
     if (probe) return null;
     ctx.candidates.set(f.id, []);
     const warning = store(ctx, f, st, warnings);
-    return { warning, info: { sheet: { t: th, bends: count, sharp, tongues, collars, holes: holes.map((d) => +d.toFixed(4)) } } };
+    return { warning, info: { sheet: { t: th, bends: count, radii: [...radii].sort((a, b) => a - b), sharp, tongues, collars, holes: holes.map((d) => +d.toFixed(4)) } } };
   }
 
   // ------------------------------------------------------------ MW.896: new inside radii for the bends of the solid, then the usual read
@@ -1795,4 +2155,42 @@ export function installSheetMesh(FEATURES, lib) {
     return out;
   };
 
+  // ------------------------------------------------------------ 0.16 MW.1430: contour roll (sheet-roll.js)
+  installSheetRoll(FEATURES, { fail, sketchOf, bodyFaces, resolveDir, stateFor, edit, store, newState, needBody, pickedEdge, straightEdge, relief, sweep, segCount, allowance, rmin: RMIN });
+
+  // ------------------------------------------------------------ 0.16 MW.1523: cut on the flat (sheet-flatcut.js)
+  installSheetFlatcut(FEATURES, { fail, stateFor, edit, store, sketchOf });
+  installSheetProjcut(FEATURES, { fail, stateFor, edit, store, sketchOf, panelPoint, panelFlat, bendFlat, clipKeep, secDirs, RMIN });   // 0.16 MW.1801: Projected cut
+
+  // ------------------------------------------------------------ 0.16 MW.1431: lofted sheet (sheet-loft.js)
+  FEATURES.sheetloft = (f, ctx) => {
+    const one = sketchOf(ctx, f.a), two = sketchOf(ctx, f.b);
+    const warnings = [], res = ctx.part.resolution || 64, st = edit(newState(f, 'bent', f), f);
+    let built;
+    try {
+      built = buildLoft(loftProfile(one.sk, one.frame, f.tol), loftProfile(two.sk, two.frame, f.tol), {
+        id: f.id, tol: f.tol, t: f.t, r: Math.max(f.r, RMIN * f.t), reverse: f.reverse, formed: f.output === 'formed', seam: f.seam,
+        startA: f.startA, startB: f.startB, flipB: f.flipB, relief: f.reliefWidth, allow: (theta) => allowance(st, theta, f.r, warnings), segCount: (theta) => segCount(theta, res) });
+    } catch (e) {
+      if (!e.loft) throw e;
+      fail(t('sheet.loft.err.' + e.loft, e.params));
+    }
+    let parent = null;
+    built.panels.forEach((p, i) => {
+      parent = st.add({ k: 'panel', parent: parent?.id || null, ...p, aUp: true });
+      const b = built.bends.findIndex((x) => x.facet === i);
+      if (b < 0) return;
+      const { facet, al, j, ...bend } = built.bends[b];
+      parent = st.add({ k: 'bend', parent: parent.id, j, ...bend, r: f.r, deduction: al.deduction, from: al.from, up: bend.aIsV, bendName: `${f.name} ${b + 1}`, fid: f.id });   // i18n-ignore: a bend's name
+    });
+    if (f.output === 'formed') st.note('formed');
+    // the wall as one closed mesh: every triangle names its surface (manifold's faceID), as a body made from a mesh does
+    const oid = ctx.M.Manifold.reserveIDs(1), triVerts = Uint32Array.from(built.tris.flat());
+    let m;
+    try { m = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(built.verts.flat()), triVerts, faceID: Uint32Array.from(built.faceID), runIndex: new Uint32Array([0, triVerts.length]), runOriginalID: new Uint32Array([oid]) }))); } catch { fail(t('sheet.loft.err.not_solid')); }
+    if (m.status() !== 'NoError' || m.isEmpty() || !(m.volume() > 0)) fail(t('sheet.loft.err.not_solid'));
+    const warning = store(ctx, f, st, warnings);
+    return { tools: [{ m, op: 'add', surfs: built.surfs, oid, faceHint: built.surfs.length }], warning,
+      info: { loft: { bends: built.bends.length, chords: built.chords, fans: built.fans, reliefs: built.reliefs, closed: built.closed }, sheet: { t: f.t } } };
+  };
 }

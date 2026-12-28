@@ -14,7 +14,7 @@ export function mountDrawingCut({ ctx, bodies = () => [], commitDrawing, renderP
   const toggled = (list, pid, on) => (on ? [...new Set([...(list || []), pid])] : (list || []).filter((k) => k !== pid));
   const marked = (node, data) => { Object.assign(node.dataset, data); return node; };
   // 0.14 MW.554: a part drawing has bodies where an assembly drawing has parts (the key is the body's id)
-  const parts = (d) => { if (!ctx.asm) return bodies().map((b) => ({ pid: b.id, name: b.name, hatch: C.hatchOf(d.cut, b.id, b.place), fastener: false })); const info = ctx.asm.info(d); return info.bom.map((r) => ({ pid: r.pid, name: r.name, hatch: info.hatchFor(r.pid), fastener: ctx.asm.scene.fasteners.includes(r.pid) })); };
+  const parts = (d) => { if (!ctx.asm) return bodies().map((b) => ({ pid: b.id, name: b.name, hatch: C.hatchOf(d.cut, b.id, b.place), fastener: false })); const info = ctx.asm.info(d); return info.bom.map((r) => ({ pid: r.pid, name: r.name, hatch: info.hatchFor(r.pid), fastener: !!ctx.asm.scene?.fasteners.includes(r.pid) })); };   // MW.1433: no scene without the assembly
 
   function hatchForm(d, p) {
     const own = d.cut?.hatch?.[p.pid];

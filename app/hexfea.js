@@ -243,25 +243,37 @@ export function hexSummary(hm, model, rho, vol) {
 }
 /** One static study on the hex mesh, start to end (pure; the worker calls it). */
 export function solveHexStudy(job, onProgress = () => {}, cancelled = null) {
+  return solveHexCases({ ...job, loadSets: null }, onProgress, cancelled)[0];
+}
+/** MW.1799: one mesh, then one solve per load set (job.loadSets [{ loads }]; without it the job's own loads). Progress: case i of n covers [i/n, (i+1)/n]. */
+export function solveHexCases(job, onProgress = () => {}, cancelled = null) {
+  const sets = job.loadSets || [{ loads: job.bcs.loads }], n = sets.length;
   job = applyEnv(job);
   const t0 = Date.now();
   if (job.kind && job.kind !== 'static') throw new Error(t('study.hex.static_only'));
-  onProgress(0, 'Meshing');
-  const { hm, model } = hexMeshJob(job, onProgress), mat = readMaterial(job.material), rho = tonnesPerMm3(mat.density);
-  onProgress(0.3, 'Assembling');
+  const span = (i) => (f, what) => onProgress((i + Math.min(f, 0.999)) / n, what);
+  let report = n > 1 ? span(0) : onProgress;
+  report(0, 'Meshing');
+  const { hm, model } = hexMeshJob(job, report), mat = readMaterial(job.material), rho = tonnesPerMm3(mat.density);
+  report(0.3, 'Assembling');
   let asm;
-  try { asm = hexAssemble(model, mat.E, mat.nu, { onProgress: (f) => onProgress(0.3 + 0.1 * f, 'Assembling') }); }
+  try { asm = hexAssemble(model, mat.E, mat.nu, { onProgress: (f) => report(0.3 + 0.1 * f, 'Assembling') }); }
   catch (e) { if (/inverted element/.test(e.message)) throw new Error(t('study.hex.inverted', { n: 1, h: hm.stats.h.toPrecision(3) })); throw e; }
   const exactArea = job.faces ? job.faces.map((f) => f.area || 0) : null;
-  const bc = hexBoundaryConditions(model, job.bcs, { density: rho, nodeVolN: asm.nodeVolN, faces: jobFaces(job), exactArea });
-  const free = tetRigidCheck(model, bc.cons);
-  if (free) throw new Error(t('study.fea.not_held', { free: free.join(', ') }));
   const summary = hexSummary(hm, model, rho, asm.vol);
-  onProgress(0.42, 'Preconditioner');
-  const sys = system(model, asm.K, bc.cons);
-  const sol = tetPCG(model, sys, bc.f, { tol: job.tol || 1e-8, onProgress: (f, tx) => onProgress(0.45 + 0.5 * f, tx), cancelled });
-  if (!sol.converged) throw new Error(t('study.fea.no_converge', { res: sol.residual.toExponential(1), n: sol.iterations }));
-  onProgress(0.97, 'Stresses');
-  const res = hexPostprocess(model, asm.K, sol.u, bc.f, bc.cons, { E: mat.E, nu: mat.nu, yieldStress: mat.yield, groups: bc.groups.constraints });
-  return { kind: 'static', summary, material: mat, u: sol.u, iterations: sol.iterations, residual: sol.residual, loadTotal: bc.loadTotal, groups: bc.groups, ...res, model, hm, K: asm.K, f: bc.f, ms: Date.now() - t0 };
+  return sets.map((set, i) => {
+    if (n > 1) report = span(i);
+    const t1 = i ? Date.now() : t0;
+    const bcs = applyEnv({ ...job, bcs: { ...job.bcs, loads: set.loads } }).bcs;
+    const bc = hexBoundaryConditions(model, bcs, { density: rho, nodeVolN: asm.nodeVolN, faces: jobFaces(job), exactArea });
+    const free = tetRigidCheck(model, bc.cons);
+    if (free) throw new Error(t('study.fea.not_held', { free: free.join(', ') }));
+    report(0.42, 'Preconditioner');
+    const sys = system(model, asm.K, bc.cons);
+    const sol = tetPCG(model, sys, bc.f, { tol: job.tol || 1e-8, onProgress: (f, tx) => report(0.45 + 0.5 * f, tx), cancelled });
+    if (!sol.converged) throw new Error(t('study.fea.no_converge', { res: sol.residual.toExponential(1), n: sol.iterations }));
+    report(0.97, 'Stresses');
+    const res = hexPostprocess(model, asm.K, sol.u, bc.f, bc.cons, { E: mat.E, nu: mat.nu, yieldStress: mat.yield, groups: bc.groups.constraints });
+    return { kind: 'static', summary, material: mat, u: sol.u, iterations: sol.iterations, residual: sol.residual, loadTotal: bc.loadTotal, groups: bc.groups, ...res, model, hm, K: asm.K, f: bc.f, ms: Date.now() - t1 };
+  });
 }

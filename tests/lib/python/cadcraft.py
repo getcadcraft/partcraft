@@ -13,6 +13,13 @@ the same as in the app, so a script written in the app runs here with only the f
     info = cc.drawing_describe(path='plan.dxf')         # a tool is a function, keyword arguments only
     cc.close()
 
+A building model by name (MW.1666), each call one tool:
+
+    with cadcraft.open('house.ifc') as model:
+        print(model.query(cls='IfcWall')['total'])
+        print(model.eval('select level, count from walls group by level')['rows'])
+        print(model.checkIds('rules.ids')['failed'])
+
 How it talks. Nothing is installed in CadCraft and nothing listens for your program: the package starts CadCraft's own
 `cadcraft-mcp` program (the one AI assistants use; Node 20.19 or newer, or `npx`) and speaks its protocol (MCP over
 standard input and output, JSON lines). `connect_studio()` starts `cadcraft-mcp connect`, which finds the open Studio
@@ -38,7 +45,7 @@ import time
 import types
 
 __version__ = '0.1.0'
-__all__ = ['connect', 'connect_studio', 'Session', 'ToolError', 'ConnectionError', 'tool_name']
+__all__ = ['connect', 'connect_studio', 'open', 'Model', 'Session', 'ToolError', 'ConnectionError', 'tool_name']
 
 PROTOCOL_VERSION = '2025-06-18'
 DEFAULT_TIMEOUT = 120.0
@@ -307,3 +314,75 @@ def connect_studio(command=None, timeout=DEFAULT_TIMEOUT):
     """Connect to the open CadCraft Studio on this computer, through its own hub. Studio's Settings > Assistants decides which
     tools you get and shows what your program does. Studio must be running."""
     return Session(_launcher(command) + ['connect'], timeout=timeout)
+
+
+class Model:
+    """An IFC building model opened with no window (cadcraft.open). Each method is one tool call; `session` has all the others."""
+
+    def __init__(self, session, doc, info):
+        self.session, self.doc, self.info = session, doc, info
+
+    def call(self, tool, arguments=None):
+        """A tool by its own name, with its arguments in a dict (by the tool's own names); `doc` is filled in."""
+        meta = next((m for m in self.session._metas.values() if m['name'] == tool), None)
+        if meta is None:
+            raise ToolError(f'There is no tool "{tool}" here. model.session.tools() lists them.')
+        py = {a['name']: a['py'] for a in meta['args']}
+        args = dict(arguments or {})
+        if 'doc' in py:
+            args.setdefault('doc', self.doc)
+        return self.session._call(meta, {py.get(k, k): v for k, v in args.items()})
+
+    def query(self, cls=None, storey=None, name=None, property=None, offset=None, limit=None):
+        """Find elements (ifc_query): class, storey name, name contains, a property {'name':…, 'equals':…}."""
+        return self.call('ifc_query', {'class': cls, 'storey': storey, 'name': name, 'property': property, 'offset': offset, 'limit': limit})
+
+    def props(self, id):
+        """Attributes and property sets of one element, by its line id from query()."""
+        return self.call('ifc_properties', {'id': id})
+
+    def checkIds(self, ids_path_or_text, **options):
+        """Check against an IDS: a file path, or the IDS text. options: onlyFailing, limit, offset, report."""
+        s = os.fspath(ids_path_or_text)
+        if s.lstrip().startswith('<'):
+            options['idsText'] = s
+        else:
+            options['idsPath'] = os.path.abspath(os.path.expanduser(s))
+        return self.call('ids_check', options)
+
+    check_ids = checkIds
+
+    def eval(self, line, limit=None):
+        """One query line or plain sum, as a table: {'columns': [...], 'rows': [...]} (model_query)."""
+        return self.call('model_query', {'query': line, 'limit': limit})
+
+    def edit(self, steps, label=None, dry_run=None):
+        """Edit tool calls as one batch: [{'tool': 'walls_add', 'args': {...}}] (ifc_batch; needs the edit group)."""
+        return self.call('ifc_batch', {'steps': steps, 'label': label, 'dry_run': dry_run})
+
+    def save(self, path=None, overwrite=None, unit=None):
+        """Write the model (ifc_save; needs the save group). Without a path, its own file."""
+        return self.call('ifc_save', {'path': None if path is None else os.path.abspath(os.path.expanduser(os.fspath(path))), 'overwrite': overwrite, 'unit': unit})
+
+    def close(self):
+        self.session.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def open(path, root=None, allow=('read', 'edit', 'save', 'export'), command=None, timeout=DEFAULT_TIMEOUT):
+    """Open an IFC model with no window -> Model. Files are reachable in the current folder, the model's folder and `root`
+    (one folder or a list). Your own program, so every permission group is on unless `allow` narrows it."""
+    path = os.path.abspath(os.path.expanduser(os.fspath(path)))
+    extra = [] if root is None else [root] if isinstance(root, (str, os.PathLike)) else list(root)
+    session = connect(list(dict.fromkeys([os.getcwd(), os.path.dirname(path), *extra])), allow=allow, command=command, timeout=timeout)
+    try:
+        info = session.call('ifc_open', path=path)
+    except BaseException:
+        session.close()
+        raise
+    return Model(session, info['doc'], info)

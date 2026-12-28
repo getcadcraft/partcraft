@@ -5,12 +5,17 @@
  * Issue revision step, and, on an assembly drawing, of balloons and the parts list. Mounted by drawing-export-ui.js; the
  * store is drawing-items.js, the geometry drawing-items-draw.js, the assembly side asm-sheet.js / asm-drawing-ui.js.
  */
+import { dropFramesOf } from './drawing-dim-store.js';   // MW.1755
+import { keepPlace } from './drawing-frames.js';   // MW.1755
+import { endRows, extRows, drawingEndRows } from './drawing-ends-ui.js';   // MW.1725, MW.1755
+import { ew } from './drawing-ends-words.js';
 import { FIELDS } from './drawing-border.js';   // 0.16 MW.1021
 import { moveOrdinate } from './drawing-ordinate.js';   // MW.188
 import * as I from './drawing-items.js';
+import * as SY from './drawing-symbols.js';   // ORS4.42
 import * as D from './drawing-items-draw.js';
 import * as PL from './asm-parts-list.js';
-import { cutTableRows } from './drawing-cut-table.js';   // FX.1026
+import { cutTableRows, hasDriveRows } from './drawing-cut-table.js';   // FX.1026
 import * as BL from './drawing-body-list.js';   // 0.15 FX.1026: the bodies of a part: the list and balloons that point at them
 import { pickColumns } from './partprops-ui.js';   // 0.14 MW.146
 import { propColumns } from './bom.js';
@@ -24,6 +29,7 @@ import { noteAt } from './drawing-dims.js';
 import { MAX_REVISIONS } from './part.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
+import { parsePat } from './draftkit/patfile.js';   // ORS4.42
 import { readBitmap, FILE_ACCEPT } from './picture-kind.js';   // 0.14 MW.546
 
 export const ITEM_TOOLS = ['note', 'leader', 'table', 'hatch', 'hatchpoly', 'picture', 'line', 'polyline', 'rect', 'circle', 'guide', 'revtag', 'balloon', 'rebind'];
@@ -97,7 +103,10 @@ export function mountDrawingItems(h) {
     const item = I.itemById(d, id);
     if (item) { I.moveItem(item, dx, dy, item.view ? sheet.maps[item.view] : null); return; }
     const n = (d.notes || []).find((q) => q.id === id) || d.dims?.find((q) => q.id === id);
-    if (n) n.off = [+(n.off[0] + dx).toFixed(4), +(n.off[1] + dy).toFixed(4)];
+    if (!n || n.dim !== undefined) return;   // MW.1755: a frame on a dimension moves with the dimension, not by itself
+    const shift = (q) => { q.off = [+(q.off[0] + dx).toFixed(4), +(q.off[1] + dy).toFixed(4)]; };
+    shift(n);
+    for (const q of d.notes || []) if (q.dim === id) shift(q);   // its kept place goes along
   }
   const dragged = (id) => (String(id).includes('#') ? [id] : selected().includes(id) ? selected() : [id]);
   // ------------------------------------------------ MW.737: the snap grid
@@ -132,6 +141,7 @@ export function mountDrawingItems(h) {
   function drop(id, dx0, dy0) {
     const ids = dragged(id), sheet = st().baseSheet || st().sheet;
     const [dx, dy] = snapDrag(drawingOf(), id, dx0, dy0);
+    if (ids.every((k) => (drawingOf().notes || []).some((q) => q.id === k && q.dim !== undefined))) { composeShow(); status(t('mw1755.frame_drag')); return; }   // MW.1755
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) { composeShow(); return; }
     commit(ids.length > 1 ? t('draw.item.undo.move_many') : t('draw.item.undo.move'), (d) => { for (const k of ids) moveOne(d, k, dx, dy, sheet); snapToLines(d, ids, dx, dy, sheet); });
   }
@@ -147,7 +157,7 @@ export function mountDrawingItems(h) {
     for (const id of ids) {
       if (id.includes('#') || id === 'pl') continue;
       const q = I.itemById(d, id) || (d.notes || []).find((n) => n.id === id);
-      if (!I.canAttach(q)) continue;
+      if (!I.canAttach(q) || q.dim !== undefined) continue;
       const e = entriesOf(sheet).find((x) => x.id === id);
       if (!e?.box) continue;
       const was = e.place || I.refPoint(e.kind, e.box), p = [was[0] + dx, was[1] + dy];
@@ -192,6 +202,7 @@ export function mountDrawingItems(h) {
       d.notes = (d.notes || []).filter((q) => !ids.includes(q.id));
       for (const id of ids) I.removeItem(d, id);
       for (const key of ['dims', 'marks', 'ordinates']) if (d[key]) { d[key] = d[key].filter((q) => !ids.includes(q.id)); if (!d[key].length) delete d[key]; }
+      dropFramesOf(d);   // MW.1755
     });
     select(null);
     status(t('draw.item.deleted', { n: ids.length }));
@@ -210,6 +221,7 @@ export function mountDrawingItems(h) {
   /** MW.737: a copied symbol's or leader's view point is brought up to date with the edge it holds. */
   function anchorNow(clip) {
     const model = h.model?.();
+    for (const q of clip.notes) if (q.dim !== undefined) keepPlace(q, st().sheet?.notes?.find((x) => x.id === q.id), st().sheet?.maps?.[q.view]);   // MW.1755
     for (const q of [...clip.notes, ...clip.items]) {
       const m = q.ref && st().sheet?.maps?.[q.view];
       if (m) q.at = noteAt(q, model, m).at.map(r4);
@@ -296,6 +308,30 @@ export function mountDrawingItems(h) {
     }
     throw new Error(t('draw.item.err.picture_big'));
   }
+  // ORS4.42: hatch patterns read from .pat files: remembered in this browser, and kept on each hatch that uses one
+  const PAT_KEY = 'partcraft.drawingPatterns';
+  const storedPatterns = () => { try { const a = JSON.parse(localStorage.getItem(PAT_KEY) || '[]'); return Array.isArray(a) ? a.map((q) => ({ name: String(q?.name || ''), lines: I.readPatDef(q?.lines) })).filter((q) => /^[A-Z0-9_-]{1,31}$/.test(q.name) && q.lines) : []; } catch { return []; } };
+  const ownPatterns = (d) => new Map([...storedPatterns().map((q) => [q.name, q.lines]), ...(d?.items || []).filter((q) => q.kind === 'hatch' && q.patdef).map((q) => [q.pattern, q.patdef])]);
+  function patternFileButton(use) {
+    return btn(t('draw.pat.load'), () => {
+      const input = el('input', { type: 'file', accept: '.pat,text/plain', hidden: true, dataset: { patFile: '1' } });
+      input.addEventListener('change', async () => {
+        const f = input.files?.[0];
+        input.remove();
+        if (!f) return;
+        const read = f.size <= 2e6 ? parsePat(await f.text()) : { patterns: [], skipped: 0 };
+        const found = read.patterns.map((q) => ({ name: q.name.replace(/[^A-Z0-9_-]/g, '_').slice(0, 31), lines: I.readPatDef(q.lines) })).filter((q) => q.name && q.lines && !D.patternNames().includes(q.name));
+        if (!found.length) { status(t('draw.pat.none', { file: f.name }), true); return; }
+        const rest = storedPatterns().filter((q) => !found.some((n) => n.name === q.name));
+        try { localStorage.setItem(PAT_KEY, JSON.stringify([...found, ...rest].slice(0, 60))); } catch { /* full or blocked: the hatch still carries its own */ }
+        use(found[0]);
+        status(t('draw.pat.loaded', { n: found.length, name: found[0].name }));
+      });
+      for (const old of document.querySelectorAll('input[data-pat-file]')) old.remove();
+      document.body.append(input);
+      input.click();
+    }, 'pc-btn btn-line btn-xs-cc span', { dataset: { patLoad: '1' } });
+  }
   function choosePicture() {
     const input = el('input', { type: 'file', accept: FILE_ACCEPT, hidden: true, dataset: { pictureFile: '1' } });
     input.addEventListener('change', async () => {
@@ -312,7 +348,7 @@ export function mountDrawingItems(h) {
 
   /** FX.1026: on a part drawing the Parts list button places the structural members' cut list (identical pieces grouped, with a quantity) as a table. */
   function partsListPart() {
-    const bodies = BL.bodyListRows(ctx.part, ctx.regen);   // 0.15 FX.1026: two or more bodies: the bodies list (identical ones counted, with mass)
+    const bodies = hasDriveRows(ctx.part, ctx.regen) ? [] : BL.bodyListRows(ctx.part, ctx.regen);   // 0.16 MW.1174: a frame with drives lists its cut list; 0.15 FX.1026: two or more bodies: the bodies list (identical ones counted, with mass)
     const rows = bodies.length ? bodies : cutTableRows(ctx.part, ctx.regen);
     if (!rows.length) { status(t('draw.pl.part_none'), true); return; }
     st().cutNext = bodies.length ? 'bodies' : true; h.tool('table');
@@ -491,6 +527,7 @@ export function mountDrawingItems(h) {
     const m = hit ? st().sheet.maps[hit.view] : null;
     if (!m) { status(t('app.drawing.click_on_view'), true); return null; }
     if (!S.canBalloon(m)) { status(t('draw.balloon.err.view'), true); return null; }
+    if (ctx.asm.isFrozen) { status(t('mw1433.views_off'), true); return null; }   // MW.1433
     const got = S.hitInstance(ctx.asm.scene, m, hit.raw, 2 / m.s);
     if (!got) { status(t('draw.balloon.err.no_part'), true); return null; }
     return { map: m, ...got };
@@ -563,7 +600,7 @@ export function mountDrawingItems(h) {
     const far = 1e5, [u, v] = hit.raw;
     const o = [0, 1, 2].map((k) => m.basis.right[k] * u + m.basis.up[k] * v + m.basis.dir[k] * far);
     const got = BL.bodyHit(ctx.part, ctx.regen, o, m.basis.dir.map((q) => -q));
-    if (!got) { status(t('draw.bl.err.no_body'), true); return null; }
+    if (!got || m.bodyHide?.has(got.id)) { status(t('draw.bl.err.no_body'), true); return null; }   // MW.1580
     return { map: m, ...got, uv: [u, v] };
   }
   function bodyBalloonClick(x, y) {
@@ -616,7 +653,8 @@ export function mountDrawingItems(h) {
     for (const g of groups) {
       if (g.ids.some((id) => have.has(id))) continue;
       let best = null;
-      for (const id of g.ids) { const p = BL.bodyPointInView(ctx.part, ctx.regen, id, m.basis); if (p) { best = { id, ...p }; break; } }
+      if (g.ids.every((id) => m.bodyHide?.has(id))) continue;   // MW.1580
+      for (const id of g.ids.filter((x) => !m.bodyHide?.has(x))) { const p = BL.bodyPointInView(ctx.part, ctx.regen, id, m.basis); if (p) { best = { id, ...p }; break; } }
       if (!best) { seen.push(g.name); continue; }
       const a = m.toSheet(...best.uv);
       let dx = a[0] - cx, dy = a[1] - cy; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
@@ -642,12 +680,12 @@ export function mountDrawingItems(h) {
   const setPL = (label, fn) => commit(label, (d) => { d.partsList ||= PL.newPartsList(); const bom = ctx.asm.info(d).bom; PL.syncPartsList(d.partsList, bom); fn(d.partsList, bom); });
   async function editPartsList() {
     const info = ctx.asm.info(drawingOf());
-    const cols = ['name', 'number', 'description', 'supplier', 'material', 'qty', 'mass'];
+    const cols = ['name', 'number', 'description', 'supplier', 'orderNo', 'material', 'qty', 'mass'];
     const inputs = [];
     const body = el('div', { className: 'pc-pl-edit', dataset: { plEdit: '1' } },
       el('p', { className: 'pc-note' }, t('draw.pl.edit_note')),
       el('table', { className: 'pc-bom' }, el('thead', {}, el('tr', {}, ...['item', ...cols].map((c) => el('th', { scope: 'col' }, t('draw.pl.col.' + c))))),
-        el('tbody', {}, ...info.rows.map((r) => el('tr', { dataset: { plKey: r.key } }, el('td', {}, String(r.item)), ...cols.map((c) => {
+        el('tbody', {}, ...info.rows.filter((r) => !r.harness).map((r) => el('tr', { dataset: { plKey: r.key } }, el('td', {}, String(r.item)), ...cols.map((c) => {
           const i = el('input', { type: 'text', className: 'pc-input' + (r.edited.includes(c) ? ' is-own' : ''), value: r[c], maxLength: 120, 'aria-label': t('draw.pl.cell', { col: t('draw.pl.col.' + c), item: r.item }), dataset: { plCell: c } });
           inputs.push({ key: r.key, field: c, was: r[c], input: i });
           return el('td', {}, i);
@@ -671,8 +709,8 @@ export function mountDrawingItems(h) {
   function partsCsv() {
     if (!ctx.asm) return;
     const pl = drawingOf().partsList || PL.newPartsList(), rows = ctx.asm.info(drawingOf()).rows;
-    const cols = PL.listCols(pl), safe = (v) => v.replace(/^(?=[=+@\t\r]|-(?![\d.]))/, "'");   // MW.146: a part's own words are never a formula
-    const text = toCsv([cols.map((c) => (c.startsWith('p:') ? safe(c.slice(2)) : t('draw.pl.col.' + c))), ...PL.withFastenerHeading(rows, pl, t('fast.heading')).map((r) => cols.map((c) => (c.startsWith('p:') ? safe(String(r[c] ?? '')) : String(c === 'item' ? r.item : r[c]))))]);
+    const cols = PL.listCols(pl, rows), safe = (v) => v.replace(/^(?=[=+@\t\r]|-(?![\d.]))/, "'");   // MW.146: a part's own words are never a formula
+    const text = toCsv([cols.map((c) => (c.startsWith('p:') ? safe(c.slice(2)) : t('draw.pl.col.' + c))), ...PL.withFastenerHeading(rows, pl, t('fast.heading')).map((r) => cols.map((c) => (c.startsWith('p:') ? safe(String(r[c] ?? '')) : String(c === 'item' ? r.item : r[c] ?? ''))))]);
     const file = (ctx.part.name || 'assembly').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) + ' - parts list.csv';   // i18n-ignore: a file name
     download('﻿' + text, file, 'text/csv');
     status(t('draw.pl.csv_done', { file, n: rows.length }));
@@ -682,6 +720,7 @@ export function mountDrawingItems(h) {
     // i18n-ignore: icon class name
     const ib = (icon, label, onclick, extra = {}) => { const b = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick, title: label, 'aria-label': label, ...extra }, el('i', { className: 'bi bi-' + icon, 'aria-hidden': 'true' })); return b; };
     const list = el('ul', { className: 'pc-list pc-pl', dataset: { partsList: '1' } }, ...rows.map((r, i) => {
+      if (r.harness) return el('li', { dataset: { plRow: r.key, plHarness: '1' } }, el('span', { className: 'pc-pl-no' }, String(r.item)), el('span', { className: 'grow' }, r.name + ' × ' + r.qty + (r.length ? ' · ' + r.length : '')));   // MW.520: the add-on's own, read only here
       const n = el('input', { type: 'number', className: 'pc-input pc-pl-no', value: String(r.item), min: '1', max: '9999', 'aria-label': t('draw.pl.number_of', { name: r.name }), dataset: { plNumber: r.key } });
       n.addEventListener('change', () => { try { setPL(t('draw.pl.undo.number'), (p, bom) => PL.setItemNumber(p, r.key, Number(n.value), bom)); } catch (e) { status(e.message); renderProps(); } });
       return el('li', { dataset: { plRow: r.key } }, n, el('span', { className: 'grow' }, (r.name || t('draw.pl.hand_row')) + ' × ' + (r.qty || '-') + (r.edited.length ? ' ' + t('draw.pl.typed') : '')),
@@ -750,7 +789,7 @@ export function mountDrawingItems(h) {
       }
       const a = S0.sheet.maps[S0.pend.view].toSheet(...S0.pend.at);
       const fav = st().fav?.kind === 'leader' ? st().fav : null;   // 0.14 MW.330
-      const def = { kind: 'leader', ...S0.pend, off: [r4(x - a[0]), r4(y - a[1])], ...(fav ? { ...JSON.parse(JSON.stringify(fav.settings)), s: fav.text } : { s: t('draw.item.new_note'), h: 3.5, head: 'arrow' }) };
+      const def = { kind: 'leader', ...S0.pend, off: [r4(x - a[0]), r4(y - a[1])], ...(fav ? { ...JSON.parse(JSON.stringify(fav.settings)), s: fav.text } : { s: t('draw.item.new_note'), h: 3.5 }) };   // MW.1725: no head of its own = as the sheet
       done();
       add(t('draw.item.undo.leader'), def, t('draw.item.placed.leader'), fav ? (d) => h.favUsed?.(d, fav) : undefined);
       return;
@@ -798,13 +837,44 @@ export function mountDrawingItems(h) {
   }
   const picked = () => (ITEM_TOOLS.includes(st()?.tool) && st().pts?.sheetPts) || null;
 
+  // ------------------------------------------------ my own symbols (ORS4.42)
+  let symbolName = '';
+  function symbolsPanel() {
+    const list = SY.loadSymbols(), picked = selected().length;
+    const rows = [];
+    if (picked) {
+      const name = textInput(symbolName, (v) => { symbolName = v; }, { max: 40, placeholder: t('draw.sym.name') });
+      name.dataset.symbolName = '1';
+      name.addEventListener('input', () => { symbolName = name.value; });
+      rows.push(el('div', { className: 'pc-row-inline' }, name, btn(t('draw.sym.save'), () => {
+        const c = I.copyObjects(drawingOf(), selected());
+        anchorNow(c);
+        const why = SY.saveSymbol(symbolName, c);
+        if (why) { status(t('draw.sym.err.' + why, { n: SY.MAX_SYMBOLS }), true); return; }
+        status(t('draw.sym.saved', { name: SY.cleanSymbolName(symbolName) }));
+        symbolName = '';
+        renderProps();
+      }, 'pc-btn btn-line btn-xs-cc', { dataset: { symbolSave: '1' } })));
+    }
+    for (const sym of list) {
+      rows.push(el('div', { className: 'pc-row-inline', dataset: { symbolRow: sym.name } }, el('span', {}, sym.name),
+        btn(t('draw.sym.place'), () => paste({ clip: sym.clip }), 'pc-btn btn-line btn-xs-cc', { dataset: { symbolPlace: '1' } }),
+        btn(t('app.btn.delete'), () => { SY.deleteSymbol(sym.name); renderProps(); }, 'pc-btn btn-line btn-danger btn-xs-cc is-danger', { dataset: { symbolDelete: '1' } })));
+    }
+    return el('div', { className: 'pc-block', dataset: { symbolsBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.sym.heading')),
+      ...rows, el('p', { className: 'pc-note' }, t(list.length || picked ? 'draw.sym.note' : 'draw.sym.none')));
+  }
+
   // ------------------------------------------------ the panel
+  const endBlock = (d, ids) => { const shape = (id) => st().sheet?.dims?.find((q) => q.id === id)?.shape, at = { field, selectInput, commit }; const rows = [...endRows(d, ids, at, shape), ...extRows(d, ids, at, shape)]; return rows.length ? [el('div', { className: 'pc-props', dataset: { endsBlock: '1' } }, ...rows.flat())] : []; };   // MW.1725
+
   function itemPanel(d) {
     const ids = selected();
     if (ids.length > 1) {
       const names = { left: 'align-start', hcenter: 'align-center', right: 'align-end', top: 'align-top', vcenter: 'align-middle', bottom: 'align-bottom', hspace: 'distribute-horizontal', vspace: 'distribute-vertical' };
       return { head: t('draw.item.head.many', { n: ids.length }), out: [
         el('p', { className: 'pc-note' }, t('draw.item.many_note')),
+        ...endBlock(d, ids),   // MW.1725: several dimensions change together
         // i18n-ignore: icon class name
         el('div', { className: 'pc-block pc-actions', dataset: { alignButtons: '1' } }, ...I.ALIGN_HOW.map((how) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => align(how), dataset: { align: how } }, el('i', { className: 'bi bi-' + names[how], 'aria-hidden': 'true' }), ' ' + t('draw.item.align.' + how)))),
         el('div', { className: 'pc-block pc-actions' }, btn(t('draw.item.copy'), () => copy(), 'pc-btn btn-line btn-xs-cc', { dataset: { itemCopy: '1' } }), btn(t('draw.item.paste'), () => paste()), btn(t('draw.item.duplicate'), () => duplicate(), 'pc-btn btn-line btn-xs-cc', { dataset: { itemDuplicate: '1' } }), btn(t('app.btn.delete'), () => removeSelected(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'), btn(t('app.btn.done'), () => select(null)))] };
@@ -857,13 +927,18 @@ export function mountDrawingItems(h) {
       }
       number(t('draw.item.height'), q.h, (v) => set(null, (x) => { x.h = v; }), { min: 1, max: 100 }, 'h');
       if (q.kind === 'note') number(t('draw.item.width'), q.w || 0, (v) => set(null, (x) => { if (v >= 5) x.w = v; else delete x.w; }), { min: 0, max: 2000 }, 'w');
-      else choose(t('draw.item.arrowhead'), I.HEADS.map((k) => [k, t('draw.item.heads.' + k)]), q.head, (v) => set(null, (x) => { x.head = v; }), 'head');
-      for (const k of ['bold', 'frame']) { const c = check(t('draw.item.' + k), !!q[k], (v) => set(null, (x) => { if (v) x[k] = true; else delete x[k]; })); c.dataset.itemField = k; grid.push(c); }
+      else choose(t('draw.item.arrowhead'), [['', ew('mw1725.as_sheet')], ...I.HEADS.map((k) => [k, ew('mw1725.end.' + k)])], q.head || '', (v) => set(null, (x) => { if (v) x.head = v; else delete x.head; }), 'head');
+      for (const k of ['bold', 'italic', 'frame']) { const c = check(t('draw.item.' + k), !!q[k], (v) => set(null, (x) => { if (v) x[k] = true; else delete x[k]; })); c.dataset.itemField = k; grid.push(c); }
       out.push(el('div', { className: 'pc-props' }, ...grid), el('p', { className: 'pc-note' }, t('draw.item.codes')), el('p', { className: 'pc-note' }, t(ctx.asm ? 'draw.item.value_codes_asm' : 'draw.item.value_codes')));
     } else if (q.kind === 'table') {
       out.push(...(q.cfg && (!ctx.asm || q.cfg.asm) ? configTablePanel(q, set) : q.bodies && !ctx.asm ? bodiesTablePanel(q, set, entry) : tablePanel(q, set)));
     } else if (q.kind === 'hatch') {
-      choose(t('draw.item.pattern'), D.patternNames().map((k) => [k, k]), q.pattern, (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.pattern = v; }), 'pattern');
+      // ORS4.42: the built-in patterns, and those read from pattern files (in this browser, or on a hatch of this drawing)
+      const own = ownPatterns(drawingOf());
+      const builtIn = D.patternNames();
+      choose(t('draw.item.pattern'), [...builtIn, ...[...own.keys()].filter((k) => !builtIn.includes(k))].map((k) => [k, k]), q.pattern,
+        (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.pattern = v; if (own.has(v) && !builtIn.includes(v)) x.patdef = own.get(v); else delete x.patdef; }), 'pattern');
+      grid.push(patternFileButton((found) => set(t('draw.item.undo.hatch_change'), (x) => { x.pattern = found.name; x.patdef = found.lines; x.scale = 1; })));
       number(t('draw.item.scale'), q.scale, (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.scale = v; }), { min: 0.01, max: 1000, kind: 'number' }, 'scale');
       number(t('draw.item.angle'), q.angle, (v) => set(t('draw.item.undo.hatch_change'), (x) => { x.angle = v; }), { min: -360, max: 360, kind: 'angle' }, 'angle');
       { const c = check(t('draw.item.outline'), !!q.outline, (v) => set(null, (x) => { if (v) x.outline = true; else delete x.outline; })); grid.push(c); }
@@ -933,8 +1008,14 @@ export function mountDrawingItems(h) {
     });
     const h = numInput(q.cfg.h, (v) => remake((cfg) => { cfg.h = v; }), { min: 1, max: 20 });
     h.dataset.itemField = 'h';
+    let sourceTick = '';
+    if (!bom && q.cfg.cols.length) {   // 0.16 MW.1568: a second header line saying what each parameter drives
+      sourceTick = el('div', { className: 'pc-block' }, check(t('cfgsrc.table'), !!q.cfg.src, (v) => remake((cfg) => { if (v) cfg.src = true; else delete cfg.src; })));
+      sourceTick.dataset.tableSources = '1';
+    }
     return [el('div', { className: 'pc-block pc-props', dataset: { configTablePanel: '' } }, ...(ticks.length ? [el('span', { className: 'span pc-props-sub' }, t('mw245.table.columns')), ...ticks] : []), ...(propTicks.length ? [el('span', { className: 'span pc-props-sub' }, t('mw553.table.props')), ...propTicks] : []), ...field(t('draw.item.height'), h)),
       gone.length ? msg(t('mw245.table.gone', { names: gone.join(', ') }), 'is-error') : '',
+      sourceTick,
       el('p', { className: 'pc-note' }, t(bom ? 'mw553.table.note_asm' : 'mw553.table.note'))];
   }
 
@@ -1007,6 +1088,7 @@ export function mountDrawingItems(h) {
       const s = selectInput([['', t('draw.asm.assembled')], ...views.map((v) => [v.id, v.name])], d.explode && views.some((v) => v.id === d.explode) ? d.explode : '', (v) => commit(t('draw.asm.undo.explode'), (dd) => { if (v) dd.explode = v; else delete dd.explode; }, { refetch: true }));
       s.dataset.asmExplode = '1';
       out.push(el('div', { className: 'pc-block pc-props' }, ...field(t('draw.asm.iso_shows'), s)));
+      out.push(el('div', { className: 'pc-block pc-props' }, ...drawingEndRows(d, { field, selectInput, commit }).flat()));   // MW.1725 (a part's drawing has these under Dimensions)
       const balloons = (d.items || []).filter((q) => q.kind === 'balloon').length;
       const lost = (st().sheet?.items || []).filter((q) => q.kind === 'balloon' && q.lost).length;
       out.push(el('div', { className: 'pc-block', dataset: { balloonBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.balloon.title', { n: balloons })),
@@ -1028,5 +1110,5 @@ export function mountDrawingItems(h) {
   }
   const issueButton = () => btn(t('draw.rev.issue_button'), () => issueRevision(), 'pc-btn btn-line btn-xs-cc', { dataset: { revIssue: '1' } });
 
-  return { guidePanel, settle, click, action, edit, key, startTool, press, labelMenu, select, selected, picked, preview, drop, nudge, selectBox, snapDrag, removeSelected, itemPanel, mainPanel, issueButton, done };
+  return { symbolsPanel, guidePanel, settle, click, action, edit, key, startTool, press, labelMenu, select, selected, picked, preview, drop, nudge, selectBox, snapDrag, removeSelected, itemPanel, mainPanel, issueButton, done };
 }

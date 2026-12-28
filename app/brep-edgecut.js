@@ -15,6 +15,7 @@
  *   shape = { fillet, sizeOf(item), d2Of(item, na, nb) → [distance on face 0, on face 1], name(k) }
  */
 import * as V from './vec.js';
+import { sectionCurve } from './fillet-section.js';
 
 const facesOf = (env, edge) => env.faces.filter((x) => env.H.explore(x.face, 'EDGE').some((g) => g.IsSame(edge)));
 
@@ -87,7 +88,7 @@ export function cutEdges(env, items, shape) {
       const k = 1 - V.dot(na, nb);
       sa = (-size * k) / V.dot(ua, nb); sb = (-size * k) / V.dot(ub, na);
       centre = V.sub(V.add(O, V.mul(ua, sa)), V.mul(na, size));
-    } else [sa, sb] = shape.d2Of(it, ua, ub);
+    } else [sa, sb] = shape.d2Of(it, ua, ub, na, nb);
     if (!(sa > 0 && sb > 0)) return null;
     // each face must be that wide, and two blends on opposite sides of one face share it
     for (const [face, u, s] of [[c.faces[0], ua, sa], [c.faces[1], ub, sb]]) {
@@ -105,7 +106,15 @@ export function cutEdges(env, items, shape) {
     const verts = points.map((p) => T(T(new oc.BRepBuilderAPI_MakeVertex(H.pnt(p))).Vertex()));
     for (let i = 0; i + 1 < verts.length; i++) wire.Add(T(T(new oc.BRepBuilderAPI_MakeEdge(verts[i], verts[i + 1])).Edge()));
     let blend;
-    if (shape.fillet) {
+    if (shape.section) {   // MW.1660: the section as one rational curve from tb back to ta (fillet-section.js)
+      const c = sectionCurve(ta, O, tb, shape.section, shape.rho), n = c.cvs.length - 1;
+      const P = T(new oc.NCollection_Array1_gp_Pnt(1, n + 1)), Wt = T(new oc.NCollection_Array1_double(1, n + 1));
+      c.cvs.slice().reverse().forEach((q, i) => P.SetValue(i + 1, T(new oc.gp_Pnt(q[0], q[1], q[2]))));
+      c.w.slice().reverse().forEach((v, i) => Wt.SetValue(i + 1, v));
+      const K = T(new oc.NCollection_Array1_double(1, 2)), M = T(new oc.NCollection_Array1_int(1, 2));
+      K.SetValue(1, 0); K.SetValue(2, 1); M.SetValue(1, n + 1); M.SetValue(2, n + 1);
+      blend = T(T(new oc.BRepBuilderAPI_MakeEdge(T(new oc.Geom_BSplineCurve(P, Wt, K, M, n, false, true)), verts[4], verts[0])).Edge());
+    } else if (shape.fillet) {
       const mid = V.add(centre, V.mul(V.norm(V.sub(O, centre)), size));
       const curve = T(T(new oc.GC_MakeArcOfCircle(H.pnt(tb), H.pnt(mid), H.pnt(ta))).Value());
       blend = T(T(new oc.BRepBuilderAPI_MakeEdge(curve, verts[4], verts[0])).Edge());

@@ -26,6 +26,7 @@ import { setMouse } from './input-mouse.js';
 const C = (id, group, icon, cmd, more = {}) => ({ id, group, icon, sel: cmd.startsWith('[') ? cmd : `[data-cmd="${cmd}"]`, label: 'input.cmd.' + id, defKeys: [], ...more });
 const D = { ws: 'design' };
 const SK = { ws: 'design', mode: 'sketch' };
+const named = (key) => ({ label: key });   // the words are in lang/en.json
 
 export const COMMANDS = [
   C('ws.design', 'workspace', 'bi-box', '[data-input-ws="design"]', { wsSwitch: 'design' }),
@@ -38,6 +39,7 @@ export const COMMANDS = [
   C('ws.render', 'workspace', 'bi-image', '[data-input-ws="render"]', { wsSwitch: 'render' }),   // 0.12 ORS4.21
 
   C('file.new', 'file', 'bi-file-earmark-plus', 'new'),
+  C('file.new-drawing', 'file', 'bi-file-earmark-richtext', 'new-drawing'),   // MW.1433
   C('file.open', 'file', 'bi-folder2-open', 'open', { defKeys: ['Ctrl+O'] }),
   C('file.open-no-points', 'file', 'bi-folder2', 'open-no-points'),   // 0.15 MW.731: open a part without its restore points
   C('file.open-link', 'file', 'bi-link-45deg', 'open-link'),   // 0.14 MW.292
@@ -65,6 +67,7 @@ export const COMMANDS = [
   C('export.make-machining', 'export', 'bi-gear-wide-connected', 'export-make-machining'),   // 0.14 MW.361
   C('export.make-molding', 'export', 'bi-box-seam', 'export-make-molding'),   // 0.14 MW.361
   C('export.scaled', 'export', 'bi-arrows-angle-expand', 'export-scaled'),   // 0.8 SU.934: scaled for printing (shrinkage)
+  C('export.colorsplit', 'export', 'bi-palette', 'export-colorsplit'),   // 0.16 MW.1426: Split by color
   C('export.split', 'export', 'bi-scissors', 'export-split'),   // 0.8 SU.929 step 5: split for printing (a zip of pieces)
   C('export.on-save', 'export', 'bi-arrow-repeat', 'export-on-save'),   // 0.14 MW.590: also write the exports on every save
   C('export.cut-threads', 'export', 'bi-nut', 'export-cut-threads'),
@@ -73,6 +76,7 @@ export const COMMANDS = [
   C('export.fbx', 'export', 'bi-box-arrow-up-right', 'export-fbx'),   // 0.13 ORS5.2
   C('export.obj', 'export', 'bi-box-arrow-up-right', 'export-obj'),   // 0.14 MW.169
   C('export.glb', 'export', 'bi-box-arrow-up-right', 'export-glb'),
+  C('export.gltf', 'export', 'bi-box-arrow-up-right', 'export-gltf'),   // 0.16 MW.1714: glTF as text
   C('export.ply', 'export', 'bi-box-arrow-up-right', 'export-ply'),
   C('export.wrl', 'export', 'bi-box-arrow-up-right', 'export-wrl'),   // 0.16 MW.1087
   C('export.amf', 'export', 'bi-box-arrow-up-right', 'export-amf'),
@@ -106,6 +110,7 @@ export const COMMANDS = [
   C('export.dxf', 'export', 'bi-file-earmark', 'export-dxf'),
   C('export.dxf2000', 'export', 'bi-file-earmark', 'export-dxf2000'),   // DC.125: DXF R2000 of the sketch, the picked face
   C('export.outline', 'export', 'bi-bezier2', 'export-outline'),   // MW.231: SVG / DXF outline for a laser
+  C('export.view-lines', 'export', 'bi-badge-3d', 'export-view-lines'),   // MW.1765: the 3D view as flat lines
   C('export.template', 'export', 'bi-printer', 'export-template'),   // MW.61: template at full size (tiled PDF)
   C('file.import-dxf', 'file', 'bi-vector-pen', 'import-dxf'),   // DC.125: open a DXF as a sketch
   C('export.nest', 'export', 'bi-grid-3x3', 'export-nest'),
@@ -114,14 +119,17 @@ export const COMMANDS = [
   C('export.ccx', 'export', 'bi-file-earmark-code', 'export-ccx'),   // 0.8 SU.891: a CalculiX deck of the simulation study
   C('export.frd', 'export', 'bi-file-earmark-arrow-down', 'import-frd'),   // 0.8 SU.891: CalculiX's results back
   C('export.drawing', 'export', 'bi-file-earmark-pdf', 'export-drawing'),
+  C('export.pptx', 'export', 'bi-easel', 'export-pptx', named('input.cmd.export.pptx', 'Presentation (.pptx)…')),   // MW.1661
   C('export.bom', 'export', 'bi-list-ol', 'export-bom', { mode: 'assembly' }),
   C('export.robot', 'export', 'bi-robot', 'export-robot', { mode: 'assembly' }),   // ORS4.6
 
   C('sketch.new', 'sketch', 'bi-pencil-square', 'sketch', { ...D, defKeys: ['S'] }),
+  C('sketch.3d', 'sketch', 'bi-bounding-box-circles', 'sketch3d', D),   // 0.16 MW.1469
   C('sketch.photo', 'sketch', 'bi-image', 'sketch-photo'),   // 0.8 EG.38: Sketch › From a photo…
   C('sketch.magnet', 'sketch', 'bi-magnet', 'sketch-magnet'),   // 0.8 SG.7+: a magnet study of the sketches
   C('sketch.estatic', 'sketch', 'bi-lightning-charge', 'sketch-estatic'),   // 0.14 MW.429: an electrostatic study of the sketches
   C('sketch.face-edit', 'sketch', 'bi-pencil-square', 'face-sketch', D),   // 0.16 MW.1017
+  C('sketch.place', 'sketch', 'bi-arrows-move', 'sketch-place', D),   // 0.16 MW.1584: Move sketch (M while a sketch is selected)
   C('sketch.exit', 'sketch', 'bi-box-arrow-right', 'exit-sketch', SK),
   C('sketch.line', 'sketch', 'bi-slash-lg', 'tool-line', SK),
   C('sketch.rect', 'sketch', 'bi-square', 'tool-rect', SK),
@@ -162,6 +170,7 @@ export const COMMANDS = [
   C('sketch.swept-outline', 'sketch', 'bi-arrow-repeat', 'tool-swept', SK),   // 0.15 ORS4.24: the outline the part sweeps about a line
   C('sketch.ellipse', 'sketch', 'bi-egg', 'tool-ellipse', SK),   // ORS4.20
   C('sketch.ellipse-arc', 'sketch', 'bi-egg', 'tool-ellipse-arc', { ...SK, label: 'input.cmd.sketch.ellipse_arc' }),   // ids take no underscore; the label key keeps its name
+  C('sketch.ellipse-box', 'sketch', 'bi-egg', 'tool-ellipse-box', SK),   // 0.16 MW.1251
   C('sketch.tangent-arc', 'sketch', 'bi-bezier2', 'tool-tangent-arc', { ...SK, label: 'input.cmd.sketch.tangent_arc' }),
   C('sketch.conic', 'sketch', 'bi-bezier', 'tool-conic', SK),
   C('sketch.text', 'sketch', 'bi-fonts', 'tool-text', SK),   // 0.13 MW.7: text as closed outlines
@@ -203,17 +212,26 @@ export const COMMANDS = [
   C('sketch.replace', 'sketch', 'bi-arrow-left-right', 'sketch-replace', SK),   // 0.13 ORS4.23: its features use another sketch
   C('sketch.spline-point', 'sketch', 'bi-plus-circle', 'tool-spline-point', SK),   // 0.13 ORS4.23
   C('sketch.spline-end', 'sketch', 'bi-arrow-up-right', 'tool-spline-end', SK),
+  C('sketch.spline-simplify', 'sketch', 'bi-bezier2', 'sk-simplify', SK),   // MW.1262
   C('sketch.tie-ends', 'sketch', 'bi-link', 'sk-tie-ends', SK),
+  C('sketch.remove-doubles', 'sketch', 'bi-intersect', 'sk-remove-doubles', SK),   // MW.1317
+  C('sketch.close-line', 'sketch', 'bi-slash-lg', 'sk-close-line', SK),
+  C('sketch.merge-regions', 'sketch', 'bi-union', 'sk-merge-regions', SK),   // MW.1497
+  C('sketch.fit-arcs', 'sketch', 'bi-bezier2', 'sk-fit-arcs', SK),
   C('sketch.add-relations', 'sketch', 'bi-magic', 'sk-add-relations', SK),
   C('sketch.fully-define', 'sketch', 'bi-lock', 'sk-fully-define', SK),   // 0.14 MW.233
   C('sketch.fit-relation', 'sketch', 'bi-lightning', 'sk-fit-relation', SK),
   C('sketch.hide-relations', 'sketch', 'bi-eye-slash', 'sk-hide-relations', SK),
+  C('sketch.show-sizes', 'sketch', 'bi-rulers', 'sk-show-sizes', SK),   // 0.16 MW.1251
+  C('sketch.square', 'sketch', 'bi-aspect-ratio', '[data-sketch-square]', SK),   // MW.1429
+  C('sketch.preview', 'sketch', 'bi-eye', 'view-sketch-preview', { ...SK, defKeys: ['Shift+W'], ...named('input.cmd.sketch.preview', 'Sketch preview') }),   // 0.16 MW.1594
+  C('sketch.presentation', 'sketch', 'bi-easel', 'view-sketch-present', { ...SK, defKeys: ['Shift+P'], ...named('input.cmd.sketch.presentation', 'Sketch presentation') }),
   C('sketch.comb', 'sketch', 'bi-activity', 'sk-comb', SK),   // 0.14 MW.535: the curvature comb
   // 0.13 ORS4.24: curves from numbers
   C('sketch.airfoil', 'sketch', 'bi-airplane', 'tool-airfoil', SK),
   C('sketch.airfoil-file', 'sketch', 'bi-file-earmark-text', 'tool-airfoil-file', SK),
   C('sketch.formula', 'sketch', 'bi-calculator', 'tool-formula', SK),
-  C('sketch.svg', 'sketch', 'bi-filetype-svg', 'tool-svg', SK),   // ORS4.24: SVG insert
+  C('sketch.svg', 'sketch', 'bi-filetype-svg', 'tool-svg', { ...SK, label: 'input.cmd.sketch.svg_step' }),   // ORS4.24: SVG insert
 
   C('feature.extrude', 'features', 'bi-box-arrow-up', 'extrude', D),
   C('feature.cut', 'features', 'bi-box-arrow-in-down', 'cut-extrude', D),
@@ -228,6 +246,7 @@ export const COMMANDS = [
   C('feature.edgeprofile', 'features', 'bi-bezier2', 'edgeprofile', D),   // 0.15 MW.335
   C('feature.shell', 'features', 'bi-box2', 'shell', D),
   C('feature.defeature', 'features', 'bi-eraser', 'defeature', D),   // 0.13 MW.14
+  C('feature.reblend', 'features', 'bi-app', 'reblend', D),   // 0.16 MW.1353
   C('feature.cornerrelief', 'features', 'bi-record-circle', 'cornerrelief', D),   // 0.13 MW.19
   C('feature.kerfbend', 'features', 'bi-distribute-horizontal', 'kerfbend', D),   // 0.14 MW.184
   C('feature.cellgrid', 'features', 'bi-grid-3x3', 'cellgrid', D),   // 0.13 MW.27
@@ -243,6 +262,7 @@ export const COMMANDS = [
   C('feature.hardware-bracket', 'features', 'bi-bounding-box-circles', 'hardware-bracket', D),   // 0.13 MW.92
   C('feature.hardware-hook', 'features', 'bi-arrow-return-right', 'hardware-hook', D),   // 0.13 MW.93
   C('feature.hardware-bearing', 'features', 'bi-record-circle-fill', 'hardware-bearing', D),   // 0.14 MW.138
+  C('feature.hardware-plainbearing', 'features', 'bi-record-circle', 'hardware-plainbearing', D),   // 0.16 MW.1271
   C('feature.hardware-spline', 'features', 'bi-asterisk', 'hardware-spline', D),
   C('feature.hardware-cableclip', 'features', 'bi-usb-plug', 'hardware-cableclip', D),   // 0.14 MW.187
   C('feature.keep-placing', 'features', 'bi-pin-angle', 'keep-place-hardware', D),   // 0.15 MW.468
@@ -252,6 +272,9 @@ export const COMMANDS = [
   C('feature.hardware-pulley', 'features', 'bi-disc', 'hardware-pulley', D),   // 0.15 MW.774
   C('feature.hardware-honeypanel', 'features', 'bi-hexagon', 'hardware-honeypanel', D),
   C('feature.hardware-openbox', 'features', 'bi-box', 'hardware-openbox', D),
+  C('feature.hardware-drawerbox', 'features', 'bi-inbox', 'hardware-drawerbox', D),   // 0.16 MW.1596
+  C('feature.hardware-tray', 'features', 'bi-grid-1x2', 'hardware-tray', D),   // 0.16 MW.1728
+  C('feature.hardware-adapter', 'features', 'bi-funnel', 'hardware-adapter', D),   // 0.16 MW.1627
   C('feature.hardware-clamp', 'features', 'bi-circle', 'hardware-clamp', D),   // 0.14 MW.459
   C('feature.hardware-handle', 'features', 'bi-bag', 'hardware-handle', D),
   C('feature.hardware-seatpad', 'features', 'bi-bullseye', 'hardware-seatpad', D),   // 0.14 MW.525
@@ -268,6 +291,9 @@ export const COMMANDS = [
   C('feature.hardware-boardpegs', 'features', 'bi-grid-3x3-gap', 'hardware-boardpegs', D),   // 0.15 MW.794
   C('feature.hardware-boardjoiner', 'features', 'bi-layout-split', 'hardware-boardjoiner', D),   // 0.15 MW.805
   C('feature.hardware-boardpanel', 'features', 'bi-grid-3x3', 'hardware-boardpanel', D),
+  C('feature.hardware-slotback', 'features', 'bi-grid-3x2-gap', 'hardware-slotback', D),   // 0.16
+  C('feature.hardware-wallpeg', 'features', 'bi-pin', 'hardware-wallpeg', D),   // 0.16
+  C('feature.hardware-slotpeg', 'features', 'bi-plug', 'hardware-slotpeg', D),   // 0.16 MW.1591
   C('feature.gear-spur', 'features', 'bi-gear', 'gear-spur', D),   // 0.13 MW.18
   C('feature.gear-helical', 'features', 'bi-gear-wide', 'gear-helical', D),
   C('feature.gear-herringbone', 'features', 'bi-gear-wide-connected', 'gear-herringbone', D),
@@ -277,6 +303,7 @@ export const COMMANDS = [
   C('feature.knurl', 'features', 'bi-border-all', 'knurl', D),
   C('feature.emboss', 'features', 'bi-fonts', 'emboss', D),   // 0.13 ORS4.26
   C('feature.qrcode', 'features', 'bi-qr-code', 'qrcode', D),   // 0.15 MW.648
+  C('feature.braille', 'features', 'bi-grid-3x2-gap', 'braille', D),   // 0.16 MW.1234
   C('feature.dome', 'features', 'bi-brightness-alt-high', 'dome', D),   // 0.13 MW.43
   C('feature.outlines', 'features', 'bi-bounding-box-circles', 'outlines', D),   // 0.14 MW.387
   C('feature.scaleface', 'features', 'bi-arrows-angle-contract', 'scaleface', D),   // 0.14 MW.400
@@ -284,6 +311,8 @@ export const COMMANDS = [
   C('feature.splitface', 'features', 'bi-layout-split', 'splitface', D),   // 0.15 MW.820
   C('feature.offsetface', 'features', 'bi-box-arrow-up', 'offsetface', D),   // 0.15 ORS4.27
   C('feature.mergefaces', 'features', 'bi-union', 'mergefaces', D),
+  C('feature.removeedge', 'features', 'bi-eraser', 'removeedge', D),   // 0.16 MW.1393
+  C('feature.midsurface', 'features', 'bi-layers-half', 'midsurface', D),   // 0.16 MW.1328
   C('feature.resizehole', 'features', 'bi-circle', 'resizehole', D),   // 0.15 MW.811
   C('feature.deform', 'features', 'bi-hourglass-split', 'deform', D),   // 0.14 MW.288
   C('feature.pick-done', 'features', 'bi-check2-square', 'pick-done', { ws: 'design', mode: 'pick' }),
@@ -307,6 +336,7 @@ export const COMMANDS = [
   C('feature.helix', 'features', 'bi-tornado', 'helix', D),   // 0.13 MW.2
   C('feature.coil', 'features', 'bi-paperclip', 'coil', D),   // 0.13 MW.2
   C('feature.sweep', 'features', 'bi-bezier2', 'sweep', D),
+  C('feature.toolgroove', 'features', 'bi-tools', 'toolgroove', D),   // MW.1530
   C('feature.pipe', 'features', 'bi-sign-turn-right', 'pipe', D),   // 0.14 MW.243
   C('feature.loft', 'features', 'bi-layers', 'loft', D),
   C('feature.draft', 'features', 'bi-triangle-half', 'draft', D),
@@ -340,21 +370,30 @@ export const COMMANDS = [
   C('feature.sheetbase', 'features', 'bi-file-earmark', 'sheetbase', D),
   C('feature.sheetflange', 'features', 'bi-arrow-90deg-up', 'sheetflange', D),
   C('feature.sheetcontour', 'features', 'bi-bezier2', 'sheetcontour', D),   // ORS4.3
+  C('feature.sheetloft', 'features', 'bi-funnel', 'sheetloft', D),   // 0.16 MW.1431
+  C('feature.sheetroll', 'features', 'bi-arrow-clockwise', 'sheetroll', D),   // 0.16 MW.1430
   C('feature.sheetmiter', 'features', 'bi-bounding-box-circles', 'sheetmiter', D),   // ORS4.3
   C('feature.sheethem', 'features', 'bi-arrow-return-left', 'sheethem', D),   // ORS4.3
   C('feature.sheetjog', 'features', 'bi-bar-chart-steps', 'sheetjog', D),   // ORS4.3
   C('feature.sheetbend', 'features', 'bi-slash-lg', 'sheetbend', D),   // ORS4.3
   C('feature.sheetcorner', 'features', 'bi-border-outer', 'sheetcorner', D),   // ORS4.3
   C('feature.sheetconvert', 'features', 'bi-arrow-left-right', 'sheetconvert', D),   // ORS4.3
+  C('feature.sheetflatcut', 'features', 'bi-slash-circle', 'sheetflatcut', D),   // 0.16 MW.1523
+  C('feature.sheetprojcut', 'features', 'bi-box-arrow-in-down', 'sheetprojcut', D),   // 0.16 MW.1801
   C('feature.sheetseam', 'features', 'bi-bounding-box', 'sheetseam', D),   // 0.14 MW.277
   C('feature.sheetjoin', 'features', 'bi-sign-turn-right', 'sheetjoin', D),   // 0.15 MW.484
   C('feature.sheetrip', 'features', 'bi-scissors', 'sheetrip', D),   // 0.14 MW.277
   C('feature.sheetform', 'features', 'bi-record-circle', 'sheetform', D),   // 0.15
+  C('feature.sheetgusset', 'features', 'bi-triangle', 'sheetgusset', D),   // 0.16
   C('feature.perforate', 'features', 'bi-grid-3x3-gap', 'perforate', D),   // 0.14 MW.144
   C('feature.sheetcheck', 'features', 'bi-clipboard-check', 'sheet-check', D),   // 0.14 MW.294
 
   C('drawing.open', 'drawing', 'bi-easel', 'drawing', D),
   C('drawing.onestep', 'drawing', 'bi-magic', 'drawing-onestep', D),   // 0.14 MW.252
+  C('drawing.file-new', 'drawing', 'bi-file-earmark-richtext', 'drawing-file-new', D),   // MW.1433
+  C('drawing.file-out', 'drawing', 'bi-box-arrow-up-right', 'drawing-file-out', D),
+  C('drawing.file-in', 'drawing', 'bi-box-arrow-in-down-left', 'drawing-file-in', D),
+  C('drawing.shop', 'drawing', 'bi-journal-text', 'drawing-shop', D),   // 0.17 FX.1325
   C('drawing.datum', 'drawing', 'bi-triangle', 'dr-datum', { ws: 'design', mode: 'drawing' }),
   C('drawing.fcf', 'drawing', 'bi-border-outer', 'dr-fcf', { ws: 'design', mode: 'drawing' }),
   C('drawing.finish', 'drawing', 'bi-check2', 'dr-finish', { ws: 'design', mode: 'drawing' }),
@@ -376,6 +415,7 @@ export const COMMANDS = [
   C('drawing.add-sheet', 'drawing', 'bi-file-earmark-plus', 'dr-addsheet', { ws: 'design', mode: 'drawing' }),
   C('drawing.check-export', 'drawing', 'bi-patch-check', 'dr-checkexport', D),   // 0.14 MW.304: does an exported file still match the part
   C('drawing.thin-lines', 'drawing', 'bi-dash-lg', 'dr-thinlines', { ws: 'design', mode: 'drawing' }),   // 0.14 MW.311: lines stay one hair wide on screen
+  C('drawing.hold-line-widths', 'drawing', 'bi-border-width', 'dr-holdwidths', { ws: 'design', mode: 'drawing' }),   // 0.16 MW.1180: lines keep their paper widths on screen
   C('drawing.readable-annotations', 'drawing', 'bi-fonts', 'dr-readable', { ws: 'design', mode: 'drawing' }),   // 0.14 MW.311: text and arrows keep a readable size on screen
   // ORS4.11 dimensions and marks, ORS4.15 following the part
   ...[['dimension', 'rulers', 'dim'], ['dimension-level', 'arrows', 'dimh'], ['dimension-upright', 'arrows-vertical', 'dimv'], ['dimension-aligned', 'arrows-angle-expand', 'dimaligned'], ['dimension-angle', 'chevron-left', 'dimangle'],
@@ -408,6 +448,7 @@ export const COMMANDS = [
   C('asm.group', 'assembly', 'bi-lock', 'asm-group', { ws: 'design', mode: 'assembly' }),   // 0.14 MW.366
   C('asm.place', 'assembly', 'bi-bullseye', 'asm-place', { ws: 'design', mode: 'assembly' }),   // 0.14 MW.281
   C('asm.insert-sub', 'assembly', 'bi-diagram-3', 'asm-insert-sub', { ws: 'design', mode: 'assembly' }),   // ORS4.4
+  C('asm.insert-gen', 'assembly', 'bi-braces', 'asm-insert-gen', { ws: 'design', mode: 'assembly', ...named('input.cmd.asm.insert-gen', 'Insert a generated sub-assembly') }),   // 0.16 MW.1669
   C('asm.couple', 'assembly', 'bi-gear', 'asm-couple', { ws: 'design', mode: 'assembly' }),   // ORS4.4
   C('asm.fasten', 'assembly', 'bi-nut', 'asm-fasten', { ws: 'design', mode: 'assembly' }),   // ORS4.16
   C('asm.check', 'assembly', 'bi-exclamation-diamond', 'asm-check', { ws: 'design', mode: 'assembly' }),
@@ -434,8 +475,10 @@ export const COMMANDS = [
   C('form.extrude', 'form', 'bi-box-arrow-up', 'form-extrude', { ws: 'form' }),
   C('form.loop', 'form', 'bi-distribute-horizontal', 'form-loop', { ws: 'form' }),
   C('form.crease', 'form', 'bi-slash-lg', 'form-crease', { ws: 'form' }),
+  C('form.interpolate', 'form', 'bi-bezier2', 'form-interpolate', { ws: 'form', ...named('input.cmd.form.interpolate', 'Interpolate') }),   // MW.1791
   C('form.display', 'form', 'bi-eye', 'form-display', { ws: 'form' }),
   C('form.finish', 'form', 'bi-check2-circle', 'form-finish', { ws: 'form' }),
+  C('form.cancel', 'form', 'bi-x-lg', 'form-cancel', { ws: 'form' }),
 
   C('sim.fixed', 'simulation', 'bi-pin-angle', 'simulation-fixed', { ws: 'simulation' }),
   C('sim.force', 'simulation', 'bi-arrow-down', 'simulation-force', { ws: 'simulation' }),
@@ -454,9 +497,13 @@ export const COMMANDS = [
   C('cam.contour', 'manufacture', 'bi-bezier2', 'manufacture-contour', { ws: 'manufacture' }),
   C('cam.drill', 'manufacture', 'bi-record-circle', 'manufacture-drill', { ws: 'manufacture' }),
   C('cam.holes', 'manufacture', 'bi-bullseye', 'manufacture-holes', { ws: 'manufacture' }),   // 0.16 MW.1037
+  C('cam.bore', 'manufacture', 'bi-bullseye', 'manufacture-bore', { ws: 'manufacture' }),   // 0.16 MW.1752
+  C('cam.threadmill', 'manufacture', 'bi-nut', 'manufacture-threadmill', { ws: 'manufacture' }),
   C('cam.chamfer', 'manufacture', 'bi-triangle', 'manufacture-chamfer', { ws: 'manufacture' }),
+  C('cam.deburr', 'manufacture', 'bi-slash-square', 'manufacture-deburr', { ws: 'manufacture' }),   // 0.16 MW.1783
   C('cam.parallel', 'manufacture', 'bi-list-nested', 'manufacture-parallel', { ws: 'manufacture' }),
   C('cam.scallop', 'manufacture', 'bi-water', 'manufacture-scallop', { ws: 'manufacture' }),
+  C('cam.waterline', 'manufacture', 'bi-layers', 'manufacture-waterline', { ws: 'manufacture' }),
   C('cam.more', 'manufacture', 'bi-three-dots', 'manufacture-more', { ws: 'manufacture' }),
   C('cam.simulate', 'manufacture', 'bi-play-circle', 'manufacture-simulate', { ws: 'manufacture' }),
   C('cam.post', 'manufacture', 'bi-file-earmark-code', 'manufacture-post', { ws: 'manufacture' }),
@@ -503,6 +550,7 @@ export const COMMANDS = [
   C('edit.deleted-items', 'edit', 'bi-trash3', 'deleted-items'),   // 0.14 MW.295: Deleted items
   C('edit.body-copy', 'edit', 'bi-copy', 'body-copy'),   // 0.15 MW.743: a body without its history
   C('edit.body-paste', 'edit', 'bi-clipboard-plus', 'body-paste'),
+  C('edit.body-link', 'edit', 'bi-link-45deg', 'body-link'),   // 0.16 MW.1451: bodies of another part file, linked
   C('edit.my-objects', 'edit', 'bi-box-seam', 'my-objects'),   // 0.13 PO.3: My objects
   C('edit.ask-pin', 'edit', 'bi-pin-angle', 'ask-pin', D),   // 0.15 MW.604: pin the selection for the assistant
   C('edit.ask-pin-add', 'edit', 'bi-pin-angle', 'ask-pin-add', D),
@@ -516,14 +564,17 @@ export const COMMANDS = [
   C('select.surplus-relations', 'edit', 'bi-layers-half', 'select-surplus', SK),   // 0.14 MW.539
 
   C('view.fit', 'view', 'bi-arrows-fullscreen', 'view-fit', { defKeys: ['F'] }),
+  C('view.actual-size', 'view', 'bi-aspect-ratio', 'view-actual'),   // MW.1220
   C('view.normal', 'view', 'bi-bullseye', 'view-normal'),
   C('view.code', 'view', 'bi-code-slash', 'code-view'),   // 0.16 MW.936: the Code view
   C('view.problems', 'view', 'bi-exclamation-triangle', '[data-problems-open]', { defKeys: ['Ctrl+Shift+M'], keyOnly: true, optional: true }),   // 0.8 CE.6: the shell's Problems panel (rebindable)
   C('view.measure', 'view', 'bi-rulers', 'view-measure', { defKeys: ['M'] }),
   C('view.mass', 'view', 'bi-speedometer2', 'view-mass'),
   C('view.compare', 'view', 'bi-intersect', 'view-compare'),   // 0.14 MW.147: Compare with a file
+  C('view.sign-files', 'view', 'bi-key', 'view-sign-files'),   // 0.16 MW.1445: Sign and check files
   C('view.note', 'view', 'bi-chat-square-text', 'view-note'),   // 0.13 MW.65: pin a note to the part
   C('view.notes', 'view', 'bi-card-checklist', 'view-notes'),
+  C('view.conversation', 'view', 'bi-chat-left-text', 'view-conversation'),   // 0.16 MW.1447: the conversation kept with the part
   C('view.datum', 'view', 'bi-flag', 'view-datum'),   // 0.14 MW.405: datum flags, tolerance frames and size notes on the part
   C('view.tolframe', 'view', 'bi-border-outer', 'view-tolframe'),
   C('view.sizenote', 'view', 'bi-arrows-expand', 'view-sizenote'),
@@ -532,6 +583,7 @@ export const COMMANDS = [
   C('view.annots', 'view', 'bi-eye', 'view-annots'),
   C('view.checks', 'view', 'bi-patch-check', 'view-checks'),   // 0.14 MW.397: the Checks card
   C('view.holes', 'view', 'bi-record-circle', 'view-holes'),   // the Inspect holes card
+  C('view.threadfind', 'view', 'bi-nut', 'view-threadfind'),   // 0.16 MW.1427: the Find threads card
   C('view.frame-check', 'view', 'bi-bounding-box', 'view-frame-check'),   // 0.11 SU.1811: Check this frame
   C('view.refpics', 'view', 'bi-image', 'view-refpics'),   // 0.14 MW.206: reference pictures
   C('view.section', 'view', 'bi-scissors', 'view-section', { defKeys: ['X'] }),
@@ -543,9 +595,11 @@ export const COMMANDS = [
   C('view.zebra', 'view', 'bi-distribute-horizontal', 'view-zebra'),
   C('view.curvature', 'view', 'bi-bezier', 'view-curvature'),
   C('view.symmetry', 'view', 'bi-symmetry-vertical', 'view-symmetry'),   // 0.15 MW.729
+  C('view.facekinds', 'view', 'bi-palette', 'view-facekinds'),   // MW.1759
   C('view.hairs', 'view', 'bi-arrows-expand', 'view-hairs'),   // 0.14 MW.528
   C('view.continuity', 'view', 'bi-link-45deg', 'view-continuity'),   // 0.15 MW.641
   C('view.planes', 'view', 'bi-layers', 'view-planes'),   // 0.6 PU (base planes on/off)
+  C('view.sketch-steps', 'view', 'bi-list-ol', 'view-sketch-steps'),   // 0.16 MW.1449
   C('view.iso', 'view', 'bi-box', 'view-iso'),
   C('view.front', 'view', 'bi-square', 'view-front'),
   C('view.back', 'view', 'bi-square', 'view-back'),
@@ -553,6 +607,16 @@ export const COMMANDS = [
   C('view.bottom', 'view', 'bi-square', 'view-bottom'),
   C('view.right', 'view', 'bi-square', 'view-right'),
   C('view.left', 'view', 'bi-square', 'view-left'),
+  C('view.look-persp', 'view', 'bi-box', 'view-look-persp'),   // 0.17 ORS4.33
+  C('view.look-floor', 'view', 'bi-grid-3x3', 'view-look-floor'),
+  C('view.look-shadow', 'view', 'bi-circle-half', 'view-look-shadow'),
+  C('view.look-axes', 'view', 'bi-arrows-move', 'view-look-axes'),
+  C('view.look-refs', 'view', 'bi-layers', 'view-look-refs'),
+  C('view.spin', 'view', 'bi-arrow-repeat', 'view-spin'),
+  C('view.split', 'view', 'bi-window-split', 'view-split'),
+  C('view.tangent-edges', 'view', 'bi-bezier2', 'view-tangent-edges'),   // MW.1545
+  C('view.undo-sizes', 'view', 'bi-clock-history', 'view-undo-sizes'),   // 0.16 MW.1593
+  C('view.quick-measure', 'view', 'bi-rulers', 'view-quick-measure'),   // 0.16 MW.1574: the length beside a selected edge
   C('view.style-shaded', 'view', 'bi-box', 'view-style-shaded'),   // 0.16 ORS4.33: how the part is drawn
   C('view.style-plain', 'view', 'bi-box', 'view-style-plain'),
   C('view.style-hidden', 'view', 'bi-box', 'view-style-hidden'),
@@ -570,7 +634,13 @@ export const COMMANDS = [
   C('view.roll-left', 'view', 'bi-arrow-counterclockwise', 'view-roll-left', { defKeys: ['Alt+ArrowLeft'] }),
   C('view.roll-right', 'view', 'bi-arrow-clockwise', 'view-roll-right', { defKeys: ['Alt+ArrowRight'] }),
   C('view.level', 'view', 'bi-align-middle', 'view-level'),
+  // MW.1692: a degree at a time (the step is a setting); held, the view keeps turning (fine-turn.js). English until a translation run adds the keys
+  ...['left', 'right', 'up', 'down'].map((d) => C('view.turn-' + d, 'view', 'bi-chevron-' + d, 'view-turn-' + d, {
+    defKeys: ['Alt+Shift+Arrow' + d[0].toUpperCase() + d.slice(1)], keyOnly: true })),
+  C('view.hold', 'view', 'bi-lock', 'view-hold'),   // 0.16 MW.1249
+  C('view.release', 'view', 'bi-unlock', 'view-release'),
 
+  C('view.param-form', 'view', 'bi-ui-checks', '[data-param-form-open]', { ws: 'design', keyOnly: true, optional: true }),   // 0.16 MW.1419: the parameter form in the Parameters tab (a shortcut slot)
   C('app.settings', 'app', 'bi-gear', '[data-settings-open]', { defKeys: ['Ctrl+,'], keyOnly: true }),
   C('app.palette', 'app', 'bi-search', '[data-palette-open]', { defKeys: ['Ctrl+K'], keyOnly: true }),
   C('app.help', 'app', 'bi-question-circle', '[data-help-open]', { defKeys: ['F1'], keyOnly: true }),
@@ -588,7 +658,7 @@ const rtab = (label, panels) => ({ label: 'input.m.' + label, panels: panels.map
 const LG = (id) => ({ id, size: 'lg' }), SM = (...ids) => ids.map((id) => ({ id, size: 'sm' }));   // 0.8 RIBBON-COMPACT (shell-08)
 const ids = (pre) => COMMANDS.filter((c) => c.id.startsWith(pre)).map((c) => c.id);
 
-const FILE_MENU = ['file.new', 'file.open', 'file.open-no-points', 'file.open-link', 'file.open-report', 'file.open-many-step', 'file.several-files', 'file.next-tab', 'file.prev-tab', 'file.import-dxf', 'file.save', 'file.save-older', 'file.design-kind', 'file.restore-points', 'file.revert-saved', 'file.close', 'file.std-part', 'file.code-part', 'file.body-save-part', 'file.drop-history', 'file.documents', 'file.package', '-', ...ids('export.'), '-', 'app.settings', 'app.palette', 'app.help', 'app.about'];   // cmp-integration
+const FILE_MENU = ['file.new', 'file.new-drawing', 'file.open', 'file.open-no-points', 'file.open-link', 'file.open-report', 'file.open-many-step', 'file.several-files', 'file.next-tab', 'file.prev-tab', 'file.import-dxf', 'file.save', 'file.save-older', 'file.design-kind', 'file.restore-points', 'file.revert-saved', 'file.close', 'file.std-part', 'file.code-part', 'file.body-save-part', 'file.drop-history', 'file.documents', 'file.package', '-', ...ids('export.'), '-', 'app.settings', 'app.palette', 'app.help', 'app.about'];   // cmp-integration
 
 export const STYLES = {
   partcraft: {
@@ -602,15 +672,15 @@ export const STYLES = {
     quick: ['file.new', 'file.open', 'file.save', 'edit.undo', 'edit.redo'],
     tabs: [
       rtab('features', [
-        ['sketch', ['sketch.new', 'sketch.photo', 'sketch.magnet', 'sketch.estatic']],   // 0.7 WS.14: a part starts from a sketch, so the first tab starts one too (0.8 EG.38: or from a photo)
-        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.pipe', 'feature.loft')], { more: ['feature.outlines', 'feature.coil', 'feature.rib', 'feature.thread', 'feature.member', 'feature.generated', 'feature.keep-placing'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
+        ['sketch', ['sketch.new', 'sketch.photo', 'sketch.magnet', 'sketch.estatic'], { more: ['sketch.3d'] }],   // 0.7 WS.14: a part starts from a sketch, so the first tab starts one too (0.8 EG.38: or from a photo)
+        ['boss', [LG('feature.extrude'), ...SM('feature.revolve', 'feature.sweep', 'feature.toolgroove', 'feature.pipe', 'feature.loft')], { more: ['feature.outlines', 'feature.coil', 'feature.rib', 'feature.thread', 'feature.member', 'feature.generated', 'feature.keep-placing'] }],   // generated: 0.8 CE.3 (round 3: reachable in the ribbon)
         ['shapes', ['feature.shape-box', 'feature.shape-cylinder', 'feature.shape-cone', 'feature.shape-sphere', 'feature.shape-torus', 'feature.shape-tube', 'feature.shape-pyramid', 'feature.shape-wedge', 'feature.shape-ellipsoid', 'feature.shape-dome']],   // 0.13 MW.17: ready shapes, no sketch
         ['boxlid', ['feature.boxlid-sizes', 'feature.boxlid-opening', 'feature.lipgroove', 'feature.tabslot']],   // 0.13 MW.21
         ['cutter', ['feature.cutter']],   // 0.13 MW.56
-        ['hardware', ['feature.hardware-standoff', 'feature.hardware-clip', 'feature.hardware-hinge', 'feature.hardware-knob', 'feature.hardware-bracket', 'feature.hardware-hook', 'feature.hardware-bearing', 'feature.hardware-pulley', 'feature.hardware-spline', 'feature.hardware-cableclip', 'feature.hardware-magnetpocket', 'feature.hardware-nfcpocket', 'feature.hardware-spring', 'feature.hardware-honeypanel', 'feature.hardware-openbox', 'feature.hardware-clamp', 'feature.hardware-handle', 'feature.hardware-seatpad', 'feature.hardware-cablechannel', 'feature.hardware-cablechain', 'feature.hardware-fanmount', 'feature.hardware-fanblank', 'feature.hardware-monitorplate', 'feature.hardware-keyhole', 'feature.hardware-cleat', 'feature.hardware-adhesive', 'feature.hardware-zipslot', 'feature.hardware-zipanchor', 'feature.hardware-boardpegs', 'feature.hardware-boardjoiner', 'feature.hardware-boardpanel']],   // 0.13 MW.30
+        ['hardware', ['feature.hardware-standoff', 'feature.hardware-clip', 'feature.hardware-hinge', 'feature.hardware-knob', 'feature.hardware-bracket', 'feature.hardware-hook', 'feature.hardware-bearing', 'feature.hardware-magnetpocket'], { more: ['feature.hardware-plainbearing', 'feature.hardware-pulley', 'feature.hardware-spline', 'feature.hardware-cableclip', 'feature.hardware-nfcpocket', 'feature.hardware-spring', 'feature.hardware-honeypanel', 'feature.hardware-openbox', 'feature.hardware-drawerbox', 'feature.hardware-tray', 'feature.hardware-adapter', 'feature.hardware-clamp', 'feature.hardware-handle', 'feature.hardware-seatpad', 'feature.hardware-cablechannel', 'feature.hardware-cablechain', 'feature.hardware-fanmount', 'feature.hardware-fanblank', 'feature.hardware-monitorplate', 'feature.hardware-keyhole', 'feature.hardware-cleat', 'feature.hardware-adhesive', 'feature.hardware-zipslot', 'feature.hardware-zipanchor', 'feature.hardware-boardpegs', 'feature.hardware-boardjoiner', 'feature.hardware-boardpanel', 'feature.hardware-slotback', 'feature.hardware-wallpeg', 'feature.hardware-slotpeg'] }],   // 0.13 MW.30; owner 2026-12-27: the most used shown, the rest under the group's arrow so the ribbon stays short
         ['gears', ['feature.gear-spur', 'feature.gear-helical', 'feature.gear-herringbone', 'feature.gear-ring', 'feature.gear-rack', 'feature.gear-ratchet', 'feature.knurl']],   // 0.13 MW.18: gears and knurl
         ['cutting', [LG('feature.cut'), ...SM('feature.revolve-cut', 'feature.hole')]],
-        ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.edgeprofile', 'feature.defeature', 'feature.cornerrelief', 'feature.emboss', 'feature.qrcode', 'feature.dome', 'feature.scaleface', 'feature.moveface', 'feature.splitface', 'feature.offsetface', 'feature.mergefaces', 'feature.resizehole', 'feature.deform', 'feature.kerfbend', 'feature.pick-done'] }],
+        ['dress', [LG('feature.fillet'), ...SM('feature.chamfer', 'feature.shell', 'feature.draft')], { more: ['feature.edgeprofile', 'feature.defeature', 'feature.reblend', 'feature.cornerrelief', 'feature.emboss', 'feature.qrcode', 'feature.braille', 'feature.dome', 'feature.scaleface', 'feature.moveface', 'feature.splitface', 'feature.offsetface', 'feature.mergefaces', 'feature.removeedge', 'feature.midsurface', 'feature.resizehole', 'feature.deform', 'feature.kerfbend', 'feature.pick-done'] }],
         ['pattern', ['feature.lpattern', 'feature.cpattern', 'feature.pointpattern', 'feature.mirror', 'feature.pathpattern', 'feature.cellgrid']],
         ['reference', ['feature.plane', 'feature.axis', 'feature.point', 'feature.points-table', 'feature.named-spot', 'feature.connector', 'feature.helix']],
         ['bodies', ['feature.combine', 'feature.offsetbody', 'feature.slidepocket', 'feature.movebody', 'feature.scalebody', 'feature.split', 'feature.removebody', 'feature.envelope', 'feature.cells', 'feature.boundaryfill', 'feature.web', 'feature.panels', 'feature.weld', 'feature.separate']],
@@ -618,28 +688,30 @@ export const STYLES = {
       rtab('sketch', [
         ['sketch', ['sketch.new', 'sketch.exit', 'sketch.dimension', 'sketch.construction']],
         ['entities', [LG('sketch.line'), { split: ['sketch.rect', 'sketch.rect-center', 'sketch.rect-3p', 'sketch.rect-rounded'], size: 'sm' }, { split: ['sketch.circle', 'sketch.circle-2p', 'sketch.circle-3p', 'sketch.circle-tangent'], size: 'sm' }, { split: ['sketch.arc', 'sketch.arc-3p', 'sketch.arc-sce', 'sketch.arc-sca', 'sketch.arc-scl', 'sketch.arc-sea', 'sketch.arc-sed', 'sketch.arc-ser', 'sketch.arc-cse', 'sketch.arc-csa', 'sketch.arc-csl', 'sketch.arc-con'], size: 'sm' }], { more: ['sketch.freehand', 'sketch.centerline', 'sketch.polygon', 'sketch.slot', 'sketch.point', 'sketch.spline', 'sketch.cspline', 'sketch.ellipse', 'sketch.ellipse-arc', 'sketch.tangent-arc', 'sketch.conic', 'sketch.text',
-          'sketch.polygon-side', 'sketch.polygon-around', 'sketch.slot-overall', 'sketch.slot-center', 'sketch.slot-arc', 'sketch.line-mid', 'sketch.airfoil', 'sketch.airfoil-file', 'sketch.formula', 'sketch.svg'] }],   // 0.13 ORS4.22, ORS4.24
-        ['sketchedit', ['sketch.trim', 'sketch.extend', 'sketch.offset', 'sketch.fillet', 'sketch.blend', 'sketch.mirror', 'sketch.lpattern', 'sketch.cpattern', 'sketch.ppattern', 'sketch.project'], { more: ['sketch.surface-line', 'sketch.intersect', 'sketch.outline', 'sketch.swept-outline', 'sketch.chamfer', 'sketch.chamfer-2d', 'sketch.chamfer-angle', 'sketch.move', 'sketch.copy-move', 'sketch.rotate', 'sketch.scale', 'sketch.split', 'sketch.divide', 'sketch.spline-point', 'sketch.spline-end', 'sketch.replane', 'sketch.replace'] }],
-        ['sketchcheck', ['sketch.check-profile', 'sketch.tie-ends', 'sketch.add-relations'], { more: ['sketch.fully-define', 'sketch.fit-relation', 'sketch.select-chain', 'sketch.hide-relations', 'sketch.comb'] }],   // 0.13 ORS4.23
+          'sketch.polygon-side', 'sketch.polygon-around', 'sketch.slot-overall', 'sketch.slot-center', 'sketch.slot-arc', 'sketch.line-mid', 'sketch.airfoil', 'sketch.airfoil-file', 'sketch.formula', 'sketch.svg', 'sketch.ellipse-box'] }],   // 0.13 ORS4.22, ORS4.24
+        ['sketchedit', ['sketch.trim', 'sketch.extend', 'sketch.offset', 'sketch.fillet', 'sketch.blend', 'sketch.mirror', 'sketch.lpattern', 'sketch.cpattern', 'sketch.ppattern', 'sketch.project'], { more: ['sketch.surface-line', 'sketch.intersect', 'sketch.outline', 'sketch.swept-outline', 'sketch.chamfer', 'sketch.chamfer-2d', 'sketch.chamfer-angle', 'sketch.move', 'sketch.copy-move', 'sketch.rotate', 'sketch.scale', 'sketch.split', 'sketch.divide', 'sketch.spline-point', 'sketch.spline-end', 'sketch.spline-simplify', 'sketch.replane', 'sketch.replace'] }],
+        ['sketchcheck', ['sketch.check-profile', 'sketch.tie-ends', 'sketch.add-relations'], { more: ['sketch.remove-doubles', 'sketch.close-line', 'sketch.merge-regions', 'sketch.fit-arcs', 'sketch.fully-define', 'sketch.fit-relation', 'sketch.select-chain', 'sketch.hide-relations', 'sketch.comb', 'sketch.preview', 'sketch.presentation', 'sketch.show-sizes', 'sketch.square'] }],   // 0.13 ORS4.23
         ['construct', ['sketch.xline', 'sketch.xline-h', 'sketch.xline-v'], { more: ['sketch.xline-angle', 'sketch.xline-bisect', 'sketch.xline-parallel', 'sketch.xline-perp', 'sketch.xline-tangent'] }],   // 0.13 ORS4.22: endless construction lines
       ]),
-      rtab('surfaces', [['surfaces', ['feature.patch', 'feature.surfloft', 'feature.gordon', 'feature.stitch', 'feature.thicken', 'feature.offsetsurf', 'feature.extendsurf', 'feature.trimsurf']], ['sheetmetal', ['feature.sheetbase', 'feature.sheetflange', 'feature.sheetcontour', 'feature.sheetmiter', 'feature.sheethem', 'feature.sheetjog', 'feature.sheetbend', 'feature.sheetcorner', 'feature.sheetseam', 'feature.sheetjoin', 'feature.sheetrip', 'feature.sheetform', 'feature.sheetconvert', 'feature.perforate', 'feature.sheetcheck']]]),
-      rtab('evaluate', [['measure', ['view.measure', 'view.compare', 'view.mass', 'view.holes', 'view.frame-check', 'view.note', 'view.notes', 'view.datum', 'view.tolframe', 'view.sizenote', 'view.dimension', 'view.ordinate', 'view.annots', 'view.checks', 'view.refpics']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.symmetry', 'view.hairs', 'view.continuity', 'view.planes', 'view.body-next', 'view.body-prev', 'view.invert-hidden']]]),
-      rtab('drawing', [['drawing', ['drawing.open', 'drawing.onestep', 'drawing.back', 'drawing.pdf', 'drawing.svg', 'drawing.dxf', 'drawing.dwg', 'drawing.print']], ['annotation', ['drawing.datum', 'drawing.fcf', 'drawing.finish', 'drawing.edge', 'drawing.detail']],
+      rtab('surfaces', [['surfaces', ['feature.patch', 'feature.surfloft', 'feature.gordon', 'feature.stitch', 'feature.thicken', 'feature.offsetsurf', 'feature.extendsurf', 'feature.trimsurf']], ['sheetmetal', ['feature.sheetbase', 'feature.sheetloft', 'feature.sheetflange', 'feature.sheetcontour', 'feature.sheetroll', 'feature.sheetmiter', 'feature.sheethem', 'feature.sheetjog', 'feature.sheetbend', 'feature.sheetcorner', 'feature.sheetseam', 'feature.sheetjoin', 'feature.sheetrip', 'feature.sheetform', 'feature.sheetgusset', 'feature.sheetconvert', 'feature.sheetflatcut', 'feature.sheetprojcut', 'feature.perforate', 'feature.sheetcheck']]]),
+      rtab('evaluate', [['measure', ['view.measure', 'view.compare', 'view.sign-files', 'view.mass', 'view.holes', 'view.threadfind', 'view.frame-check', 'view.note', 'view.notes', 'view.conversation', 'view.datum', 'view.tolframe', 'view.sizenote', 'view.dimension', 'view.ordinate', 'view.annots', 'view.checks', 'view.refpics']], ['inspect', ['view.section', 'view.draft', 'view.zebra', 'view.curvature', 'view.symmetry', 'view.facekinds', 'view.hairs', 'view.continuity', 'view.planes', 'view.body-next', 'view.body-prev', 'view.invert-hidden']]]),
+      rtab('drawing', [['drawing', ['drawing.open', 'drawing.onestep', 'drawing.shop', 'drawing.back', 'drawing.pdf', 'drawing.svg', 'drawing.dxf', 'drawing.dwg', 'drawing.print'], { more: ['drawing.file-new', 'drawing.file-out', 'drawing.file-in'] }], ['annotation', ['drawing.datum', 'drawing.fcf', 'drawing.finish', 'drawing.edge', 'drawing.detail']],
         ['dimensions', ['drawing.dimension', 'drawing.dimension-level', 'drawing.dimension-upright', 'drawing.dimension-aligned', 'drawing.dimension-angle', 'drawing.dimension-radius', 'drawing.dimension-diameter', 'drawing.dimension-chain', 'drawing.dimension-baseline', 'drawing.dimension-ordinate', 'drawing.hole-callout', 'drawing.center-mark', 'drawing.center-line', 'drawing.bolt-circle', 'drawing.part-dimensions', 'drawing.all-hole-callouts', 'drawing.all-center-marks', 'drawing.tidy-dimensions']], ['follow', ['drawing.check', 'drawing.update', 'drawing.replace-model']],
-        ['views', ['drawing.section', 'drawing.section-aligned', 'drawing.section-stepped', 'drawing.section-removed', 'drawing.section-revolved', 'drawing.auxiliary', 'drawing.from-3d', 'drawing.breakout', 'drawing.breakout-rect', 'drawing.breakout-outline', 'drawing.break', 'drawing.flat', 'drawing.add-sheet', 'drawing.thin-lines', 'drawing.readable-annotations', 'drawing.check-export']],   // ORS4.11, ORS4.15; views: ORS4.12's, which this style lacked
+        ['views', ['drawing.section', 'drawing.section-aligned', 'drawing.section-stepped', 'drawing.section-removed', 'drawing.section-revolved', 'drawing.auxiliary', 'drawing.from-3d', 'drawing.breakout', 'drawing.breakout-rect', 'drawing.breakout-outline', 'drawing.break', 'drawing.flat', 'drawing.add-sheet', 'drawing.thin-lines', 'drawing.readable-annotations', 'drawing.check-export'], { more: ['drawing.hold-line-widths'] }],   // ORS4.11, ORS4.15; views: ORS4.12's, which this style lacked
         ['sheetadd', ['drawing.note', 'drawing.leader-note', 'drawing.weld', 'drawing.table', 'drawing.hatch', 'drawing.hatch-outline', 'drawing.picture', 'drawing.line', 'drawing.polyline', 'drawing.rectangle', 'drawing.circle']],   // ORS4.13
         ['sheetrev', ['drawing.alignment-line', 'drawing.revision-tag', 'drawing.issue-revision', 'drawing.balloon', 'drawing.auto-balloon', 'drawing.parts-list', 'drawing.parts-list-csv']],   // ORS4.14
         ['sheetedit', ['drawing.copy-symbols', 'drawing.paste-symbols', 'drawing.duplicate-symbols', 'drawing.align-left', 'drawing.align-middle-upright', 'drawing.align-right', 'drawing.align-top', 'drawing.align-middle-level', 'drawing.align-bottom', 'drawing.space-across', 'drawing.space-up']]]),
-      rtab('assembly', [['assembly', ['asm.new', 'asm.back', 'asm.close']], ['components', ['asm.insert-copy', 'asm.insert-file', 'asm.insert-sub', 'asm.place', 'asm.edit']], ['mates', ['asm.joint', 'asm.tangent', 'asm.couple', 'asm.fasten', 'asm.cut', 'asm.mount', 'asm.check', 'asm.clearance', 'asm.near', 'asm.socket-reach', 'asm.stackup', 'asm.stacks', 'asm.envelope', 'asm.motion', 'asm.contact', 'asm.slow', 'asm.simplify', 'asm.fasteners', 'asm.center', 'asm.frames', 'asm.group']]]),
+      rtab('assembly', [['assembly', ['asm.new', 'asm.back', 'asm.close']], ['components', ['asm.insert-copy', 'asm.insert-file', 'asm.insert-sub', 'asm.insert-gen', 'asm.place', 'asm.edit']], ['mates', ['asm.joint', 'asm.tangent', 'asm.couple', 'asm.fasten', 'asm.cut', 'asm.mount', 'asm.check', 'asm.clearance', 'asm.near', 'asm.socket-reach', 'asm.stackup', 'asm.stacks', 'asm.envelope', 'asm.motion', 'asm.contact', 'asm.slow', 'asm.simplify', 'asm.fasteners', 'asm.center', 'asm.frames', 'asm.group']]]),
       rtab('studies', [['workspaces', ids('ws.')], ['simulation', ids('sim.')], ['generative', ids('gen.')], ['manufacture', ids('cam.')], ['form', ids('form.')], ['script', ids('script.')]]),
       // 0.7 WS.14: the Illustrate workspace as a tab of its own (its tools switch to Illustrate first; the layouts open this tab there)
       rtab('illustrate', [['manual', ['illustrate.new', 'illustrate.open', 'illustrate.save']], ['ilviews', ['illustrate.view-add', 'illustrate.view-update']],
         ['ilshow', ['illustrate.hide', 'illustrate.ghost', 'illustrate.isolate', 'illustrate.show-all']], ['ilout', ['illustrate.export', 'illustrate.rendered']], ['workspaces', ['ws.design']]]),
       rtab('render', [['rendershot', ['render.picture', 'render.turntable', 'render.settings', 'render.stop']], ['workspaces', ['ws.design']]]),   // 0.12 ORS4.21
-      rtab('view', [['orient', ['view.fit', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left', 'view.code'], { more: ['view.home', 'view.home-set', 'view.home-reset', 'view.roll-left', 'view.roll-right', 'view.level', 'view.light', 'view.style-shaded', 'view.style-plain', 'view.style-hidden', 'view.style-wire', 'view.style-see', 'view.save', 'view.saved-1', 'view.saved-2', 'view.saved-3', 'view.saved-4', 'view.panel', 'view.save-file', 'view.load-file', 'view.copy-from'] }], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none', 'select.parallel-edges', 'select.tangent-chain', 'select.loop-edges', 'select.sharp-edges', 'select.by-rule', 'select.free-points', 'select.surplus-relations', 'sketch.face-edit', 'edit.history-play', 'edit.rebuild-all', 'edit.deleted-items', 'edit.my-objects', 'edit.body-copy', 'edit.body-paste', 'edit.ask-pin', 'edit.ask-pin-add', 'edit.ask-unpin'] }],
+      rtab('view', [['orient', ['view.fit', 'view.actual-size', 'view.normal', 'view.iso', 'view.front', 'view.back', 'view.top', 'view.bottom', 'view.right', 'view.left', 'view.code'], { more: ['view.home', 'view.home-set', 'view.home-reset', 'view.roll-left', 'view.roll-right', 'view.level', 'view.hold', 'view.release', 'view.light', 'view.style-shaded', 'view.style-plain', 'view.style-hidden', 'view.style-wire', 'view.style-see', 'view.look-persp', 'view.look-floor', 'view.look-shadow', 'view.look-axes', 'view.look-refs', 'view.spin', 'view.split', 'view.save', 'view.saved-1', 'view.saved-2', 'view.saved-3', 'view.saved-4', 'view.panel', 'view.save-file', 'view.load-file', 'view.copy-from', 'view.sketch-steps', 'view.tangent-edges', 'view.quick-measure'] }], ['clipboard', [LG('edit.paste'), ...SM('edit.cut', 'edit.copy', 'edit.delete')], { more: ['edit.paste-in-place', 'edit.duplicate', 'edit.select-all', 'edit.select-none', 'select.parallel-edges', 'select.tangent-chain', 'select.loop-edges', 'select.sharp-edges', 'select.by-rule', 'select.free-points', 'select.surplus-relations', 'sketch.face-edit', 'sketch.place', 'edit.history-play', 'edit.rebuild-all', 'edit.deleted-items', 'view.undo-sizes', 'edit.my-objects', 'edit.body-copy', 'edit.body-paste', 'edit.body-link', 'edit.ask-pin', 'edit.ask-pin-add', 'edit.ask-unpin'] }],
         // FX.750: the File menu's Export items had no ribbon panel: every layout with the ribbon but not that menu lost all of them
         ['export', [LG('export.stl'), ...SM('export.step', 'export.3mf', 'export.print')], { more: ids('export.').filter((id) => !['export.stl', 'export.step', 'export.3mf', 'export.print'].includes(id)) }]]),
+      // MW.1394: the Form workspace's own tab (at the end, so no other tab moves); the workspace layouts bring it forward there
+      rtab('form', [['form', ids('form.')]]),
     ],
     keys: {
       ...DEFAULT_KEYS,
@@ -692,6 +764,7 @@ export function hooks({ root, t }) {
         if (!o) return t('shell.input.why.nothere');
         return o.disabled ? (o.title || t('shell.input.why.off')) : '';
       }
+      if (c.id === 'view.param-form') return '';   // MW.1419: the button sits in the Parameters tab; the card opens that tab
       if (c.mode && (p.asmSheet ? 'drawing' : p.mode) !== c.mode) return t('input.why.' + c.mode);   // ORS4.14: an assembly's open drawing takes the drawing commands
       if (c.ws && p.workspace !== c.ws && groupHidden(b)) return '';   // prepare() switches workspace first
       return generic(c, b);
@@ -707,6 +780,8 @@ export function hooks({ root, t }) {
     keepKey(combo, plain) {
       const p = pc();
       if (combo === 'H' && p?.bodyFocus) return true;   // 0.14 MW.175: while stepping through bodies H hides or shows the one in focus
+      // MW.1594: a key set for Sketch preview or presentation in a style runs it, also a plain one
+      if (p?.mode === 'sketch' && ['sketch.preview', 'sketch.presentation'].some((id) => window.ccInput?.keysOf?.(id)?.includes(combo))) return false;
       return plain && !!p && (p.mode !== 'model' || p.workspace !== 'design');
     },
     mouse: (mm) => setMouse(mm),

@@ -4,7 +4,7 @@
  *   finishedParts(paths, stock, sheet) → { frameHoles, raised, tabs }
  *     frameHoles  loops cut through the board's frame (outside channels; inside openings not already inside one)
  *     raised      for a drawing: { outline, holes, z } the part's raised outline with the inside openings cut out
- *     tabs        { poly, z0, z1 } bridges, each from its own contour's path and cut view
+ *     tabs        { poly, z0, z1, ridge? } bridges, each from its own contour's path and cut view (ridge: a triangular one)
  *   pinHoles(pins, dia, n) → one polygon of n ≥ 32 sides per pin
  * A cut view is { grow, inside, z, tabTop, tabW, tabH, R, outline, channel }; an inside one with an empty channel draws nothing.
  */
@@ -55,7 +55,8 @@ export function finishedParts(paths, stock, sheet = false) {
         if (x.why) continue;
         const c = onLoop(v, x.s), n = [-c.dir[1], c.dir[0]];
         const q = (a, b) => [c.p[0] + c.dir[0] * a + n[0] * b, c.p[1] + c.dir[1] * a + n[1] * b];
-        out.tabs.push({ poly: [q(-half, -R), q(half, -R), q(half, R), q(-half, R)], z0: Math.max(z0, cv.tabTop - cv.tabH), z1: cv.tabTop });
+        // 0.16 MW.1753: a triangular tab peaks along its middle line; `ridge` is that line
+        out.tabs.push({ poly: [q(-half, -R), q(half, -R), q(half, R), q(-half, R)], z0: Math.max(z0, cv.tabTop - cv.tabH), z1: cv.tabTop, ...(cv.tri ? { ridge: [q(0, -R), q(0, R)] } : {}) });
       }
     }
   }

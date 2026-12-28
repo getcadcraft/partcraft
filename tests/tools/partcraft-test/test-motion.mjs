@@ -182,6 +182,74 @@ export async function runMotionTests({ ok, section, M }) {
     h.redo(c.asm);
     ok(c.asm.joints[0].angle === 60 && c.asm.seq === seq, 'redo puts the run back');
   }
+  section('MW.1383 an episode from a script: the tools');
+  {
+    const [T, FX, R] = await Promise.all([import(DEV + 'motion-tools.js'), import(path.join(HERE, 'fixtures-mw67.mjs')), import(DEV + 'asm-robot.js')]);
+    const tool = Object.fromEntries(T.MOTION_TOOL_DEFS.map((d) => [d.name, d]));
+    const world = (c) => {
+      const builds = new Map(Object.entries(c.asm.parts).map(([pid, q]) => [pid, K.regenerate(q.part, M)]));
+      return { builds, ctx: { asm: async () => c.asm, builds: () => builds, manifold: () => M, commit: () => { throw new Error('an episode must not change the model'); } } };
+    };
+    const run = (w, name, a = {}) => tool['assembly_episode_' + name].exec(w.ctx, a);
+    const why = (p) => p.then(() => '', (e) => e.message);
+
+    const one = FX.barChain([60]);
+    one.asm.joints[0].limits = { min: -90, max: 90 };
+    const w = world(one), before = A.toJSON(one.asm);
+    ok(['reset', 'step', 'observe'].every((n) => tool['assembly_episode_' + n]?.group === 'read'), 'three tools, group read');
+    ok(/no episode yet/.test(await why(run(w, 'step'))) && /no episode yet/.test(await why(run(w, 'observe'))), 'a step before a reset is refused in words');
+    const r0 = await run(w, 'reset', { dt: 0.001 });
+    ok(r0.joints.Shoulder === 0 && r0.speeds.Shoulder === 0 && r0.efforts[0].effort === 'N·m' && r0.efforts[0].value === 'deg', 'reset: the joint where it stands, degrees and N·m');
+    const matches = async (angle, label) => {
+      const copy = JSON.parse(before); copy.joints[0].angle = angle;
+      const at = A.placeAll(copy, w.builds).world.get(one.parts[1].id);
+      const got = (await run(w, 'reset', { joints: { Shoulder: angle } })).parts.Upper;
+      const gotName = got || Object.values((await run(w, 'observe')).parts)[1];
+      const err = Math.max(...[0, 1, 2].map((r) => Math.abs(gotName.position[r] - at[12 + r])), ...[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => Math.abs(gotName.rotation[r * 3 + c] - at[c * 4 + r]))));
+      ok(err < 1e-5, label + ': the part\'s position and rotation are those the assembly places it at (off ' + err.toExponential(1) + ')');
+    };
+    await matches(30, 'at 30°');
+    await matches(-75, 'at -75°');
+    // gravity's moment at level, from the arm's own mass and center
+    const model = R.robotModel(one.asm, w.builds), link = [...model.robot.links.values()].find((l) => l.mass && l.inst === one.parts[1].id);
+    const com = model.robot.fk([0]).get(link.name), c = [0, 1, 2].map((i) => com.p[i] + com.R[i * 3] * link.com[0] + com.R[i * 3 + 1] * link.com[1] + com.R[i * 3 + 2] * link.com[2]);
+    const pivot = model.robot.fk([0]).get(model.robot.joints[0].parent), o = model.robot.joints[0].origin.p, ox = pivot.R[0] * o[0] + pivot.R[1] * o[1] + pivot.R[2] * o[2] + pivot.p[0];
+    const hold = link.mass * 9.81 * (c[0] - ox);
+    await run(w, 'reset', { dt: 0.001 });
+    const held = await run(w, 'step', { efforts: { Shoulder: hold }, steps: 1000 });
+    ok(Math.abs(held.joints.Shoulder) < 0.01 && held.time === 1, 'm·g·d = ' + hold.toExponential(4) + ' N·m holds it level for 1 s (moved ' + held.joints.Shoulder + '°)');
+    await run(w, 'reset');
+    const up = await run(w, 'step', { efforts: { Shoulder: 2 * Math.abs(hold) }, steps: 10 });
+    ok(up.joints.Shoulder > 0 && up.speeds.Shoulder > 0, 'a positive effort raises the value');
+    await run(w, 'reset');
+    const hard = await run(w, 'step', { efforts: { Shoulder: 100 * Math.abs(hold) }, steps: 2000 });
+    ok(hard.joints.Shoulder <= 90 && hard.ok, 'held inside the limits');
+    await run(w, 'reset');
+    let top = null;
+    for (let i = 0; i < 200 && !top; i++) { const s = await run(w, 'step', { efforts: { Shoulder: 20 * Math.abs(hold) }, steps: 5 }); if (s.limited.length) top = s; }
+    ok(top && top.joints.Shoulder === 90 && top.speeds.Shoulder === 0 && top.limited.join() === 'Shoulder', 'at the limit: 90°, speed 0, named');
+    const a1 = await run(w, 'reset', { noise: 5, seed: 3 }), s1 = await run(w, 'step', { efforts: { Shoulder: hold }, steps: 200 });
+    const a2 = await run(w, 'reset', { noise: 5, seed: 3 }), s2 = await run(w, 'step', { efforts: { Shoulder: hold }, steps: 200 }), a3 = await run(w, 'reset', { noise: 5, seed: 4 });
+    ok(JSON.stringify([a1, s1]) === JSON.stringify([a2, s2]) && a3.joints.Shoulder !== a1.joints.Shoulder && Math.abs(a1.joints.Shoulder) <= 5, 'the same seed gives the same numbers, another seed another start (' + a1.joints.Shoulder + '°, ' + a3.joints.Shoulder + '°)');
+    ok(/past the limit/.test(await why(run(w, 'reset', { joints: { Shoulder: 120 } }))) && /no episode yet/.test(await why(run(w, 'observe'))), 'a start past the limit is refused, and leaves no episode');
+    ok(/no moving joint "Knee"/.test(await why(run(w, 'reset', { joints: { Knee: 1 } }))), 'an unknown joint is refused in words');
+    ok(A.toJSON(one.asm) === before, 'the assembly is not changed');
+
+    const rev = world(FX.barChain([60], { reversed: true }));
+    const rr = await run(rev, 'reset'), ru = await run(rev, 'step', { efforts: { Shoulder: 1 }, steps: 20 });
+    ok(rr.joints.Shoulder === 0 && ru.joints.Shoulder > 0, 'a joint picked from the moving part to the fixed one: the same sense');
+
+    const two = FX.barChain([60, 50]), w2 = world(two);
+    two.asm.joints[1].angle = 20;
+    const t0 = await run(w2, 'reset'), tn = await run(w2, 'step', { efforts: { Elbow: 0.001 }, steps: 500 });
+    ok(t0.joints.Elbow === 20 && Object.keys(t0.parts).length === 3 && tn.ok && tn.time === 1 && Math.abs(tn.energy.total - t0.energy.total) < 1, 'a two-bar arm starts from the values it has and steps');
+
+    const loop = world(FX.barChain([30, 70, 50], { close: true }));
+    ok(/close a loop.*not built yet for closed loops/.test(await why(run(loop, 'reset'))), 'a four-bar (closed loop) is refused in words');
+    const bare = world(FX.barChain([60], { density: null }));
+    const no = await why(run(bare, 'reset'));
+    ok(/has no mass/.test(no) && /"(Base|Upper)"/.test(no) && /Material/.test(no), 'a part without a mass is refused by name, with where a material is set: ' + no);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

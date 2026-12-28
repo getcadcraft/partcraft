@@ -5,7 +5,7 @@
  * checks are print-layers.js; drawing-export-ui.js puts the section under the wall check.
  *
  *   layersSection({ el, mesh (welded printer mesh), paintMesh (the view's own triangles in printer axes), bodies, closed,
- *     view, paintable, keep: null | { read(), write(record | null) } }) → { box, run() }
+ *     view, paintable, keep: null | { read(), write(record | null) }, toView, dirView }) → { box, run() }
  */
 import { t, locale } from './i18n.js';
 import { checkLayers, findingTriangles, cleanLimits, keptFrom, LAYER_RANGES } from './print-layers.js';
@@ -14,7 +14,8 @@ import { triMesh, rayNearest } from './print-geom.js';
 const KEY = 'partcraft.printLayers';
 const load = () => { try { return cleanLimits(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { return cleanLimits(null); } };
 
-export function layersSection({ el, mesh, paintMesh, bodies = 1, closed, view, paintable, keep }) {
+export function layersSection({ el, mesh, paintMesh, bodies = 1, closed, view, paintable, keep,
+  toView = (p) => [p[0], p[2], -p[1]], dirView = toView }) {   // 0.16: the part may lie another way on the bed (print-orient.js)
   const limits = load();
   const loc = () => (locale() === 'en-XA' ? 'en' : locale());
   const num = (v, d = 1, min = 0) => v.toLocaleString(loc(), { maximumFractionDigits: d, minimumFractionDigits: min });
@@ -94,10 +95,11 @@ export function layersSection({ el, mesh, paintMesh, bodies = 1, closed, view, p
     const tris = findingTriangles(f, paintMesh, result), painted = paint(tris);
     const V = view, c = V.controls, cam = V.camera;
     const z = f.kind === 'tip' ? result.z0 + f.tall / 2 : result.z0 + f.z;
-    const p = [(f.box[0] + f.box[2]) / 2, z, -(f.box[1] + f.box[3]) / 2];   // printer mm (Z up) → the view (Y up)
+    const p = toView([(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2, z]);   // printer mm (Z up) → the view (Y up)
     const ext = Math.max(f.box[2] - f.box[0], f.box[3] - f.box[1], f.kind === 'tip' ? f.tall : 0, 20) * 1.8;
     const d = lookFrom(f, tris), r = cam.position.distanceTo(c.target);
-    c.target.set(p[0], p[1], p[2]); cam.position.set(p[0] + d[0] * r, p[1] + d[2] * r, p[2] - d[1] * r);
+    c.target.set(p[0], p[1], p[2]); const dv = dirView(d);
+    cam.position.set(p[0] + dv[0] * r, p[1] + dv[1] * r, p[2] + dv[2] * r);
     cam.zoom = Math.max(0.01, Math.min((V.viewHalf || ext) / ext, 1000)); cam.updateProjectionMatrix(); c.update();
     const dlg = box.closest('dialog');
     if (dlg) {

@@ -55,15 +55,17 @@
  * middle of the view's outline on its sheet. Notes (gdt.js) name a view id.
  */
 import { t } from './i18n.js';
+import { readLines } from './drawing-lines.js';   // MW.1765
 import { isPaperKey, customDims, LONG_KEYS } from './drawing-papers.js';   // MW.654
 import { readUnits } from './drawing-units.js';   // MW.256
-import { readDims } from './drawing-dim-store.js';   // ORS4.11 dimensions and marks, ORS4.15 the remembered look
+import { isEnd, sheetEnds, S1_KEYS, usesDrawingEnds } from './drawing-ends.js';   // MW.1725: how dimension lines and leaders end
+import { pruneFrames, readDims } from './drawing-dim-store.js';   // ORS4.11 dimensions and marks, ORS4.15 the remembered look
 import { readBlock as readFavBlock } from './drawing-favorites.js';   // 0.14 MW.330
 import { readBorder } from './drawing-border.js';   // MW.663
 import { readItems, pruneAttach } from './drawing-items.js';   // ORS4.13 notes, tables, hatch, pictures, free lines, tags, balloons
 import { readPartsList } from './asm-parts-list.js';   // ORS4.14
 import { readStatus, readStatusStamp } from './drawing-status.js';   // MW.131
-import { TANGENT_MODES } from './drawing-tangent.js';   // MW.161
+import { TANGENT_MODES, asksPerBody } from './drawing-tangent.js';   // MW.161, MW.1272
 import { readCut, cutKey } from './drawing-cut.js';   // MW.178
 import { isStepped, steppedOk, outlinePoly, selfCrossing, windowRound, MAX_STEP_POINTS, MAX_OUTLINE_POINTS } from './drawing-shapes2d.js';   // 0.14 MW.193
 import { cleanRef } from './topo-refs.js';
@@ -146,7 +148,7 @@ export const snapMove = (p, dx, dy, step) => (step > 0 ? [snapTo(p[0] + dx, step
 export const usesSheetCopyGrid = (d) => !!(d && (d.grid || d.dims?.some((m) => m.tan) || d.views?.some((v) => v.main)));
 
 /** True when a drawing uses anything of this model (part.js: the file then says version 3). */
-export const usesViewSet = (d) => !!(d && (usesSheetControls(d) || usesSheetCopyGrid(d) || d.border || d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.hiddenEdges || d.status || d.statusStamp || d.projection || d.standard || d.dimText || d.decimal || d.zeros || d.viewNames || d.lineGroup || d.font || d.language || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
+export const usesViewSet = (d) => !!(d && (usesDrawingEnds(d) || usesSheetControls(d) || usesMargins(d) || usesSheetCopyGrid(d) || d.border || d.cut || d.colors || d.notes?.some((n) => n.color) || d.units || d.tangent || d.hiddenEdges || d.status || d.statusStamp || d.projection || d.standard || d.dimText || d.decimal || d.zeros || d.viewNames || d.lineGroup || d.font || d.language || d.portrait || d.scale || d.sheets?.length || d.views?.length || d.breaks?.length || d.breakouts?.length || (d.layout && Object.keys(d.layout).length)
   || d.dims?.length || d.marks?.length || d.ordinates?.length || d.noOverall || d.stamp || d.notes?.some((n) => n.ref)   // ORS4.11 / ORS4.15
   || d.favorites?.length || d.items?.length || d.partsList || d.revisions?.some((r) => r.rid || r.issued) || d.notes?.some((n) => n.kind === 'weld' || n.kind === 'edge' || n.param || n.lay || n.allowance)));   // ORS4.13 / ORS4.14
 
@@ -166,9 +168,32 @@ export function newId(d, prefix) {
   return prefix + n;
 }
 
-/** Every sheet in order, sheet 1 first: [{ id, size, portrait, scale, name }]. */
-export const sheetsOf = (d) => [{ id: 's1', size: d?.sheet || 'a3', portrait: !!d?.portrait, scale: d?.scale || null, name: '' },
-  ...(d?.sheets || []).map((s) => ({ id: s.id, size: s.size || d.sheet || 'a3', portrait: !!s.portrait, scale: s.scale || null, name: s.name || '' }))];
+// MW.1253: the built-in border stands this far in from each edge of the paper (mm); a sheet may set its own four
+export const BUILT_MARGIN = 10;
+export const MARGIN_KEYS = Object.freeze(['l', 'r', 't', 'b']);
+const builtIn = () => ({ l: BUILT_MARGIN, r: BUILT_MARGIN, t: BUILT_MARGIN, b: BUILT_MARGIN });
+/** Margins as typed or from a file → { l, r, t, b } (mm), null when they are the built-in ones, or false when they are not margins. */
+export function readMargins(m) {
+  if (!m || typeof m !== 'object' || !MARGIN_KEYS.every((k) => typeof m[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0 && m[k] <= 10000)) return false;
+  return MARGIN_KEYS.every((k) => m[k] === BUILT_MARGIN) ? null : { l: m.l, r: m.r, t: m.t, b: m.b };
+}
+/** Do these margins leave at least half of a W × H sheet inside the border, each way? */
+export const marginsFit = (m, W, H) => W - m.l - m.r >= W / 2 - 1e-9 && H - m.t - m.b >= H / 2 - 1e-9;
+/**
+ * The border's frame on a W × H sheet → { l, r, t, b (margins), x0, y0, x1, y1, w, h, own }. `sheet` is an entry of sheetsOf;
+ * margins that no longer fit the paper (it was made smaller) give the built-in frame.
+ */
+export function frameBox(sheet, W, H) {
+  const own = !!sheet?.margins && marginsFit(sheet.margins, W, H);
+  const m = own ? { ...sheet.margins } : builtIn();
+  return { ...m, x0: m.l, y0: m.b, x1: W - m.r, y1: H - m.t, w: W - m.l - m.r, h: H - m.t - m.b, own };
+}
+/** MW.1253: does the drawing set a border margin (an older PartCraft would drop it)? */
+export const usesMargins = (d) => !!(d && (d.margins || d.sheets?.some((s) => s.margins)));
+
+/** Every sheet in order, sheet 1 first: [{ id, size, portrait, scale, name, margins? }]. */
+export const sheetsOf = (d) => [{ id: 's1', size: d?.sheet || 'a3', portrait: !!d?.portrait, scale: d?.scale || null, name: '', ...(d?.margins ? { margins: d.margins } : {}), ...sheetEnds(d, 's1') },
+  ...(d?.sheets || []).map((s) => ({ id: s.id, size: s.size || d.sheet || 'a3', portrait: !!s.portrait, scale: s.scale || null, name: s.name || '', ...(s.margins ? { margins: s.margins } : {}), ...sheetEnds(d, s.id) }))];
 
 export const addedView = (d, id) => (d?.views || []).find((v) => v.id === id) || null;
 export const layoutOf = (d, id) => d?.layout?.[id] || {};
@@ -230,8 +255,32 @@ export function addView(d, def, sheetId = 's1') {
   if (['section', 'detail', 'aux'].includes(v.type) && !v.letter) v.letter = nextLetter(d);
   d.views = [...(d.views || []), v];
   if (sheetId !== 's1') setLayout(d, v.id, { sheet: sheetId });
+  inheritHidden(d, v.id, v.of || (v.type === 'section' ? v.look : null));
   return v.id;
 }
+
+/** MW.1580: the bodies view `id` itself leaves out (layout[id].hideBodies). */
+export const ownHidden = (d, id) => d?.layout?.[id]?.hideBodies || [];
+export function setHideBodies(d, id, list) {
+  const all = cleanHidden(list);
+  setLayout(d, id, { hideBodies: all.length ? all : null });
+}
+/** MW.1580: a view made from another starts with a copy of what that one leaves out, and is its own afterwards. */
+export function inheritHidden(d, id, from) {
+  if (from && ownHidden(d, from).length) setHideBodies(d, id, ownHidden(d, from));
+}
+/** MW.1272: the bodies view `id` leaves out: the ones its saved view (or its parent view's) hides; MW.1580: and its own. */
+export function viewHide(d, id) {
+  const out = new Set(ownHidden(d, id));
+  for (let k = id, n = 0; k && n < 50; k = parentOf(d, k), n++) {
+    const s = d?.layout?.[k]?.saved;
+    if (s) { for (const b of s.hide?.bodies || []) out.add(b); break; }
+  }
+  return out;
+}
+const cleanHidden = (raw) => (Array.isArray(raw) ? [...new Set(raw.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 400))].slice(0, MAX_BODY_KEYS) : []);
+/** MW.1580: true when a view leaves bodies out by itself (part.js: an older PartCraft would draw them). */
+export const usesHiddenBodies = (d) => !!(d?.layout && Object.values(d.layout).some((l) => l?.hideBodies?.length));
 
 const dropFrom = (d, key, keep) => { if (!d[key]) return; d[key] = d[key].filter(keep); if (!d[key].length) delete d[key]; };
 
@@ -319,7 +368,11 @@ export function copyView(d, id, sheetId = 's1') {
   if (l.scale) setLayout(d, made, { scale: l.scale });
   if (l.tangent) setLayout(d, made, { tangent: l.tangent });   // MW.161
   if (l.hiddenEdges) setLayout(d, made, { hiddenEdges: l.hiddenEdges });   // MW.1131
+  if (l.lines) setLayout(d, made, { lines: JSON.parse(JSON.stringify(l.lines)) });   // MW.1765
   if (l.name) setLayout(d, made, { name: l.name });   // MW.829
+  if (l.perBody) setLayout(d, made, { perBody: JSON.parse(JSON.stringify(l.perBody)) });   // MW.1272
+  if (l.saved) setLayout(d, made, { saved: JSON.parse(JSON.stringify(l.saved)) });
+  if (l.hideBodies) setHideBodies(d, made, l.hideBodies);   // MW.1580
   for (const b of (d.breaks || []).filter((q) => q.of === id)) addBreak(d, { of: made, axis: b.axis, from: b.from, to: b.to });
   for (const b of (d.breakouts || []).filter((q) => q.of === id)) addBreakout(d, { ...JSON.parse(JSON.stringify(b)), of: made });
   return made;
@@ -334,7 +387,7 @@ export function addSheet(d, props = {}) {
 export function setSheet(d, id, patch) {
   const set = (o, k, v) => { if (v === undefined || v === null || v === false || v === '') delete o[k]; else o[k] = v; };
   if (id === 's1') {
-    for (const [k, v] of Object.entries(patch)) set(d, k === 'size' ? 'sheet' : k, k === 'size' && v === 'a3' ? null : v);
+    for (const [k, v] of Object.entries(patch)) set(d, k === 'size' ? 'sheet' : S1_KEYS[k] || k, k === 'size' && v === 'a3' ? null : v);
     return;
   }
   const s = (d.sheets || []).find((x) => x.id === id);
@@ -404,16 +457,53 @@ export function breaksFor(d, id) {
 }
 
 /** What the geometry of the added views depends on (the views must be made again when this changes). */
-export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views || [], d?.breakouts || [], ...(d?.cut ? [cutKey(d.cut)] : [])]);
+export const geometryKey = (d) => JSON.stringify([d?.section || null, d?.views || [], d?.breakouts || [], ...(d?.cut ? [cutKey(d.cut)] : []), ...saidByBody(d)]);
+/** MW.1272: what of per body choices and saved views changes the geometry that is made. */
+const saidByBody = (d) => {
+  const rows = Object.entries(d?.layout || {}).filter(([, l]) => l.saved).map(([k, l]) => [k, l.saved.hide?.bodies || []]);
+  const own = Object.entries(d?.layout || {}).filter(([, l]) => l.hideBodies?.length).map(([k, l]) => [k, l.hideBodies]);   // MW.1580
+  return asksPerBody(d) || rows.length || own.length ? [['by-body', asksPerBody(d), rows, ...(own.length ? [own] : [])]] : [];
+};
+
+// ---------------------------------------------------------------- MW.1272: hidden and tangent edges body by body
+const BODY_KEY = /^[A-Za-z0-9_:@#-]{1,120}$/, MAX_BODY_KEYS = 2000;
+/** Say how view `id` draws body `body` ({ hiddenEdges?, tangent? }; null takes a say back). Empty entries are dropped. */
+export function setPerBody(d, id, body, patch) {
+  const all = { ...(layoutOf(d, id).perBody || {}) };
+  const next = { ...(all[body] || {}), ...patch };
+  for (const [k, v] of Object.entries(next)) if (!v) delete next[k];
+  if (Object.keys(next).length) all[body] = next; else delete all[body];
+  setLayout(d, id, { perBody: Object.keys(all).length ? all : null });
+}
+function readPerBody(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  for (const [k, e] of Object.entries(raw).slice(0, MAX_BODY_KEYS)) {
+    if (!BODY_KEY.test(k) || !e || typeof e !== 'object') continue;
+    const o = {};
+    if (e.hiddenEdges === 'on' || e.hiddenEdges === 'off') o.hiddenEdges = e.hiddenEdges;
+    if (TANGENT_MODES.includes(e.tangent)) o.tangent = e.tangent;
+    if (Object.keys(o).length) out[k] = o;
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** layout[view].saved of a file: { id of a saved view, follow, hide: { bodies } as last taken from it } or null. */
+function readSaved(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^v[1-9]\d{0,8}$/.test(raw.id)) return null;
+  const bodies = Array.isArray(raw.hide?.bodies) ? raw.hide.bodies.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 400).slice(0, 50000) : [];
+  return { id: raw.id, follow: raw.follow === true && raw.gone !== true, ...(raw.gone === true ? { gone: true } : {}), hide: { bodies } };
+}
 
 // ---------------------------------------------------------------- reading an untrusted file
 /** Check the fields of this model in a file's drawing `d` and write the clean ones into `out`, or throw Error. */
 export function readViewSet(d, out) {
   readDims(d, out);   // ORS4.11 / ORS4.15
   readItems(d, out);   // ORS4.13
+  pruneFrames(out);   // MW.1755: a frame whose dimension is not there is let go
   pruneAttach(out);   // MW.79: a symbol or item whose alignment line is not there is let go
   if (d.favorites !== undefined) { const fv = readFavBlock(d.favorites); if (fv.length) out.favorites = fv; }   // 0.14 MW.330: the favorites its symbols were made from; a bad one is dropped
   if (d.hideGuides === true) out.hideGuides = true;
+  for (const k of ['dimEnd', 'leaderEnd', ...Object.values(S1_KEYS)]) if (d[k] !== undefined && d[k] !== null) { if (!isEnd(d[k])) throw new Error(t('draw.err.file_bad')); out[k] = d[k]; }   // MW.1725
   if (d.border !== undefined && d.border !== null) { const b = readBorder(d.border); if (!b) throw new Error(t('draw.err.file_bad')); out.border = b; }   // MW.663: the person's own border and title block
   if (d.units !== undefined && d.units !== null) { const u = readUnits(d.units); if (!u) throw new Error(t('draw.err.file_bad')); if (u.unit !== 'mm' || u.dual) out.units = u; }   // MW.256
   const status = readStatus(d.status), statusStamp = readStatusStamp(d.statusStamp);   // MW.131: cleaned, never a reason to refuse the file
@@ -438,6 +528,7 @@ export function readViewSet(d, out) {
   for (const [k, allowed] of Object.entries(DIM_KEYS)) if (d[k] !== undefined && d[k] !== null) { need(allowed.includes(d[k])); out[k] = d[k]; }   // MW.385
   if (d.grid !== undefined && d.grid !== null) { need(typeof d.grid === 'object' && num(d.grid.step, GRID_MIN, GRID_MAX)); out.grid = { step: d.grid.step }; }   // MW.737
   if (d.portrait) out.portrait = true;
+  if (d.margins !== undefined && d.margins !== null) { const m = readMargins(d.margins); need(m !== false); if (m) out.margins = m; }   // MW.1253
   if (d.tangent !== undefined && d.tangent !== null) { need(TANGENT_MODES.includes(d.tangent)); if (d.tangent !== 'off') out.tangent = d.tangent; }   // MW.161
   if (d.autoTable !== undefined && d.autoTable !== null && d.autoTable !== false) {   // MW.1136: new drawings start with the configuration table (absent = off)
     if (d.autoTable === true) out.autoTable = true;
@@ -455,6 +546,8 @@ export function readViewSet(d, out) {
       const o = { id: id(s.id, SHEET_ID) };
       if (s.size !== undefined) { need(s.size === 'auto' || isPaperKey(s.size)); o.size = s.size; }
       if (s.portrait) o.portrait = true;
+      for (const k of ['dimEnd', 'leaderEnd']) if (s[k] !== undefined && s[k] !== null) { need(isEnd(s[k])); o[k] = s[k]; }   // MW.1725
+      if (s.margins !== undefined && s.margins !== null) { const m = readMargins(s.margins); need(m !== false); if (m) o.margins = m; }   // MW.1253
       if (s.scale !== undefined && s.scale !== null) { need(validScale(s.scale)); o.scale = s.scale; }
       if (s.name !== undefined) { need(typeof s.name === 'string'); const n = s.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 40).trim(); if (n) o.name = n; }
       return o;
@@ -525,9 +618,13 @@ export function readViewSet(d, out) {
       if (l.hiddenEdges !== undefined) { need(l.hiddenEdges === 'on' || l.hiddenEdges === 'off'); o.hiddenEdges = l.hiddenEdges; }   // MW.1131
       if (l.shade !== undefined) { need(SHADE_MODES.includes(l.shade)); if (canShade(out, k)) o.shade = l.shade; }   // MW.1051: ignored on a view that cannot be shaded, never written
       if (l.reference) o.reference = true;   // MW.248
+      if (l.perBody !== undefined) { const p = readPerBody(l.perBody); if (p) o.perBody = p; }   // MW.1272
+      if (l.saved !== undefined) { const s = readSaved(l.saved); if (s) o.saved = s; }   // MW.1272
+      if (l.hideBodies !== undefined) { const h = cleanHidden(l.hideBodies); if (h.length) o.hideBodies = h; }   // MW.1580: ids no body has now are kept
       if (l.states !== undefined) { need(Array.isArray(l.states) && l.states.length <= 200 && l.states.every((q) => typeof q === 'string' && /^q\d{1,9}$/.test(q))); if (l.states.length) o.states = [...new Set(l.states)]; }   // MW.396: assembly states drawn in phantom lines
       if (l.labelOffset !== undefined) { need(pt(l.labelOffset) && Math.abs(l.labelOffset[0]) <= 5000 && Math.abs(l.labelOffset[1]) <= 5000); if (l.labelOffset[0] || l.labelOffset[1]) o.labelOffset = [...l.labelOffset]; }   // MW.439: the view's label moved from its place, sheet mm
       if (l.name !== undefined) { need(typeof l.name === 'string'); const n = cleanViewName(l.name).name; if (n) o.name = n; }   // MW.829
+      if (l.lines !== undefined) { const c = readLines(l.lines); if (c) o.lines = c; }   // MW.1765: lines hidden or colored one by one
       if (l.free) o.free = true;
       if (l.align !== undefined) { need(l.align && has(l.align.to) && l.align.to !== k && (l.align.axis === 'h' || l.align.axis === 'v')); o.align = { to: l.align.to, axis: l.align.axis }; }
       if (Object.keys(o).length) all[k] = o;

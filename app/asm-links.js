@@ -21,6 +21,8 @@ import * as A from './assembly.js';
 import * as P from './part.js';
 import * as R from './asm-replace.js';
 import { hashOf } from './asm-sub.js';
+import { applyForm, savedState, familyOf } from './asm-form.js';
+import { configure } from './asm-config.js';
 import { t } from './i18n.js';
 
 const clean = (part) => { const j = JSON.parse(P.toJSON(P.readPart(JSON.parse(JSON.stringify(part))))); delete j.seq; delete j.formatVersion; return j; };
@@ -58,7 +60,7 @@ const stamp = (part, file, size, at) => ({ file: String(file).slice(0, 300), has
 export function insertLinkedPart(asm, part, { file, at = null, size = null, place = null } = {}) {
   if (!file) throw new Error(t('mw359.err_no_file'));
   const h = fileHash(part);
-  let pid = Object.keys(asm.parts).find((k) => asm.parts[k].link?.file === file && asm.parts[k].link.hash === h && !isEdited(asm, k));
+  let pid = Object.keys(asm.parts).find((k) => asm.parts[k].link?.file === file && asm.parts[k].link.hash === h && !asm.parts[k].cfg?.form && !isEdited(asm, k));
   if (!pid) {
     const inst = A.insertPart(asm, P.readPart(JSON.parse(JSON.stringify(part))), { place });
     asm.parts[inst.part].link = stamp(part, file, size, at);
@@ -73,15 +75,28 @@ export function planLinkUpdate(asm, pid, part, { builds, nextBuild = null } = {}
   if (!e?.link) throw new Error(t('mw359.err_not_linked'));
   const inst = asm.instances.find((i) => i.part === pid);
   if (!inst) throw new Error(t('mw181.err_no_part'));
-  if (fileHash(part) === fileHash(e.part)) return null;
-  return { ...R.planReplace(asm, inst.id, { part }, { all: true, builds, nextBuild }), linkPid: pid };
+  const next = heldIn(part, e.cfg).part;   // MW.1504: the file's part with this placement's own values
+  if (fileHash(next) === fileHash(e.part)) return null;
+  return { ...R.planReplace(asm, inst.id, { part: next }, { all: true, builds, nextBuild }), linkPid: pid };
+}
+
+/** 0.16 MW.1504: the file's part as a placement holding form values (or their family) takes it → { part, cfg | null }. */
+function heldIn(part, cfg) {
+  if (!cfg || (cfg.name && !cfg.form)) return { part, cfg: null };
+  const made = cfg.name ? configure(part, cfg.name) : { part, refused: [] };
+  const name = cfg.name && !made.refused.length && part.configs?.rows.some((r) => r.name === cfg.name) ? cfg.name : '';
+  const held = applyForm(name ? made.part : part, cfg.form, { check: false });
+  const form = held.form && (Object.keys(held.form.vars).length || held.form.lost) ? held.form : null;
+  return { part: held.part, cfg: { name, family: familyOf(part), saved: savedState(part, Object.keys(form?.vars || {})), ...(form ? { form } : {}) } };
 }
 
 /** Do it (the caller makes it one undo step). The name stays what the assembly calls it; the link follows the part. */
 export function applyLinkUpdate(asm, plan, part, { file = null, size = null, at = null, world = null } = {}) {
   const old = asm.parts[plan.oldPid];
   const link = stamp(part, file ?? old.link.file, size ?? old.link.size, at ?? old.link.at);
+  const cfg = heldIn(part, old.cfg).cfg;
   const done = R.applyReplace(asm, plan, { takeName: false, world });
+  if (cfg) { asm.parts[done.pid].cfg = cfg; link.local = fileHash(asm.parts[done.pid].part); }
   asm.parts[done.pid].link = link;
   return done;
 }
@@ -101,6 +116,7 @@ export function applyLooksUpdate(asm, pid, part, { file = null, size = null, at 
 export function touchLink(asm, pid, part, { file = null, size = null, at = null } = {}) {
   const e = asm.parts[pid];
   e.link = stamp(part, file ?? e.link.file, size ?? e.link.size, at ?? e.link.at);
+  if (e.cfg?.form) e.link.local = fileHash(e.part);
 }
 
 export function breakLink(asm, pid) {

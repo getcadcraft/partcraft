@@ -10,7 +10,7 @@
 import { Y_TO_Z } from './brep.js';
 import { rowMajor } from './krn-tools.js';
 
-export async function stepOfBuild(K, r, { name = 'Part', body = null, skip = [] } = {}) {
+export async function stepOfBuild(K, r, { name = 'Part', body = null, skip = [], motion = null, motions = null } = {}) {   // motion / motions[body id] (MW.1603): the print check's turn, instead of Y up → Z up
   const made = [];
   const E = K.reg.get('nurbs');
   try {
@@ -23,7 +23,7 @@ export async function stepOfBuild(K, r, { name = 'Part', body = null, skip = [] 
       // curves with their measured distance from their faces, and the file then says so (curves: 'fitted'), never 'exact'
       if (sd.engine !== 'nurbs') { h = (await K.reg.transfer(h, 'nurbs', { prefer: ['krn.nurbs'] })).solid; made.push(h); }
       // the file is Z up, as PartCraft's other STEP writers make it: the contract's transform (exact on the records)
-      const up = E.transform(h, rowMajor(Y_TO_Z), { measure: false }).solid;
+      const up = E.transform(h, rowMajor(motions?.[sd.id] || motion || Y_TO_Z), { measure: false }).solid;
       made.push(up); ups.push(up);
     }
     const s = E.toStep(ups, { name });

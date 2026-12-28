@@ -116,6 +116,13 @@ section('section view: planes');
     const along = (d) => n.reduce((a, v, k) => a + v * (mid[k] + v * d), 0);
     ok(along(6) > p.c && along(4) < p.c, `from (${dir}) the side toward the eye is the one cut away`);
   }
+  // MW.1550: one step of the cut. Deeper cuts more: the position falls (n·p > c goes), rises when the other side is cut
+  const st = (...a) => SE.sectionStep(...a);
+  ok(st(10, 1, 1, 0, 20).at === 9 && st(10, -1, 1, 0, 20).at === 11 && st(50, 1, 10, 0, 100).at === 40 && st(50, -1, 10, 0, 100).at === 60, 'MW.1550 step: deeper lowers the position by 1 or 10 mm, back raises it');
+  ok(st(10, 1, 1, 0, 20, true).at === 11 && st(10, -1, 10, 0, 100, true).at === 0, 'MW.1550 step, other side cut away: the signs turn round');
+  const a = st(4, 1, 10, 0, 20), b = st(19.5, -1, 1, 0, 20), c = st(0, 1, 1, 0, 20);
+  ok(a.at === 0 && a.end === 'deep' && b.at === 20 && b.end === 'back' && c.at === 0 && c.end === 'deep', 'MW.1550 step: stops at the slider ends and says which');
+  ok(st(30, -1, 1, 0, 20).at === 30 && st(30, 1, 1, 0, 20).at === 29 && st(-5, 1, 1, 0, 20).at === -5, 'MW.1550 step: a typed value past an end is not pulled back the wrong way');
 }
 
 // =========================================================================================
@@ -775,6 +782,8 @@ section('drawings (PDF)');
   pp.drawing = { section: null, detail: null, notes: [], sheet: 'ansi-b', title, revisions: revs };
   pp.material = { name: 'Aluminium 6061-T6', density: 2.7 };
   const j = P.toJSON(pp), back = P.readPart(j);
+  { const C = await import(DEV + 'checksum/checksum.js'), s = C.stampJson(j);   // MW.1726
+    ok(C.check(s).state === 'match' && C.check(s.replace('Aluminium', 'Aluminum')).state === 'changed' && !('checksum' in JSON.parse(P.toJSON(P.readPart(s)))), 'a saved part verifies; a changed one does not; the key does not ride into the next save'); }
   ok(JSON.parse(j).version === 3 && back.drawing.sheet === 'ansi-b' && Object.keys(title).length === Object.keys(back.drawing.title).length && Object.entries(title).every(([k, v]) => back.drawing.title[k] === v) && JSON.stringify(back.drawing.revisions) === JSON.stringify(revs) && back.material.name === 'Aluminium 6061-T6' && back.material.density === 2.7, 'saved and read back: sheet, title block, revisions and material (file version 3)');
   const p2 = blockPart().part; p2.drawing = { section: null, detail: null, notes: [], sheet: 'a3' };
   ok(P.fileVersion(p2) === 2 && P.readPart(P.toJSON(p2)).drawing.sheet === undefined, 'A3 is the default: not written, the file stays version 2');
@@ -846,6 +855,8 @@ section('assemblies: two flanges face to face');
   A.addJoint(asm, 'rigid', { inst: i1.id, plane: bottom }, { inst: i3.id, plane: bottom });
   ({ problems } = A.placeAll(asm, builds));
   ok(problems.some((p) => /loop/.test(p.message)), 'a joint closing a loop is reported with how far off it is');
+  { const C = await import(DEV + 'checksum/checksum.js'), s = C.stampJson(A.toJSON(asm));   // MW.1726
+    ok(C.check(s).state === 'match' && C.check(s.slice(0, -40)).state === 'changed' && C.stampJson(A.toJSON(A.readAssembly(s))) === C.stampJson(A.toJSON(A.readAssembly(A.toJSON(asm)))), 'a saved assembly verifies; a cut one does not'); }
   const back = A.readAssembly(A.toJSON(asm));
   ok(back.instances.length === 3 && back.joints.length === 3 && Object.keys(back.parts).length === 1, 'assembly file round trip');
   const t = JSON.parse(A.toJSON(asm)); t.joints[0].b.inst = 'i999';
@@ -1280,7 +1291,15 @@ section('exact kernel: drawings by hidden-line removal, section and detail views
   delete fl.part.drawing;
 }
 
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-package.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'package (MW.224): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-quote-pack.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'quote package (MW.1788): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-sim-cases.mjs')], { encoding: 'utf8', timeout: 120000 }); ok(r.status === 0, 'load cases (MW.1799): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(REPO, 'tools/partcraft-test/test-sim-cases.mjs')], { encoding: 'utf8', timeout: 120000 }); ok(r.status === 0, 'load cases (MW.1799): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
 { const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-connectors.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'connectors (MW.370): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-sketch-others.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'points of other sketches (MW.1235): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-flush-faces.mjs')], { encoding: 'utf8', timeout: 60000 }); ok(r.status === 0, 'faces that lie on each other (MW.1304): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-draft-parting.mjs')], { encoding: 'utf8', timeout: 120000 }); ok(r.status === 0, 'draft from a parting plane or line (MW.1773): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-loft-through.mjs')], { encoding: 'utf8', timeout: 120000 }); ok(r.status === 0, 'loft straight through (MW.1775): ' + String(r.stdout).trim().split('\n').slice(-4).join(' | ')); }
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gdt.mjs'))).runGdtTests({ ok, section, near });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sketch-tools.mjs'))).runSketchToolTests({ ok, section, near, oc, skip });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sketch.mjs'))).runSketchCurveTests({ ok, section, M, oc });
@@ -1296,11 +1315,15 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-asm.mjs'))).
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-fasten.mjs'))).runOrs4FastenTests({ ok, section, M });   // 0.12 ORS4.16 (lane fasten): fastener stacks, remembered mates, coped corners
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-sheet.mjs'))).runOrs4SheetTests({ ok, section, M });   // 0.12 ORS4.3 (lane sheet): sheet metal on the mesh kernel, flat lengths against hand-worked bend allowances
 await (await import(path.join(REPO, 'tools/partcraft-test/test-sheet-rebend.mjs'))).runSheetRebendTests({ ok, section, M });   // 0.15 MW.896: a new inside radius for the bends of a converted solid
+{ section('sheet projected cut'); const r = (await import('node:child_process')).spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-sheet-projcut.mjs')], { encoding: 'utf8', timeout: 90000 }); ok(r.status === 0, 'sheet projected cut (test-sheet-projcut.mjs) ' + (r.stdout || '').trim().split('\n').slice(-4).join(' | ')); }   // 0.16 MW.1801
+{ section('sheet projected cut'); const r = (await import('node:child_process')).spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', path.join(REPO, 'tools/partcraft-test/test-sheet-projcut.mjs')], { encoding: 'utf8', timeout: 90000 }); ok(r.status === 0, 'sheet projected cut (test-sheet-projcut.mjs) ' + (r.stdout || '').trim().split('\n').slice(-4).join(' | ')); }   // 0.16 MW.1801
 await (await import(path.join(REPO, 'tools/partcraft-test/test-mw178.mjs'))).runMw178Tests({ ok, section, M });   // 0.14 MW.178: hatch per part, uncut parts, drawing colors
 await (await import(path.join(REPO, 'tools/partcraft-test/test-nest.mjs'))).runNestTests({ ok, section, oc, skip });   // 0.6 LC.17 (session lc-make)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-offcuts.mjs'))).runOffcutTests({ ok, section });   // 0.7 SU.755 (offcut stock)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stackup.mjs'))).runStackupTests({ ok, section });   // 0.6 LC.18 (session lc-make)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-stackdir.mjs'))).runStackDirTests({ ok, section });   // 0.8 STACK-DIR (session part_PART_2)
+await (await import(path.join(REPO, 'tools/partcraft-test/test-stack-turn.mjs'))).runStackTurnTests({ ok, section });   // 0.16 MW.1798
+{ const r = (await import('node:child_process')).spawnSync(process.execPath, [...process.execArgv, path.join(REPO, 'tools/partcraft-test/test-stack-follow.mjs')], { encoding: 'utf8' }); section('MW.1128: stack-up links that follow a drawing dimension'); ok(r.status === 0, 'test-stack-follow.mjs: ' + String(r.stdout || r.stderr).trim().split('\n').pop()); }
 await (await import(path.join(REPO, 'tools/partcraft-test/test-motion.mjs'))).runMotionTests({ ok, section, M });
 await (await import(path.join(REPO, 'tools/partcraft-test/contact-sets-test.mjs'))).runContactSetTests({ ok, section, M });   // 0.14 MW.448: contact sets   // 0.8 EG.7 (session part_PART_2)
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-addonfeat.mjs'))).runAddonFeatureTests({ ok, section, M });   // 0.12 ORS4.18 (lane addonfeat)
@@ -1326,6 +1349,7 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-param-uses.mjs'))
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-parallel.mjs'))).runSelectParallelTests({ ok, section, M });   // 0.14 MW.120
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-rules.mjs'))).runSelectRulesTests({ ok, section, M });   // 0.14 MW.309
 await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-width.mjs'))).runFilletWidthTests({ ok, section, M, oc });   // 0.14 MW.136
+await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-section.mjs'))).runFilletSectionTests({ ok, section, M });   // MW.1395
 await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-full-round.mjs'))).runFilletFullRoundTests({ ok, section, M });   // 0.15 MW.891
 await (await import(path.join(REPO, 'tools/partcraft-test/test-shell-walls.mjs'))).runShellWallsTests({ ok, section, M });   // 0.15 MW.894
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ifc-export.mjs'))).runIfcExportTests({ ok, section, skip, keep: KEEP });   // 0.5 WL.32
@@ -1335,6 +1359,13 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-python.mjs'))).ru
 await (await import(path.join(REPO, 'tools/partcraft-test/test-holetable.mjs'))).runHoleTableTests({ ok, section, oc, skip });   // 0.4 P23
 await (await import(path.join(REPO, 'tools/partcraft-test/test-adaptive.mjs'))).runAdaptiveTests({ ok, section, oc });   // 0.4 P24
 await (await import(path.join(REPO, 'tools/partcraft-test/test-bodies.mjs'))).runBodiesTests({ ok, section, oc, skip, M });
+await (await import(path.join(REPO, 'tools/partcraft-test/test-combine-opts.mjs'))).runCombineOptsTests({ ok, section, oc });   // MW.1779
+await (await import(path.join(REPO, 'tools/partcraft-test/test-krn-bodies.mjs'))).runKrnBodiesTests({ ok, section, skip });   // MW.1779
+{ // MW.1779: the Combine preview math is its own stand-alone test
+  section('Combine preview (tools/partcraft-test/test-combine-preview.mjs)');
+  const r = spawnSync(process.execPath, [path.join(REPO, 'tools/partcraft-test/test-combine-preview.mjs')], { encoding: 'utf8' });
+  ok(r.status === 0, 'combine preview: ' + (r.stdout || '').trim().split('\n').pop() + (r.status ? '\n' + r.stdout.split('\n').filter((l) => /FAIL/.test(l)).join('\n') : ''));
+}
 await (await import(path.join(REPO, 'tools/partcraft-test/test-meshfaces.mjs'))).runMeshFacesTests({ ok, section, near, oc, M, skip });   // 0.4 K.2b
 await (await import(path.join(REPO, 'tools/partcraft-test/test-mesh-import.mjs'))).runMeshImportTests({ ok, section, M });   // 0.7 D7.49 (session part-08)
 { // 0.7 D7.26 (session part-08): STEP without the exact kernel — cc-step's own test (fixtures, faceted round trip, truncation fuzz, copies)
@@ -1344,6 +1375,9 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-mesh-import.mjs')
   ok(r.status === 0, 'cc-step: ' + last + (r.status ? '\n' + r.stdout.split('\n').filter((l) => /FAIL|unexpected/.test(l)).join('\n') : ''));
 }
 await (await import(path.join(REPO, 'tools/partcraft-test/test-form.mjs'))).runFormTests({ ok, section, oc, skip });
+await (await import(path.join(REPO, 'tools/partcraft-test/test-form-thicken.mjs'))).runFormThickenTests({ ok, section });   // MW.1688
+await (await import(path.join(REPO, 'tools/partcraft-test/test-form-fill.mjs'))).runFormFillTests({ ok, section });   // MW.1689
+await (await import(path.join(REPO, 'tools/partcraft-test/test-form-inway.mjs'))).runFormInwayTests({ ok, section });   // MW.1730
 await (await import(path.join(REPO, 'tools/partcraft-test/test-gordon.mjs'))).runGordonTests({ ok, section, oc });
 await (await import(path.join(REPO, 'tools/partcraft-test/test-cam.mjs'))).runCamTests({ ok, section, near, oc, skip, keep: KEEP });
 { // 0.8 SU.1035 4b (fab-08's files, mounted by part_PART_3): nested sheets to G-code — its own stand-alone test
@@ -1390,7 +1424,9 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mj
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawUnitTests({ ok, section, M });   // 0.14 MW.256: drawings and Measure in inches
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawRingTests({ ok, section, M });   // 0.14 MW.165: bolt circles
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawOrdinateTests({ ok, section, M });   // 0.14 MW.188: ordinate dimensions
+await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-dims.mjs'))).runDrawPickTests({ ok, section, M });   // 0.16 MW.1579: edges over each other
 await (await import(path.join(REPO, 'tools/partcraft-test/test-ors4-draw-notes.mjs'))).runDrawNoteTests({ ok, section, M });   // 0.12 ORS4.13 / ORS4.14: sheet notes, tables, hatch, symbols; the assembly drawing
+await (await import(path.join(REPO, 'tools/partcraft-test/test-drawing-ends.mjs'))).runDrawingEndsTests({ ok, section, M });   // 0.16 MW.1725: how dimension lines and leaders end
 { // 0.8 EG.26 (part_PART_3): cc-hull fairness — its own stand-alone test
   section('Hull lines fairness (tools/hull/test.mjs)');
   const r = spawnSync(process.execPath, [path.join(REPO, 'tools/hull/test.mjs')], { encoding: 'utf8' });
@@ -1495,6 +1531,13 @@ const runFile = (rel, why) => {
 };
 if (process.argv.includes('--physics')) for (const f of ['tools/live-test/run.mjs', 'tools/breakit-test/part.mjs', 'tools/nl-test/ops.mjs']) runFile(f, 'physics (EG.29, EG.31, SU.891 / SG.7+ ops)');
 if (process.argv.includes('--browser-round3')) for (const f of ['browser-nl-mount', 'browser-asm-contact', 'browser-shell', 'browser-surfaces', 'browser-live', 'browser-breakit']) runFile('tools/partcraft-test/' + f + '.mjs', 'page (round 3)');
+
+// stand-alone files that stop at their first failure: one check each, by exit code
+for (const rel of ['tools/partcraft-test/test-workshop.mjs' /* MW.1776 */, 'tools/partcraft-test/test-project-policy.mjs' /* MW.1080 */]) {
+  section(rel);
+  const b = spawnSync(process.execPath, [path.join(REPO, rel)], { encoding: 'utf8' });
+  if (b.status === 0) pass++; else { fail++; console.log(((b.stdout || '') + (b.stderr || '')).split('\n').slice(-12).join('\n')); }
+}
 
 // the total first, before any cleanup: the release gate reads this line, and a cleanup problem is a note, never the exit code
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}`);

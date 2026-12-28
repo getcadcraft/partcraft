@@ -227,7 +227,7 @@ export async function runScrewThreadTests({ ok, section, oc = null, M = null, sk
     ok(Math.abs(2 * H55 / 3 - 0.640327) < 5e-7 && Math.abs((H55 / 6) / (1 / Math.sin(27.5 * Math.PI / 180) - 1) - 0.137329) < 5e-7, 'Whitworth depth 0.640327 P and radius 0.137329 P follow from the 55° triangle truncated by H/6');
     const k = { unc: 1.082532, unf: 1.082532, bsw: 1.280654, acme: 1 };
     let rows = 0, bad = [];
-    for (const form of TH.INCH_FORMS.filter((f) => f !== 'g' && !TH.TAPER_FORMS.includes(f))) {   // the pipe sizes are listed in mm: their own sections
+    for (const form of TH.INCH_FORMS.filter((f) => f !== 'g' && f !== 'rp' && !TH.TAPER_FORMS.includes(f))) {   // the pipe sizes are listed in mm: their own sections
       let last = 0;
       for (const [size, inch, tpi] of TH.INCH_THREADS[form].rows) {
         rows++;
@@ -356,6 +356,31 @@ export async function runScrewThreadTests({ ok, section, oc = null, M = null, sk
       let newer = ''; try { old.readPart(txt); } catch (e) { newer = e.message; }
       ok(/newer/.test(newer), 'the released reader, which knows inch threads, refuses the G one as newer: "' + newer + '"');
     }
+  }
+
+  section('threads: Rp, the parallel inside pipe thread of ISO 7-1 (MW.1754)');
+  {
+    const names = Object.keys(TH.THREAD_TABLES.rp);
+    ok(names.length === 15 && names[0] === 'Rp 1/16' && names[14] === 'Rp 6' && TH.INCH_FORMS.includes('rp') && !TH.TAPER_FORMS.includes('rp') && TH.THREAD_FORMS.includes('rp') && /ISO 7-1/.test(TH.THREAD_SOURCES.rp), '15 sizes Rp 1/16 to Rp 6, parallel, the source named');
+    // printed values of ISO 7-1 (major, minor, threads per inch)
+    const printed = { '1/16': [7.723, 6.561, 28], '1/8': [9.728, 8.566, 28], '1/4': [13.157, 11.445, 19], '3/8': [16.662, 14.950, 19], '1/2': [20.955, 18.631, 14], '3/4': [26.441, 24.117, 14], '1': [33.249, 30.291, 11], '1 1/4': [41.910, 38.952, 11], '1 1/2': [47.803, 44.845, 11], '2': [59.614, 56.656, 11], '2 1/2': [75.184, 72.226, 11], '3': [87.884, 84.926, 11], '4': [113.030, 110.072, 11], '5': [138.430, 135.472, 11], '6': [163.830, 160.872, 11] };
+    const bad = Object.entries(printed).filter(([k, [d, d1, tpi]]) => { const g = TH.threadDims('rp', `Rp ${k}`, false); return !(g && near(g.d, d, 1e-9) && Math.abs(g.d1 - d1) < 0.0006 && near(g.p, 25.4 / tpi, 1e-12)); }).map(([k]) => k);
+    ok(!bad.length, 'every size: major, minor and threads per inch as printed ' + bad.join(', '));
+    ok(TH.resolveSize({ form: 'rp', size: 'auto' }, 19, false).size === 'Rp 1/2' && /choose R or G/.test(TH.resolveSize({ form: 'rp', size: 'auto' }, 21, true).error), 'fit to a Ø19 bore: Rp 1/2; a shaft is refused in words');
+    ok(TH.threadCallout('rp', 'Rp 1/2', { external: false, length: 14 }) === 'Rp 1/2, thread 14 deep' && TH.coneProblem('rp', -1 / 32, false)?.[0] === 'thread.err.cone_rp', 'callout without a class; a cone is refused');
+    const DF = await import(DEV + 'design-features.js'), CH = await import(DEV + 'cam-holes.js');
+    ok(DF.holeThread('Rp 1/2')[2] === 18.631 && DF.holeForm('Rp 1/2') === 'rp' && CH.tapDrills().some((x) => x.name === 'Rp 1/2' && x.drill === 18.631), 'tapped hole and the drill list: bored at 18.631');
+    const part = P.newPart('Plate'); const b = F.blockSketch(40, 30);
+    const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: b.sk });
+    const e1 = P.addFeature(part, 'extrude', { sketch: s1.id, depth: 16 });
+    const sk = S.newSketch(); S.addPoint(sk, 20, 15);
+    const s2 = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: sk });
+    const hole = P.addFeature(part, 'hole', { sketch: s2.id, kind: 'tapped', d: 8, size: 'Rp 1/2', threadDepth: null, through: true, csinkD: 12, csinkAngle: 90, modelled: true, clearance: 0 });
+    const r = K.regenerate(part, M), th = r.threads.get(hole.id), j = JSON.parse(P.toJSON(part));
+    ok(r.results.get(hole.id).status === 'ok' && r.stats.bodies === 1 && th.callout === 'Rp 1/2, thread through' && P.fileVersion(part) === 256, `tapped Rp 1/2, modeled: "${th?.callout}", version ${P.fileVersion(part)} ${why(r)}`);
+    ok(P.readPart(JSON.stringify(j)).features.find((f) => f.type === 'hole').size === 'Rp 1/2', 'reads back');
+    const TF = await import(DEV + 'thread-find.js');
+    ok(typeof TF === 'object', 'thread finder loads');
   }
 
   section('threads: taper pipe threads R, Rc and NPT (0.15 MW.761)');
@@ -635,6 +660,94 @@ export async function runScrewThreadTests({ ok, section, oc = null, M = null, sk
       const true0 = Math.PI * (a.dia / 2) ** 2, trueRing = (Math.PI * 25 - true0) * 4.5 - 2 * cornerA * 2 * Math.PI * (a.dia / 2 + 0.2234 * a.radius);
       ok(e2.results.get(ex.th.id).status === 'ok' && rel(e1.stats.volume - e2.stats.volume, trueRing, 0.005), `exact kernel: the groove is cut, ${(e1.stats.volume - e2.stats.volume).toFixed(2)} mm³ of ${trueRing.toFixed(2)} ${why(e2)}`);
       ok(near(er.list[0].depth, 15.5, 1e-9) && /relief groove 4.5 × Ø7.926/.test(er.callout) && nn.includes(ex.th.id + '.relief:0') && nn.includes(ex.th.id + '.rwall:0'), 'exact kernel: the record, the note and the named floor and wall: ' + er.callout + ' ' + er.list[0].depth + ' ' + e2.faces.filter((x) => x.type !== 'plane').map((x) => x.name + ':' + x.type + ':' + (x.r || '')).join(','));
+    }
+  }
+
+  section('threads: chamfered ends (0.16 MW.1455)');
+  {
+    const g = TH.threadDims('iso', 'M10'), depth = (g.d - g.d1) / 2;
+    const d0 = TH.chamferSpec({ form: 'iso', chamfer: { ends: 'far' } }, g, true, 5, 30, 30);
+    ok(d0.far && !d0.start && near(d0.size, depth + 0.15, 1e-12) && d0.angle === 45, `starting values: size ${d0.size.toFixed(4)} (depth + a tenth of the pitch), 45°`);
+    const err = (extra, ext, faceR, full, run, ch = {}) => TH.chamferSpec({ form: 'iso', ...extra, chamfer: { ends: 'far', ...ch } }, g, ext, faceR, full, run).error || '';
+    ok(/stops short/.test(err({}, true, 5, 30, 15)), 'a far chamfer on a thread that stops short is refused: ' + err({}, true, 5, 30, 15));
+    ok(/relief groove/.test(err({ relief: {} }, true, 5, 30, 30)), 'a far chamfer with a relief groove is refused, naming it');
+    ok(TH.chamferSpec({ form: 'iso', relief: {}, chamfer: { ends: 'start' } }, g, true, 5, 30, 30).start === true && TH.chamferSpec({ form: 'iso', chamfer: { ends: 'start' } }, g, true, 5, 30, 15).start === true, 'a start chamfer goes with a groove and with a short thread');
+    ok(/cone or a taper/.test(err({ cone: true }, true, 5, 30, 30)) && /cone or a taper/.test(err({ form: 'npt' }, true, 5, 30, 30)), 'a cone and a taper pipe thread are refused');
+    ok(/angle/.test(err({}, true, 5, 30, 30, { angle: 80 })) && /angle/.test(err({}, true, 5, 30, 30, { angle: 10 })), 'angle outside 15 to 75 is refused');
+    ok(/no more than 3.75/.test(err({}, true, 5, 30, 30, { size: 4 })) && err({}, true, 5, 30, 30, { size: 3.75 }) === '', 'a shaft keeps a quarter of its radius');
+    ok(/radius of the bore/.test(err({}, false, 5, 30, 30, { size: 5.5 })) && /above zero/.test(err({}, false, 5, 30, 30, { size: 0 })), 'a bore: up to its radius, above zero');
+    ok(/does not fit/.test(err({}, true, 5, 3, 3, { size: 2, angle: 15 })) && /does not fit/.test(TH.chamferSpec({ form: 'iso', chamfer: { ends: 'both', size: 2 } }, g, true, 5, 3, 3).error || ''), 'a chamfer (or both) longer than the thread is refused');
+
+    // the reader and the file
+    const th = (x) => { const { part, th: f } = boss({ form: 'iso', size: 'auto', length: null, modelled: false, ...x }, 10); return { part, f }; };
+    const w = th({ chamfer: { ends: 'both', size: 2 } });
+    const txt = P.toJSON(w.part), back = P.readPart(txt).features.find((f) => f.type === 'thread');
+    ok(back.chamfer.ends === 'both' && back.chamfer.size === 2 && !('angle' in back.chamfer) && JSON.parse(txt).version === 193 && P.fileVersion(w.part) === 193, 'the chamfer saves with only what was typed and reads back, version ' + JSON.parse(txt).version);
+    ok(!('chamfer' in JSON.parse(P.toJSON(th({}).part)).features.find((f) => f.type === 'thread')) && P.fileVersion(th({}).part) === 3 && !('chamfer' in P.readPart(P.toJSON(th({}).part)).features.find((f) => f.type === 'thread')), 'a thread without a chamfer: no key, the old version');
+    ok(TH.usesThreadChamfer(w.part) && !TH.usesThreadChamfer(th({}).part) && P.fileVersion(w.part) >= 193, 'usesThreadChamfer makes the file need the newer PartCraft');
+    const refuse = (mut) => { const j = JSON.parse(txt); mut(j.features.find((f) => f.type === 'thread')); try { P.readPart(JSON.stringify(j)); return ''; } catch (e) { return e.message; } };
+    const bad = [5, [1], null, {}, { ends: 'middle' }, { ends: 'far', size: 0 }, { ends: 'far', size: 'x' }, { ends: 'far', angle: 90 }, { ends: 'far', depth: 1 }].map((c) => refuse((f) => { f.chamfer = c; }));
+    ok(bad.every((m) => /end chamfer is bad/.test(m)), 'tampered chamfers are refused');
+
+    // a free-standing Ø10 × 30 shaft, and a 20 plate with a Ø10 hole
+    const shaft = (x) => {
+      const p = P.newPart('Shaft'); const k = S.newSketch(); S.addCircle(k, [0, 0], 5);
+      const s1 = P.addFeature(p, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: k });
+      P.addFeature(p, 'extrude', { sketch: s1.id, depth: 30 });
+      const r = K.regenerate(p, M), cyl = r.faces.find((f) => f.type === 'cylinder');
+      const t = P.addFeature(p, 'thread', { faces: [{ name: cyl.name, at: cyl.at }], form: 'iso', size: 'M10', length: null, flip: false, modelled: true, clearance: 0.1, hand: 'right', ...x });
+      const out = K.regenerate(p, M); return { p, t, out, plain: r.stats.volume };
+    };
+    /** The largest radius of the mesh's points at height y (the shaft runs along y). */
+    const tipR = (out, y) => { const q = out.mesh.positions; let m = 0; for (let i = 0; i < q.length; i += 3) if (Math.abs(q[i + 1] - y) < 1e-4) m = Math.max(m, Math.hypot(q[i], q[i + 2])); return m; };
+    const none = shaft({}), far = shaft({ chamfer: { ends: 'far' } }), start = shaft({ chamfer: { ends: 'start' } }), both = shaft({ chamfer: { ends: 'both' } });
+    ok([far, start, both].every((x) => x.out.results.get(x.t.id).status === 'ok' && x.out.stats.bodies === 1 && x.out.stats.genus === 0), 'far, start and both each build one closed body ' + [far, start, both].map((x) => why(x.out)).join(' '));
+    const rec = none.out.threads.get(none.t.id).list[0], startY = rec.o[1], farY = startY + rec.d[1] * 30, tip = 5 - depth - 0.15;
+    ok(near(tipR(far.out, farY), tip, 2e-3) && tipR(far.out, startY) > tip + 0.3 && near(tipR(start.out, startY), tip, 2e-3) && tipR(start.out, farY) > tip + 0.3 && near(tipR(both.out, startY), tip, 2e-3) && near(tipR(both.out, farY), tip, 2e-3), `the chamfered tip is ${(2 * tip).toFixed(3)} across at the chosen end only: far ${(2 * tipR(far.out, farY)).toFixed(3)}, its start ${(2 * tipR(far.out, startY)).toFixed(3)}`);
+    ok(both.out.stats.volume < far.out.stats.volume && both.out.stats.volume < start.out.stats.volume && far.out.stats.volume < none.out.stats.volume && start.out.stats.volume < none.out.stats.volume, 'the volume falls each time');
+    // the far chamfer leaves the start as it was: the volume below a plane 5 mm from the start
+    const below = (x) => { const m = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: Float32Array.from(x.out.mesh.positions), triVerts: Uint32Array.from(x.out.mesh.indices) })); const n = [0, rec.d[1] > 0 ? -1 : 1, 0], cut = m.trimByPlane(n, rec.d[1] > 0 ? -(startY + 5) : startY - 5); const v = cut.volume(); cut.delete(); m.delete(); return v; };
+    ok(near(below(far), below(none), 0.02) && below(start) < below(none) - 2, `below 5 mm from the start: far ${below(far).toFixed(3)} = none ${below(none).toFixed(3)}; start ${below(start).toFixed(3)}`);
+    // cosmetic: cut all the same; the removed volume is the cone's
+    const plainC = shaft({ modelled: false, chamfer: { ends: 'far', size: 2, angle: 30 } });
+    const L = 2 / Math.tan(30 * Math.PI / 180), ringV = Math.PI * 25 * L - Math.PI * L * (25 + 15 + 9) / 3;
+    ok(plainC.out.results.get(plainC.t.id).status === 'ok' && rel(plainC.plain - plainC.out.stats.volume, ringV, 0.02) && near(tipR(plainC.out, farY), 3, 2e-3), `not modeled, size 2 at 30°: ${L.toFixed(2)} long, ${(plainC.plain - plainC.out.stats.volume).toFixed(1)} mm³ of ${ringV.toFixed(1)} cut`);
+    const names = both.out.faces.map((f) => f.name + ':' + f.type);
+    ok(names.includes(both.t.id + '.tcham:0:cone') && names.includes(both.t.id + '.tchamfar:0:cone'), 'two named cone faces: ' + names.join(', '));
+    const short = shaft({ length: 15, chamfer: { ends: 'far' } }), groove = shaft({ relief: {}, chamfer: { ends: 'far' } });
+    ok(/stops short/.test(short.out.results.get(short.t.id).message || '') && /relief groove/.test(groove.out.results.get(groove.t.id).message || ''), 'short and grooved: refused in words on the part');
+    const lh = shaft({ hand: 'left', starts: 2, chamfer: { ends: 'both' } });
+    ok(lh.out.results.get(lh.t.id).status === 'ok' && lh.out.stats.genus === 0 && lh.out.stats.bodies === 1, 'left hand, two starts: the same rings ' + why(lh.out));
+    // the boss's thread meets the block at its far end: the start there is buried once flipped
+    const flipped = boss({ form: 'iso', size: 'auto', length: null, modelled: false, flip: true, chamfer: { ends: 'start' } }, 10);
+    const fr = K.regenerate(flipped.part, M);
+    ok(/against material/.test(fr.results.get(flipped.th.id).message || ''), 'a buried start is refused: ' + fr.results.get(flipped.th.id).message);
+
+    const plate = (x) => {
+      const p = P.newPart('Plate'); const b = F.blockSketch(30, 30);
+      const s1 = P.addFeature(p, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: b.sk });
+      const e1 = P.addFeature(p, 'extrude', { sketch: s1.id, depth: 20 });
+      const k = S.newSketch(); S.addCircle(k, [15, 15], 5);
+      const s2 = P.addFeature(p, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: k });
+      P.addFeature(p, 'extrude', { sketch: s2.id, op: 'cut', end: 'through', depth: 20 });
+      const r = K.regenerate(p, M), cyl = r.faces.find((f) => f.type === 'cylinder');
+      const t = P.addFeature(p, 'thread', { faces: [{ name: cyl.name, at: cyl.at }], form: 'iso', size: 'M10', length: null, flip: false, modelled: true, clearance: 0.1, hand: 'right', ...x });
+      return { p, t, out: K.regenerate(p, M), cyl };
+    };
+    const nut = plate({ chamfer: { ends: 'both' } });
+    const mouth = (out, y) => { const q = out.mesh.positions; let m = 0; for (let i = 0; i < q.length; i += 3) { const r = Math.hypot(q[i] - nut.cyl.axis.o[0], q[i + 2] - nut.cyl.axis.o[2]); if (Math.abs(q[i + 1] - y) < 1e-4 && r < 9) m = Math.max(m, r); } return m; };
+    ok(nut.out.results.get(nut.t.id).status === 'ok' && near(mouth(nut.out, 0), 5 + depth + 0.15, 2e-3) && near(mouth(nut.out, 20), 5 + depth + 0.15, 2e-3), `both mouths of the bore open to Ø${(2 * mouth(nut.out, 0)).toFixed(3)} and Ø${(2 * mouth(nut.out, 20)).toFixed(3)} ${why(nut.out)}`);
+
+    if (oc) {
+      const B = await import(DEV + 'brep.js');
+      for (const [make, ends, what] of [[shaft, 'far', 'shaft, far end'], [plate, 'both', 'bore, both']]) {
+        const x = make({ modelled: false, chamfer: { ends } }), y = make({ modelled: false });
+        const bx = B.regenerateBrep(x.p, oc), c = B.regenerateBrep(y.p, oc).faces.find((f) => f.type === 'cylinder');
+        x.t.faces = y.t.faces = [{ name: c.name, at: c.at }];
+        const e1 = B.regenerateBrep(y.p, oc), e2 = B.regenerateBrep(x.p, oc), m = K.regenerate(x.p, M);
+        const cones = e2.faces.filter((f) => f.type === 'cone').map((f) => f.name);
+        ok(e2.results.get(x.t.id).status === 'ok' && cones.length === (ends === 'both' ? 2 : 1) && cones.every((n) => /\.tcham(far)?:0$/.test(n)) && rel(e1.stats.volume - e2.stats.volume, y.out.stats.volume && K.regenerate(y.p, M).stats.volume - m.stats.volume, 0.02), `exact kernel, ${what}: true cones ${cones.join(' ')}, ${(e1.stats.volume - e2.stats.volume).toFixed(2)} mm³ cut ${why(e2)}`);
+      }
     }
   }
 

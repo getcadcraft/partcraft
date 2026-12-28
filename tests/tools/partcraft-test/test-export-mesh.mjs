@@ -146,7 +146,7 @@ ok(M.partScene({ name: 'x\nv 1 1 1' }, mesh).objects[0].color === F.resolveAppea
   ok(count(own, /<object /g) === 2 && count(own, /<base /g) === 1, 'a copy with its own color is an object of its own');
   // the Colors choice before a 3MF (print-colors-choice.js), asking nothing
   const C = await import('../../public_html/assets/apps/partcraft/dev/print-colors-choice.js');
-  const stub = () => ({ append() {}, replaceChildren() {} }), store = {};
+  const stub = () => ({ append() {}, replaceChildren() {}, children: [], setAttribute() {}, dataset: {}, style: {}, addEventListener() {} }), store = {};
   globalThis.localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
   const o3 = ['#ff0000', '#fe0505', '#0000ff'].map((color, i) => ({ name: 'o' + i, color, positions: sq.positions, indices: sq.indices }));
   const pick = async (mode, objects = o3, mesh = sq) => { store['pc.print3mf.colors'] = JSON.stringify(mode); return C.partColors3mf({ el: stub, t: (k) => k, mesh, objects, name: 'P', quiet: true }); };
@@ -314,6 +314,62 @@ ok(M.partScene({ name: 'x\nv 1 1 1' }, mesh).objects[0].color === F.resolveAppea
   const aw = M.writeMesh('scad', as, 'Asm'), awt = text(aw.data), ar = measure(await readScad(aw.data, { manifold: MF }));
   ok((awt.match(/^module /gm) || []).length === 1 && (awt.match(/multmatrix/g) || []).length === 3 && aw.calls === 3 && Math.abs(ar.max[0] - 70) < 1e-4 && Math.abs(ar.min[0]) < 1e-4, 'scad assembly: one module for the part, one call per placed copy (0 to 70 mm)', JSON.stringify(ar));
   let msg = ''; try { M.writeMesh('scad', { name: 'x', objects: [] }); } catch (e) { msg = e.message; } ok(/nothing to write/.test(msg), 'scad: no objects: refused');
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1714: the unit of mesh files, glTF text, one closed body each
+{
+  const X = await import(DEV + '/export.js'), MI = await import(DEV + '/meshimport.js'), AD = await import(DEV + '/asm-drawing.js'), MF = await import(DEV + '/mesh-flags.js');
+  const cube = boxMesh(100, 100, 100), sc = M.partScene({ name: 'Cube' }, cube, 'Cube');
+  const span = (P) => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); } return hi - lo; };
+  const near = (a, b) => Math.abs(a - b) < 1e-4 * Math.max(1, b);
+  const unz = (z) => readZip(z)['3D/3dmodel.model'];
+  const verts = (xml) => [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].flatMap((q) => [+q[1], +q[2], +q[3]]);
+  const vrmlSpan = (t) => span(t.match(/point \[([^\]]*)\]/)[1].split(/[\s,]+/).filter(Boolean).map(Number));
+  for (const [unit, size, word, xml] of [['mm', 100, 'millimeters', 'millimeter'], ['m', 0.1, 'meters', 'meter'], ['in', 100 / 25.4, 'inches', 'inch']]) {
+    const stl = X.stlBinary(cube, 'Cube', { unit }), read = MI.readStl(stl), head = text(stl.subarray(0, 80));
+    ok(near(span(read.positions), size), 'mw1714 STL ' + unit + ': extents ' + span(read.positions));
+    ok(unit === 'mm' ? read.unit === null && !head.includes('unit=') : read.unit === unit && head.startsWith('PartCraft binary STL unit=' + unit + ' '), 'mw1714 STL ' + unit + ': header names the unit (not for millimeters, which stay as they were)');
+    const t3 = unz(X.threeMf(cube, 'Cube', { unit }));
+    ok(t3.includes('<model unit="' + xml + '"') && near(span(verts(t3)), size), 'mw1714 3MF ' + unit);
+    const obj = text(M.writeMesh('obj', sc, 'Cube', { unit }).data), o = MI.readObj(obj);
+    ok(obj.split('\n')[1].startsWith('# ' + word + ', ') && near(span(o.positions), size) && o.unit === unit, 'mw1714 OBJ ' + unit + ': numbers, comment, read back');
+    const amf = text(M.writeMesh('amf', sc, 'Cube', { unit }).data), wrl = text(M.writeMesh('wrl', sc, 'Cube', { unit }).data);
+    ok(amf.includes('unit="' + xml + '"') && near(span([...amf.matchAll(/<x>([^<]+)<\/x>/g)].flatMap((q) => [+q[1], 0, 0])), size) && near(vrmlSpan(wrl), size), 'mw1714 AMF and VRML ' + unit);
+    const a3 = unz(AD.assembly3mf('A', new Map([['a', { name: 'A', mesh: cube }]]), [{ pid: 'a', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 200, 0, 0, 1] }], null, null, unit));
+    ok(a3.includes('<model unit="' + xml + '"') && near(span(verts(a3)), size) && near(+a3.match(/transform="([^"]+)"/)[1].split(' ')[9], size * 2), 'mw1714 assembly 3MF ' + unit + ': vertices and placement');
+  }
+  const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+  ok(same(X.stlBinary(cube, 'Cube'), X.stlBinary(cube, 'Cube', { unit: 'mm' })) && same(X.threeMf(cube, 'Cube'), X.threeMf(cube, 'Cube', { unit: 'mm' })) && same(M.writeMesh('glb', sc, 'Cube').data, M.writeMesh('glb', sc, 'Cube', { gltfUnit: 'm' }).data), 'mw1714 the default is what was written before');
+  // glTF: meters unless millimeters is asked for, whatever the other unit is
+  const gm = readGlb(M.writeMesh('glb', sc, 'Cube', { unit: 'in' }).data), gmm = readGlb(M.writeMesh('glb', sc, 'Cube', { gltfUnit: 'mm' }).data);
+  ok(near(span(gm.read(0)), 0.1) && !gm.J.asset.extras, 'mw1714 GLB default: meters, no note');
+  ok(near(span(gmm.read(0)), 100) && gmm.J.asset.extras.unit === 'millimeter' && /read them as meters/.test(gmm.J.asset.extras.note), 'mw1714 GLB millimeters: numbers and note in asset.extras');
+  const gt = M.writeMesh('gltf', sc, 'Cube'), J = JSON.parse(text(gt.data));
+  ok(gt.ext === 'gltf' && J.asset.version === '2.0' && J.buffers[0].uri.startsWith('data:application/octet-stream;base64,') && !/"uri":"(?!data:)/.test(text(gt.data)), 'mw1714 .gltf: valid JSON, no outside file');
+  const glb = readGlb(M.writeMesh('glb', sc, 'Cube').data), bin = Buffer.from(J.buffers[0].uri.split(',')[1], 'base64');
+  ok(JSON.stringify({ ...J, buffers: [{ byteLength: J.buffers[0].byteLength }] }) === JSON.stringify(glb.J) && bin.length === J.buffers[0].byteLength, 'mw1714 .gltf is the .glb\'s content');
+  // two bodies: a closed mesh each
+  const b = boxMesh(10, 10, 10);
+  const two = { positions: Float32Array.from([...b.positions, ...b.positions.map((v, i) => v + (i % 3 === 0 ? 20 : 0))]), indices: Uint32Array.from([...b.indices, ...b.indices.map((v) => v + 8)]), triFace: Int32Array.from([...Array(12).fill(0), ...Array(12).fill(1)]) };
+  const regen = { faceBody: ['f1', 'f2'] }, part = { name: 'Two', features: [] };
+  const welded = (P, I) => { const ids = new Map(), at = []; for (let i = 0; i < P.length; i += 3) { const k = [P[i], P[i + 1], P[i + 2]].map((v) => Math.round(v * 1e5)).join(); if (!ids.has(k)) ids.set(k, ids.size); at.push(ids.get(k)); } return closed(Array.from(I, (v) => at[v])); };
+  const tm = unz(X.threeMf(two, 'Two', { objects: M.threeMfBodies(part, regen, two, 'Two') }));
+  const objs3 = tm.split('<object ').slice(1).map((q) => welded(verts(q), [...q.matchAll(/v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].flatMap((r) => [+r[1], +r[2], +r[3]])));
+  ok(objs3.length === 2 && objs3.every(Boolean), 'mw1714 3MF: two closed objects');
+  const os = M.splitScene(part, regen, two, 'Two'), ot = MI.readObj(M.writeMesh('obj', os, 'Two').data);
+  ok(os.objects.length === 2 && ot.objects === 2 && os.objects.every((o) => welded(o.mesh.positions, o.mesh.indices)), 'mw1714 OBJ: two closed groups');
+  const g2 = readGlb(M.writeMesh('glb', os, 'Two').data);
+  ok(g2.J.meshes.length === 2 && g2.J.meshes.every((m) => { const p = m.primitives[0]; return welded(g2.read(p.attributes.POSITION), g2.read(p.indices)); }), 'mw1714 GLB: two closed meshes');
+  const stl2 = MI.readStl(X.stlBinary(two, 'Two'));
+  ok(stl2.indices.length / 3 === 24 && welded(stl2.positions, stl2.indices), 'mw1714 STL: two closed shells in one file');
+  ok(M.splitScene(part, { faceBody: ['f1', 'f1'] }, two, 'Two').objects.length === 1, 'mw1714 one body: one object, as before');
+  // a STEP file's colors dividing a surface: the body stays one closed object, the colors are per triangle
+  const painted = { ...two, styles: [{ colour: '#ff0000' }, { colour: '#0000ff' }], triStyle: Int32Array.from({ length: 24 }, (_, t) => t % 2) };
+  const ps = M.splitScene(part, regen, painted, 'Two'), pg = readGlb(M.writeMesh('glb', ps, 'Two').data), po = M.writeMesh('obj', ps, 'Two');
+  ok(ps.objects.length === 2 && pg.J.meshes.length === 2 && pg.J.meshes.every((m) => m.primitives.length === 2 && welded(m.primitives.flatMap((p) => Array.from(pg.read(p.attributes.POSITION))), (() => { let n = 0; return m.primitives.flatMap((p) => { const I = Array.from(pg.read(p.indices), (v) => v + n); n += pg.read(p.attributes.POSITION).length / 3; return I; }); })())) && /usemtl color_ff0000/.test(readZip(po.data)['Two.obj']), 'mw1714 two-color bodies: closed, colors kept');
+  // the command line's choices
+  const bad = (a, ext) => { try { MF.meshFlags(a, ext); return false; } catch (e) { return e.usage; } };
+  ok(MF.meshFlags({ unit: 'm', up: 'y' }, 'gltf').unit === 'm' && MF.meshFlags({ facets: 'fine' }, 'stl').tol === 0.01 && MF.meshFlags({ facets: '0.3' }, 'obj').tol === 0.3 && bad({ unit: 'ft' }, 'stl') && bad({ unit: 'in' }, 'glb') && bad({ up: 'y' }, '3mf') && bad({ up: 'z' }, 'gltf') && bad({ facets: 'x' }, 'stl') && bad({ unit: 'm' }, 'step'), 'mw1714 --unit, --up, --facets: taken and refused');
 }
 
 console.log(`test-export-mesh: ${pass} passed, ${fail} failed`);

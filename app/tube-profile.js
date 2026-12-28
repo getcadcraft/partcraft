@@ -14,10 +14,14 @@
  *   corner (the radius of a square outside's corners)
  *   sides (0.16 MW.1026: 3 to 64, a polygon outside; 6 when absent)     boreSides (a polygon inside chosen by name; absent = the
  *   outside's count when that is a polygon, else 6)
+ *   0.17 MW.1184: outer 'ellipse'|'slot' (two sizes of its own: length and width, length >= width; inner 'same' or 'none' only). A slot's
+ *   ends are half rounds of half the width. The inside of a hollow ellipse is the outline pushed inward by `wall` (not a smaller ellipse).
  *   roundEnds (true: a round tube cut by angle ends in two half rounds of half the wall, outside the kept angle)
  */
-export const TUBE_OUTERS = ['round', 'square', 'hex', 'oct', 'poly'];
-export const TUBE_INNERS = ['same', ...TUBE_OUTERS, 'none'];
+export const TUBE_OUTERS = ['round', 'square', 'hex', 'oct', 'poly', 'ellipse', 'slot'];
+export const TUBE_INNERS = ['same', 'round', 'square', 'hex', 'oct', 'poly', 'none'];
+/** 0.17 MW.1184: the outsides sized by a length and a width. */
+export const TUBE_OVALS = ['ellipse', 'slot'];
 /** The least wall (mm) a new size may leave. */
 export const TUBE_LEAST_WALL = 0.4;
 
@@ -30,6 +34,7 @@ const TAU = 2 * Math.PI;
 
 export const tubeOuter = (f) => f.outer || 'round';
 export const tubeInner = (f) => f.inner || 'same';
+export const tubeOval = (f) => f.kind === 'tube' && TUBE_OVALS.includes(tubeOuter(f));
 /** A tube that the round tube's fields cannot describe. */
 export const tubeProfiled = (f) => f.kind === 'tube' && (tubeOuter(f) !== 'round' || tubeInner(f) !== 'same' || tubeRounded(f));
 /** Round ends need an even round wall (a round outside, the same or a round inside); whether the angle is cut is a separate matter. */
@@ -38,12 +43,13 @@ export const tubeEndsAllowed = (f) => tubeOuter(f) === 'round' && (tubeInner(f) 
 export const tubeRounded = (f) => f.kind === 'tube' && f.roundEnds === true && tubeEndsAllowed(f) && (f.sweep ?? 360) < 360;
 export const tubePolygonal = (f) => f.kind === 'tube' && (tubeOuter(f) === 'poly' || tubeInner(f) === 'poly');
 /** The tubes Exact Solids builds: every whole one, and a polygon or rounded-end one cut by angle. */
-export const tubeExact = (f) => f.kind === 'tube' && ((f.sweep ?? 360) >= 360 || tubePolygonal(f) || tubeRounded(f));
+export const tubeExact = (f) => f.kind === 'tube' && !tubeOval(f) && ((f.sweep ?? 360) >= 360 || tubePolygonal(f) || tubeRounded(f));
 /** The outside's size: the diameter of a round one, across the flats else. */
-export const tubeOuterSize = (f) => (tubeOuter(f) === 'round' ? f.diameter : f.across);
+export const tubeOuterSize = (f) => (tubeOuter(f) === 'round' ? f.diameter : tubeOval(f) ? f.length : f.across);
 
 /** { outer: { kind, size, corner }, inner: the same or null for a solid bar } */
 export function tubeSpecs(f) {
+  if (tubeOval(f)) return ovalSpecs(f);
   const kind = tubeOuter(f), size = tubeOuterSize(f), corner = kind === 'square' ? f.corner || 0 : 0;
   const outer = { kind, size, corner, ...(kind === 'poly' ? { n: f.sides ?? 6 } : {}) };
   const ik = tubeInner(f);
@@ -52,6 +58,47 @@ export function tubeSpecs(f) {
   const inSize = ik === 'same' ? size - 2 * f.wall : f.bore;
   const n = inKind !== 'poly' ? undefined : ik === 'same' ? outer.n : f.boreSides ?? (kind === 'poly' ? outer.n : 6);
   return { outer, inner: { kind: inKind, size: inSize, corner: inKind === 'square' ? Math.max(0, corner - (size - inSize) / 2) : 0, ...(n !== undefined ? { n } : {}) } };
+}
+
+function ovalSpecs(f) {
+  const kind = tubeOuter(f), size = f.length, size2 = f.width, outer = { kind, size, size2, corner: 0 };
+  if (tubeInner(f) === 'none') return { outer, inner: null };
+  // a slot pushed inward is a smaller slot; an ellipse pushed inward keeps its own axes and carries the distance
+  return { outer, inner: kind === 'slot' ? { ...outer, size: size - 2 * f.wall, size2: size2 - 2 * f.wall } : { ...outer, off: f.wall } };
+}
+
+/** The perimeter of an ellipse with half axes a and b (arithmetic-geometric mean: exact to 64 bits in a few steps). */
+export function ellipsePerimeter(a, b) {
+  let x = Math.max(a, b), y = Math.min(a, b), sum = x * x - (x * x - y * y) / 2, k = 1;
+  for (let i = 0; i < 40; i++) {
+    const c = (x - y) / 2;
+    if (c <= 1e-15 * x) break;
+    [x, y] = [(x + y) / 2, Math.sqrt(x * y)];
+    sum -= k * c * c;
+    k *= 2;
+  }
+  return TAU * sum / x;
+}
+
+/** The points of an ellipse pushed inward by `off`: a step by angle on the parametric form, a multiple of four so both axes mirror it. */
+function ellipseRing(s, res) {
+  const n = 4 * Math.ceil(res / 4);
+  return Array.from({ length: n }, (_, i) => {
+    const t = TAU * i / n, c = Math.cos(t), k = Math.sin(t), nx = s.b * c, ny = s.a * k, l = Math.hypot(nx, ny);
+    return [s.a * c - s.off * nx / l, s.b * k - s.off * ny / l];
+  });
+}
+
+/** A slot counter-clockwise: the flat at -v (s0), the end at +u (c0), the flat at +v (s1), the end at -u (c1). Length = width: two half rounds. */
+function slotOutline({ size, size2 }, tag) {
+  const r = size2 / 2, h = Math.max(0, (size - size2) / 2), out = [];
+  const flat = h > 1e-9 * r;
+  const end = (x, from, id) => ({ type: 'arc', c: [x, 0], r, a: [x, r * Math.sin(from)], mid: [x + r * Math.cos(from + Math.PI / 2), 0], b: [x, -r * Math.sin(from)], id });
+  if (flat) out.push({ type: 'line', a: [-h, -r], b: [h, -r], id: `${tag}:s0` });
+  out.push(end(h, -Math.PI / 2, `${tag}:c0`));
+  if (flat) out.push({ type: 'line', a: [h, r], b: [-h, r], id: `${tag}:s1` });
+  out.push(end(-h, Math.PI / 2, `${tag}:c1`));
+  return out;
 }
 
 const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
@@ -65,6 +112,8 @@ const corners = (n, h) => Array.from({ length: n }, (_, k) => at(h / Math.cos(Ma
  */
 export function tubeOutline(spec, tag) {
   const { kind, size, corner } = spec;
+  if (kind === 'ellipse') return [{ type: 'ellipse', c: [0, 0], a: size / 2, b: spec.size2 / 2, off: spec.off || 0, id: tag }];
+  if (kind === 'slot') return slotOutline(spec, tag);
   if (kind === 'round') return [{ type: 'circle', c: [0, 0], r: size / 2, id: tag }];
   const n = count(spec), h = size / 2;
   if (!(corner > 0)) {
@@ -89,7 +138,8 @@ export function tubePoints(segs, res) {
   const pts = [];
   const push = (p) => { const l = pts[pts.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 1e-9) pts.push(p); };
   for (const s of segs) {
-    if (s.type === 'line') { push(s.a); push(s.b); }
+    if (s.type === 'ellipse') ellipseRing(s, res).forEach(push);
+    else if (s.type === 'line') { push(s.a); push(s.b); }
     else if (s.type === 'circle') for (let i = 0; i < res; i++) push([s.c[0] + s.r * Math.cos(TAU * i / res), s.c[1] + s.r * Math.sin(TAU * i / res)]);
     else {
       const a0 = Math.atan2(s.a[1] - s.c[1], s.a[0] - s.c[0]);
@@ -122,6 +172,7 @@ function core(spec) {
 export function tubeWall(f) {
   const { outer, inner } = tubeSpecs(f);
   if (!inner) return Infinity;
+  if (tubeOval(f)) return f.wall;   // the inside is the outline pushed in: the same everywhere
   const O = core(outer), I = core(inner);
   const h = (C, a) => Math.max(...C.pts.map((p) => p[0] * Math.cos(a) + p[1] * Math.sin(a))) + C.r;
   const dirs = [];
@@ -136,6 +187,7 @@ export function tubeArea(segs, a0 = 0, sweep = TAU) {
   const whole = sweep >= TAU - 1e-12;
   let area = 0;
   for (const s of segs) {
+    if (s.type === 'ellipse') { area += Math.PI * s.a * s.b - ellipsePerimeter(s.a, s.b) * s.off + Math.PI * s.off * s.off; continue; }   // never cut by angle
     if (s.type === 'circle') { area += s.r * s.r * (whole ? TAU : sweep) / 2; continue; }
     const t0 = Math.atan2(s.a[1], s.a[0]);
     let t1 = Math.atan2(s.b[1], s.b[0]);
@@ -239,6 +291,7 @@ export function tubeProblem(f) {
   if (!TUBE_OUTERS.includes(tubeOuter(f)) || !TUBE_INNERS.includes(tubeInner(f))) return 'shape.err.kind';
   const size = tubeOuterSize(f);
   if (!(pos(size) && pos(f.height))) return 'shape.err.positive';
+  if (tubeOval(f)) return ovalProblem(f);
   const sidesOk = (n) => Number.isInteger(n) && n >= TUBE_MIN_SIDES && n <= TUBE_MAX_SIDES;
   if (tubeOuter(f) === 'poly' && !sidesOk(f.sides ?? 6)) return 'shape.err.tube_sides';
   if (tubeInner(f) === 'poly' && !sidesOk(tubeSpecs(f).inner.n)) return 'shape.err.tube_sides';
@@ -254,6 +307,22 @@ export function tubeProblem(f) {
     if (gap < Math.PI && m * Math.sin(gap / 2) <= h * (1 + 1e-9)) return 'shape.err.tube_ends';
   }
   return null;
+}
+
+/** The largest even wall an ellipse takes: its smallest radius of curvature (a thicker one crosses itself at the long ends). */
+export const ellipseWallMax = (f) => (f.width / 2) ** 2 / (f.length / 2);
+
+function ovalProblem(f) {
+  const pos = (v) => Number.isFinite(v) && v > 0;
+  if (!(pos(f.length) && pos(f.width))) return 'shape.err.positive';
+  if (f.length < f.width) return 'shape.err.oval_length';
+  if ((f.sweep ?? 360) < 360) return 'shape.err.oval_sweep';
+  if (tubeInner(f) === 'none') return null;
+  if (tubeInner(f) !== 'same') return 'shape.err.oval_inner';
+  if (!pos(f.wall)) return 'shape.err.positive';
+  if (f.wall < TUBE_LEAST_WALL - 1e-9) return 'shape.err.tube_thin';
+  if (tubeOuter(f) === 'slot') return 2 * f.wall < f.width ? null : 'shape.err.tube_inside';
+  return f.wall < ellipseWallMax(f) ? null : 'shape.err.ellipse_wall';
 }
 
 /** An inside size for a newly chosen inner profile: the typed wall's size, made smaller until that wall is left all round. */
@@ -280,7 +349,7 @@ export function tubeSides(f, { O, ex, ey, n }, dir) {
     for (const seg of tubeOutline(spec, tag)) {
       const face = { name: seg.id, seg, outer: tag === 'side', entity: seg.id.split(':')[1] };
       if (seg.type === 'line') { const dx = seg.b[0] - seg.a[0], dy = seg.b[1] - seg.a[1], l = Math.hypot(dx, dy); face.plane = { n: D(sign * dy / l, -sign * dx / l), p: W([(seg.a[0] + seg.b[0]) / 2, (seg.a[1] + seg.b[1]) / 2], dir * f.height / 2) }; }
-      else face.axis = { o: W(seg.c), r: seg.r };
+      else if (seg.type !== 'ellipse') face.axis = { o: W(seg.c), r: seg.r };
       out.push(face);
     }
   }

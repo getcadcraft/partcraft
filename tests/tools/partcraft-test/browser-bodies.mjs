@@ -263,6 +263,7 @@ export async function run(h) {
   ok((await rows()) === 1, 'the toolbar is still one row');
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
   await (await import('./browser-mw183.mjs')).run(h);   // 0.14 MW.183: frame to frame, align by round faces and edges, gap, Space evenly
+  await (await import('./browser-mw1327.mjs')).run(h);   // 0.16 MW.1327: snap marks, the follow preview, dragging a mark
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

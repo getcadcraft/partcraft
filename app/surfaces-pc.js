@@ -27,7 +27,7 @@ import * as CBV from './sketch-comb.js';   // 0.14 MW.535
 import * as THREE from 'three';
 import * as N from './nurbs/index.js';
 import { Session } from './nurbs-ui/session.js';
-import { NurbsDisplay, polePress } from './nurbs-ui/display.js';
+import { NurbsDisplay, polePress, boxPress } from './nurbs-ui/display.js';
 import { mountSurfacesPanel } from './nurbs-ui/panel.js';
 import * as HULL from './hull/fair.js';   // 0.8 EG.26: fairness of hull lines (cc-hull, lib/hull; node tools/hull/sync.mjs partcraft)
 import { surfacesToSolid } from './hull/solid.js';   // 0.8 EG.26 (D7.45, decided 2026-10-29): surfaces to solid, so a hull drawn as surfaces can float
@@ -39,7 +39,7 @@ import { edgeRef, faceRef, findEdge, findFace } from './brep.js';   // MW.259
 import { t } from './i18n.js';
 import { pointXY, splineCurve } from './sketch.js';   // MW.739: sketch points and curves for Path and Join
 import * as SP from './sketch-spline.js';
-import { toWorld } from './vec.js';
+import { toWorld, BASE_PLANES, PLANE_NAMES } from './vec.js';
 import { faceSurface } from './surface-face.js';   // MW.755
 import { followLinks, takeMoves } from './kept-moves.js';   // 0.16 MW.1749: loading it also makes each kept move's distance a parameter target
 import { MOVE_KEY, hasMoveLinks, applyPartParams } from './params-part.js';
@@ -56,7 +56,7 @@ registerStudyReader(KEY, (raw) => JSON.parse(N.doc.toJSON(N.doc.fromJSON(JSON.st
 // solid commands run through the kernel contract (the add-on's surfaces.js): Booleans by the registry's pick(), fillets with corner blends,
 // chamfers and shells by the smlib engine. The panel itself (nurbs-ui) is not changed: it is handed a cc-nurbs namespace whose tools.run and
 // command table ask the add-on first. While the add-on is off these two lines pass straight through to cc-nurbs.
-const xs = () => { try { const X = globalThis.ccExactSolids; return X && X.on && X.surfaces ? X : null; } catch { return null; } };
+const xs = () => { try { const X = globalThis.ccExactSolids; return X && X.on && X.surfaces && localStorage.getItem('cc.solid.engine') !== 'mesh' ? X : null; } catch { return null; } };
 const xsHooks = { status: (text) => { setTimeout(() => S.host?.status(text, true), 0); }, picks: () => (S.session ? S.session.picks : []) };
 const NK = { ...N, tools: { ...N.tools,
   get COMMANDS() { const X = xs(); return X ? X.surfaces.commands(N) : N.tools.COMMANDS; },
@@ -138,7 +138,7 @@ const poleProject = (p) => onScreen(S.host, p);
 function draw(doc = null) {
   if (!S.display || !S.host) return;
   const picks = S.session.cmd ? S.session.picks : [];
-  S.display.draw(doc || S.session.doc, { ...S.view, ...CBV.cleanView(S.host.part?.combView), poles: S.session.cmd ? null : S.session.poles, picks, tol: 0.02, marks: S.session.marks(), sides: S.session.sides() });
+  S.display.draw(doc || S.session.fillView || S.session.doc, { ...S.view, ...CBV.cleanView(S.host.part?.combView), poles: S.session.cmd ? null : S.session.poles, picks, tol: 0.02, marks: S.session.marks(), sides: S.session.sides() });
   S.display.fitHandle(poleProject);
   S.display.view(S.host.view.camera.position.toArray());
   drawHints();
@@ -266,7 +266,12 @@ let meshBusy = false;
 async function meshSolidDialog(host) {
   if (meshBusy) return;
   const built = host.regen?.mesh;
-  if (!(built && built.indices && built.indices.length >= 12)) { host.status(t('meshsolid.no_mesh'), true); return; }
+  if (!(built && built.indices && built.indices.length >= 12)) {   // MW.1524: an opened scan with holes in it builds no solid, a plate can still be read from it
+    if (!host.part.features.some((f) => f.type === 'import' && f.mesh && !f.suppressed)) { host.status(t('meshsolid.no_mesh'), true); return; }
+    meshBusy = true;
+    try { await platePreview(host); } catch (e) { host.status(t('meshsolid.failed', { error: String(e?.message || e) }), true); } finally { meshBusy = false; }
+    return;
+  }
   meshBusy = true;
   try {
     const [{ meshToSolid, reportText, faceText }, SC, X, KH] = await Promise.all([import('./mesh-solid.js'), import('./script.js'), import('./export.js'), import('./krn-host.js')]);
@@ -292,10 +297,11 @@ async function meshSolidDialog(host) {
         ...(res.fit?.faces ? [el('details', { dataset: { meshSolidFaces: '1' } }, el('summary', {}, t('meshsolid.faces', { n: res.fit.faces })), el('ul', {}, ...faceText(res, t, num).map((line) => el('li', {}, line))))] : []),
         el('label', { className: 'pc-field' }, el('span', {}, t('meshsolid.tol')), tol));
       const b = (key, label, primary = false) => [key, t(label), 'pc-btn btn-xs-cc ' + (primary ? 'btn-plot is-primary' : 'btn-line')];
-      const key = await host.ask({ title: t('meshsolid.title'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('run', 'meshsolid.run'),
+      const key = await host.ask({ title: t('meshsolid.title'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('run', 'meshsolid.run'), b('plate', 'plate.choice'),
         ...(res.step ? [b('step', 'meshsolid.step')] : []), ...(res.script ? [b('script', 'meshsolid.script')] : []), ...(res.kind === 'features' ? [b('open', 'meshsolid.open', true)] : [])] });
       if (key === 'step') host.downloadBlob(res.stepName, new Blob([inStepUnit(res.step, part)], { type: 'model/step' }), 'model/step');
       else if (key === 'script') host.downloadBlob(base + SC.SCRIPT_EXT, new Blob([res.script], { type: 'text/plain' }), 'text/plain');
+      else if (key === 'plate') { if (host.part !== part || await platePreview(host) !== 'back') return; }
       else if (key === 'run') { const v = Number(tol.value); res = await run(v >= 0.001 && v <= 10 ? v : 0); host.status(t('meshsolid.done')); }
       else if (key === 'open') {
         if (host.part !== part) return;   // another part was opened while the box was up
@@ -309,6 +315,26 @@ async function meshSolidDialog(host) {
   } catch (e) {
     host.status(t('meshsolid.failed', { error: e && e.code ? t(e.code, e.vars || {}) : String(e?.message || e) }), true);
   } finally { meshBusy = false; }
+}
+
+// ---- MW.1524: the same box's other choice: an editable plate with holes and patterns (plate-read.js) ----
+async function platePreview(host) {
+  const part = host.part, PR = await import('./plate-read.js'), K = await import('./kernel.js');
+  host.status(t('plate.working'), true);
+  await new Promise((r) => setTimeout(r, 30));
+  const source = PR.plateSource(part), res = PR.tryPlate({ P: host.P, K, M: host.manifold }, source);
+  host.status(res.read.ok ? t('plate.read') : t('plate.refused', { why: PR.plateWhy(res.read, t) }), !res.read.ok);
+  const el = host.el, num = (v, d = 3) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d, useGrouping: false });
+  const body = el('div', { className: 'pc-form', dataset: { plate: res.read.ok ? 'ok' : res.read.why } }, el('ul', { dataset: { plateReport: '1' } }, ...PR.plateText(res, t, num).map((line) => el('li', {}, line))),
+    ...(res.read.ok ? [el('p', { className: 'pc-muted' }, t('plate.keeps'))] : []));
+  const b = (key, label, primary = false) => [key, t(label), 'pc-btn btn-xs-cc ' + (primary ? 'btn-plot is-primary' : 'btn-line')];
+  const key = await host.ask({ title: t('plate.choice'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('back', 'plate.back'), ...(res.read.ok ? [b('make', 'plate.make', true)] : [])] });
+  if (key === 'back') return host.regen?.mesh?.indices?.length >= 12 ? 'back' : null;
+  if (key !== 'make' || host.part !== part) return null;
+  host.commit(t('plate.cmd'), () => { PR.makeEditable(host.P, host.part, PR.plateSource(host.part), res.read, res.check); });
+  await host.built?.();
+  host.status(t('plate.made'));
+  return 'made';
 }
 
 // ---- MW.259: Curve from edges — edges and faces picked on the part, kept as stable references until the command runs ----
@@ -485,7 +511,8 @@ function toggleSketch(key) {
   draw();
   S.panel?.refresh();
 }
-const wantsNamedPoints = () => !!(S.points || (S.session.cmd === 'curve.path' || S.session.cmd === 'curve.points'));
+const pointsHint = () => (S.session?.cmd === 'surface.points' ? 'nurbs.ui.scatter.pick_hint' : 'nurbs.ui.points.hint');   // MW.1390
+const wantsNamedPoints = () => !!(S.points || (S.session.cmd === 'curve.path' || S.session.cmd === 'curve.points' || S.session.cmd === 'surface.points'));   // MW.1390
 /** What can be taken, drawn over the part while a command asks for it. */
 function drawHints() {
   if (!S.hints) return;
@@ -687,7 +714,8 @@ const onSurfaceHost = { drop: () => { const have = S.session.onSurf; if (have?.u
 const ray = new THREE.Raycaster();
 function rayAt(host, ev) {
   const v = host.view, r = v.canvas.getBoundingClientRect();
-  ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
+  const at = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  if (v.setRay) v.setRay(ray, at); else ray.setFromCamera(at, v.camera);   // 0.17 ORS4.33
   return ray;
 }
 function pointAt(host, ev) {
@@ -711,17 +739,28 @@ function onDown(ev) {
   if (S.points) {
     ev.stopPropagation(); ev.preventDefault();
     const named1 = namedPointAt(host, ev);   // MW.739: a reference point or sketch point under the click is taken exactly
-    const p = named1 ? named1.p : pointAt(host, ev);
+    const corner = named1 ? null : host.view.vertexAt?.(ev.clientX, ev.clientY);   // MW.1633: a corner of the part under the click is taken exactly
+    const p = named1 ? named1.p : corner ? corner.p : pointAt(host, ev);
     if (!p) return;
     const last = S.points.pts[S.points.pts.length - 1];
     if (ev.detail >= 2 || (last && Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < 1e-9)) { finishPoints(); return; }
     S.points.pts.push(named1 ? p.slice() : p.map((v) => Math.round(v * 1e6) / 1e6));
-    host.status((named1 ? t('nurbs.ui.points.snap', { name: named1.label }) + ' ' : '') + t('nurbs.ui.points.hint', { n: S.points.pts.length }), true);
+    host.status((named1 ? t('nurbs.ui.points.snap', { name: named1.label }) + ' ' : '') + t(pointsHint(), { n: S.points.pts.length }), true);
+    if (S.points.max && S.points.pts.length >= S.points.max) finishPoints();
     return;
   }
-  if (!S.collecting) return;
+  if (!S.collecting) {
+    // MW.1694: nothing else took the press: a drag from here boxes control points (a click without a drag stays the view's)
+    if (!S.session.cmd) {
+      const c = host.view.controls; let was = true;
+      boxPress(ev, { session: S.session, display: S.display, project: poleProject, at: (e) => clickAt(host, e), box: host.view.canvas, listed: () => !!host.view.clarifyHolding?.(),
+        hold: (on) => { if (!c) return; if (on) { was = c.enabled; c.enabled = false; } else c.enabled = was; } });
+    }
+    return;
+  }
+  if (S.session.wantsTarget) { ev.stopPropagation(); ev.preventDefault(); pickTarget(host, ev); return; }   // MW.1624
   ray.params.Line = { threshold: 2 };
-  let hit = S.display.pick(rayAt(host, ev));
+  let hit = S.display.pick(rayAt(host, ev), { skip: S.session.pickSkip });
   // MW.259: a curve already there never blocks the edge under it; MW.739: and for Join a surface never does
   if (hit && ((S.session.cmd === 'curve.edges' && N.doc.item(S.session.doc, hit.id)?.kind !== 'surface') || (S.session.cmd === 'curve.join' && N.doc.item(S.session.doc, hit.id)?.kind !== 'curve'))) hit = null;
   if (!hit) {
@@ -732,6 +771,37 @@ function onDown(ev) {
   ev.stopPropagation(); ev.preventDefault();
   if (!S.session.pick(hit) && !S.session.pick({ id: hit.id })) host.status(t('nurbs.ui.pick.miss'));
 }
+/** MW.1624: Extend surface, Up to: the click names what the edge goes to: a surface or curve of the set, or a face, body or plane of the part. */
+function pickTarget(host, ev) {
+  const s = S.session, skip = s.pickSkip;
+  ray.params.Line = { threshold: 2 };
+  const item = S.display.pick(rayAt(host, ev), { skip }), it = item && N.doc.item(s.doc, item.id);
+  const eye = host.view.camera.position, dist = (p) => Math.hypot(p[0] - eye.x, p[1] - eye.y, p[2] - eye.z);
+  const part = host.view.pickAt(ev.clientX, ev.clientY, { edges: false });
+  const face = part && part.kind === 'face' && !part.inst ? part : null;
+  if (it) {
+    const hit = it.kind === 'surface' && face ? sightHit(host, ev, onGeom({ surface: it.id })) : null;
+    if (!face || it.kind === 'curve' || (hit && dist(hit.point) <= dist(face.point) + 0.05)) { if (!s.pick({ id: it.id })) host.status(t('nurbs.ui.pick.miss'), true); return; }
+  }
+  const give = (name, target) => { s.pick({ id: '@host', name, target }); };
+  if (face) {
+    const R = host.regen, fi = face.face;
+    if (fi === undefined || fi < 0 || !R?.faces?.[fi]) { host.status(t('nurbs.err.extend_mesh'), true); return; }
+    const body = R.faceBody ? R.faceBody[fi] : null;
+    const list = S.wholeBody ? R.faces.map((_, i) => i).filter((i) => !R.faceBody || R.faceBody[i] === body) : [fi];
+    if (list.length > 400) { host.status(t('nurbs.ui.onsurf.no_face'), true); return; }
+    const surfaces = list.map((i) => faceSurface(N, R, i, face.point));
+    if (surfaces.some((x) => !x)) { host.status(t('nurbs.ui.onsurf.no_face'), true); return; }
+    give(t(S.wholeBody ? 'nurbs.ui.extend.body' : 'nurbs.ui.extend.face'), { surfaces });
+    return;
+  }
+  if (part && part.kind === 'plane' && BASE_PLANES[part.name]) { const f = BASE_PLANES[part.name]; give(String(PLANE_NAMES[part.name] || t('nurbs.ui.extend.plane')), { plane: { o: f.o.slice(), n: f.n.slice() } }); return; }
+  const g = part && part.kind === 'ref' ? host.regen?.refGeom?.get(part.id) : null;
+  if (g && g.kind === 'plane') { give(host.part.features.find((f) => f.id === part.id)?.name || t('nurbs.ui.extend.plane'), { plane: { o: Array.from(g.frame.o), n: Array.from(g.frame.n) } }); return; }
+  host.status(t('nurbs.ui.pick.miss'), true);
+}
+/** MW.1624: the panel's extra row under Up to: a click on a face may take its whole body. */
+const targetRow = { row: (h) => h('label', { class: 'nui-check' }, h('input', { type: 'checkbox', checked: !!S.wholeBody, data: { nurbsWholeBody: '' }, onchange: (e) => { S.wholeBody = e.target.checked; } }), ' ', t('nurbs.ui.extend.whole_body')) };
 function finishPoints(cancel = false) {
   const pp = S.points; S.points = null;
   if (pp) pp.done(cancel ? null : pp.pts);
@@ -749,6 +819,7 @@ function enter(host) {
 }
 function exit(host) {
   finishPoints(true);
+  if (S.seeBefore !== undefined) { if (host.view.displayStyle === 'see') displayStyle(host, S.seeBefore); S.seeBefore = undefined; }   // 0.16 MW.1328
   if (S.onDown) host.view.canvas.removeEventListener('pointerdown', S.onDown, true);
   if (S.onCam) host.view.controls?.removeEventListener('change', S.onCam);
   S.collecting = false;
@@ -762,17 +833,17 @@ function renderPanel(host, box) {
   S.panel?.dispose?.();
   { const X = xs(); if (X) X.startSurfaces = (cmd) => { if (!S.session || S.host?.workspace !== 'surfaces') return false; const ok = S.session.start(cmd); S.host.renderPanel?.(); return ok; }; }
   S.panel = mountSurfacesPanel(box, {
-    t: tx, poles: true, session: S.session, get view() { return { ...S.view, ...CBV.cleanView(host.part?.combView) }; },   // 0.14 MW.535: tooth length and density are the part's, shared with the sketch comb
+    t: tx, poles: true, restartable: true, session: S.session, get view() { return { ...S.view, ...CBV.cleanView(host.part?.combView) }; },   // 0.14 MW.535: tooth length and density are the part's, shared with the sketch comb
     setView: (v) => { S.view = { mode: ['shaded', 'zebra', 'curvature'].includes(v.mode) ? v.mode : 'shaded', cvs: !!v.cvs, comb: !!v.comb, iso: [0, 4, 8, 16, 32].includes(v.iso) ? v.iso : 0, net: v.net && typeof v.net === 'object' ? v.net : null }; { const cv = CBV.cleanView(v), was = CBV.cleanView(host.part?.combView); if (host.part && (cv.len !== was.len || cv.dens !== was.dens)) { host.part.combView = cv; host.markDirty?.(); } } draw(); if (!v.live) S.panel?.refresh(); },   // 0.13 ORS4.37 (model-13): the curvature comb and the isocurves
     viewDir: () => S.host.view.camera.getWorldDirection(new THREE.Vector3()).toArray(),   // 0.14 MW.409: Project curve along the view
     collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t(S.session.cmd === 'curve.edges' ? 'surf.edges.hint' : S.session.cmd === 'curve.join' ? 'nurbs.ui.join.hint' : 'nurbs.ui.pick.hint'), true); } },
     refPoints,   // MW.739
-    pickPoints: () => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve }; draw(); host.status(t('nurbs.ui.points.hint', { n: 0 }), true); }),
+    pickPoints: (max = 0) => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve, max }; draw(); host.status(t(pointsHint(), { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
     exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
-    threedmOut: async (objects) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects }),   // MW.948
+    threedmOut: async (objects, userText, layers) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects, userText, layers }),   // MW.948 (layers: MW.1742)
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
     print: (text) => host.status(text), range: () => S.display.range(), combReport: () => S.display.combReport(),
     manifold: async () => { if (!host.manifold) throw new Error('manifold'); return host.manifold; },   // i18n-ignore: never shown (the panel words it)
@@ -780,13 +851,46 @@ function renderPanel(host, box) {
     groups: () => { const X = xs(); return X && X.surfaces.groups ? X.surfaces.groups() : []; },   // 0.12: the Exact Solids add-on's buttons (Chamfer edges, Shell)
     edges: bodyEdgeHost,   // MW.259: Curve from edges on the part's own edges and faces
     onSurface: onSurfaceHost,   // MW.755: Curve on surface and Offset along surface
+    targets: targetRow,   // MW.1624
     keptBox: (move, set, label) => keptBox(host, move, set, label),   // MW.1749: a formula for a kept move's distance
     netState: (S.net ||= { sel: null, tol: 0.001, check: null }),   // MW.1749: the Control net card's choice outlives a redraw of the panel
     // 0.9 SU.1082: the part's built mesh (mm, Y up as drawn, the same space as the surfaces) is the scan to fit planes, cylinders and free-form patches to
     cloud: (map, tol) => { S.display.setCloud(map, tol); host.view.render(); },   // the scan fit's deviation map (0.9 round 2)
     scan: { get: () => { const m = host.regen?.mesh; return m && m.indices && m.indices.length >= 3 ? { positions: m.positions, indices: m.indices } : null; } },
   });
+  queueMicrotask(() => follow?.(host));   // 0.16 MW.1328
   return t('surf.ws.heading');
+}
+
+/** 0.16 MW.1328: Midsurface follows the part: called when the workspace shows and after a build while it shows. */
+let follow = null;
+export function onFollow(fn) { follow = fn; }
+/**
+ * 0.16 MW.1328: the midsurface's faces as one group (a surface body) in one step of the panel's session; the faces of the body it
+ * replaces (oldIds) go. list = [{ surface, trim, name }]; the caller shows the Surfaces workspace first. → the new ids.
+ */
+export function putMidsurface(host, list, oldIds, name, label) {
+  ensure(host);
+  S.host = host;
+  let d = S.session.doc;
+  for (const id of oldIds) if (N.doc.item(d, id)) d = N.doc.remove(d, id);
+  const ids = [];
+  for (const s of list) {
+    const r = N.doc.add(d, 'surface', s.surface, { name: s.name }); d = r.doc; ids.push(r.id);
+    if (s.trim) d = N.doc.setTrim(d, r.id, s.trim);
+  }
+  const used = new Set([...d.items.map((i) => i.id), ...N.solid.solids(d).map((b) => b.id)]);
+  let n = 1;
+  while (used.has('b' + n)) n++;
+  d = N.doc.cleanDoc({ ...d, solids: [...N.solid.solids(d), { id: 'b' + n, name, faces: ids }] });
+  S.session.push(d, label);
+  // the surface lies inside the walls: the part is shown see-through until the person leaves Surfaces (the status line says so)
+  if (S.seeBefore === undefined && host.view.displayStyle !== 'see') { S.seeBefore = host.view.displayStyle || 'shaded'; displayStyle(host, 'see'); }
+  return ids;
+}
+function displayStyle(host, style) {
+  host.view.setDisplayStyle(style);
+  for (const b of document.querySelectorAll('[data-cmd^="view-style-"]')) b.setAttribute('aria-checked', String(b.dataset.cmd === 'view-style-' + style));
 }
 
 /** The open part changed (opened, New, undo of a study): read its patch set again while the workspace shows. */
@@ -838,6 +942,13 @@ export function fromEdges(host, o) {
     if (e && typeof e.code === 'string') return { ok: false, error: { key: e.code, vars: e.vars || {} } };
     return { ok: false, error: { key: 'nurbs.ui.err.failed', vars: { error: String(e && e.message || e) } } };
   }
+}
+/** 0.16 MW.1374: the patch set as Check geometry's Join leaves it, as ONE step of the panel's undo list. */
+export function replaceDoc(host, doc, label) {
+  ensure(host);
+  if (host.workspace !== 'surfaces') fromPart(host);
+  S.session.push(N.doc.cleanDoc(doc), label);
+  draw();
 }
 export function snapshot(host) {
   if (S.session && host.workspace === 'surfaces') return JSON.parse(N.doc.toJSON(S.session.doc));
@@ -893,7 +1004,7 @@ const ws = registerWorkspace({
     if (S.points && ev.key === 'Escape') { finishPoints(true); return true; }
     return false;
   },
-  rebuilt(host) { const moved = takeKept(host.part); draw(); showEdgeMarks(); if (moved) S.panel?.refresh(); },
+  rebuilt(host) { const h = host || S.host, moved = h ? takeKept(h.part) : false; draw(); showEdgeMarks(); if (moved) S.panel?.refresh(); if (h) queueMicrotask(() => follow?.(h)); },
   onPick(h) { if (collectingEdges()) togglePick(h); },   // MW.259
   onHover(h, host) { host.view.setHover(collectingEdges() && h && (h.kind === 'face' ? h.face !== undefined : h.edge !== undefined) ? (h.kind === 'edge' ? { kind: 'edges', edges: [h.edge] } : h) : null); },
 });

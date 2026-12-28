@@ -9,6 +9,7 @@
 import { el } from './ui-util.js';
 import * as SW from './param-sweep.js';
 import { formatNumber } from './expr.js';
+import { paramSources, sourceText, sourceTitle } from './params-uses.js';   // 0.16 MW.1568
 import { t } from './i18n.js';
 import { commaRows, says, shownList } from './decimal-comma.js';   // MW.1746
 import { orderedParams } from './params-groups.js';
@@ -34,6 +35,7 @@ export function openParamSweep(h) {
   const params = SW.sweepable(orderedParams(part), part);   // listing order (0.15 MW.673); picture parameters after the numbers (MW.690)
   if (!params.length) { h.status(t('psweep.no_params'), true); return; }
   let uid = 0;
+  const sources = paramSources(part);   // 0.16 MW.1568: what each parameter drives, beside its name
   const field = (label, input) => { input.id = 'pc-psw-' + (++uid); return el('div', { className: 'pc-psw-field' }, el('label', { htmlFor: input.id }, label), input); };
 
   // ------------------------------------------------------------ the two parameter lines
@@ -56,14 +58,17 @@ export function openParamSweep(h) {
     const picOf = () => params.find((x) => x.name === sel.value)?.pictures;   // 0.15 MW.690: a picture parameter steps through its drawings
     const picNote = el('p', { className: 'pc-muted', hidden: true, dataset: { pswPictures: String(n) } });
     rest.append(picNote);
-    const sync = () => { const pics = picOf(); rest.hidden = !sel.value; picNote.hidden = !pics; mode.parentElement.hidden = !!pics; range.hidden = !!pics || mode.value !== 'range'; listBox.hidden = !!pics || mode.value !== 'list'; picNote.textContent = pics ? t('picparam.sweep_all', { n: pics.length, names: pics.join(', ') }) : ''; };
+    const drives = el('small', { className: 'pc-cfgsrc', dataset: { pswSource: String(n) } });
+    const sync = () => { const src = sel.value ? sources.get(sel.value) : null; drives.textContent = sourceText(src); drives.title = sel.value ? sourceTitle(src) : ''; const pics = picOf(); rest.hidden = !sel.value; picNote.hidden = !pics; mode.parentElement.hidden = !!pics; range.hidden = !!pics || mode.value !== 'range'; listBox.hidden = !!pics || mode.value !== 'list'; picNote.textContent = pics ? t('picparam.sweep_all', { n: pics.length, names: pics.join(', ') }) : ''; };
     // an untouched range starts at the parameter's value and goes to twice it
     const suggest = () => { const p = params.find((x) => x.name === sel.value); if (p && !p.pictures && !had) { start.value = formatNumber(p.value); end.value = formatNumber(p.value ? p.value * 2 : 10); } };
     sel.addEventListener('change', () => { suggest(); sync(); plan(); });
     mode.addEventListener('change', () => { sync(); plan(); });
     for (const i of [start, end, steps, list]) i.addEventListener('input', () => plan());
     suggest(); sync();
-    return { row: el('div', { className: 'pc-psw-line' }, field(t(first ? 'psweep.param1' : 'psweep.param2'), sel), rest), spec: () => (sel.value ? { name: sel.value, mode: mode.value, start: start.value, end: end.value, steps: steps.value, list: commaRows(list.value) } : null), inputs: [sel, mode, start, end, steps, list] };
+    const pick = field(t(first ? 'psweep.param1' : 'psweep.param2'), sel);
+    pick.append(drives);
+    return { row: el('div', { className: 'pc-psw-line' }, pick, rest), spec: () => (sel.value ? { name: sel.value, mode: mode.value, start: start.value, end: end.value, steps: steps.value, list: commaRows(list.value) } : null), inputs: [sel, mode, start, end, steps, list] };
   };
 
   const countLine = el('p', { className: 'pc-psw-count', role: 'status', dataset: { pswCount: '' } });
@@ -131,9 +136,10 @@ export function openParamSweep(h) {
     wrap.hidden = !results.length;
     if (!results.length) { wrap.replaceChildren(); notes.hidden = true; return; }
     const hasCond = !!h.part().expects?.length;
-    const head = (key, label) => el('th', { scope: 'col', 'aria-sort': sort.key !== key ? 'none' : sort.dir > 0 ? 'ascending' : 'descending' },
+    const head = (key, label, src = null) => el('th', { scope: 'col', 'aria-sort': sort.key !== key ? 'none' : sort.dir > 0 ? 'ascending' : 'descending' },
       el('button', { type: 'button', className: 'pc-psw-sort', title: t('psweep.sort', { column: label }), dataset: { pswSort: key }, onclick: () => { sort = { key, dir: sort.key === key ? -sort.dir : 1 }; table(); wrap.querySelector(`[data-psw-sort="${CSS.escape(key)}"]`)?.focus(); } },
-        label, sort.key === key ? el('i', { className: 'bi ' + (sort.dir > 0 ? 'bi-arrow-up' : 'bi-arrow-down'), 'aria-hidden': 'true' }) : null));
+        label, sort.key === key ? el('i', { className: 'bi ' + (sort.dir > 0 ? 'bi-arrow-up' : 'bi-arrow-down'), 'aria-hidden': 'true' }) : null),
+      src ? el('small', { className: 'pc-cfgsrc', title: sourceTitle(src), dataset: { pswHeadSource: key.slice(2) } }, sourceText(src)) : null);
     const ext = SW.extremes(results);
     const rows = SW.sortResults(results, sort.key, sort.dir).map((r) => {
       const c = rowEl(r, hasCond);
@@ -144,7 +150,7 @@ export function openParamSweep(h) {
     const x = wrap.scrollLeft, y = wrap.scrollTop;
     wrap.replaceChildren(el('table', { className: 'pc-psw-table', dataset: { pswTable: '' } },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, el('span', { className: 'visually-hidden' }, t('psweep.col.pick'))), el('th', { scope: 'col' }, t('psweep.col.picture')),
-        ...names.map((n) => head('p:' + n, n)), ...SW.MEASURES.map((k) => head(k, col[k])), hasCond ? el('th', { scope: 'col' }, t('psweep.col.conditions')) : null)),
+        ...names.map((n) => head('p:' + n, n, sources.get(n))), ...SW.MEASURES.map((k) => head(k, col[k])), hasCond ? el('th', { scope: 'col' }, t('psweep.col.conditions')) : null)),
       el('tbody', {}, ...rows)));
     wrap.scrollLeft = x; wrap.scrollTop = y;
     notes.hidden = false;

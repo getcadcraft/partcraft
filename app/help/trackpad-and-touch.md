@@ -3,7 +3,7 @@ title: Trackpad, touch and small screens
 summary: How to turn, pan and zoom with a Mac or laptop trackpad, what works on a touch screen and what still needs a keyboard, and how the screen rearranges on a phone or narrow window.
 section: reference
 order: 50
-keywords: trackpad, touchpad, magic mouse, mac, touch, tablet, ipad, phone, pinch, two finger, right click, secondary click, gestures, small screen, mobile
+keywords: trackpad, touchpad, magic mouse, mac, pen, stylus, hold still, back and forth, touch, tablet, ipad, phone, pinch, two finger, right click, secondary click, gestures, small screen, mobile
 ---
 
 PartCraft is made for a mouse with a wheel and a middle button, but a trackpad works well once you know the gestures, and a touch screen works for looking at parts and simple sketching.
@@ -36,6 +36,8 @@ Turn on secondary click in **System Settings, Trackpad, Point & Click** if two-f
 | Add to a selection in a sketch | {{key:Shift}}+click or {{key:Ctrl}}+click |
 :::
 
+**The Touchpad set** (lab build): choose it under **Moving the view**, **Mouse buttons**, and every two-finger scroll turns the view, {{key:Shift}} + scroll pans, a pinch zooms and, with free turning, {{key:Alt}} + scroll rolls the view. If you use both a mouse and a touchpad, tick **Switch to the Touchpad set while I use a touchpad**: PartCraft then changes over by itself and back. See [Touchpad set](topic:settings#touchpad-set-and-switching-to-it-by-itself).
+
 A view that turns or pans too fast on your trackpad: lower **Turning speed** or **Pan speed** under **Moving the view** in [PartCraft settings](topic:settings).
 
 **Scrolling** is in [PartCraft settings](topic:settings): "Work it out" (the start) treats sideways or fine-grained scrolling as a trackpad, "Trackpad" always does, "Mouse wheel" never does. A pinch zooms in all three.
@@ -54,9 +56,9 @@ Once you touch the screen, a small bar appears at the lower right of the view wi
 - {{ui:Esc}}: the Esc key. It cancels what you started or steps back, exactly as the key does.
 - {{ui:Add}} (in a sketch, with Select): while it is on, each tap adds an item to the selection or takes it out, like {{key:Shift}}+click. Tap it again to go back to one item at a time.
 - {{ui:Step}} (in the 3D view): while it is pressed, turning moves in steps (15° at the start; set under {{ui:Settings}}, **Moving the view**).
-- {{ui:Done}} (while you draw a line chain, a spline or a polygon): finishes it, like a right-click.
+- {{ui:Done}} (while you draw a line chain, a spline or a polygon): finishes it, like {{ui:Finish}}.
 
-Holding a finger still for about half a second does the same for one tap: with a drawing tool it finishes what you draw, and with Select it adds the item under your finger to the selection or takes it out. Points and lines are easier to hit with a finger: PartCraft looks about twice as far round a tap as round a click.
+Holding a finger still for about half a second does the same for one tap: with a drawing tool it asks {{ui:Finish}} or {{ui:Cancel}} for what you draw, and with Select it adds the item under your finger to the selection or takes it out. Points and lines are easier to hit with a finger: PartCraft looks about twice as far round a tap as round a click.
 
 **In the 3D view**
 
@@ -76,10 +78,45 @@ Holding a finger still for about half a second does the same for one tap: with a
 
 Tap to place and select symbols, and drag a symbol to move it. Pinch to zoom, move two fingers to pan, or drag one finger across empty paper. A second finger stops a symbol you were dragging, and it goes back.
 
+**Typing numbers**
+
+A tap with a finger or a pen on a value box opens our own **number pad** beside the box: digits, the decimal point, minus, `+ * / ( )`, Backspace (hold it to repeat), {{ui:Clear}}, {{ui:Next}} and {{ui:Enter}}. A box that takes a unit also has keys for it (mm and in, or the degree sign). It works in the value box on the model, in the Properties and Parameters boxes, in the sketch dimension box and in the Customize form.
+- {{ui:Enter}} does what the Enter key does in that box. {{ui:Next}} takes the value and goes to the next value box, as Tab does.
+- The first key replaces the value of a box you have just tapped. Tap in the box again to put the caret where you want it.
+- {{ui:abc}} closes the pad and lets the device's own keyboard come for that box, for names, variables and formulas. The pad is back after you leave the box.
+- The ✕ button, the Esc key or a tap outside the pad and the box closes it. Drag the bar at the top to move it; it stays there until you close the app.
+- A mouse click never opens the pad.
+
+{{ui:Number pad on touch}} in Settings chooses {{ui:Auto}}, {{ui:Always}} or {{ui:Never}}. With {{ui:Auto}}, typing on a real keyboard closes the pad and keeps it closed until you close the app.
+
 **What still needs a keyboard**
 
-- Typing numbers: the screen keyboard comes up in number boxes and dimension fields.
+- Names and other words, and variable names in an equation: use {{ui:abc}} on the pad.
 - Keyboard shortcuts for tools: use the toolbar.
+:::
+
+## With a pen
+
+In the lab build. A pen (stylus) hovers, picks and draws as a mouse does: what would be picked lights up while the pen is over it, a tap picks, and the side button is a right-click unless you [choose something else for it](topic:trackpad-and-touch#choose-what-the-pen-buttons-do). Three settings are under {{ui:Settings}}, **Pen**. This browser remembers them and a [settings profile](topic:settings#profiles) carries them.
+
+- {{ui:The pen never turns the view}}: a drag with the pen does not turn, move or zoom the 3D view, whatever the mouse buttons are set to. A drag that starts on empty space draws a box, and the faces wholly inside it that face you are picked ({{key:Shift}} adds to faces already picked). The box picks faces only, and a face hidden behind another one can be among them. Fingers, the view cube, the keys and the wheel work as before. It starts on where the screen takes fingers, off otherwise.
+- {{ui:Hold the pen still to open the right-click menu}} (off at the start): hold the pen on one spot for the time set under {{ui:After}} (0.4 to 1.5 seconds) and the menu a right-click would open there appears, in the 3D view, a sketch, a drawing sheet or the feature history. A ring fills while you hold. Moving more than a few pixels cancels it, and the lift picks and places nothing. While you draw, holding still does what a right-click does: in the lab it asks {{ui:Finish}} or {{ui:Cancel}}. With this off, a pen held still on the part opens the list of things behind each other, as a held mouse button does.
+- {{ui:A quick back and forth switches Line to an arc}} ({{ui:Off}}, {{ui:Pen}} or {{ui:Pen and mouse}}; {{ui:Pen}} at the start): see [Draw a sketch](topic:sketch-basics). It is the {{key:G}} key done by hand.
+
+### Choose what the pen buttons do
+
+{{ui:Settings}} › {{ui:PartCraft}} › {{ui:Pen}} shows in one line what the pen's buttons do now. {{ui:Choose what the pen buttons do}} under it opens {{ui:Settings}} › {{ui:Global}} › {{ui:Input devices}} › {{ui:Pen}}, where they are set, for every app or for PartCraft alone:
+
+- {{ui:Side (barrel) button}}: {{ui:What the app does (a right click)}} at the start.
+- {{ui:Second barrel button}}, on pens that have two: {{ui:What the app does}} at the start. A second button reaches the browser as a middle button, or a mouse's Back or Forward button; all three count as this one.
+- {{ui:Eraser end}}: {{ui:What the app does}} at the start. PartCraft itself does nothing with the eraser end, so choose a command, such as Delete.
+
+Each can be {{ui:Nothing}}, {{ui:Fit everything in view}} or any command. A command runs once for each press, however long the button is held. It does what its toolbar button does: in a sketch with a tool open, {{ui:Undo}} takes back the last step and the tool stays open, as {{key:Ctrl+Z}} does, and a command that cannot run just then says why on the status line. A button pressed while the pen's tip is already touching does not run its command. Holding the pen still (above) still opens the menu, whatever the side button is set to.
+
+The other pen settings: {{ui:The pen never turns the view}}, the hold and the back and forth are in the {{ui:Pen}} group described above; palm rejection, fingers that only move the view and tapping to undo are under {{ui:Settings}} › {{ui:General}} › {{ui:Pen and touch}} (see [Draw with a pen on a tablet](common:pen-and-touch)).
+
+:::note
+These were checked with pen input sent by a test browser, not with a real pen. Pens, drivers and browsers differ in what a button sends, and a button a driver has given to something else does not reach the app.
 :::
 
 ## Small screens and phones

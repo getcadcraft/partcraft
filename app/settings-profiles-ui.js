@@ -6,6 +6,7 @@
  *   mountProfiles({ dlg, t, defaults, getSettings, adopt(next), storage, status }) → { sync(), state() }
  */
 import * as P from './settings-profiles.js';
+import { pw, penValueWords } from './pen-words.js';   // 0.16 MW.1664
 
 const FLEX = 'display:flex;flex-wrap:wrap;align-items:center;gap:.4rem';
 const WORDS = ['left', 'middle', 'right', 'key', 'none', 'auto', 'mouse', 'trackpad', 'cube', 'axes', 'upright', 'free', 'partcraft', 'both', 'click', 'own', 'turn', 'pan', 'high', 'low'];
@@ -37,7 +38,9 @@ export function mountProfiles({ dlg, t, defaults, getSettings, adopt, storage, s
   const keep = (next) => { st = next; try { storage?.setItem(P.STORE_KEY, P.serialize(st)); } catch { /* this visit keeps them */ } };
   const say = (text) => { msgEl.textContent = text; if (text) status?.(text); };
   const fail = (code, name) => say(t('profiles.err.' + code, { name: name || '', max: P.MAX_PROFILES, len: P.MAX_NAME }));
-  const label = (k) => t('profiles.key.' + k.toLowerCase());
+  // MW.1685: the two names outside the settings have no catalog entry yet
+  const MENU_WORDS = { menuStyle: 'Menu style', layout: 'Layout' };   // i18n-ignore: stands in until the catalog has the keys
+  const label = (k) => { if (MENU_WORDS[k]) { const s = t('profiles.key.' + k.toLowerCase()); return s && s !== 'profiles.key.' + k.toLowerCase() ? s : MENU_WORDS[k]; } return k.startsWith('pen') ? pw('pen.key.' + k.toLowerCase()) : t('profiles.key.' + k.toLowerCase()); };
   const when = (n) => (n ? new Date(n).toLocaleDateString() : '');
 
   function button(text, attrs, cls = 'btn-line btn-sm-cc') {
@@ -73,7 +76,7 @@ export function mountProfiles({ dlg, t, defaults, getSettings, adopt, storage, s
     const head = document.createElement('p'); head.textContent = pending.text; pendEl.append(head);
     if (pending.lines) {
       const ul = document.createElement('ul'); ul.setAttribute('data-pc-prof-lines', '');
-      for (const l of pending.lines) { const li = document.createElement('li'); li.textContent = t('profiles.line', { label: label(l.key), from: valueWords(l.from, t), to: valueWords(l.to, t) }); ul.append(li); }
+      for (const l of pending.lines) { const li = document.createElement('li'); li.textContent = t('profiles.line', { label: label(l.key), from: penValueWords(l.key, l.from) ?? valueWords(l.from, t), to: penValueWords(l.key, l.to) ?? valueWords(l.to, t) }); ul.append(li); }
       pendEl.append(ul);
     }
     if (pending.kind === 'rename') {
@@ -101,7 +104,8 @@ export function mountProfiles({ dlg, t, defaults, getSettings, adopt, storage, s
     if (pending.kind === 'apply') {
       const r = P.apply(st, p.id, getSettings(), defaults);
       if (!r.ok) return fail(r.code);
-      keep(r.state); pending = null; adopt(r.settings); render(); say(t('profiles.applied', { name: p.name, n: r.changed.length }));
+      const at = Date.now();
+      keep(r.state); pending = null; adopt(r.settings); render(); say(t('profiles.applied', { name: p.name, n: r.changed.length }) + (window.ccHost?.refusedSince(at) ? ' ' + window.ccHost.note() : ''));   // MW.1685
     } else if (pending.kind === 'update') {
       const r = P.update(st, p.id, getSettings(), defaults);
       if (!r.ok) return fail(r.code);

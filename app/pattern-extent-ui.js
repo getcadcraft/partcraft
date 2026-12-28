@@ -4,6 +4,7 @@
  * the model). The face and point pickers are the ones Extrude's up-to ends use (design-ui.js planeSlot / pointSlot).
  */
 import { t } from './i18n.js';
+import { gt } from './pattern-gap-words.js';
 import { el } from './ui-util.js';
 import * as V from './vec.js';
 import { extentOf, EXTENTS, BACK_MAX, layersOf, places, basePlaces, squareAxis, LAYER_PLACES_MAX, ringsOf, RINGS_MAX } from './pattern-extent.js';
@@ -16,7 +17,7 @@ export function dropFields(part, g, names) {
   tidyParams(part);
 }
 const ENDS = ['length', 'upto', 'vertex', 'gap'];
-export const SECOND_FIELDS = ['both2', 'countBack2', 'extent2', ...ENDS.map((k) => k + '2')];
+export const SECOND_FIELDS = ['both2', 'countBack2', 'extent2', 'spacingStep2', 'sizeStep2', ...ENDS.map((k) => k + '2')];
 
 /** A Count change keeps "Copies the other way" with it while the two match (symmetric stays symmetric). */
 export function followCount(g, s, n) {
@@ -25,8 +26,10 @@ export function followCount(g, s, n) {
 }
 
 /** The How far rows of direction s ('' or '2'): the choice, the spacing (grayed when worked out), the end and its gap. */
-export function extentRows(f, s, grid, { field, selectInput, numInput, set, part, regen, pick, DUI }) {
+export function extentRows(f, s, grid, { field, selectInput, numInput, check, set, part, regen, pick, DUI }) {
   const ext = extentOf(f, s), label = (k) => t('pattern.' + k + (s ? '2' : ''));
+  const gapped = f.spacingIs === 'gap';   // 0.16 MW.1575: one switch for both directions and the layers, shown once
+  if (!s) grid.push(check(gt('pattern.gapform.box'), gapped, (v) => set(gt('pattern.gapform.box'), (g) => { if (v) g.spacingIs = 'gap'; else delete g.spacingIs; })));
   grid.push(...field(label('how_far'), selectInput(EXTENTS.map((x) => [x, t('pattern.how.' + x)]), ext, (v) => set(label('how_far'), (g) => {
     const keep = v === 'length' ? ['length'] : v === 'face' ? ['upto', 'gap'] : v === 'point' ? ['vertex', 'gap'] : [];
     dropFields(part, g, ENDS.filter((k) => !keep.includes(k)).map((k) => k + s));
@@ -39,10 +42,11 @@ export function extentRows(f, s, grid, { field, selectInput, numInput, set, part
   }))));
   const sp = numInput(f['spacing' + s], (v) => set(t('app.undo.spacing'), (g) => { g['spacing' + s] = v; }), { key: f.id + '.spacing' + s });
   if (ext !== 'spacing') { sp.disabled = true; sp.style.opacity = '.5'; }
-  grid.push(...field(t(s ? 'app.pattern.spacing2_mm' : 'app.pattern.spacing_mm'), sp));
+  grid.push(...field(gapped ? gt(s ? 'pattern.gapform.spacing2' : 'pattern.gapform.spacing') : t(s ? 'app.pattern.spacing2_mm' : 'app.pattern.spacing_mm'), sp));
+  if (gapped) gapReadout(grid, regen?.results.get(f.id)?.pattern?.between?.[s || '1'], s || '1', ext !== 'spacing');
   if (ext === 'spacing') return;
   const w = regen?.results.get(f.id)?.pattern?.['spacing' + s];
-  grid.push(el('span', { className: 'span pc-muted', dataset: { patternWorked: s || '1' } }, Number.isFinite(w) ? t('pattern.worked', { v: V.fmt(Math.abs(w), 6) }) : t('pattern.worked_none')));
+  if (!gapped) grid.push(el('span', { className: 'span pc-muted', dataset: { patternWorked: s || '1' } }, Number.isFinite(w) ? t('pattern.worked', { v: V.fmt(Math.abs(w), 6) }) : t('pattern.worked_none')));
   if (ext === 'length') {
     grid.push(...field(label('length'), numInput(f['length' + s], (v) => set(label('length'), (g) => { g['length' + s] = v; }), { min: 0.000001, key: f.id + '.length' + s })));
     return;
@@ -50,6 +54,13 @@ export function extentRows(f, s, grid, { field, selectInput, numInput, set, part
   if (ext === 'face') grid.push(...DUI.planeSlot(f, 'upto' + s, undefined, label('upto')));
   else grid.push(...DUI.pointSlot(f, 'vertex' + s, undefined, label('vertex')));
   grid.push(...field(label('gap'), numInput(f['gap' + s] ?? 0, (v) => set(label('gap'), (g) => { g['gap' + s] = v; }), { min: 0, key: f.id + '.gap' + s })));
+}
+
+/** 0.16 MW.1575: the line under a gap box: the piece's size and the step that results (and the gap itself when it is worked out). */
+function gapReadout(grid, b, key, worked) {
+  if (!b) return;
+  const n = (v) => V.fmt(+v.toFixed(6), 6);
+  grid.push(el('span', { className: 'span pc-muted', dataset: { patternGap: key } }, gt(worked ? 'pattern.gapform.readout_worked' : 'pattern.gapform.readout', { gap: n(b.gap), piece: n(b.piece), step: n(b.step) })));
 }
 
 /** The Both sides rows of direction s, and for the second direction (which has no Reverse of its own) the turn-round box. */
@@ -65,14 +76,14 @@ export function bothRows(f, s, grid, { field, numInput, check, set, part }) {
   grid.push(...field(label('count_back'), numInput(n, (v) => set(label('count_back'), (g) => { g['countBack' + s] = Math.max(0, Math.min(BACK_MAX, Math.round(v))); }), { min: 0, max: BACK_MAX, step: 1, key: f.id + '.countBack' + s })));
 }
 
-/** 0.16 MW.1020: the Layers rows of a linear or circular pattern: how many, the spacing, and for a one-direction row the direction. */
+/** 0.16 MW.1020: the Layers rows of a linear or circular pattern: how many, the spacing, and for a linear pattern the layer direction. */
 export function layerRows(f, grid, { field, numInput, set, part, regen, status, renderAll, dirSelect }) {
   const refuse = (text) => { renderAll(); status(text, true); };
   grid.push(...field(t('pattern.layers'), numInput(f.layers ?? 1, (v) => {
     const n = Math.max(1, Math.min(LAYER_PLACES_MAX, Math.round(v)));
     if (n > 1 && basePlaces(f) * n > LAYER_PLACES_MAX) { refuse(t('pattern.err.layer_many', { n: basePlaces(f) * n, max: LAYER_PLACES_MAX })); return; }
     set(t('pattern.layers'), (g) => {
-      if (n === 1) { dropFields(part, g, ['layers', 'layerSpacing']); delete g.layerDir; return; }
+      if (n === 1) { dropFields(part, g, ['layers', 'layerSpacing']); delete g.layerDir; delete g.layerDirOwn; return; }
       g.layers = n;
       g.layerSpacing ??= (g.type === 'lpattern' && Math.abs(g.spacing)) || 10;
       const d = g.type === 'lpattern' && !(g.count2 > 1) && !g.layerDir ? regen?.results.get(g.id)?.pattern?.dir : null;
@@ -80,11 +91,13 @@ export function layerRows(f, grid, { field, numInput, set, part, regen, status, 
     });
   }, { min: 1, max: LAYER_PLACES_MAX, step: 1, key: f.id + '.layers' })));
   if (layersOf(f) === 1 && f.layerSpacing === undefined) return;
-  grid.push(...field(t('pattern.layer_spacing'), numInput(f.layerSpacing, (v) => {
+  const gapped = f.spacingIs === 'gap' && f.type === 'lpattern';
+  grid.push(...field(gapped ? gt('pattern.gapform.layer') : t('pattern.layer_spacing'), numInput(f.layerSpacing, (v) => {
     if (!v) { refuse(t('pattern.err.layer_spacing')); return; }
     set(t('pattern.layer_spacing'), (g) => { g.layerSpacing = v; });
   }, { key: f.id + '.layerSpacing' })));
-  if (f.type === 'lpattern' && !(f.count2 > 1)) grid.push(...field(t('pattern.layer_dir'), dirSelect(f, 'layerDir')));
+  if (gapped) gapReadout(grid, regen?.results.get(f.id)?.pattern?.between?.layer, 'layer', false);
+  if (f.type === 'lpattern') grid.push(...field(t('pattern.layer_dir'), dirSelect(f, 'layerDir')));
   grid.push(el('span', { className: 'span pc-muted', dataset: { layerNote: f.id } }, t('pattern.layer_note', { n: places(f), layers: layersOf(f), per: basePlaces(f) })));
 }
 

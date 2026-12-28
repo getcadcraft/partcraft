@@ -145,12 +145,13 @@ function profileOf(sk) {
 }
 const loopSize = (loop) => { const xs = loop.map((p) => p[0]), ys = loop.map((p) => p[1]); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; };
 
-export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight = FIT_DEFAULTS.maxHeight, pickedFace = null, joints = null } = {}) {
+export function fitPlaces(part, build, { margin = FIT_DEFAULTS.margin, maxHeight = FIT_DEFAULTS.maxHeight, pickedFace = null, joints = null, each = false } = {}) {   // each (MW.1640): one place for every hole or feature, not one per size
   const out = [], groups = new Map();
   const mesh = build?.mesh;
   if (!part || !mesh || !mesh.indices?.length) return out;
   const whole = meshBox(mesh), wsize = [0, 1, 2].map((k) => whole.hi[k] - whole.lo[k]);
   const group = (kind, key, label, d, featureId, make) => {
+    if (each) key += '@' + out.length;
     let g = groups.get(key);
     if (!g) { g = { id: key, kind, label, d, count: 0, featureIds: [], make, full: kind === 'thread' }; groups.set(key, g); out.push(g); }
     g.count++;

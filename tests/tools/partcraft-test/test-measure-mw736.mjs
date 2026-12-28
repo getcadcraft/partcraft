@@ -143,7 +143,7 @@ for (const [name, r] of [['exact', B.regenerateBrep(plate, oc)], ['solids', awai
       ok(near(q[0], -R, 2e-3) && near(q[2], 0, 1e-3), `${name}: the point across ${q}`);
       const inf = ME.info(r, { kind: 'arc', local: p, sect: { ...arcs[1], across: q } });
       const rows = ME.infoRows(inf, null), val = (k) => rows.find((x) => x[0].toLowerCase() === k)?.[1];
-      ok(val('diameter') === '30 mm' || /^(29\.999|30)/.test(val('diameter') || ''), `${name}: rows say diameter 30 ${JSON.stringify(rows)}`);
+      ok(val('diameter') === 'Ø 30 mm' || /^Ø (29\.999|30)/.test(val('diameter') || ''), `${name}: rows say diameter 30, with its sign ${JSON.stringify(rows)}`);
       ok(rows.some((x) => /cut_fitted/.test(x[1]) || /facets/i.test(x[1])) === (name === 'mesh'), `${name}: "approximate" said only where fitted`);
     }
     // moved and turned part: the arcs follow the placement, in part coordinates
@@ -157,6 +157,39 @@ for (const [name, r] of [['exact', B.regenerateBrep(plate, oc)], ['solids', awai
   // a square hole has no arcs
   const sq = make(top, 5, (sk) => { S.addRect(sk, [0, 0], [20, 20]); S.addRect(sk, [5, 5], [15, 15]); });
   ok(MS.sectionArcs(K.regenerate(sq, M), { n: [0, 1, 0], c: 2 }).length === 0, 'straight outlines offer no arcs');
+}
+
+// ---------------------------------------------------------------- MW.1574: Quick measure's words (a 40 × 25 × 12 block with a 10 mm hole)
+{
+  const line = { length: 40 }, circle = { length: 2 * Math.PI * 5, r: 5, full: true }, arc = { length: Math.PI * 1.5, r: 3, full: false };
+  const q = (list, u) => ME.quickWords(list, u);
+  ok(q([line]).length === '40 mm' && !q([line]).round, `quick: a line ${JSON.stringify(q([line]))}`);
+  ok(q([circle]).length === '31.42 mm' && q([circle]).round.diameter === 'Ø10 mm' && !q([circle]).round.radius, `quick: a full circle ${JSON.stringify(q([circle]))}`);
+  ok(q([arc]).length === '4.71 mm' && q([arc]).round.radius === 'R3 mm' && !q([arc]).round.diameter, `quick: an arc ${JSON.stringify(q([arc]))}`);
+  const three = q([line, { length: 25 }, { length: 83.2 }]);
+  ok(three.count === 3 && three.each.length === 3 && three.each[1].length === '25 mm' && three.total === '3 edges, 148.2 mm', `quick: three edges ${JSON.stringify(three)}`);
+  const many = q(Array.from({ length: 21 }, () => line));
+  ok(many.count === 21 && many.each.length === 0 && many.total === '21 edges, 840 mm' && q(Array.from({ length: 20 }, () => line)).each.length === 20, `quick: above 20 only the total (${many.total})`);
+  ok(q([line], { unit: 'in', style: 'decimal' }).length === '1.5748 in', `quick: inches ${q([line], { unit: 'in', style: 'decimal' }).length}`);
+  ok(q([line], { unit: 'in', style: 'fraction', step: 16 }).length === ME.lengthWords(40, { unit: 'in', style: 'fraction', step: 16 }), 'quick: inch fractions as lengthWords gives them');
+  ok(q([circle], { unit: 'mm', places: 3 }).length === '31.416 mm', `quick: the part's own places are kept ${q([circle], { unit: 'mm', places: 3 }).length}`);
+  // the real edges, exact kernel: straight, circle and a spline
+  const block = make(top, 12, (sk) => { S.addRect(sk, [0, 0], [40, 25]); S.addCircle(sk, [20, 12], 5); });
+  const r = B.regenerateBrep(block, oc), infos = r.edges.map((e, index) => ME.info(r, { kind: 'edge', index }));
+  const texts = infos.map((i) => { const w = q([i]); return [w.length, w.round?.diameter || w.round?.radius].filter(Boolean).join(' '); });
+  ok(texts.filter((x) => x === '40 mm').length === 4 && texts.filter((x) => x === '31.42 mm Ø10 mm').length === 2, `quick: the block's edges ${JSON.stringify(texts)}`);
+  // the mesh kernel keeps each circle: its length is the circle's own, not the chords added up
+  const rm = K.regenerate(block, M), round = rm.edges.map((e, index) => ({ e, index })).filter((x) => x.e.type === 'circle');
+  ok(round.length === 2 && round.every((x) => near(ME.info(rm, { kind: 'edge', index: x.index }).length, 10 * Math.PI, 1e-6)), `quick: mesh kernel circle length 31.4159 (${round.map((x) => ME.info(rm, { kind: 'edge', index: x.index }).length)})`);
+  const arcE = { type: 'circle', a: [3, 0, 0], b: [0, 0, -3], at: [-Math.SQRT1_2 * 3, 0, Math.SQRT1_2 * 3], len: 14, key: 'x', circ: { c: [0, 0, 0], n: [0, 1, 0], r: 3 } };
+  const long = ME.info({ edges: [arcE], mesh: { positions: [], indices: [], edgeSegs: [], segEdge: [] } }, { kind: 'edge', index: 0 }).length;
+  ok(near(long, 3 * Math.PI * 1.5, 1e-9), `quick: a three-quarter arc's length (${long})`);
+  const spl = make(top, 5, (sk) => { S.addSpline(sk, [[0, 0], [10, 8], [20, 0]]); S.addLine(sk, [20, 0], [0, 0]); });
+  const rs = B.regenerateBrep(spl, oc), curve = rs.edges?.findIndex((e) => e.type !== 'line' && e.type !== 'circle');
+  if (curve >= 0) {
+    const i = ME.info(rs, { kind: 'edge', index: curve }), w = q([i]);
+    ok(i.length > 23 && !w.round && w.length === ME.lengthWords(Math.round(i.length * 100) / 100), `quick: a spline edge gives its true length (${w.length})`);
+  } else ok(false, `quick: the spline edge was not built (${JSON.stringify(rs.edges?.map((e) => e.type))})`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

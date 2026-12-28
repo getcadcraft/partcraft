@@ -35,7 +35,7 @@ A machine you save in {{ui:Your machines}} (Setup tab, see [Manufacture](topic:m
 - `TOOL CALL <n> Z S<rpm>` for each tool (the tool length comes from the control's tool table), `M3`, `M5`, `M8`, `M9`, and `M30` at the end.
 - Moves as `L X+10.5 Y-3 Z+2 R0 FMAX` (rapid) and `L ... R0 F300` (feed). Numbers carry their sign. The tool centre is written, so only `R0` is used.
 - An arc as two lines: `CC X+40 Y+20` (centre), then `C X+50 Y+20 DR+` (end, with `DR+` counter-clockwise or `DR-` clockwise). A full circle ends where it started. An arc that also changes the height is written as short lines.
-- Drilling as `CYCL DEF 200 DRILLING` (plain drilling) or `CYCL DEF 203 UNIVERSAL DRILLING` (pecking and chip breaking) with its `Q` values, then each hole as a position with `M99`. Depth and clearances are measured from the top of the hole. A hole of another depth gets its own cycle definition. Dwell is written as 0.
+- Drilling as `CYCL DEF 200 DRILLING` (plain drilling) or `CYCL DEF 203 UNIVERSAL DRILLING` (pecking and chip breaking) with its `Q` values, then each hole as a position with `M99`. Depth and clearances are measured from the top of the hole. A hole of another depth gets its own cycle definition. Dwell is 0 unless the operation sets one. Tapping is `CYCL DEF 207`, reaming and boring out at the feed `201`, boring with the spindle stopped `202` (see [Tap, ream and bore](topic:manufacture#tap-ream-and-bore)).
 - No rotary moves, turning or probing: a program that needs them is refused and the message names the event the post lacks.
 
 The program is in millimetres (`MM`). It does not move the tool home at the end: add that to a copy of the post for your machine.
@@ -78,6 +78,7 @@ Lines starting `//` and blank lines are ignored. At the top come the settings; t
 | `decimal-point yes` / `no` | `10.` instead of `10` (comments never carry the point) |
 | `canned-cycles yes` / `no` | `no`: holes are written as the G0/G1 moves they stand for |
 | `dwell-cycles drill peck chipbreak` | The canned cycles this post can give a wait at the bottom, with `dwell.s` (seconds) or `dwell.ms` (milliseconds) in the `cycle-start` and `cycle-hole` events; both are empty with no wait. A cycle not named is written out, with the `dwell` event at the bottom |
+| `hole-cycles tap ream bore borestop` | Which of the hole-finishing cycles this post writes; `cycle.kind` is then that word (`borestop`: the boring bar leaves at rapid with the spindle stopped). With a tap come `cycle.pitch` (mm), `cycle.spitch` (negative for left hand) and `cycle.left`. A post that does not name `tap` refuses a tapping operation; ream and bore are then written as moves. `dwell-cycles` may also name `ream`, `bore` and `borestop` |
 | `modal <group> <words>` | Words of a group (`modal motion G0 G1 G2 G3`) that are written only when they change |
 | `line-numbers <step> [from N] [bare] [all]` | A line counter: `from 0` starts at 0, `bare` writes the number alone (no `N`), `all` counts raw and comment lines too |
 | `helical-arcs lines` | An arc that also changes the tool-axis position is written as short lines (`arcs`, the default, keeps it an arc) |

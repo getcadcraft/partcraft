@@ -223,7 +223,7 @@ export function sweepFrames(input, { closed = false, mode = 'rmf', up = [0, 1, 0
   built.forEach((b) => { if (!runs.length || b.start) runs.push({ pieces: [b] }); else runs[runs.length - 1].pieces.push(b); });
   // a smooth joint across a closed loop's start: the last run goes on into the first
   if (closed && runs.length > 1 && !built[0].start) runs[0].pieces.unshift(...runs.pop().pieces);
-  return { length, closed, runs, first: built[0].stations[0], twist, scale, mode };
+  return { length, closed, runs, first: built[0].stations[0], twist, scale, mode, samples };   // samples: MW.1519 reads the frame anywhere along it
 }
 
 /** Where the profile's point X (as drawn, at the path's start) is at station st of piece b. */
@@ -243,8 +243,10 @@ export function place(frames, b, st, X) {
  * Does the swept profile run into itself? `outline` = the outer loop as points (as drawn). → null, or { why, s, at }:
  * 'tight'  the path turns (or is cut at a corner) more sharply than the profile is wide there
  * 'cross'  two far-apart stretches of the sweep share space
+ * `dense`: a straight piece is sampled along its length too, not at its ends alone (two straight stretches can cross in their middles).
+ * Asked for when a build has already failed, to say why.
  */
-export function selfHit(frames, outline) {
+export function selfHit(frames, outline, dense = false) {
   const list = frames.runs.flatMap((r) => r.pieces);
   const f = frames.first, flat = outline.map((X) => { const d = V.sub(X, f.p); return [V.dot(d, f.u), V.dot(d, f.v)]; });
   const reach = Math.max(...flat.map(([a, b]) => Math.hypot(a, b)));
@@ -257,6 +259,16 @@ export function selfHit(frames, outline) {
     const t = V.norm(V.add(A.st.t, B.st.t));
     for (let k = 0; k < outline.length; k++) if (V.dot(V.sub(B.pts[k], A.pts[k]), t) < -eps) return { why: 'tight', s: B.st.s, at: B.st.p };
   }
+  const probes = secs.slice();
+  if (dense) for (let i = 0; i + 1 < secs.length; i++) {
+    const A = secs[i], B = secs[i + 1];
+    if (A.b !== B.b || A.b.piece.kind !== 'line') continue;
+    const n = Math.min(400, Math.ceil((B.st.s - A.st.s) / Math.max(eps, reach)));
+    for (let k = 1; k < n; k++) {
+      const u = k / n;
+      probes.push({ st: { s: A.st.s + (B.st.s - A.st.s) * u, p: V.add(A.st.p, V.mul(V.sub(B.st.p, A.st.p), u)) }, pts: A.pts.map((X, j) => V.add(X, V.mul(V.sub(B.pts[j], X), u))) });
+    }
+  }
   const inside = (x, y) => {
     let hit = false;
     for (let i = 0, j = flat.length - 1; i < flat.length; j = i++) {
@@ -266,8 +278,7 @@ export function selfHit(frames, outline) {
     return hit;
   };
   const L = frames.length, apart = (a, b) => { const d = Math.abs(a - b); return frames.closed ? Math.min(d, L - d) : d; };
-  for (let i = 0; i < secs.length; i++) {
-    const A = secs[i];
+  for (const A of probes) {
     for (let j = 0; j + 1 < secs.length; j++) {
       const P = secs[j], Q = secs[j + 1];
       if (P.b !== Q.b) continue;

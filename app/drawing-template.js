@@ -14,7 +14,7 @@ import { cleanDxfText, cleanMtext } from './strokefont.js';
 import { readSvg, MAX_BYTES } from './sketch-svg.js';
 import { t } from './i18n.js';
 
-export const SETTING_KEYS = ['projection', 'standard', 'lineGroup', 'font', 'language', 'textHeight', 'labelHeight', 'lineColors', 'colors', 'units', 'tangent', 'centers', 'autoTable'];
+export const SETTING_KEYS = ['projection', 'standard', 'lineGroup', 'font', 'language', 'textHeight', 'labelHeight', 'lineColors', 'colors', 'units', 'tangent', 'centers', 'autoTable', 'dimEnd', 'leaderEnd'];
 export const TITLE_KEYS = ['company', 'drawnBy', 'checkedBy', 'approvedBy', 'tolerance', 'finish'];
 export const STORE_KEY = 'partcraft.drawingTemplates';
 export const FILE_EXT = '.pctemplate.json';
@@ -34,25 +34,28 @@ export function readTemplate(raw) {
   for (const k of SETTING_KEYS) if (s[k] !== undefined && s[k] !== null) d[k] = s[k];
   d.title = {};
   for (const k of TITLE_KEYS) if (typeof tt[k] === 'string') d.title[k] = tt[k];
+  if (tt.logo && typeof tt.logo === 'object') d.title.logo = tt.logo;   // ORS4.42 (checked by the drawing reader below)
   if (raw.sheet !== undefined) d.sheet = raw.sheet;
   if (raw.portrait) d.portrait = true;
+  if (raw.margins) d.margins = raw.margins;   // MW.1253
   if (raw.border) d.border = raw.border;
   if (raw.revTable) d.revTable = raw.revTable;
   let r;
   try { r = readDrawing(copy(d)); } catch { return null; }
   const settings = {};
   for (const k of SETTING_KEYS) if (r[k] !== undefined) settings[k] = r[k];
-  return { name, sheet: r.sheet || 'a3', portrait: !!r.portrait, settings, title: r.title || {}, ...(r.border ? { border: r.border } : {}), ...(r.revTable ? { revTable: r.revTable } : {}) };
+  return { name, sheet: r.sheet || 'a3', portrait: !!r.portrait, settings, title: r.title || {}, ...(r.margins ? { margins: r.margins } : {}), ...(r.border ? { border: r.border } : {}), ...(r.revTable ? { revTable: r.revTable } : {}) };
 }
 
 /** The template this drawing makes, under `name`. */
-export const fromDrawing = (d, name) => readTemplate({ name, sheet: d.sheet || 'a3', portrait: !!d.portrait, settings: d, title: d.title || {}, border: d.border, revTable: d.revTable });
+export const fromDrawing = (d, name) => readTemplate({ name, sheet: d.sheet || 'a3', portrait: !!d.portrait, settings: d, title: d.title || {}, border: d.border, revTable: d.revTable, margins: d.margins });
 
 /** Put a template's look on drawing `d` (changed in place). Settings and border are replaced; title cells it has are filled. */
 export function applyTemplate(d, tpl) {
   for (const k of SETTING_KEYS) { if (k === 'autoTable' && tpl.settings[k] === undefined) continue; delete d[k]; if (tpl.settings[k] !== undefined) d[k] = copy(tpl.settings[k]); }   // MW.1136: a template without the table setting leaves the drawing's own
   if (tpl.sheet === 'a3') delete d.sheet; else d.sheet = tpl.sheet;
   if (tpl.portrait) d.portrait = true; else delete d.portrait;
+  if (tpl.margins) d.margins = copy(tpl.margins); else delete d.margins;   // MW.1253
   if (Object.keys(tpl.title).length) d.title = { ...(d.title || {}), ...tpl.title };
   if (tpl.border) d.border = copy(tpl.border); else delete d.border;
   if (tpl.revTable) d.revTable = copy(tpl.revTable);   // MW.1016: a template without a layout leaves the drawing's own

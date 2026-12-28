@@ -35,6 +35,15 @@ export function installDefeatureMesh(FEATURES, { fail, bodyFaces }) {
     if (bad) fail(t('defeature.err.refused', { face: bad.faces.join(', '), why: t('defeature.why.' + bad.why) }));
     const info = { removed: out.removed, refused: out.refused };
     if (!out.changed) return { info, warning: t('defeature.warn.nothing') };
+    const m = healedSolid(out, ctx, hasFid);
+    if (!m) fail(t('defeature.err.heal'));
+    const refused = out.refused.length;
+    return { body: m, info, ...(refused ? { warning: t('defeature.warn.refused', { n: refused }) } : {}) };
+  };
+}
+
+/** The solid of a defeature() result, every triangle keeping the tool that made it; null when it does not close. */
+export function healedSolid(out, ctx, hasFid) {
     // order the triangles by the tool that made them (one run each) and build the solid
     const order = Array.from({ length: out.indices.length / 3 }, (_, i) => i).sort((a, b) => out.runOf[a] - out.runOf[b] || a - b);
     const triVerts = new Uint32Array(order.length * 3), faceID = new Uint32Array(order.length);
@@ -48,9 +57,6 @@ export function installDefeatureMesh(FEATURES, { fail, bodyFaces }) {
     let m;
     try {
       m = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: out.positions, triVerts, runIndex: Uint32Array.from(runIndex), runOriginalID: Uint32Array.from(runOriginalID), ...(hasFid ? { faceID } : {}) })));
-    } catch { fail(t('defeature.err.heal')); }
-    if (m.status() !== 'NoError' || m.isEmpty()) fail(t('defeature.err.heal'));
-    const refused = out.refused.length;
-    return { body: m, info, ...(refused ? { warning: t('defeature.warn.refused', { n: refused }) } : {}) };
-  };
+    } catch { return null; }
+    return m.status() !== 'NoError' || m.isEmpty() ? null : m;
 }

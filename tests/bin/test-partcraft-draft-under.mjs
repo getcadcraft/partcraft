@@ -474,7 +474,7 @@ section('the file');
 {
   const o = lying(15);
   const { d, r } = under(o, round);
-  ok(P.fileVersion(o.part) === 161 && P.VERSION >= 161, 'a part with such a draft says file version 161', P.fileVersion(o.part));
+  ok(P.fileVersion(o.part) === 279 && P.VERSION >= 279, 'a part with such a draft says file version 279', P.fileVersion(o.part));
   const back = P.readPart(P.toJSON(o.part));
   ok(back.features.at(-1).kind === 'under' && rel(build(back).stats.volume, r.stats.volume, 1e-9), 'the type is saved and builds the same');
   const bad = JSON.parse(P.toJSON(o.part));

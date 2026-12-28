@@ -15,20 +15,39 @@ import { findFace } from './brep.js';
 import * as MF from './meshfaces.js';
 import { profile } from './sketch.js';
 import { picturedFeature } from './picture-params.js';   // 0.15 MW.690
-import { embossProblem, wrapMap, refAxes, angleGap, upFlip } from './emboss.js';
+import { embossProblem, wrapMap, refAxes, upFlip, faceRegion } from './emboss.js';
+import { measureRound, steady } from './sketch-round.js';   // MW.1526
 import { t } from './i18n.js';
 import { sphereTool, torusTool, chainTool } from './emboss-round-mesh.js';   // 0.14 MW.364: spheres, tori, a chain of smooth faces
 import { freeTool } from './emboss-free-mesh.js';   // MW.944: free-form faces
+import { turnedTool } from './emboss-turned-mesh.js';   // MW.1510: a turned wall with a curved outline, cut off at its edges
+import { outlineRegion, cutToOutline } from './emboss-outline.js';   // MW.1510
+import { boundaryLoops } from './faces.js';
 
 const TAU = 2 * Math.PI;
+
+/** True when a round face's boundary is only level rims and straight sides: then its height range and angle say all of it (faceRegion). */
+function plainOutline(rings, o, d, X0, Y0, h0, h1, r) {
+  const tol = 2e-5 * Math.max(1, Math.abs(h0), Math.abs(h1), r);
+  return rings.every((l) => {
+    const q = l.map((p) => { const v = V.sub(p, o); return [Math.atan2(V.dot(v, Y0), V.dot(v, X0)), V.dot(v, d)]; });
+    return q.every(([a, h], i) => {
+      const [b, k] = q[(i + 1) % q.length], turn = Math.abs(a - b - TAU * Math.round((a - b) / TAU));
+      return (Math.abs(h - h0) <= tol || Math.abs(h - h1) <= tol) && (Math.abs(h - k) <= tol || turn * r <= tol);
+    });
+  });
+}
 
 export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
   FEATURES.emboss = (f, ctx) => {
     const prob = embossProblem(f);
     if (prob) fail(t(prob));
     if (!ctx.body) fail(t('emboss.err.no_body'));
-    if (!f.faces.length) fail(t('emboss.err.pick'));
-    let { sk, frame } = sketchOf(ctx, f.sketch);
+    if (!f.faces.length && ctx.part.features.find((g) => g.id === f.sketch)?.plane?.kind !== 'round') fail(t('emboss.err.pick'));
+    let { sk, frame } = sketchOf(ctx, f.sketch, { round: true });
+    // MW.1526: a sketch drawn on a round face gives the face and the place: wrapped there, at its own coordinates
+    const own = frame.round || null;
+    if (own) f = { ...f, faces: [ctx.part.features.find((g) => g.id === f.sketch).plane.face], method: 'wrap', centre: false, chain: false };
     if (f.picture) ({ sk } = picturedFeature(ctx.part, f, sk, fail));   // 0.15 MW.690: a picture parameter's drawing in the sketch's box
     const res = Math.max(24, ctx.part.resolution || 64);
     const pr = profile(sk, res);
@@ -54,13 +73,15 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
       const tris = [];
       for (let ti = 0; ti < I.length / 3; ti++) if (B.triFace[ti] === fi) tris.push(ti);
       if (!tris.length) fail(t('emboss.err.face_gone', { face: ref.name }));
+      // MW.1510: the face's real boundary, outer loops and holes, for the cut at the edges
+      const outline = () => boundaryLoops(B.mesh, tris).map((l) => l.map((v) => [Pp[v * 3], Pp[v * 3 + 1], Pp[v * 3 + 2]]));
 
       if (fc.type === 'sphere' || fc.type === 'torus' || (f.chain && fc.type !== 'cone')) {   // 0.14 MW.364
         if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
         if (f.method !== 'wrap' && fc.type !== 'plane') fail(t('emboss.err.project_round'));
         let bmn = [Infinity, Infinity, Infinity], bmx = [-Infinity, -Infinity, -Infinity];
         for (let q = 0; q < Pp.length; q += 3) for (let k = 0; k < 3; k++) { bmn[k] = Math.min(bmn[k], Pp[q + k]); bmx[k] = Math.max(bmx[k], Pp[q + k]); }
-        const env = { f, fc, ref, i, fi, tris, B, I, vert, triFace: B.triFace, frame, loops: pr.loops, ox, oy, area, M, T, res, raised, fail, bodyMin: bmn, bodyMax: bmx };
+        const env = { f, fc, ref, i, fi, tris, B, I, vert, outline, triFace: B.triFace, frame, loops: pr.loops, ox, oy, area, M, T, res, raised, fail, bodyMin: bmn, bodyMax: bmx };
         const r = f.chain ? (fc.type === 'sphere' || fc.type === 'torus' ? fail(t('emboss.err.chain_round', { face: ref.name })) : chainTool(env)) : fc.type === 'sphere' ? sphereTool(env) : torusTool(env);
         if (r) { tools.push({ m: r.m, op: r.op, surfs: r.surfs }); info.push(r.info); return; }
       }
@@ -120,52 +141,88 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
       if (fc.type === 'other') {   // MW.944: a free-form face: the pattern laid along the surface from a point of it
         if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
         if (f.method !== 'wrap') fail(t('emboss.err.project_round'));
-        const r = freeTool({ f, ref, i, frame, fail, raised, I, vert, tris, M, T, loops: pr.loops, ox, oy, area });
+        const revolved = fc.free?.kind === 'revolved';
+        const env = { f, fc, ref, i, frame, fail, raised, I, vert, tris, M, T, loops: pr.loops, ox, oy, area, res, outline, turned: revolved };
+        const r = revolved && f.trim === true ? turnedTool(env) : freeTool(env);
         tools.push({ m: r.m, op: r.op, surfs: r.surfs, oid: r.oid, faceHint: r.faceHint }); info.push(r.info); return;
       }
       if (fc.type !== 'cylinder' && fc.type !== 'cone') fail(t('emboss.err.face_type', { face: ref.name }));
       if (flush) fail(t('emboss.err.flush_round', { face: ref.name }));
       if (f.method !== 'wrap') fail(t('emboss.err.project_round'));
-      const ax = fc.axis, o = ax.o, d = V.norm(ax.d), cone = fc.type === 'cone';
-      const k = cone ? (fc.surf?.k ?? fc.k) : 0, sn = cone ? k / Math.sqrt(1 + k * k) : 1, cs0 = cone ? 1 / Math.sqrt(1 + k * k) : 1;
+      const geom = own ? steady(measureRound(fc, tris, vert)) : measureRound(fc, tris, vert);
+      if (!geom) fail(t('emboss.err.face_type', { face: ref.name }));
+      const { d, sn, sigma, h0, h1, sA, sB, arc } = geom, o = fc.axis.o, cone = fc.type === 'cone';
+      const k = cone ? geom.k : 0, cs0 = cone ? 1 / Math.sqrt(1 + k * k) : 1, sMid = (sA + sB) / 2;
       const { X0, Y0 } = refAxes(d);
-      let h0 = Infinity, h1 = -Infinity, out = 0;
-      const angs = [];
-      for (const ti of tris) {
-        const q = [0, 1, 2].map((kk) => vert(ti, kk));
-        for (const p of q) {
-          const v = V.sub(p, o), h = V.dot(v, d);
-          h0 = Math.min(h0, h); h1 = Math.max(h1, h);
-          angs.push(Math.atan2(V.dot(v, Y0), V.dot(v, X0)));
-        }
-        const c = V.mul(V.add(V.add(q[0], q[1]), q[2]), 1 / 3), nr = V.cross(V.sub(q[1], q[0]), V.sub(q[2], q[0]));
-        const v = V.sub(c, o), rad = V.sub(v, V.mul(d, V.dot(v, d)));
-        out += V.dot(nr, rad) / Math.max(1e-30, V.len(rad));
-      }
-      if (!(h1 > h0)) fail(t('emboss.err.face_type', { face: ref.name }));
-      const sigma = out > 0 ? 1 : -1;
-      // the surface line's range: axial for a cylinder, from the apex for a cone
-      const sA = cone ? h0 / cs0 : h0, sB = cone ? h1 / cs0 : h1, sMid = (sA + sB) / 2;
-      const s0 = sMid + f.shift, th0 = f.angle * Math.PI / 180;
+      const s0 = own ? own.s0 : sMid + f.shift, th0 = own ? own.th0 : f.angle * Math.PI / 180;
       const shape = cone ? { type: 'cone', axis: { o, d }, k } : { type: 'cylinder', axis: { o, d }, r: fc.r };
-      const fl = upFlip(d) ? -1 : 1;   // letters stand upright: half a turn in the surface when the axis (or the slant away from the apex) points down
-      const loops = pr.loops.map((l) => l.map(([x, y]) => [fl * (x - ox), fl * (y - oy)]));
+      const fl = (own ? own.flip : upFlip(d)) ? -1 : 1;   // letters stand upright: half a turn in the surface when the axis (or the slant away from the apex) points down
+      let loops = pr.loops.map((l) => l.map(([x, y]) => [fl * (x - ox), fl * (y - oy)]));
       const rMean = cone ? Math.max(1e-3, s0 * sn) : fc.r;
+      const offEnd = f.trim === true ? 'emboss.err.off_end' : 'emboss.err.off_end_tick';   // MW.1510: without the tick the refusal names it
       // 1) where the pattern lands: round the axis less than a full turn, and on the face
       let ua = Infinity, ub = -Infinity, va = Infinity, vb = -Infinity;
       for (const l of loops) for (const [x, y] of l) { ua = Math.min(ua, x); ub = Math.max(ub, x); va = Math.min(va, y); vb = Math.max(vb, y); }
-      let dth, phiA = 0, phiB = 0;
+      let dth, phiA = 0, phiB = 0, kept = null, keptArea = area, shown = null, endCut = false, followed = false, warn = null;
       const tolS = 1e-6 * Math.max(1, Math.abs(sB), Math.abs(sA));
+      if (!cone && !((ub - ua) / fc.r < TAU - 1e-9)) fail(t('emboss.err.too_wide', { face: ref.name, width: String(+(ub - ua).toFixed(3)), circ: String(+(TAU * fc.r).toFixed(3)) }));
+      // the height of the wall in the tool: how far it reaches into and out of the face along the normal
+      const sag = rMean * (1 - Math.cos(Math.PI / res));
+      const eps = Math.min(0.5 * f.depth, 2 * sag + 0.02 + 0.02 * f.depth);
+      const zlo = raised ? -eps : -f.depth, zhi = raised ? f.depth : eps;
+      // MW.1405: cut off at the face edges. `kept` is measured against the face's own outline; the tool of a cut runs a little (OVER) past it so no skin is left
+      const OVER = raised ? 0 : 0.01;
+      // MW.1510: a face whose outline is not just level rims and straight sides (a slanted or notched rim, a hole) is cut along its real outline
+      let region = null;
+      if (f.trim === true) {
+        const rings = outline();
+        if (!plainOutline(rings, o, d, X0, Y0, h0, h1, rMean)) {
+          const rel = (p) => { const v = V.sub(p, o), h = V.dot(v, d), x = sigma * (Math.atan2(V.dot(v, Y0), V.dot(v, X0)) - th0); return [x - TAU * Math.round(x / TAU), cone ? h / cs0 : h - s0]; };
+          const box = { a0: Infinity, a1: -Infinity, s0: Infinity, s1: -Infinity };
+          for (const l of loops) for (const [x, y] of l) {
+            const a = cone ? Math.atan2(x, s0 + y) / sn : x / fc.r, s = cone ? Math.hypot(x, s0 + y) : y;
+            box.a0 = Math.min(box.a0, a); box.a1 = Math.max(box.a1, a); box.s0 = Math.min(box.s0, s); box.s1 = Math.max(box.s1, s);
+          }
+          region = outlineRegion({ loops: rings, param: rel, aScale: cone ? Math.max(sB * sn, 1e-3) : fc.r, box,
+            ...(cone ? { curved: true, toXY: (a, s) => [s * Math.sin(a * sn), s * Math.cos(a * sn) - s0], clampA: [-Math.PI / sn + 1e-6, Math.PI / sn - 1e-6], sFloor: 1e-6 } : { toXY: (a, s) => [a * fc.r, s] }) });
+          if (!region) warn = 'outline';
+        }
+      }
+      if (region) {
+        const exact = cutToOutline(M, T, loops, region), a = exact.area();
+        if (!(a > 1e-9 * Math.max(1, area))) fail(t('emboss.err.trim_off', { face: ref.name }));
+        followed = true;
+        if (a < area * (1 - 1e-9)) {
+          loops = cutToOutline(M, T, loops, region, raised ? -0.02 : OVER).toPolygons();
+          kept = a / area; keptArea = a; shown = exact.bounds();
+          ua = Infinity; ub = -Infinity; va = Infinity; vb = -Infinity;
+          for (const l of loops) for (const [x, y] of l) { ua = Math.min(ua, x); ub = Math.max(ub, x); va = Math.min(va, y); vb = Math.max(vb, y); }
+          if (!loops.length) fail(t('emboss.err.trim_off', { face: ref.name }));
+        }
+      } else if (f.trim === true) {
+        const base = { cone, r: fc.r, sn, lo: sA, hi: sB, s0, sigma, th0, arc, uLo: ua, uHi: ub };
+        const clip = (region) => T(T(new M.CrossSection(loops, 'EvenOdd')).intersect(T(new M.CrossSection(region, 'NonZero'))));
+        const exact = clip(faceRegion(base)), a = exact.area();
+        if (!(a > 1e-9 * Math.max(1, area))) fail(t('emboss.err.trim_off', { face: ref.name }));
+        if (a < area * (1 - 1e-9)) {
+          // on a cone the normal leans along the axis: the tool is taken further and then cut flat at the planes of the rims
+          const lean = cone ? sn / cs0 : 0;
+          const tool = clip(faceRegion({ ...base, over: OVER, lowMore: Math.max(0, -sigma * zlo, -sigma * zhi) * lean, highMore: Math.max(0, sigma * zlo, sigma * zhi) * lean }));
+          loops = tool.toPolygons();
+          kept = a / area; keptArea = a; shown = exact.bounds(); endCut = cone;
+          ua = Infinity; ub = -Infinity; va = Infinity; vb = -Infinity;
+          for (const l of loops) for (const [x, y] of l) { ua = Math.min(ua, x); ub = Math.max(ub, x); va = Math.min(va, y); vb = Math.max(vb, y); }
+        }
+      }
       if (!cone) {
         dth = (ub - ua) / fc.r;
-        if (!(dth < TAU - 1e-9)) fail(t('emboss.err.too_wide', { face: ref.name, width: String(+(ub - ua).toFixed(3)), circ: String(+(TAU * fc.r).toFixed(3)) }));
-        if (s0 + va < sA - tolS || s0 + vb > sB + tolS) fail(t('emboss.err.off_end', { face: ref.name }));
+        if (kept === null && !followed && (s0 + va < sA - tolS || s0 + vb > sB + tolS)) fail(t(offEnd, { face: ref.name }));
       } else {
         phiA = Infinity; phiB = -Infinity;
         let rmax = 0, rmin = Infinity;
         for (const l of loops) for (let j = 0; j < l.length; j++) {
           const [x, y] = l[j], yy = s0 + y;
-          if (!(yy > 1e-9)) fail(t('emboss.err.off_end', { face: ref.name }));
+          if (!(yy > 1e-9)) fail(t(offEnd, { face: ref.name }));
           const ph = Math.atan2(x, yy);
           phiA = Math.min(phiA, ph); phiB = Math.max(phiB, ph); rmax = Math.max(rmax, Math.hypot(x, yy));
           const [x2, y2] = l[(j + 1) % l.length], b = [x2 - x, s0 + y2 - yy], bb = b[0] * b[0] + b[1] * b[1];
@@ -174,33 +231,34 @@ export function installEmbossMesh(FEATURES, { fail, sketchOf, bodyFaces }) {
         }
         dth = (phiB - phiA) / sn;
         if (!(dth < TAU - 1e-9)) fail(t('emboss.err.too_wide', { face: ref.name, width: String(+(ub - ua).toFixed(3)), circ: String(+(TAU * s0 * sn).toFixed(3)) }));
-        if (rmin < sA - tolS || rmax > sB + tolS) fail(t('emboss.err.off_end', { face: ref.name }));
+        if (kept === null && !followed && (rmin < sA - tolS || rmax > sB + tolS)) fail(t(offEnd, { face: ref.name }));
       }
       // a face that is only part of a turn: the pattern must stay in its angles
-      const gp = angleGap(angs);
-      if (gp.gap > 3 * gp.median + 1e-6 && gp.gap > 0.2) {
-        const span = TAU - gp.gap;
+      if (arc && kept === null && !followed) {
+        const span = arc.span;
         const lowTh = cone ? th0 + (sigma > 0 ? phiA : -phiB) / sn : th0 + (sigma > 0 ? ua : -ub) / fc.r;
-        const rel = (((lowTh - gp.start) % TAU) + TAU) % TAU;
-        if (rel + dth > span + 1e-6) fail(t('emboss.err.off_arc', { face: ref.name }));
+        const rel = (((lowTh - arc.start) % TAU) + TAU) % TAU;
+        if (rel + dth > span + 1e-6) fail(t(f.trim === true ? 'emboss.err.off_arc' : 'emboss.err.off_arc_tick', { face: ref.name }));
       }
       // 2) the tool: the pattern as a slab, cut fine enough for the Curves setting, then moved onto the surface
       const wrap = wrapMap(shape, sigma, th0, s0);
-      const sag = rMean * (1 - Math.cos(Math.PI / res));
-      const eps = Math.min(0.5 * f.depth, 2 * sag + 0.02 + 0.02 * f.depth);
-      const zlo = raised ? -eps : -f.depth, zhi = raised ? f.depth : eps;
       const chord = Math.max(0.02, Math.min(2 * rMean * Math.sin(Math.PI / res), 5));
       let m0 = T(T(new M.CrossSection(loops, 'EvenOdd')).extrude(zhi - zlo));
       m0 = T(T(m0.translate([0, 0, zlo])).refineToLength(chord));
-      const m = T(m0.warp((p) => { const q = wrap.at(p[0], p[1], p[2]); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }));
+      let m = T(m0.warp((p) => { const q = wrap.at(p[0], p[1], p[2]); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }));
+      if (endCut) {   // MW.1405: a cone's rims are flat planes: nothing of the tool past them (a cut: past them by OVER). Raised stops 0.02 mm short:
+        const past = raised ? -0.02 : OVER;   // ending in the rim's own plane left slivers and loose fragments in the result (Check geometry)
+        m = T(m.trimByPlane(d, V.dot(d, o) + h0 - past));
+        m = T(m.trimByPlane(V.mul(d, -1), -(V.dot(d, o) + h1 + past)));
+      }
       if (m.isEmpty() || m.status() !== 'NoError' || !(m.volume() > 0)) fail(t('emboss.err.not_solid'));
       // named faces: the top (or the floor) and the walls
       const topT = raised ? sigma * f.depth : -sigma * f.depth, nm = `${f.id}.${raised ? 'top' : 'floor'}:${i}`;
       const surfs = [cone ? MF.cone(nm, V.sub(o, V.mul(d, topT / sn)), d, k) : MF.cylinder(nm, o, d, fc.r + topT), MF.other(`${f.id}.wall:${i}`)]; // i18n-ignore: mesh face-group identifier, not shown
       tools.push({ m, op: raised ? 'add' : 'cut', surfs });
       const R = !cone ? fc.r + topT : null;
-      info.push({ face: ref.name, method: 'wrap', type: fc.type, inside: sigma < 0, area, turn: dth * 180 / Math.PI, width: ub - ua, height: vb - va,
-        expected: !cone ? Math.abs(R * R - fc.r * fc.r) / (2 * fc.r) * area : null, facets: m.numTri() });
+      info.push({ face: ref.name, method: 'wrap', type: fc.type, inside: sigma < 0, area: keptArea, turn: dth * 180 / Math.PI, width: shown ? shown.max[0] - shown.min[0] : ub - ua, height: shown ? shown.max[1] - shown.min[1] : vb - va,
+        expected: !cone ? Math.abs(R * R - fc.r * fc.r) / (2 * fc.r) * keptArea : null, facets: m.numTri(), ...(kept === null ? {} : { kept }), ...(warn ? { warn } : {}), ...(followed ? { outline: true } : {}) });
     });
     return { tools, info: { patterns: info, ms: Date.now() - t0ms, ...(flush ? { inlays } : {}) } };
   };

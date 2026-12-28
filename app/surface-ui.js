@@ -20,6 +20,8 @@ import { t } from './i18n.js';
 import { describeGordon } from './gordon.js';
 import { edgeRef } from './brep.js';
 import { exactWhy } from './exact-client.js';
+import { fm } from './form-mesh-words.js';   // MW.1688
+import { ff } from './formfill-words.js';   // MW.1689
 
 export const SURFACE_TYPES = new Set(Object.keys(SURFACE_LABELS));
 export const SURFACE_ICONS = { form: 'bezier', patch: 'bandaid', surfloft: 'layers-half', stitch: 'link-45deg', thicken: 'layers-fill', offsetsurf: 'distribute-vertical', extendsurf: 'arrows-angle-expand', trimsurf: 'scissors', gordon: 'grid-3x3' };
@@ -50,6 +52,14 @@ export function installSurfaceUI(host) {
 
   function create(type) {
     const need = (v, m) => { if (!v) host.status(m); return v; };
+    if (!host.useExact && type === 'thicken') {   // MW.1688: a finished form is thickened by the default kernel
+      const made = host.part.features.slice(0, P.builtCount(host.part)).filter((g) => (g.type === 'form' || (g.type === 'formfill' && g.mode === 'sheet')) && host.regen?.results.get(g.id)?.status === 'ok');
+      const used = new Set(host.part.features.filter((g) => g.type === 'thicken').map((g) => g.sheet));
+      const free = made.filter((g) => !used.has(g.id));
+      const picked = host.sel?.kind === 'feature' ? free.find((g) => g.id === host.sel.id) : null;
+      const sh = need((picked || free.filter((g) => isOpenForm(g)).pop() || free.pop())?.id, fm('form.thicken.need'));
+      return sh ? { sheet: sh } : null;
+    }
     if (!host.useExact) { host.status(exactWhy(SURFACE_LABELS[type], t('ui.surface.needs_exact', { label: SURFACE_LABELS[type] }))); return null; }
     if (type === 'patch') {
       const edges = [...host.multi, ...(host.pick && !host.multi.length ? [host.pick] : [])].filter((m) => m.kind === 'edge' && m.ref);
@@ -150,8 +160,28 @@ export function installSurfaceUI(host) {
     const r = host.regen?.results.get(f.id);
     const dl = (rows) => { const d = el('dl', { className: 'pc-dl' }); for (const [k, v] of rows) d.append(el('dt', {}, k), el('dd', {}, v)); return d; };
     switch (f.type) {
+      case 'formfill': {   // MW.1689: a form sheet on a loop of the body
+        const b = r?.formfill;
+        const rows = [[ff('formfill.row.loop'), ff('formfill.row.sides', { n: f.sides })], [ff('formfill.panel.body'), b ? ff({ replaced: f.sheet ? 'formfill.panel.joined' : 'formfill.panel.replaced', sheet: 'formfill.panel.sheet' }[b.result]) : fm('form.panel.none')]];
+        if (b && b.smoothRim > 0.0005) rows.push([ff('formfill.panel.rim'), b.smoothRim.toFixed(3) + ' mm']);
+        out.push(dl(rows));
+        if (!f.sheet) grid.push(...host.field(ff('formfill.mode'), host.selectInput([['replace', ff('formfill.mode.replace')], ['sheet', ff('formfill.mode.sheet')]], f.mode, (v) => set(f, ff('formfill.mode'), (g) => { g.mode = v; }))));
+        grid.push(note(ff('formfill.panel.note')));
+        out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.surface.form.edit'), () => host.editForm?.(f.id), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { act: 'edit-form' } })));
+        break;
+      }
       case 'form': {
         const st = f.cage;
+        if (!host.useExact) {   // MW.1688: built by the default kernel
+          const b = r?.formMesh;
+          out.push(dl([[t('ui.surface.form.cage'), st.creases?.length ? t('ui.surface.form.cage_creased', { verts: st.verts.length, faces: st.faces.length, creases: st.creases.length }) : t('ui.surface.form.cage_plain', { verts: st.verts.length, faces: st.faces.length })],
+            [fm('form.panel.body'), b ? fm(b.closed ? 'form.panel.solid' : 'form.panel.surface', { n: b.tris }) : fm('form.panel.none')]]));
+          grid.push(...host.field(t('ui.surface.form.level'), host.selectInput([['', fm('form.panel.level_auto')], ['1', '1'], ['2', t('ui.surface.form.level_2')], ['3', '3']], f.level === null ? '' : String(Math.max(1, f.level)), (v) => set(f, t('ui.surface.form.level'), (g) => { g.level = v === '' ? null : Number(v); }))));
+          grid.push(...host.field(t('ui.surface.operation'), host.selectInput(opOptions().filter(([k]) => k !== 'new'), f.op === 'new' ? 'add' : f.op, (v) => set(f, t('ui.surface.operation'), (g) => { g.op = v; }))));
+          grid.push(note(fm('form.panel.note')));
+          out.push(el('div', { className: 'pc-actions' }, host.btn(t('ui.surface.form.edit'), () => host.editForm?.(f.id), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { act: 'edit-form' } })));
+          break;
+        }
         out.push(dl([[t('ui.surface.form.cage'), st.creases?.length ? t('ui.surface.form.cage_creased', { verts: st.verts.length, faces: st.faces.length, creases: st.creases.length }) : t('ui.surface.form.cage_plain', { verts: st.verts.length, faces: st.faces.length })], [t('ui.surface.form.exact'), r?.form ? describeReport(r.form) : t('ui.surface.form.not_built')], [t('ui.surface.result'), r?.form ? (r.form.volume ? t('ui.surface.form.closed_solid', { v: V.fmt(r.form.volume, 2) }) : t('ui.surface.form.open_body')) : '']]));
         grid.push(...host.field(t('ui.surface.operation'), host.selectInput(opOptions(), f.op, (v) => set(f, t('ui.surface.operation'), (g) => { g.op = v; }))));
         grid.push(...host.field(t('ui.surface.form.level'), host.selectInput([['', t('ui.surface.form.level_auto')], ['0', '0'], ['1', '1'], ['2', t('ui.surface.form.level_2')], ['3', '3']], f.level === null ? '' : String(f.level), (v) => set(f, t('ui.surface.form.level'), (g) => { g.level = v === '' ? null : Number(v); }))));
@@ -182,10 +212,14 @@ export function installSurfaceUI(host) {
         break;
       }
       case 'thicken':
-        grid.push(...host.field(t('ui.surface.surface'), sheetSelect(f, 'sheet')));
+        if (!host.useExact) {   // MW.1688: of a finished form
+          const forms = host.part.features.slice(0, P.indexOf(host.part, f.id)).filter((g) => g.type === 'form' || (g.type === 'formfill' && g.mode === 'sheet')).map((g) => [g.id, g.name]);   // MW.1689: a sheet-only Form fill too
+          grid.push(...host.field(t('ui.surface.surface'), host.selectInput(forms.length ? forms : [['', t('ui.surface.no_sheet_before')]], f.sheet ?? '', (v) => set(f, t('ui.surface.undo.surface'), (g) => { g.sheet = v || null; }))));
+        } else grid.push(...host.field(t('ui.surface.surface'), sheetSelect(f, 'sheet')));
         grid.push(...host.field(t('ui.surface.thickness_mm'), host.numInput(f.t, (v) => set(f, t('ui.surface.undo.thickness'), (g) => { g.t = v; }), { min: 1e-6 })));
-        grid.push(...host.field(t('ui.surface.side'), host.selectInput([['out', t('ui.surface.side.out')], ['in', t('ui.surface.side.in')], ['both', t('ui.surface.side.both')]], f.side, (v) => set(f, t('ui.surface.side'), (g) => { g.side = v; }))));
-        grid.push(...host.field(t('ui.surface.operation'), host.selectInput(opOptions(), f.op, (v) => set(f, t('ui.surface.operation'), (g) => { g.op = v; }))));
+        grid.push(...host.field(t('ui.surface.side'), host.selectInput(host.useExact ? [['out', t('ui.surface.side.out')], ['in', t('ui.surface.side.in')], ['both', t('ui.surface.side.both')]] : [['out', fm('form.side.out')], ['in', fm('form.side.in')], ['both', fm('form.side.both')]], f.side, (v) => set(f, t('ui.surface.side'), (g) => { g.side = v; }))));
+        if (host.useExact) grid.push(...host.field(t('ui.surface.operation'), host.selectInput(opOptions(), f.op, (v) => set(f, t('ui.surface.operation'), (g) => { g.op = v; }))));
+        else grid.push(note(fm('form.panel.thicken_note')));
         break;
       case 'offsetsurf':
         grid.push(...host.field(t('ui.surface.surface'), sheetSelect(f, 'sheet')));
@@ -260,6 +294,22 @@ export function installSurfaceUI(host) {
     void nameOf;
   }
 
-  function showSheets(regen) { host.view.setSheets?.(regen?.sheets || []); }
+  function showSheets(regen) { host.view.setSheets?.(regen?.sheets || []); showRefused(regen); }
+  /** MW.1688: a step that refused a wall or a crossing surface says where: a ball at each such place. */
+  function showRefused(regen) {
+    const { view, THREE } = host;
+    if (!view.setOverlay || !THREE) return;
+    const spots = [...(regen?.results.values() || [])].filter((r) => r.status === 'error' && r.info?.spot).map((r) => r.info.spot);
+    if (!spots.length) { view.setOverlay('form-refused', null); return; }
+    const pts = [regen.mesh?.positions, ...(regen.sheets || []).map((s) => s.positions)].filter(Boolean);
+    const lo = [...spots[0]], hi = [...spots[0]];
+    for (const p of pts) for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], p[i]); hi[i % 3] = Math.max(hi[i % 3], p[i]); }
+    const size = Math.max(10, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])), group = new THREE.Group();
+    for (const s of spots) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(size * 0.018, 20, 12), new THREE.MeshBasicMaterial({ color: '#e0332c', depthTest: false, transparent: true, opacity: 0.9 }));
+      ball.position.set(...s); ball.renderOrder = 9; group.add(ball);
+    }
+    view.setOverlay('form-refused', group);
+  }
   return { create, panel, showSheets, onPick, get picking() { return !!(armed || edgeSlot); }, cancel: () => { if (edgeSlot) { disarm(''); return true; } if (!armed) return false; armed = null; return true; } };
 }

@@ -200,6 +200,10 @@ export async function runHexTests({ ok, section, near, oc = null, log = (m) => c
     ok(sj.job && sj.job.mesher === 'hex' && sj.job.hexOpts.method === 'auto' && sj.estimate === Math.round(2 * 10000 / 125) && !sj.problems.length, `simJob builds a hex job (estimate ${sj.estimate} hexahedra, no problems)`);
     const r = HW.hexSolve(sj.job);
     ok(r.kind === 'static' && r.mesher === 'hex' && r.summary.mesher === 'hex' && r.plotMesh.lines.length > 0 && r.vertex.vm.length === r.plotMesh.positions.length / 3 && r.vertex.s1 && r.errorPct === null, `the worker op returns a static result with the hex plot mesh (${r.plotMesh.indices.length / 3} triangles, ${r.plotMesh.lines.length / 2} edge segments) and nodal fields`);
+    {   // MW.1800
+      const wi = HW.hexSolve({ ...SIM.simJob(SIM.readSimStudy(s2), bar.regen).job, elements: true }), E = wi.elements;
+      ok(!('elements' in r) && E.vm.length === wi.summary.elements && E.centre.length === 3 * E.vm.length && E.size.every((v) => v > 0), 'hexSolve with job.elements: every element\'s centre, size and von Mises; without it the result has none');
+    }
     ok(rel(r.maxDisp.value, 100 * 1e6 / (3 * 200000 * (1e4 / 12)), 0.01), `its maximum displacement ${r.maxDisp.value.toFixed(6)} mm is within 1 % of PL³/3EI`);
     ok(throws(() => HF.solveHexStudy({ ...sj.job, kind: 'modal' }), /static/i), 'a modal job is refused with a plain message (the study falls back to tets in the app)');
     const big = SIM.simJob(SIM.readSimStudy({ ...s2, h: 0.5 }), bar.regen);

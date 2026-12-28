@@ -42,6 +42,8 @@ const head = () => page.$eval('dialog[open] #pc-ask-h', (e) => e.textContent);
 const okBtn = () => page.click('dialog[open] button[data-key="cancel"]');
 const openBoard = async () => {
   await page.setInputFiles('[data-file]', { name: 'demo.kicad_pcb', mimeType: 'text/plain', buffer: Buffer.from(MODEL_BOARD) });
+  await page.waitForSelector('dialog[open] [data-board-open-as]', { timeout: 90000 });   // MW.1644: Open as
+  await page.check('dialog[open] [data-board-as="part"]'); await page.click('dialog[open] button[data-key="open"]');
   await page.waitForSelector('dialog[open] #pc-ask-h');
   ok(/demo\.kicad_pcb as a part/.test(await head()), 'the board report opens: ' + (await head()));
   await okBtn();

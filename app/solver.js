@@ -25,6 +25,7 @@ import { equations, pointsOf, extent, ORIGIN, byId, curveBS, refreshDriven, matc
 import * as SP from './sketch-spline.js';
 import * as LK from './sketch-link.js';
 import { rebuildBlends, dependentPoints } from './sketch-blend.js';   // 0.14 MW.421
+import { layoutPaths } from './sketch-text-path.js';   // 0.16 MW.1275
 
 /** The point-on-curve relations, each with the curve it runs along. */
 const onCurves = (sk) => sk.constraints.filter((c) => c.type === 'coincident' && matchSig(sk, c.type, c.refs)?.sig === 'PS');
@@ -82,7 +83,7 @@ function residuals(eqs) { return eqs.map((q) => q.f()); }
 const norm2 = (r) => r.reduce((s, v) => s + v * v, 0);
 
 /** Sparse Jacobian rows: [Map(varIndex → ∂f/∂x)] */
-function jacobian(eqs, x) {
+export function jacobian(eqs, x) {
   return eqs.map((q) => {
     const row = new Map();
     for (const k of q.deps) {
@@ -128,7 +129,7 @@ function cholSolve(A, b) {
   return z;
 }
 
-function newton(eqs, x, tol, maxIter = 100) {
+export function newton(eqs, x, tol, maxIter = 100) {
   let r = residuals(eqs);
   let f = norm2(r);
   let mu = 1e-12;
@@ -266,6 +267,29 @@ export function analyze(sk, tolScale) {
   return { dof: n - Q.length, rank: Q.length, vars: n, redundant: strip(redundant), conflicts: strip(conflicts), determined, freePts };
 }
 
+/**
+ * MW.1262: the targets as a starting place instead of a hold: every point goes to its target (points joined to it by a
+ * point-to-point Coincident go along) and the relations then bring back only what they must, by the shortest way.
+ */
+function slideTo(sk, pin, tol, restore) {
+  const move = new Map();
+  for (const [id, to] of pin) { const p = byId(sk, id); if (p?.type === 'point') move.set(id, [to[0] - p.x, to[1] - p.y]); }
+  const joins = sk.constraints.filter((c) => c.type === 'coincident' && c.refs.length === 2);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const c of joins) {
+      const [a, b] = c.refs;
+      if (move.has(a) === move.has(b) || byId(sk, a)?.type !== 'point' || byId(sk, b)?.type !== 'point') continue;
+      move.set(move.has(a) ? b : a, move.get(move.has(a) ? a : b)); grew = true;
+    }
+  }
+  for (const [id, d] of move) { const p = byId(sk, id); p.x += d[0]; p.y += d[1]; }
+  const { vars, x } = buildVars(sk);
+  const res = newton(equations(sk, x, vars), x, tol, 100);
+  if (res.ok) writeBack(sk, vars, x); else restore();
+  return res;
+}
+
 /** A drag on a linked copy is a drag on its original: the same move, turned back by the copy's turn. */
 function toOriginals(sk, pin, pinRadius) {
   const linked = LK.copies(sk);
@@ -290,7 +314,7 @@ function toOriginals(sk, pin, pinRadius) {
  * when that cannot be met the drag is dropped and the sketch solved where it was. When the
  * relations cannot all be met the geometry is left exactly as it was and the conflicts named.
  */
-export function solveSketch(sk, { pin = null, pinRadius = null } = {}) {
+export function solveSketch(sk, { pin = null, pinRadius = null, slide = false, tight = false } = {}) {
   LK.applyPatterns(sk);   // ORS4.20: copies start where their originals put them
   ({ pin, pinRadius } = toOriginals(sk, pin, pinRadius));
   const snapU = sk.constraints.map((c) => c.u);
@@ -304,7 +328,7 @@ export function solveSketch(sk, { pin = null, pinRadius = null } = {}) {
     LK.applyPatterns(sk);
   };
   const tolScale = Math.max(1, extent(sk));
-  const tol = 1e-9 * tolScale;
+  const tol = (tight ? 1e-12 : 1e-9) * tolScale;   // MW.1441: a reshaped smooth join agrees to the last figures
   let res = { ok: false, it: 0 };
   let pinnedOk = false;
   if ((pin && pin.size) || (pinRadius && pinRadius.size)) {
@@ -316,6 +340,8 @@ export function solveSketch(sk, { pin = null, pinRadius = null } = {}) {
     const { vars, x } = buildVars(sk, pinned);
     res = newton(equations(sk, x, vars), x, tol, 60);
     if (res.ok) { writeBack(sk, vars, x); pinnedOk = true; } else restore();
+    if (!res.ok && slide && pin?.size) res = slideTo(sk, pin, tol, restore);   // MW.1262: as far as the relations allow
+    if (res.ok) pinnedOk = true;
   }
   if (!pinnedOk) {
     // MW.233: with a driven Offset, a size set between the source and its copy moves the copy; only if that cannot work, both
@@ -334,6 +360,7 @@ export function solveSketch(sk, { pin = null, pinRadius = null } = {}) {
   }
   rebuildBlends(sk);   // 0.14 MW.421: the blends follow their curves, held to the ends again
   refreshDriven(sk);
+  layoutPaths(sk);   // 0.16 MW.1275: text along a curve follows its curve
   const a = analyze(sk, tolScale);
   const geometry = sk.entities.some((e) => e.type !== 'point') || sk.entities.length > 0;
   let status = !geometry ? 'empty' : a.conflicts.length || a.redundant.length ? 'over' : a.dof === 0 ? 'full' : 'under';

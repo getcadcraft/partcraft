@@ -1,0 +1,26 @@
+% input width = 800 in 300..1800 step 10
+% input height = 1600 in 400..2400 step 10
+% input depth = 300 in 150..600 step 10
+% input shelves = 4 in 1..10 step 1
+% input thickness = 18 in 12..30 step 1
+% An open shelf unit: two sides, a top, a bottom and evenly spaced shelves.
+t = thickness;
+inner = width - 2 * t;
+x0 = -width / 2;
+z0 = -depth / 2;
+asm_part('side-left', 'Side');
+asm_box('side-left', [0 0 0], [t height depth]);
+asm_place('side-left', [x0 0 z0]);
+asm_copy('side-left', 'side-right');
+asm_place('side-right', [x0 + width - t, 0, z0]);
+asm_part('bottom', 'Shelf');
+asm_box('bottom', [0 0 0], [inner t depth]);
+asm_place('bottom', [x0 + t, 0, z0]);
+asm_copy('bottom', 'top');
+asm_place('top', [x0 + t, height - t, z0]);
+gap = (height - 2 * t) / (shelves + 1);
+for i = 1:shelves
+  key = sprintf('shelf-%d', i);
+  asm_copy('bottom', key);
+  asm_place(key, [x0 + t, i * gap + t / 2, z0]);
+end

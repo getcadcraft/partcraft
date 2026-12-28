@@ -455,6 +455,17 @@ export async function runIllustrateTests({ ok, section, near = (a, b, tol = 1e-9
     ok(doc.m.instructions.steps.length === 1, 'removing a view removes its step');
     const badI = JSON.parse(doc.toJSON()); badI.instructions.steps[0].view = 'v999';
     ok(code(() => MN.readManualObject(badI)) === 'bad_instructions', 'a step on a missing view → bad_instructions');
+    // MW.1588: a step may say what it adds
+    const old = JSON.parse(doc.toJSON());
+    ok(old.instructions.steps.every((q) => !('adds' in q) && !('fasteners' in q)), 'a manual without step additions keeps none');
+    const add = structuredClone(old); add.instructions.steps[0].adds = ['i4', 'i4', '<b>', 7]; add.instructions.steps[0].fasteners = ['i5'];
+    const got = MN.readManualObject(add).m;
+    ok(got.instructions.steps[0].adds.join() === 'i4' && got.instructions.steps[0].fasteners.join() === 'i5', 'adds and fasteners read back, cleaned');
+    const pa = IN.pages(got, doc.meshes, { words: { ...words, added: 'Added here' }, labels });
+    const tx2 = pa[1].items.filter((i) => i.t === 'text').map((i) => i.text);
+    const two = PL.rows(got, doc.meshes, { only: ['i4', 'i5'] });
+    ok(tx2.includes('Added here') && !tx2.includes('Parts') && two.reduce((n, r) => n + r.qty, 0) === 2 && two.every((r) => tx2.includes(r.name)), 'such a step lists what it adds, with counts');
+    ok(IN.html(got, doc.meshes, { words: { ...words, added: 'Added here' }, labels, svgText: SVG.svgText }).includes('<h3>Added here</h3>'), 'and the web page shows the same list');
   }
 
   section('illustrate: update from the design (update.js, TP.10)');

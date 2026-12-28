@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch, labCookie, machine, BASE } from '../gpu-remote/browser.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,13 +25,13 @@ const L3 = (l, a, b) => [[0, 'LINE'], [8, l], [10, a[0]], [20, a[1]], [30, a[2]]
 const MAIN = [...P3('SCAN', [[0, 0, 0], [20, 0, 0], [20, 0, 20]]), ...L3('RAIL', [0, 0, 5], [10, 10, 15])];
 /** An ASCII DXF as a binary one (AutoCAD Binary DXF: two-byte group codes, R13 on). */
 const binary = async () => {
-  const { textToBinaryDxf } = await import(path.resolve(HERE, '../../public_html/assets/apps/partcraft/dev/dxfread/dxf-binary.js'));
+  const { textToBinaryDxf } = await import(pathToFileURL(path.resolve(HERE, '../../public_html/assets/apps/partcraft/dev/dxfread/dxf-binary.js')).href);
   const ctl = [[0, 0, 0], [10, 0, 5], [10, 10, 10], [0, 10, 15], [0, 20, 20]];
   return Buffer.from(textToBinaryDxf(dxf(4, [[0, 'SPLINE'], [8, 'SPL'], [70, 8], [71, 3], [72, 9], [73, 5], ...[0, 0, 0, 0, 0.5, 1, 1, 1, 1].map((k) => [40, k]), ...ctl.flatMap(([x, y, z]) => [[10, x], [20, y], [30, z]])])));
 };
 
 const browser = await launch({ webgl: true });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
+const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US' });
 await ctx.addCookies(labCookie());
 // no system file picker in a test browser: the app falls back to a file input, which the test can feed
 await ctx.addInitScript(() => { try { localStorage.setItem('cc-newhere', 'skipped'); delete window.showOpenFilePicker; delete window.showSaveFilePicker; } catch { /* no storage */ } });
@@ -107,11 +107,16 @@ try {
   ok(await page.$('dialog[open] [data-dxf-keep-heights]') !== null && !(await page.isChecked('dialog[open] [data-dxf-keep-heights]')), 'a file with heights offers Keep heights, unticked');
   ok(/as a sketch/.test(await head()) && (await okLabel()) === 'Add as a sketch', 'unticked, the dialog is the sketch one');
   await page.check('dialog[open] [data-dxf-keep-heights]');
+  await page.check('dialog[open] [data-dxf-as="curves"]');   // MW.1509: the other choice is a 3D sketch
   ok((await head()) === 'Open scan.dxf as curves in space' && (await okLabel()) === 'Add as curves in space', 'ticked: ' + (await head()) + ' / ' + (await okLabel()));
   ok(!(await page.isVisible('dialog[open] [data-dxf-plane]')), 'the plane choice is hidden');
   ok((await dialogText('[data-dxf-heights]')) === 'Heights from 0 to 20 mm.', 'height range: ' + (await dialogText('[data-dxf-heights]')));
   ok(/1 polyline/.test(await dialogText('[data-dxf-made]')) && /making 2 curves in space/.test(await dialogText('[data-dxf-made]')), await dialogText('[data-dxf-made]'));
   ok(!/sketch/i.test(await page.$eval('dialog[open] .pc-dxf-summary', (e) => e.textContent)), 'the summary does not call it a sketch');
+  // MW.1693: the picture of the same two curves, with the summary's height range
+  await page.waitForSelector('dialog[open] [data-dxf-pic]:not([hidden])');
+  const drawn = await page.$eval('dialog[open] [data-dxf-pic-view]', (c) => c.picture().curves);
+  ok(drawn === 2 && (await dialogText('[data-dxf-pic-low]')) === 'Lowest 0 mm' && (await dialogText('[data-dxf-pic-high]')) === 'Highest 20 mm', 'the picture draws the 2 curves, 0 to 20 mm');
   await shot('01-dialog');
   await add();
   let c = await endsOf();
@@ -129,7 +134,8 @@ try {
     await page.keyboard.press('m'); await page.waitForSelector('[data-measure]');
     const card = await page.$eval('[data-measure]', (c) => { const r = c.getBoundingClientRect(); return [r.left - 16, r.top - 16, r.right + 16, r.bottom + 16]; });
     await page.click('[data-measure-close]');
-    for (let k = 0; k <= 20; k++) {
+    for (let k = 5; k < 20; k++) {   // between the ends, not the middle: those snap to a point
+      if (k === 10) continue;
       const q = a.map((v, i) => v + (b[i] - v) * k / 20), at = await screenOf(q);
       if (!(at[0] > card[0] && at[0] < card[2] && at[1] > card[1] && at[1] < card[3])) return q;
     }
@@ -182,6 +188,7 @@ try {
   await fresh();
   await openDxf('flat.dxf', dxf(4, L3('A', [0, 0, 0], [30, 0, 0])));
   ok(await page.$('dialog[open] [data-dxf-keep-heights]') === null && await page.$('dialog[open] [data-dxf-level]') === null, 'a flat file shows no tick');
+  ok(await page.$('dialog[open] [data-dxf-pic]') === null, 'and no picture');
   await page.click('dialog[open] button[data-key="cancel"]');
   await openDxf('level.dxf', dxf(4, [...L3('A', [0, 0, 7], [30, 0, 7]), ...L3('A', [30, 0, 7], [30, 20, 7])]));
   ok(await page.$('dialog[open] [data-dxf-keep-heights]') === null && /one height, 7 mm/.test(await dialogText('[data-dxf-level]')), 'one height: said, no tick: ' + (await dialogText('[data-dxf-level]')));
@@ -197,6 +204,7 @@ try {
   await fresh();
   await openDxf('inch.dxf', dxf(1, MAIN));
   await page.check('dialog[open] [data-dxf-keep-heights]');
+  await page.check('dialog[open] [data-dxf-as="curves"]');   // MW.1509: the other choice is a 3D sketch
   ok((await dialogText('[data-dxf-heights]')) === 'Heights from 0 to 508 mm.', 'inches: ' + (await dialogText('[data-dxf-heights]')));
   await add();
   c = await endsOf();
@@ -207,6 +215,7 @@ try {
   await openDxf('spline-binary.dxf', await binary());
   ok(/binary/.test(await dialogText('[data-dxf-facts]')), await dialogText('[data-dxf-facts]'));
   await page.check('dialog[open] [data-dxf-keep-heights]');
+  await page.check('dialog[open] [data-dxf-as="curves"]');   // MW.1509: the other choice is a 3D sketch
   await add();
   c = await endsOf();
   items = await curves();

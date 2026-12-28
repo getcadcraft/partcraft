@@ -19,7 +19,7 @@ const mapAll = (map, fn) => { if (map) for (const [k, v] of [...map]) map.set(k,
 const axis = (a) => (a && a.o ? { ...a, o: mp(a.o), d: mp(a.d) } : a);
 
 export function mirrorMaps(r) {
-  mapAll(r.frames, (f) => (f && f.x ? { ...f, o: M(f.o), x: M(f.x), y: M(f.y), n: M(f.n) } : f));
+  mapAll(r.frames, (f) => (f && f.x ? { ...f, o: M(f.o), x: M(f.x), y: M(f.y), n: M(f.n), ...(f.round ? { round: { ...f.round, mirrored: !f.round.mirrored } } : {}) } : f));   // MW.1526: a round place mirrors its wrap
   mapAll(r.axes, axis);
   mapAll(r.holeAxes, (list) => list.map(axis));
   mapAll(r.refGeom, (g) => (!g ? g : { ...g, ...(g.o ? { o: mp(g.o) } : {}), ...(g.d ? { d: mp(g.d) } : {}), ...(g.p ? { p: mp(g.p) } : {}), ...(g.frame ? { frame: mf(g.frame) } : {}) }));
@@ -52,6 +52,7 @@ export function mirrorBuild(r) {
     for (const k of ['at', 'a', 'b']) if (e[k]) e[k] = mp(e[k]);
     if (e.circ) e.circ = { ...e.circ, c: mp(e.circ.c), n: mp(e.circ.n) };
   }
+  if (r.sheets) r.sheets = r.sheets.map((sh) => { const I = sh.indices.slice(); for (let i = 0; i < I.length; i += 3) { const a = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = a; } return { ...sh, positions: flipX(sh.positions), indices: I }; });   // MW.1688: surface bodies
   const box = r.stats?.bbox;
   if (box) r.stats = { ...r.stats, bbox: { min: [-box.max[0], box.min[1], box.min[2]], max: [-box.min[0], box.max[1], box.max[2]] } };
   return r;

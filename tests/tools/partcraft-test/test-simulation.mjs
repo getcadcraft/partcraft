@@ -146,6 +146,10 @@ export async function runSimulationTests({ ok, section, near, oc = null, log = (
     const w = SW.simSolve({ mesh: SIM.meshForJob(bar.regen.mesh), faces: bar.regen.faces.map((f) => ({ area: f.area })), material: MAT.materialById('steel'), h: 2.5, elem: 'h8i', kind: 'static', bcs: { constraints: [{ type: 'fixed', faces: [bar.face([-1, 0, 0])] }], loads: [{ type: 'force', faces: [bar.face([1, 0, 0])], total: Pf, dir: [0, -1, 0] }] } });
     let vmax = 0; for (const v of w.vertex.disp) vmax = Math.max(vmax, v);
     ok(rel(w.maxDisp.value, cantTip, 1e-6) && rel(vmax, cantTip, 1e-4) && w.vertex.vm.length === w.plotMesh.positions.length / 3 && w.plotMesh.indices.length > 100 * bar.regen.mesh.indices.length, `simSolve (the worker op): same tip deflection (${w.maxDisp.value.toFixed(6)}); the per-vertex plot (on the part mesh split to ≤ h: ${w.plotMesh.indices.length / 3} triangles) peaks at ${vmax.toFixed(5)} mm`);
+    // MW.1800: the inside values, only when asked for
+    const jobIn = { mesh: SIM.meshForJob(bar.regen.mesh), faces: bar.regen.faces.map((f) => ({ area: f.area })), material: MAT.materialById('steel'), h: 2.5, elem: 'h8i', kind: 'static', bcs: { constraints: [{ type: 'fixed', faces: [bar.face([-1, 0, 0])] }], loads: [{ type: 'force', faces: [bar.face([1, 0, 0])], total: Pf, dir: [0, -1, 0] }] }, elements: true };
+    const sent = [], wi = SW.simSolve(jobIn, { progress() {}, transfer: (...b) => sent.push(...b) }), inside = wi.elements;
+    ok(!('elements' in w) && inside && inside.vm.length === wi.summary.elements && inside.centre.length === 3 * inside.vm.length && inside.size.length === inside.vm.length && inside.size[0] === 2.5 && sent.includes(inside.vm.buffer) && sent.includes(inside.centre.buffer), 'simSolve with job.elements: every element\'s centre, size and von Mises, transferred; without it the result has none');
   }
 
   section('simulation: multigrid = block Jacobi, a fixed-fixed beam is symmetric');

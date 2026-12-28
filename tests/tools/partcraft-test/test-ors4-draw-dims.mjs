@@ -436,6 +436,74 @@ export async function runDrawDimTests({ ok, section, M = null, oc = null }) {
     ok(q2.sheet.dims.length === drawing.dims.length && q2.sheet.dims.every((x) => x.lost), 'under an unrelated part every dimension is kept and flagged, none moved to another edge');
   }
 
+  // ================================================================ MW.1244 basic dimensions
+  section('MW.1244 basic dimensions: the figure in a box');
+  {
+    const W = await import(DEV + 'drawing-svg.js'), X = await import(DEV + 'drawing-dxf.js'), DG = await import(DEV + 'drawing-dwg.js'), O = await import(DEV + 'drawing-ordinate.js'), F1 = await import(DEV + 'font.js');
+    const doc = clone(drawing);
+    doc.dims = clone(drawing.dims);
+    const kinds = [dW, dP, dV, dAl, dRad, dDia, dAng, dEdge, dPL, dLL];
+    const plain = build(part, doc);
+    for (const id of kinds) DD.dimById(doc, id).basic = true;
+    DD.dimById(doc, dP).tol = { kind: 'sym', v: 0.1 };
+    DD.dimById(doc, dW).tol = { kind: 'limits', plus: 0.2, minus: -0.1 };
+    DD.dimById(doc, dDia).pre = '2×'; DD.dimById(doc, dDia).post = 'THRU';
+    DD.dimById(doc, dAl).color = '#aa0000';
+    const q = build(part, doc), sheet = q.sheet, pens = sheet.strokes.filter((x) => x.boxes);
+    const rings = pens.reduce((n, p) => n + p.segs.length / 4, 0);
+    ok(rings === kinds.length && sheet.texts.filter((x) => x.frame).length === kinds.length, 'one box for each basic dimension of every kind (' + rings + ')');
+    ok(pens.some((p) => p.color === '#aa0000' && p.segs.length === 4) && pens.every((p) => p.width === 0.18 && !p.dash && !p.kind), 'thin, and in the dimension\'s color');
+    const words = (id) => sheet.dims.find((x) => x.id === id).text;
+    ok(words(dW) === '100' && words(dP) === '40' && words(dDia) === '2× Ø12 THRU' && words(dRad) === 'R3' && words(dAng) === '90°', 'no tolerance and no brackets: ' + [dW, dP, dDia, dRad, dAng].map(words).join(' | '));
+    const framed = (str) => sheet.texts.find((x) => x.frame && x.text === str);
+    ok(framed('Ø12') && framed('R3') && framed('40') && !sheet.texts.find((x) => (x.text === '2×' || x.text === 'THRU') && x.frame), 'the sign is inside the box; the words before and after are outside');
+    F1.setFace(sheet.font);
+    const f40 = framed('40'), size = f40.size, width = DD.textWidth('40', size);
+    ok(near(f40.frame.x, -0.25 * size) && near(f40.frame.w, width + 0.5 * size) && near(f40.frame.y, -0.25 * size) && near(f40.frame.h, 1.22 * size), 'a quarter of the text height round the figure');
+    const turned = sheet.texts.filter((x) => x.frame && x.rot);
+    ok(turned.length > 0 && turned.every((x) => { const c = DD.frameCorners(x), a = x.rot * Math.PI / 180; return near(Math.atan2(c[1][1] - c[0][1], c[1][0] - c[0][0]), a) && near(Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), x.frame.w); }), 'a turned figure\'s box turns with it');
+    const before = DD.textWidth('2× ', size), dia = framed('Ø12'), pre = sheet.texts.find((x) => x.text === '2×'), post = sheet.texts.find((x) => x.text === 'THRU');
+    ok(dia.x + dia.frame.x >= pre.x + before - 1e-6 && post.x >= dia.x + dia.frame.x + dia.frame.w + 1e-6, 'and clear of them');
+    // exports: closed polylines in DXF and DWG, closed paths in SVG and PDF
+    const lw = DG.sheetDwgModel(sheet).blocks[0].entities.filter((e) => e.type === 'LWPOLYLINE' && e.closed && e.vertices.length === 4);
+    ok(lw.length === kinds.length && lw.every((e) => e.layer === 'PC-THIN'), 'DWG model: ' + lw.length + ' closed four-corner polylines on PC-THIN');
+    const dxf = X.sheetDxf(sheet).split(/\r?\n/).map((x) => x.trim());
+    let n = 0;
+    for (let i = 0; i + 1 < dxf.length; i += 2) if (dxf[i] === '0' && dxf[i + 1] === 'LWPOLYLINE') { const end = dxf.indexOf('AcDbPolyline', i); if (dxf[end + 2] === '4' && (Number(dxf[end + 4]) & 1) === 1) n++; }
+    ok(n === kinds.length, 'DXF: ' + n + ' closed polylines');
+    const svg = W.sheetSvg(sheet), paths = [...svg.matchAll(/ d="((?:M[^"LZ]+(?:L[^"LZM]+){4}Z)+)"/g)];
+    ok(paths.reduce((k, m) => k + m[1].split('Z').length - 1, 0) === kinds.length, 'SVG: a closed path for each box');
+    const pdf = await D.toPdf(q.sheets), raw = Buffer.from(pdf.bytes).toString('latin1');
+    if (/\/FlateDecode/.test(raw)) ok(!pdf.missing, 'the PDF is written');
+    else ok((raw.match(/^h$/gm) || []).length === kinds.length && !pdf.missing, 'PDF: a closed path for each box');
+    // the file: basic is saved and read back; with brackets too, brackets win; without it the file is as before
+    const p3 = clone(part); p3.drawing = clone(doc);
+    const t3 = P.toJSON(p3), back3 = P.readPart(t3);
+    ok(back3.drawing.dims.filter((x) => x.basic).length === kinds.length && DD.dimById(back3.drawing, dP).tol.v === 0.1 && P.toJSON(P.readPart(P.toJSON(back3))) === P.toJSON(back3), 'saved and read back, the stored tolerance kept');
+    const j = JSON.parse(t3); j.drawing.dims[0].paren = true;
+    const both = P.readPart(JSON.stringify(j)).drawing.dims[0];
+    ok(both.paren === true && !('basic' in both), 'a file with both keeps the brackets and drops basic');
+    const p4 = clone(part); p4.drawing = clone(drawing);
+    ok(!P.toJSON(p4).includes('"basic"') && !plain.sheet.strokes.some((x) => x.boxes) && !plain.sheet.texts.some((x) => x.frame), 'a drawing without it writes and draws what it did');
+    for (const id of kinds) delete DD.dimById(doc, id).basic;
+    ok(build(part, doc).sheet.dims.find((x) => x.id === dP).text === '40 ±0.1', 'unticked, the tolerance is drawn again');
+    // the words themselves
+    const g = { shape: 'linear', value: 40, units: { unit: 'in', style: 'decimal', dual: true } };
+    const dual = DD.dimText({ type: 'h', basic: true }, g);
+    ok(dual.box && !dual.box.figure.includes('[') && dual.box.after.startsWith('['), 'two units: the box goes round the first only (' + dual.box?.figure + ' | ' + dual.box?.after + ')');
+    ok(!DD.dimText({ type: 'h', basic: true }, { shape: 'linear', value: 40, driven: true }).box && DD.dimText({ type: 'h', basic: true }, { shape: 'linear', value: 40, driven: true }).main === '(40)', 'a driven dimension keeps its brackets');
+    ok(!DD.dimText({ type: 'h', basic: true, paren: true }, { shape: 'linear', value: 40 }).box, 'brackets win over the box');
+    // ordinate numbers
+    const od = fresh(), c = [st(c00), st(c2), st(c3)];
+    DD.addOrdinate(od, { view: 'top', axis: 'x', origin: c[0], points: c.slice(1), side: 1, offset: 8 });
+    const o0 = build(part, od).sheet; od.ordinates[0].basic = true;
+    const o1 = build(part, od).sheet;
+    ok(o1.strokes.filter((x) => x.boxes).reduce((k, p) => k + p.segs.length / 4, 0) === 3 && o1.texts.filter((x) => x.frame && x.rot === 90).length === 3 && !o0.strokes.some((x) => x.boxes), 'ordinate numbers are boxed, one box each');
+    ok(DG.sheetDwgModel(o1).blocks[0].entities.filter((e) => e.type === 'LWPOLYLINE' && e.closed).length === 3, 'and exported closed');
+    const p5 = clone(part); p5.drawing = od;
+    ok(P.readPart(P.toJSON(p5)).drawing.ordinates[0].basic === true, 'and saved');
+  }
+
   if (oc) {
     section('ORS4.11 / ORS4.15 drawings on the exact kernel (test-only OpenCascade)');
     const BD = await import(DEV + 'brep-draw.js'), BR = await import(DEV + 'brep.js');
@@ -684,6 +752,112 @@ export async function runDrawOrdinateTests({ ok, section, M }) {
   ok(!gone.ordinates, 'the series goes with its view');
 }
 
+// ------------------------------------------------ MW.1579: edges over each other, the hidden one included
+export async function runDrawPickTests({ ok, section, M }) {
+  const K = await import(DEV + 'kernel.js'), P = await import(DEV + 'part.js'), S = await import(DEV + 'sketch.js'), D = await import(DEV + 'drawing.js');
+  const A = await import(DEV + 'drawing-anchors.js'), DD = await import(DEV + 'drawing-dims.js'), PS = await import(DEV + 'drawing-pick-stack.js'), DT = await import(DEV + 'drawing-tools.js'), G = await import(DEV + 'gdt.js');
+  const { exportBodies } = await import(DEV + 'bodies.js');
+  const near = (a, b, tol = 1e-4) => Math.abs(a - b) <= tol;
+  /** A block 60 × 40 (the sketch's y is model −z) × H with a blind pocket 30 × 20 × deep from the top. */
+  const block = (H = 20, deep = 10) => {
+    const part = P.newPart('Pocket'), a = S.newSketch(); S.addRect(a, [0, 0], [60, 40]);
+    const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: a }), e1 = P.addFeature(part, 'extrude', { sketch: s1.id, depth: H });
+    const b = S.newSketch(); S.addRect(b, [15, 10], [45, 30]);
+    const s2 = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: b });
+    P.addFeature(part, 'extrude', { sketch: s2.id, depth: deep, op: 'cut', end: 'blind', reverse: false });
+    const regen = K.regenerate(part, M);
+    return { part, regen, ix: A.anchorIndex(regen), mesh: exportBodies(part, regen, { hidden: false }).mesh };
+  };
+  const B = block();
+  ok(B.ix.edges.some((e) => e.type === 'line' && near(e.at[1], 10)), 'the pocket floor is at height 10');
+  const basis = { front: { right: [1, 0, 0], up: [0, 1, 0], dir: [0, 0, 1] }, back: { right: [-1, 0, 0], up: [0, 1, 0], dir: [0, 0, -1] }, right: { right: [0, 0, -1], up: [0, 1, 0], dir: [1, 0, 0] },
+    left: { right: [0, 0, 1], up: [0, 1, 0], dir: [-1, 0, 0] }, top: { right: [1, 0, 0], up: [0, 0, -1], dir: [0, 1, 0] }, bottom: { right: [1, 0, 0], up: [0, 0, 1], dir: [0, -1, 0] } };
+  const stack = (view, p3, want = ['line'], b = B) => { const bs = basis[view], c = A.viewCandidates(b.ix, bs), covered = PS.occluder(b.mesh, bs), uv = [p3[0] * bs.right[0] + p3[2] * bs.right[2], p3[0] * bs.up[0] + p3[1] * bs.up[1] + p3[2] * bs.up[2]]; return { list: A.pickAnchors(c, uv, 0.4, want, covered), c, uv }; };
+  const flags = (s) => s.list.map((h) => (h.hidden ? 'h' : 's')).join('');
+
+  section('MW.1579 the stack under a view point: order, hidden flags from six directions');
+  const top = stack('front', [5, 20, 0]);
+  ok(flags(top) === 'sh' && top.list[0].depthAt > top.list[1].depthAt, 'front view, the top line beside the pocket: the front edge seen, then the back edge behind (' + flags(top) + ')');
+  ok(JSON.stringify(A.pickAnchor(top.c, top.uv, 0.4, ['line']).anchor) === JSON.stringify(top.list[0].anchor), 'the first of the stack is what pickAnchor takes');
+  const mid = stack('front', [30, 20, 0]);
+  ok(flags(mid) === 'shhh', 'over the pocket: the front edge, then both rim edges and the back edge, hidden (' + flags(mid) + ')');
+  const floor = stack('front', [30, 10, 0]);
+  ok(flags(floor) === 'hh', 'the pocket floor line: two edges, both hidden (' + flags(floor) + ')');
+  ok(flags(stack('front', [5, 0, 0])) === 'sh', 'the bottom line: front seen, back hidden');
+  ok(flags(stack('back', [5, 20, 0])) === 'sh' && flags(stack('back', [30, 10, 0])) === 'hh', 'from the back: the same, with the faces swapped');
+  for (const v of ['right', 'left']) ok(flags(stack(v, [0, 20, -5])) === 'sh' && flags(stack(v, [0, 10, -20])) === 'hh', 'from the ' + v + ': the top line, the floor line');
+  const down = stack('top', [30, 20, -10]);
+  ok(flags(down) === 'sh' && near(down.list[0].p3[0][1], 20) && near(down.list[1].p3[0][1], 10), 'from the top: the pocket rim seen, the floor edge under it');
+  ok(flags(stack('bottom', [30, 20, -10])) === 'hh', 'from below: both behind the bottom face');
+  const corner = stack('front', [0, 20, 0], ['point']);
+  ok(corner.list.length >= 2 && new Set(corner.list.map((h) => h.key)).size === corner.list.length && corner.list[0].hidden === false && corner.list.at(-1).hidden === true, 'a corner: each corner or middle once, the far ones hidden (' + corner.list.length + ')');
+  ok(PS.depthPlaces(mid.list).map((p) => p.place).join() === '1,2,3,4' && PS.depthPlaces(mid.list)[0].of === 4 && near(PS.hitLength(mid.list[0]), 60) && near(PS.hitLength(floor.list[0]), 30), 'depth places and edge lengths');
+  ok(A.pickAnchors(top.c, [-30, -30], 0.4, ['line']).length === 0 && A.pickAnchor(top.c, [-30, -30], 0.4, ['line']) === null, 'nothing there: nothing');
+
+  { // round edges: a through hole and a round boss, seen from above, every 7 degrees
+    const part = P.newPart('Round'), a = S.newSketch(); S.addRect(a, [0, 0], [60, 40]);
+    const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: a }), e1 = P.addFeature(part, 'extrude', { sketch: s1.id, depth: 10 });
+    const b = S.newSketch(); S.addCircle(b, [15, 20], 6);
+    const s2 = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: b }); P.addFeature(part, 'extrude', { sketch: s2.id, depth: 8, op: 'add', end: 'blind' });
+    const c = S.newSketch(); S.addCircle(c, [42, 20], 6);
+    const s3 = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: c }); P.addFeature(part, 'extrude', { sketch: s3.id, op: 'cut', end: 'through', depth: 10, reverse: false });
+    let regen = K.regenerate(part, M);
+    if (!regen.edges.some((e) => e.type === 'circle' && near(e.circ?.c?.[0] ?? -1, 42, 1e-3))) { part.features.at(-1).reverse = true; regen = K.regenerate(part, M); }
+    const R = { regen, ix: A.anchorIndex(regen), mesh: exportBodies(part, regen, { hidden: false }).mesh };
+    const bad = [];
+    for (let deg = 3; deg < 360; deg += 7) for (const cx of [15, 42]) {
+      const q = deg * Math.PI / 180, s = stack('top', [cx + 6 * Math.cos(q), 0, -20 - 6 * Math.sin(q)], ['circle'], R);
+      if (flags(s) !== 'sh') bad.push(cx + '@' + deg + ':' + flags(s));
+    }
+    ok(!bad.length, 'from above, a boss and a hole: the upper circle seen, the lower one behind, all the way round ' + bad.slice(0, 6).join(' '));
+  }
+
+  section('MW.1579 the dimensions follow their own edges after a rebuild; hidden lines off');
+  const hiddenFloor = A.stored(floor.list.find((h) => h.hidden).anchor), bottom = A.stored(stack('front', [30, 0, 0]).list[0].anchor);
+  const backTop = A.stored(top.list[1].anchor), botFar = A.stored(stack('front', [5, 0, 0]).list[1].anchor);
+  const drawing = { section: null, detail: null, notes: [], sheet: 'a2', scale: 1 };
+  const d1 = DD.addDim(drawing, { view: 'front', type: 'v', refs: [hiddenFloor, bottom], off: [-20, 0] });
+  const d2 = DD.addDim(drawing, { view: 'front', type: 'v', refs: [backTop, botFar], off: [30, 0] });
+  const values = (b) => {
+    const data = D.meshViews(b.regen.mesh, { M, drawing }), model = DD.dimModel(b.part, b.regen, D.partHoles(b.part, b.regen));
+    const sheet = D.composeSheets(data, { name: 'T', date: new Date('2026-12-24T00:00:00Z'), drawing, annotate: G.annotationGeometry, model })[0];
+    return [d1, d2].map((id) => sheet.dims.find((q) => q.id === id));
+  };
+  let [x, y] = values(B);
+  ok(!x.lost && near(x.value, 10) && !y.lost && near(y.value, 20), 'hidden floor to bottom 10, the back edges 20 (' + x.value + ', ' + y.value + ')');
+  [x, y] = values(block(30, 12));
+  ok(!x.lost && near(x.value, 18) && near(y.value, 30), 'block 30 deep, pocket 12: they follow to 18 and 30 (' + x.value + ', ' + y.value + ')');
+  drawing.hiddenEdges = 'off';
+  [x] = values(B);
+  ok(x && !x.lost && near(x.value, 10), 'with the hidden lines off the dimension to the floor is still drawn and reads 10');
+  ok(flags(stack('front', [30, 10, 0])) === 'hh', 'and the hidden edge can still be taken (model edges, not drawn lines)');
+  delete drawing.hiddenEdges;
+
+  // two pieces between the same two faces, one behind the other: the depth place is the tiebreak
+  const piece = (z) => ({ type: 'line', key: 'a|b', faces: ['a', 'b'], a: [0, 0, z], b: [10, 0, z], at: [5, 0, z] });
+  const ix2 = (zs) => ({ edges: zs.map(piece), faces: [], verts: [], byKey: new Map([['a|b', zs.map(piece)]]) });
+  const two = PS.withDepth({ k: 'l', faces: ['a', 'b'], p: [5, 0, -10], a: [0, 0, -10], b: [10, 0, -10] }, ix2([0, -10]), { type: 'line' }, [0, 0, 1]);
+  ok(two.zi?.join() === '1,2' && A.stored(two).zi.join() === '1,2' && A.readAnchor(A.stored(two)).zi.join() === '1,2', 'the anchor of the rear piece keeps its depth place through the file');
+  ok(near(A.resolveAnchor(ix2([0, -30]), two, [0, 0, 1]).p[2], -30) && near(A.resolveAnchor(ix2([-9, -30]), two, [0, 0, 1]).p[2], -30), 'after a rebuild the rear piece is found, although the front one is now nearer to the old place');
+  ok(near(A.resolveAnchor(ix2([0, -30]), { ...two, zi: undefined }, [0, 0, 1]).p[2], 0), '(without it the nearest place would have taken the front one)');
+  ok(!('zi' in A.readAnchor({ ...two, zi: [5, 2] })) && !('zi' in A.readAnchor({ ...two, zi: 'x' })), 'an unreadable tiebreak is dropped, the anchor stays');
+
+  section('MW.1579 the assistant tool takes the hidden or the nth edge at a point');
+  const part = block().part; part.drawing = { section: null, detail: null, notes: [], sheet: 'a2' };
+  let cur = part;
+  const regen = K.regenerate(part, M);
+  const tool = DT.DRAWING_TOOL_DEFS.find((q) => q.name === 'drawing_dimension_add');
+  const ctx = { prefix: 'a: ', part: () => cur, regen: () => regen, change: (l, fn) => fn() };
+  const r = await tool.exec(ctx, { view: 'front', type: 'v', points: [{ at: [30, 10], hidden: true }, { at: [30, 0], pick: 1 }] });
+  const made = cur.drawing.dims.at(-1);
+  ok(r.dimension?.id && r.candidates?.[0]?.length === 2 && r.candidates[0].every((c) => c.hidden) && r.candidates[0].filter((c) => c.taken).length === 1 && made.refs.length === 2, 'two points: the hidden floor edge and the first bottom edge, the candidates listed');
+  const r2 = await tool.exec(ctx, { view: 'front', type: 'aligned', points: [{ at: [5, 20], hidden: true }] });
+  ok(r2.candidates?.[0]?.[1]?.taken && r2.candidates[0][1].hidden && JSON.stringify(cur.drawing.dims.at(-1).refs[0].faces) === JSON.stringify(backTop.faces), 'hidden: true at the top line takes the back edge');
+  let why = '';
+  try { await tool.exec(ctx, { view: 'front', type: 'aligned', points: [{ at: [5, 20], pick: 9 }] }); } catch (e) { why = e.message; }
+  ok(/2 things lie there/.test(why), 'a pick out of range says what lies there');
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; if (process.argv.includes('--verbose')) console.log('  ok   ' + m); } else { fail++; console.log('  FAIL ' + m); } };
@@ -703,6 +877,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await runDrawRingTests({ ok, section, M });
   await runDrawOrdinateTests({ ok, section, M });
   await (await import('./test-mw1109-dims.mjs')).runMW1109Tests({ ok, section, M });   // 0.16 MW.1109
+  await runDrawPickTests({ ok, section, M });   // 0.16 MW.1579
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

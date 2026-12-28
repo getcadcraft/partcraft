@@ -279,6 +279,109 @@ export async function runCamFinishTests({ ok, section, near }) {
   }
 
   // ===================================================================================
+  section('CAM 3D finishing: 0.16 radial, spiral and flat floors');
+  {
+    const CR = await import(DEV + 'cam-radial.js'), CL = await import(DEV + 'cam-flats.js');
+    const rg = dome(12), m = modelOf(rg);
+    for (const kind of ['ball', 'bull']) {
+      const tool = toolOf(kind, kind === 'ball' ? { id: 't1', d: 6 } : { id: 't1', d: 6, cornerR: 1 });
+      const dr = new CF.Dropper(m, tool, {});
+      for (const dirn of ['out', 'in']) {
+        const r = CP.generateProgram(study([tool], [C.newOp('spiral', { id: 'sp', tool: 't1', params: { stepover: 0.1, spiralDir: dirn } })]), rg, { model: m }).paths[0];
+        const feeds = r.moves.filter((x) => x.k === 'feed'), rapids = r.moves.filter((x) => x.k === 'rapid');
+        let under = 0, over = 0, worstMid = 0;
+        for (let i = 1; i < feeds.length; i += 7) {
+          const a = feeds[i - 1].p, b = feeds[i].p;
+          under = Math.min(under, b[2] - dr.tip(b[0], b[1]));
+          const mid = dr.tip((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+          if (mid > -Infinity && Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5) worstMid = Math.max(worstMid, mid - (a[2] + b[2]) / 2);
+          over = Math.max(over, b[2] - dr.tip(b[0], b[1]));
+        }
+        ok(!r.error && rapids.length <= 4 && r.info.pieces === 1, `spiral ${kind} ${dirn}: one unbroken path (${r.info?.pieces} piece, ${rapids.length} rapids, ${feeds.length} moves) ${r.error || ''}`);
+        ok(under > -1e-6 && over < 1e-6 && worstMid < 0.012, `spiral ${kind} ${dirn}: points at the tip height (${under.toExponential(1)}, ${over.toExponential(1)}), chords within ${worstMid.toFixed(4)}`);
+        const first = feeds[0].p, last = feeds[feeds.length - 1].p, r0 = Math.hypot(first[0], first[1]), r1 = Math.hypot(last[0], last[1]);
+        ok(dirn === 'out' ? r0 < 0.5 && r1 > 11.5 : r0 > 11.5 && r1 < 0.5, `spiral ${dirn}: runs from ${r0.toFixed(2)} to ${r1.toFixed(2)}`);
+      }
+      const q = CP.generateProgram(study([tool], [C.newOp('radial', { id: 'ra', tool: 't1', params: { spokeAngle: 3 } })]), rg, { model: m }).paths[0];
+      let low = 0;
+      for (const x of q.moves) if (x.k === 'feed') low = Math.min(low, x.p[2] - dr.tip(x.p[0], x.p[1]));
+      ok(!q.error && q.info.spokes === 120 && low > -0.012, `radial ${kind}: ${q.info?.spokes} spokes, lowest point ${low.toFixed(4)} against the tip height ${q.error || ''}`);
+    }
+    const spokes = CR.radialSpokes(1, 20, 0, 20 * Math.PI / 180);
+    let thinned = true, minGap = Infinity;
+    for (let rr = 0.3; rr <= 20; rr += 0.37) {
+      const as = spokes.filter((k) => k.r0 <= rr).map((k) => k.a).sort((a, b) => a - b);
+      for (let i = 0; i < as.length; i++) { const gap = ((i + 1 < as.length ? as[i + 1] : as[0] + 360) - as[i]) * Math.PI / 180 * rr; if (as.length > 1) minGap = Math.min(minGap, gap / (20 * Math.PI / 180)); }
+      if (rr > 6 && as.length !== 360) thinned = false;
+    }
+    ok(spokes.length === 360 && thinned && minGap >= 0.25 - 1e-9 && spokes[1].r0 > spokes[2].r0 && spokes[2].r0 > spokes[4].r0, `spokes thin toward the centre: never closer than ${minGap.toFixed(3)} of the stepover`);
+
+    // a stepped block as a height field: two pockets, a boss, an open ledge, and a roof over one floor
+    const cell = 2, NX = 40, NY = 20, hz = (i, j) => (i >= 3 && i < 11 && j >= 4 && j < 16 ? 6 : i >= 14 && i < 24 && j >= 4 && j < 16 ? 3 : i >= 28 && i < 33 && j >= 7 && j < 12 ? 14 : i >= 36 ? 5 : 10);
+    const pos = [], idx = [], tf = [], faces = [], fid = new Map();
+    const face = (z) => { if (!fid.has(z)) { fid.set(z, faces.length); faces.push({ type: 'plane', n: [0, 0, 1], o: [0, 0, z], at: [0, 0, z] }); } return fid.get(z); };
+    const vid = new Map();
+    const V = (x, y, z) => { const k = x + ',' + y + ',' + z; if (!vid.has(k)) { vid.set(k, pos.length / 3); pos.push(x, y, z); } return vid.get(k); };
+    const quad = (a, b, c, d, f) => { idx.push(V(...a), V(...b), V(...c), V(...a), V(...c), V(...d)); tf.push(f, f); };
+    const top = (i, j, z, f) => quad([i * cell, j * cell, z], [(i + 1) * cell, j * cell, z], [(i + 1) * cell, (j + 1) * cell, z], [i * cell, (j + 1) * cell, z], f);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) top(i, j, hz(i, j), face(hz(i, j)));
+    const wall = faces.length; faces.push({ type: 'other', at: [0, 0, 0] });
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      for (const [ni, nj, a, b] of [[i + 1, j, [i + 1, j], [i + 1, j + 1]], [i - 1, j, [i, j], [i, j + 1]], [i, j + 1, [i, j + 1], [i + 1, j + 1]], [i, j - 1, [i, j], [i + 1, j]]]) {
+        const z0 = ni < 0 || nj < 0 || ni >= NX || nj >= NY ? 0 : hz(ni, nj), z1 = hz(i, j);
+        if (z1 > z0) quad([a[0] * cell, a[1] * cell, z0], [b[0] * cell, b[1] * cell, z0], [b[0] * cell, b[1] * cell, z1], [a[0] * cell, a[1] * cell, z1], wall);
+      }
+    }
+    const mk = () => { const r = regenOf(pos, idx); r.mesh.triFace = new Int32Array(tf); r.faces = faces; return r; };
+    const flatTool = toolOf('flat', { id: 'e4', d: 4 });
+    const go = (r, tool = flatTool, params = {}) => { const md = modelOf(r); return { md, path: CP.generateProgram(study([tool], [C.newOp('flats', { id: 'fl', tool: tool.id, params })]), r, { model: md }).paths[0] }; };
+    const { md, path: pf } = go(mk());
+    const zs = [...new Set(pf.moves.filter((x) => x.k === 'feed').map((x) => +x.p[2].toFixed(3)))];
+    ok(!pf.error && pf.info.floors === 5 && pf.info.leftOut === 0, `flat floors: ${pf.info?.floors} floors found with no picks (${pf.info?.leftOut} left out) ${pf.error || ''} ${pf.warnings.join(' | ')}`);
+    const dr = new CF.Dropper(md, { ...flatTool, d: 3.9 }, {});
+    let worst = 0;
+    for (let i = 1; i < pf.moves.length; i++) {
+      const a = pf.moves[i - 1].p, b = pf.moves[i];
+      if (!b.p || !a) continue;
+      for (let k = 0; k <= 8; k++) {
+        let q = [0, 1, 2].map((c) => a[c] + ((b.p[c] - a[c]) * k) / 8);
+        if (b.k === 'arc') { const a0 = Math.atan2(a[1] - b.c[1], a[0] - b.c[0]), r = Math.hypot(a[0] - b.c[0], a[1] - b.c[1]); q = [b.c[0] + r * Math.cos(a0 + (b.sw * k) / 8), b.c[1] + r * Math.sin(a0 + (b.sw * k) / 8), q[2]]; }
+        worst = Math.max(worst, dr.tip(q[0], q[1]) - q[2]);
+      }
+    }
+    ok(worst < 0.011, `no move goes into a wall or the boss (worst ${worst.toFixed(4)} mm)`);
+    const f3 = CL.floorArea(md, fid.get(3), 2), f5 = CL.floorArea(md, fid.get(5), 2);
+    const bx = (l) => { const xs = l.flatMap((p) => [p.s[0], p.e[0]]); return [Math.min(...xs), Math.max(...xs)]; };
+    ok(f3.core.length === 1 && Math.abs(bx(f3.core[0])[0] - 30) < 1e-6 && Math.abs(bx(f3.core[0])[1] - 46) < 1e-6 && f3.open.length === 0, `pocket floor: walls all round, centre kept a radius in (${bx(f3.core[0]).join(' … ')})`);
+    ok(f5.open.length >= 3 && Math.abs(bx(f5.core[0])[1] - 80) < 1e-6 && Math.abs(bx(f5.core[0])[0] - 74) < 1e-6, `open ledge: the centre runs to the part's edge and stays a radius off the wall (${bx(f5.core[0]).join(' … ')})`);
+    ok(zs.every((z) => [14, 10, 6, 5, 3].some((h) => z >= h - 1e-6)) && zs.includes(3) && zs.includes(14), 'floors cut at their own heights');
+    // the simulated stock: every floor is down to its height away from the corners a round tool cannot fill; no wall is cut
+    {
+      const sim = new CS.Sim(md, { cell: 0.25 });
+      const res = CP.generateProgram(study([flatTool], [C.newOp('flats', { id: 'fl', tool: 'e4' })]), mk(), { model: md, sim }).paths[0];
+      let left = 0, n = 0;
+      for (let j = 0; j < sim.ny; j++) for (let i = 0; i < sim.nx; i++) {
+        const [x, y] = sim.centre(i, j), here = md.heightAt(x, y);
+        if (!(here > -Infinity)) continue;
+        if ([[2, 2], [-2, 2], [2, -2], [-2, -2], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([dx, dy]) => md.heightAt(x + dx, y + dy) > here + 0.01)) continue;   // within 2 mm of a wall
+        n++; left = Math.max(left, sim.z[j * sim.nx + i] - here);
+      }
+      ok(res.sim && res.sim.gouges === 0 && n > 10000 && left < 0.01, `the simulated floors are clean (${n} cells, most left ${left.toFixed(4)} mm) with ${res.sim?.gouges} gouge cells`);
+    }
+    // a roof over the deep pocket's floor
+    for (let j = 3; j < 17; j++) for (let i = 13; i < 25; i++) top(i, j, 20, wall);
+    const { path: pc } = go(mk());
+    ok(!pc.error && pc.info.floors === 4 && pc.info.leftOut === 1 && pc.warnings.some((w) => w === 'mfg.flats.covered' || /covered from above/.test(w)), `a floor under an overhang is left out and named (${pc.warnings.join(' | ')})`);
+    ok(go(mk(), toolOf('ball', { id: 'b4', d: 4 })).path.error, 'flat floors refuses a ball end mill');
+    const PT = await import(DEV + 'part.js');
+    for (const type of ['radial', 'spiral', 'flats']) {
+      const st = study([flatTool], [C.newOp(type, { id: 'k', tool: 'e4' })]);
+      const part = { features: [], studies: { manufacture: JSON.parse(JSON.stringify(st)) } };
+      ok(C.readStudy(part.studies.manufacture).ops[0].type === type && PT.fileVersion(part) === 262 && PT.VERSION >= 262, `${type}: read back, and the file takes version 262`);
+    }
+  }
+
+  // ===================================================================================
   section('CAM 3D finishing: study files');
   {
     const ball = toolOf('ball', { id: 'bm6', d: 6, flutes: 2 });

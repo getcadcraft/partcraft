@@ -49,7 +49,7 @@ export function noteRow(part, note) {
 
 const PLURAL = { face: 'faces', edge: 'edges', point: 'vertices' };
 /** The `on` and the marker place for a new note, from the current build. */
-function target(regen, a, part) {
+export function noteTarget(regen, a, part) {   // MW.1597: spot_show names a spot the same way
   const given = ['face', 'edge', 'point', 'near', 'feature', 'body', 'parameter', 'part'].filter((k) => a[k] !== undefined);
   if (given.length !== 1) bad('Say what the note is on: exactly one of face, edge, point, near, feature, body, parameter or part.');
   if (given[0] === 'part') { if (a.part !== true) bad('part is true for a note on the whole part.'); return { on: { kind: 'part', ref: {} }, at: null }; }
@@ -141,7 +141,7 @@ export const NOTE_TOOL_DEFS = [
       for_assistant: { type: 'boolean', default: false, description: 'true ticks For the assistant.' } }, ['text']),
     exec: async (ctx, a, client) => {
       await ctx.built();
-      const t = target(ctx.regen(), a, ctx.part());
+      const t = noteTarget(ctx.regen(), a, ctx.part());
       return edit(ctx, 'add note', (part) => {
         const note = check(N.addNote(part, { text: a.text, on: t.on, at: t.at, by: byOf(client), ai: !!a.for_assistant }));
         N.resolveNotes(part, ctx.regen(), [note]);   // the marker sits on what it names

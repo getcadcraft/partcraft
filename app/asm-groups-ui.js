@@ -55,10 +55,13 @@ export function createGroupsUi(ctx) {
     return { head: t('mw366.head'), nodes };
   }
 
+  /** The panel's name box and the group's row (MW.1542). */
+  const rename = (id, name) => run(t('mw366.undo.rename'), () => G.renameGroup(ST.asm, id, name));
+
   function groupPanel(g) {
     const nodes = [];
     const nameIn = el('input', { type: 'text', className: 'pc-input', id: 'pc-group-rename', value: g.name, maxLength: 80, dataset: { groupRename: '' } });
-    nameIn.addEventListener('change', () => run(t('mw366.undo.rename'), () => G.renameGroup(ST.asm, g.id, nameIn.value)));
+    nameIn.addEventListener('change', () => rename(g.id, nameIn.value));
     nodes.push(el('div', { className: 'pc-block pc-props' }, ...field(t('app.props.name'), nameIn)), el('p', { className: 'pc-note' }, t('mw366.note', { n: g.parts.length })));
     const held = G.heldJointIds(ST.asm);
     const inner = ST.asm.joints.filter((j) => held.has(j.id) && g.parts.includes(j.a.inst));
@@ -113,5 +116,5 @@ export function createGroupsUi(ctx) {
     const out = [el('div', { className: 'pc-block pc-actions' }, btn(t('mw366.menu'), () => start([]), 'pc-btn btn-line btn-xs-cc', { dataset: { groupStart: '' } }))];
     return out;
   }
-  return { start, menuItem, panel, groupPanel, instNodes, rootNodes, dissolveSelected };
+  return { start, menuItem, panel, groupPanel, instNodes, rootNodes, dissolveSelected, rename };
 }

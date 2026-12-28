@@ -26,10 +26,14 @@
  */
 import { scanStep, parseParams, parseComplex } from './step/part21.js';
 import { readStep, readStepMaterial } from './step/read.js';
+import { setBodyDisplay, WHOLE_PART } from './bodies.js';   // MW.1549
+import { fillPartIds } from './step-body-products.js';
 import { readMaterial } from './bom.js';
 import * as MI from './meshimport.js';
 import * as P from './part.js';
 import * as A from './assembly.js';
+import * as V from './vec.js';
+import { MAX_SUBS, MAX_SUB_DEPTH } from './asm-sub-read.js';
 
 export const PART_NAMES = ['auto', 'solid', 'file'];   // how readFileEntry names the parts; 'auto' = the product's name
 export const MAX_FILES = 500;
@@ -44,6 +48,17 @@ const clean = (s, max = 120) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g
 const baseName = (n) => String(n || '').split(/[\\/]/).pop().replace(/\.(step|stp)$/i, '');
 
 // ------------------------------------------------------------------------------------------------ the file's products
+
+/**
+ * MW.1549: the part number and revision a product carries → { number, revision } ('' = none). A product id that equals its name is
+ * no number. A revision is taken from a file of ours, or from a product whose id is a number of its own.
+ */
+export function productIds(product, bytes) {
+  if (!product) return { number: '', revision: '' };
+  const number = product.id !== product.name ? product.id : '';
+  const ours = /FILE_NAME\s*\([^;]*'PartCraft'/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)));
+  return { number, revision: (number || ours) && product.revision && !/^(none|unknown)$/i.test(product.revision) ? product.revision : '' };
+}
 
 export function scanProducts(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -82,7 +97,11 @@ export function scanProducts(input) {
   for (let i = 0; i < ix.count; i++) {
     const t = typeAt(i);
     if (t === 'PRODUCT_DEFINITION_FORMATION' || t === 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE') {
-      const e = get(ix.ids[i]); if (e) formations.set(ix.ids[i], ref(e.params[2]));
+      const e = get(ix.ids[i]);
+      if (!e) continue;
+      formations.set(ix.ids[i], ref(e.params[2]));
+      const k = prodIx.get(ref(e.params[2])), rev = clean(e.params[0], 120);   // MW.1549: the formation's id is the revision
+      if (k !== undefined && rev && !products[k].revision) products[k].revision = rev;
     }
   }
   for (let i = 0; i < ix.count; i++) {
@@ -138,6 +157,9 @@ export function scanProducts(input) {
     if (pr === undefined) continue;
     for (const it of items) { const e = rec.get(it); if (e !== undefined && SOLID_TYPES.has(typeAt(e)) && !solidProduct.has(it)) solidProduct.set(it, pr); }
   }
+  // MW.1170: every representation's product, so an occurrence path (step/read.js) can be named
+  const repProduct = new Map();
+  for (const rep of repItems.keys()) { const pr = groupProduct.get(find(rep)); if (pr !== undefined) repProduct.set(rep, pr); }
   // the tree, parents first; the same product under one parent is one line with a count
   const tree = [], roots = [];
   const topPds = [...pdProduct.keys()].filter((pd) => !isChild.has(pd) && kids.has(pd));
@@ -153,8 +175,45 @@ export function scanProducts(input) {
     for (const [c, n] of byProd) walk(c, depth + 1, n);
   };
   for (const pd of topPds) { roots.push(products[pdProduct.get(pd)].name); walk(pd, 0, 1); }
-  return { products, tree, roots, solidProduct, colours, schema: ix.schema || '' };
+  // MW.1549: the file's own product (the only one, or the top of its tree)
+  const top = products.length === 1 ? products[0] : topPds.length === 1 ? products[pdProduct.get(topPds[0])] : null;
+  return { products, tree, roots, top, solidProduct, repProduct, colours, schema: ix.schema || '' };
 }
+
+// ------------------------------------------------------------------------------------------------ is it an assembly (MW.1170)
+
+export const TREE_LINES = 200;
+const PLAIN = '#c8ced6';   // MW.1484: step-asm-write.js PLAIN: a part with no color in a file PartCraft wrote
+
+/**
+ * What the Open box shows of a STEP file before it is opened. Reads where the solids stand, not their faces.
+ * assembly = more than one product with a shape, or one product placed more than once.
+ * -> { assembly, parts, placements, top, lines: [{ name, depth, count }] (at most TREE_LINES), more }; never throws.
+ */
+export function outlineOf(input) {
+  const none = { assembly: false, parts: 0, placements: 0, top: '', lines: [], more: 0 };
+  try {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const prod = scanProducts(bytes);
+    if (!prod.products.length) return none;
+    const placed = readStep(bytes, { placementsOnly: true }).instances;
+    const perProduct = new Map();   // product index -> Set of placements
+    for (const i of placed) {
+      const p = prod.solidProduct.get(i.solid);
+      if (p === undefined) continue;
+      if (!perProduct.has(p)) perProduct.set(p, new Set());
+      perProduct.get(p).add(keyOfT(i.T || IDENT));
+    }
+    const parts = perProduct.size;
+    const placements = [...perProduct.values()].reduce((n, s) => n + s.size, 0);
+    const all = prod.tree.length ? prod.tree : [...perProduct].map(([p, s]) => ({ name: prod.products[p].name, depth: 0, count: s.size }));
+    return {
+      assembly: parts > 1 || placements > parts, parts, placements, top: prod.roots[0] || '',
+      lines: all.slice(0, TREE_LINES).map((x) => ({ name: clean(x.name, 100), depth: Math.min(x.depth, 12), count: x.count })), more: Math.max(0, all.length - TREE_LINES),
+    };
+  } catch { return none; }
+}
+export const isAssembly = (input) => outlineOf(input).assembly;
 
 // ------------------------------------------------------------------------------------------------ zip and inputs
 
@@ -217,11 +276,25 @@ function partMaterial(m) {
   try { return readMaterial({ name: m.name, density: m.density }); } catch { return null; }
 }
 
+/** MW.1549: the see-through solids of a part, on its bodies: one opacity on the whole part, else each solid's on its own body. */
+export function keepOpacity(part, feature, solids, tris, { whole = true } = {}) {
+  const alpha = solids.map((s) => (s.alpha > 0 && s.alpha < 1 ? Math.round(s.alpha * 100) / 100 : 1));
+  if (!alpha.some((a) => a < 1)) return;
+  if (whole && alpha.every((a) => a === alpha[0])) { setBodyDisplay(part, WHOLE_PART, 'opacity', alpha[0]); return; }
+  if (solids.reduce((n, s) => n + s.indices.length / 3, 0) !== tris) return;   // a repair changed the triangles: which is which is lost
+  if (!feature.solids || feature.solids.length !== solids.length) {
+    const had = feature.solids?.[0]?.colour;
+    feature.solids = solids.map((s) => ({ name: '', ...(had ? { colour: had } : {}), tris: s.indices.length / 3 }));
+  }
+  alpha.forEach((a, k) => { if (a < 1) setBodyDisplay(part, k ? feature.id + ':' + (k + 1) : feature.id, 'opacity', a); });
+}
+
 /**
  * Read one file: its parts and what happened. Never throws for a bad file: the result says failed and why (an error code and
  * its vars, worded by the UI). `parts`: [{ name, number, description, part (a PartCraft part object), instances: [{ place, label }] }].
  */
-export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' } = {}) {
+export function readFileEntry(input, fileName, { tol = null, partNames = 'auto', asAssembly = false } = {}) {
+  // asAssembly (MW.1170, File > Open > An assembly): a part that does not close is listed and left out, and a part of one color keeps it
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const result = { name: fileName, status: 'opened', why: null, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 };
   const fail = (key, vars = {}) => { result.status = 'failed'; result.why = { key, vars }; return { result, parts: [] }; };
@@ -233,7 +306,8 @@ export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' 
   if (prod) { result.products = prod.products.length; result.tree = prod.tree; result.colours = prod.colours; }
   result.solids = r.counts.solids; result.faces = r.counts.faces; result.instances = r.counts.instances;
   for (const n of r.notes) result.warnings.push({ key: n.key, vars: n.vars || {} });
-  if (prod && prod.colours) result.warnings.push({ key: 'step.batch.colours_not_read', vars: { n: prod.colours } });
+  if (prod && prod.colours && !asAssembly) result.warnings.push({ key: 'step.batch.colours_not_read', vars: { n: prod.colours } });
+  let colorsLost = false;
   const surfaceOnly = r.solids.filter((s) => s.kind === 'surface').length;
   if (surfaceOnly) result.warnings.push({ key: 'step.batch.surfaces', vars: { n: surfaceOnly } });
   const material = partMaterial(r.material);   // MW.722: each part of this file gets it
@@ -262,7 +336,7 @@ export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' 
   // every distinct part of the file first: the file's-name choice numbers them across products
   const groups = [...perT].map(([pn, { product, copies }]) => {
     // the first copy is the part; the others whose solid ids match are more instances of it
-    const list = [...copies.values()];
+    const list = [...copies.values()].sort((a, b) => (a.solids.some((x) => x.ownColour) ? 1 : 0) - (b.solids.some((x) => x.ownColour) ? 1 : 0));   // MW.1484: the part is made from a copy with no color of its own
     const sig = (c) => c.solids.map((x) => x.solid).sort((a, b) => a - b).join(',');
     const protos = [];   // { c0, inv, same: [copy] }
     for (const c of list) {
@@ -273,6 +347,36 @@ export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' 
   });
   const total = groups.reduce((n, g) => n + g.protos.length, 0);
   let nth = 0;
+  // MW.1484: colors. A file PartCraft wrote also names each copy (step-asm-write.js), and marks the copies that have no color
+  const ours = asAssembly && /FILE_NAME\s*\([^;]*'PartCraft'/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)));
+  const hex = (c) => (Array.isArray(c) && c.length === 3 ? '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')).join('') : '');
+  const real = (h) => (ours && h === PLAIN ? '' : h);
+  /** { color: '#rrggbb' } when every solid of a copy has that one color (its own, when the file gives this copy one). */
+  const colorOf = (solids, base) => {
+    const all = new Set(solids.map((x) => hex(x.colour)));
+    const [first] = all, one = real(all.size === 1 ? first : base);
+    return one ? { color: one } : {};
+  };
+  /** The part's colors as an import feature keeps them (meshimport.js stepStyles): the part's color, and each triangle that differs. */
+  const stylesOf = (solids, tris) => {
+    const own = (x) => hex(x.ownColour || x.colour), base = own(solids[0]);
+    const pal = [], r = [];
+    let n = 0, last = -2, run = 0;
+    for (const x of solids) {
+      const nt = x.indices.length / 3, mine = own(x);
+      for (let k = 0; k < nt; k++) {
+        const h = hex(x.faceColours?.[x.triFace[k]]) || mine;
+        let ix = -1;
+        if (h && h !== base) { ix = pal.indexOf(h); if (ix < 0) ix = pal.push(h) - 1; }
+        if (ix === last) run++; else { if (run) r.push(run, last); last = ix; run = 1; }
+      }
+      n += nt;
+    }
+    if (run) r.push(run, last);
+    if (n !== tris || pal.length > 4096) { if (base || pal.length) colorsLost = true; return { base }; }
+    if (!real(base) && !pal.length) return { base };
+    return { base, styles: { solids: [{ name: '', ...(real(base) ? { colour: base } : {}), tris }], ...(pal.length ? { fcol: { p: pal, r } } : {}) } };
+  };
   for (const { pn, product, protos } of groups) {
     const ownName = (pr) => (partNames === 'solid' ? MI.cleanSolidName(pr.c0.solids[0].name) : '');
     const own = protos.map(ownName);
@@ -289,16 +393,27 @@ export function readFileEntry(input, fileName, { tol = null, partNames = 'auto' 
       else if (own[pi]) label = own.filter((x) => x === own[pi]).length > 1 ? own[pi] + ' (' + (pi + 1) + ')' : own[pi];
       const part = P.newPart(label);
       if (material) part.material = { ...material };
-      P.addFeature(part, 'import', { file: clean(fileName, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: rep });
+      const ids = productIds(product, bytes);
+      fillPartIds(part, ids);   // MW.1549
+      const kept = asAssembly ? stylesOf(local, fixed.indices.length / 3) : {};
+      const imported = P.addFeature(part, 'import', { file: clean(fileName, 200), mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: rep, ...(kept.styles || {}) });
+      keepOpacity(part, imported, local, fixed.indices.length / 3);   // MW.1549
+      if (!rep.closed && asAssembly) { result.warnings.push({ key: 'step.open.as.left_out', vars: { name: label, open: rep.openEdges || 0, bad: rep.nonManifold || 0 } }); continue; }
       if (!rep.closed) result.warnings.push({ key: 'step.batch.not_closed', vars: { name: label, open: rep.openEdges || 0, bad: rep.nonManifold || 0 } });
+      // MW.1170: the sub-assemblies this copy stands in, each occurrence with its product's name
+      const pathOf = (c) => (c.solids[0].path || []).map((q) => { const i = prod ? prod.repProduct.get(q.rep) : undefined; return { k: q.k, name: i === undefined ? '' : prod.products[i].name, ...(ours && q.n ? { occ: clean(q.n, 80), full: !!q.full } : {}) }; });
       const instances = placeCopies.map((c) => ({
+        path: pathOf(c),
+        ...(asAssembly ? colorOf(c.solids, kept.base) : {}),
+        ...(pathOf(c).at(-1)?.occ ? { occ: pathOf(c).at(-1) } : {}),
         place: pr.inv ? mmul(Rz2y, mmul(c.T, Ry2z)) : IDENT.slice(),   // part frame = Rz2y(file frame); a placement that scales or mirrors keeps the part in file coordinates
         label: several ? clean(top, 60) + ' / ' + label : label,
       }));
       if (!pr.inv) result.warnings.push({ key: 'step.batch.placement_scaled', vars: { name: label } });
-      parts.push({ name: label, number: product && product.id !== product.name ? product.id : '', description: product ? product.description : '', part, instances });
+      parts.push({ name: label, number: ids.number, ...(ids.revision ? { revision: ids.revision } : {}), description: product ? product.description : '', part, instances });
     }
   }
+  if (colorsLost) result.warnings.push({ key: 'step.open.as.face_colors', vars: {} });
   if (!parts.length) return fail('step.err.no_solids');
   if (result.warnings.length) result.status = 'warnings';
   return { result, parts };
@@ -342,12 +457,59 @@ export function readFileViaAddon(got, bytes, fileName) {
 
 // ------------------------------------------------------------------------------------------------ the project
 
+/**
+ * MW.1170: the file's own tree as sub-assemblies (asm-sub.js). `stands` = [{ made (the instance), path, label, file }]. An occurrence
+ * that holds further occurrences is a sub-assembly; the last step of a path that holds none is the part itself. Deeper than
+ * MAX_SUB_DEPTH levels stay in the deepest one.
+ */
+function groupByTree(asm, stands) {
+  const keyTo = (path, n) => path.slice(0, n).map((q) => q.k).join('/');
+  const holds = new Set();   // occurrences with another occurrence inside
+  for (const s of stands) for (let n = 1; n < s.path.length; n++) holds.add(keyTo(s.path, n));
+  const subs = new Map(), numbers = new Map();
+  for (const s of stands) {
+    let parent = null, depth = 0;
+    for (let n = 1; n <= s.path.length && depth < MAX_SUB_DEPTH && subs.size < MAX_SUBS; n++) {
+      const key = keyTo(s.path, n);
+      if (!holds.has(key)) break;
+      let g = subs.get(key);
+      if (!g) {
+        const at = s.path[n - 1], base = clean(at.name, 60) || 'Sub-assembly';
+        const nth = (numbers.get(base) || 0) + 1; numbers.set(base, nth);
+        const written = at.occ ? (parent && !at.full ? parent.name + ' / ' + at.occ : at.occ).slice(0, 80) : '';   // MW.1484: the name PartCraft gave this occurrence
+        g = { id: 'g' + asm.seq++, name: written || base + '<' + nth + '>', parent: parent ? parent.id : null, root: null, ties: {}, source: { name: clean(s.file, 120), hash: '' }, map: { insts: {}, joints: {}, subs: {} } };
+        subs.set(key, g);
+      }
+      parent = g; depth++;
+    }
+    if (!parent) continue;
+    s.made.sub = parent.id;
+    const own = s.occ ? (s.occ.full ? s.occ.occ : parent.name + ' / ' + s.occ.occ) : parent.name + ' / ' + s.label;
+    s.made.name = own.length > 80 ? '…' + own.slice(own.length - 79) : own;
+  }
+  if (!subs.size) return;
+  asm.subs = [...subs.values()];
+  // the same name twice in one sub-assembly is numbered
+  const used = new Map();
+  for (const i of asm.instances) if (i.sub) { const n = (used.get(i.name) || 0) + 1; used.set(i.name, n); if (n > 1) i.name = (i.name.slice(0, 74) + '<' + n + '>'); }
+  // the rigid ties, inner groups first: each part of the group, and the first part of each group inside it, keeps its place beside the group's first part
+  const at = new Map(asm.instances.map((i) => [i.id, i]));
+  for (const g of [...asm.subs].reverse()) {
+    const own = asm.instances.filter((i) => i.sub === g.id).map((i) => i.id);
+    const inner = asm.subs.filter((x) => x.parent === g.id).map((x) => x.root);
+    const [root, ...rest] = [...own, ...inner];
+    g.root = root;
+    const back = A.rigidInverse(at.get(root).place);
+    g.ties = Object.fromEntries(rest.map((id) => [id, V.matMul(back, at.get(id).place)]));
+  }
+}
+
 /** Put the read files into one assembly. `files` = [{ name, result, parts }] in order; a file that would pass the part or
  *  instance limit is marked failed (the rest still go in). Returns the assembly, or null when nothing was opened. */
-export function buildProject(files, name = 'Imported STEP files') {
+export function buildProject(files, name = 'Imported STEP files', { tree = false } = {}) {
   const asm = A.newAssembly(clean(name, 100) || 'Imported STEP files');
   let nParts = 0, nInst = 0;
-  const used = new Map();
+  const used = new Map(), stands = [];
   for (const f of files) {
     if (f.result.status === 'failed' || !f.parts) continue;
     const addParts = f.parts.length, addInst = f.parts.reduce((n, p) => n + p.instances.length, 0);
@@ -361,19 +523,23 @@ export function buildProject(files, name = 'Imported STEP files') {
       if (p.description) entry.description = p.description;
       asm.parts[pid] = entry; nParts++;
       for (const inst of p.instances) {
-        const n = (used.get(inst.label) || 0) + 1; used.set(inst.label, n);
-        asm.instances.push({ id: 'i' + asm.seq++, part: pid, name: (n > 1 ? inst.label + '<' + n + '>' : inst.label).slice(0, 80), place: inst.place.slice() });
+        const label = inst.occ?.occ || inst.label;
+        const n = (used.get(label) || 0) + 1; used.set(label, n);
+        const made = { id: 'i' + asm.seq++, part: pid, name: (n > 1 && !inst.occ ? label + '<' + n + '>' : label).slice(0, 80), place: inst.place.slice(), ...(inst.color ? { color: inst.color } : {}) };
+        asm.instances.push(made);
+        if (tree) stands.push({ made, path: inst.path || [], label: p.name, file: f.name, occ: inst.occ || null });
         nInst++;
       }
     }
   }
+  if (tree) groupByTree(asm, stands);
   const counts = { files: files.length, opened: 0, warnings: 0, failed: 0, parts: nParts, instances: nInst };
   for (const f of files) counts[f.result.status === 'opened' ? 'opened' : f.result.status === 'warnings' ? 'warnings' : 'failed']++;
   return { asm: nParts ? asm : null, results: files.map((f) => f.result), counts };
 }
 
 /** The whole batch: expand, read each (a pause between files so the page paints), build. */
-export async function openMany(inputs, { name = 'Imported STEP files', partNames = 'auto', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)), addon = null } = {}) {
+export async function openMany(inputs, { name = 'Imported STEP files', tree = false, partNames = 'auto', onProgress = () => {}, shouldStop = () => false, pause = () => new Promise((r) => setTimeout(r, 0)), addon = null } = {}) {
   // addon (0.12): async (name, bytes) => the importer's answer for one file, or null to read it with this app's own reader; it throws one plain sentence for a file it refuses
   // (an error with `.stopped` = Stop was pressed on its busy card: this file and every one after it are left)
   let stoppedByCard = false;
@@ -397,19 +563,19 @@ export async function openMany(inputs, { name = 'Imported STEP files', partNames
         const failedWith = (text) => ({ result: { name: e.name, status: 'failed', why: { text }, warnings: [], products: 0, solids: 0, faces: 0, instances: 0, tree: [], colours: 0 }, parts: [] });
         try {
           const got = await addon(e.name, bytes);
-          out = got ? readFileViaAddon(got, bytes, e.name) : readFileEntry(bytes, e.name, { partNames });
+          out = got ? readFileViaAddon(got, bytes, e.name) : readFileEntry(bytes, e.name, { partNames, asAssembly: tree });
           if (out.result.status === 'failed' && !out.result.why) out = failedWith(null);
         } catch (err) {
           out = failedWith(err && err.message ? String(err.message) : String(err));
           if (err && err.stopped) stoppedByCard = true;
         }
-      } else if (bytes) out = readFileEntry(bytes, e.name, { partNames });
+      } else if (bytes) out = readFileEntry(bytes, e.name, { partNames, asAssembly: tree });
     }
     files.push({ name: e.name, ...out });
     onProgress({ phase: 'read', index: i, name: e.name, total: list.length, result: out.result });
     if (stoppedByCard) { onProgress({ phase: 'stopped', index: i + 1 }); break; }
   }
-  const built = buildProject(files, name);
+  const built = buildProject(files, name, { tree });
   onProgress({ phase: 'done', counts: built.counts });
   return { asm: built.asm, results: built.results, skipped, counts: built.counts, ...(stoppedByCard ? { stopped: true } : {}) };
 }

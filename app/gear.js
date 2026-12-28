@@ -10,6 +10,8 @@
  *          helix (° helical and herringbone), hand 'right'|'left' (helical; herringbone is one of each),
  *          0.14 MW.461: boreShape 'round'|'d'|'dd', flat (D: flat to the far side of the shaft; double D: across the flats), boreClear (mm per side; round ignores it);
  *          written only when boreShape is not round (file version 40),
+ *          0.16 MW.1219: boreTurn (degrees, -360 to 360, counter-clockwise; absent = 0): the hole alone turned about the axis, the teeth stay; written only when not 0 and the shape is not round
+ *          (file version 159: an older PartCraft would drop the turn),
  *          0.16 MW.1116: boreShape 'spline' + splines (4 to 60) and splineRoot (mm, the shaft's diameter at the groove bottoms); the same file version,
  *          0.14 MW.356 (file version 52, written only when set): form 'involute'|'cycloidal' + roll (mm, the rolling circle's diameter; 0 = 6 modules) on spur, helical, herringbone and rack;
  *          kind 'bevel' (mate = the mate's teeth, shaft = shaft angle °, width = face width along the cone), 'crown' (mate = the pinion's teeth, base = thickness under the teeth),
@@ -18,31 +20,37 @@
  *          face coupling (kind 'face', 0.13 MW.39): teeth (6 to 360), outer / inner (diameters of the tooth ring), tooth (° included angle of the V), crest / rootflat (flat widths
  *          at the outer diameter), base (thickness under the teeth), clearance (each flank drawn back by it), bore, mating (true: the second disc, flats swapped, half a pitch on),
  *          kind 'ratchet' (MW.903: outer, teeth 3 to 200, depth, rake °, tipLand, rootR, hand = which way it is HELD: 'right' clockwise),
+ *          0.16 MW.1516 (file version 211): kind 'hypoid' (teeth = the pinion's, mate = the wheel's, module at the wheel's outer pitch circle, width = the wheel's face, offset mm,
+ *          spiral = the wheel's mean spiral angle °, hand = the pinion's, below (the offset below centre), pressure, backlash, bore = the pinion's, bore2 = the wheel's,
+ *          member 'both'|'pinion'|'wheel'). Built by gear-hypoid.js,
           rim (mm: a ring gear's wall outside its roots, a rack's body under its roots), mate (teeth of a gear to mesh with: only for the read-out) }
  * External gears and racks rise from the plane by `width` (a Cut goes into the part). The gear's tooth 0 is on the plane's first axis.
  */
 import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
 import { BORE_SHAPES, RATCHET_DEFAULTS, RATCHET_MAX_TEETH } from './gear-math.js';
+import { pulleyTurned } from './pulley.js';   // 0.16 MW.1219
 
-export const GEAR_KINDS = ['spur', 'helical', 'herringbone', 'ring', 'rack', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet'];   // 0.14 MW.356: bevel to wheel; MW.903: ratchet
+export const GEAR_KINDS = ['spur', 'helical', 'herringbone', 'ring', 'rack', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet', 'hypoid'];   // 0.14 MW.356: bevel to wheel; MW.903: ratchet; 0.16 MW.1516: hypoid
+export const HYPOID_MEMBERS = ['both', 'pinion', 'wheel'];
 export const GEAR_OPS = ['add', 'cut', 'intersect', 'new'];
 export const GEAR_HANDS = ['right', 'left'];
 export const GEAR_LABELS = { get gear() { return t('model.feature.gear'); } };
 export const GEAR_BASE = { gear: 'Gear' };
 export const GEAR_ICONS = { gear: 'gear' };
 const KIND_FIELDS = {
-  spur: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'form', 'roll'],
-  helical: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'helix', 'hand', 'form', 'roll'],
-  herringbone: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'helix', 'form', 'roll'],
+  spur: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash', 'form', 'roll'],
+  helical: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash', 'helix', 'hand', 'form', 'roll'],
+  herringbone: ['module', 'teeth', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash', 'helix', 'form', 'roll'],
   ring: ['module', 'teeth', 'pressure', 'width', 'rim', 'backlash'],
   rack: ['module', 'teeth', 'pressure', 'width', 'rim', 'backlash', 'form', 'roll'],
-  face: ['teeth', 'outer', 'inner', 'tooth', 'crest', 'rootflat', 'base', 'clearance', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot'],   // 0.13 MW.39: the involute fields are hidden
-  bevel: ['module', 'teeth', 'pressure', 'width', 'shaft', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash'],   // 0.14 MW.356 (the mate's teeth is its own row)
-  crown: ['module', 'teeth', 'pressure', 'width', 'base', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash'],
-  worm: ['module', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'hand'],
-  wheel: ['module', 'teeth', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot', 'backlash', 'hand', 'throat'],
-  ratchet: ['outer', 'teeth', 'depth', 'rake', 'tipLand', 'rootR', 'hand', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'splines', 'splineRoot'],   // MW.903: no module, no pressure angle
+  face: ['teeth', 'outer', 'inner', 'tooth', 'crest', 'rootflat', 'base', 'clearance', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot'],   // 0.13 MW.39: the involute fields are hidden
+  bevel: ['module', 'teeth', 'pressure', 'width', 'shaft', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash'],   // 0.14 MW.356 (the mate's teeth is its own row)
+  crown: ['module', 'teeth', 'pressure', 'width', 'base', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash'],
+  worm: ['module', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash', 'hand'],
+  wheel: ['module', 'teeth', 'starts', 'wormDia', 'pressure', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot', 'backlash', 'hand', 'throat'],
+  ratchet: ['outer', 'teeth', 'depth', 'rake', 'tipLand', 'rootR', 'hand', 'width', 'bore', 'boreShape', 'flat', 'boreClear', 'boreTurn', 'splines', 'splineRoot'],   // MW.903: no module, no pressure angle
+  hypoid: ['module', 'teeth', 'pressure', 'width', 'offset', 'spiral', 'hand', 'bore', 'bore2', 'backlash'],   // 0.16 MW.1516 (round bores only)
 };
 /** 0.14 MW.356: the kinds with a tooth-form choice, and the ones with a Pair tick. */
 export const FORM_KINDS = ['spur', 'helical', 'herringbone', 'rack'];
@@ -54,13 +62,15 @@ export const gearFieldsShown = (f) => gearFields(f.kind).filter((k) => {
   if (k === 'roll') return f.form === 'cycloidal';
   if (k === 'boreShape') return (f.bore || 0) > 0;
   if (k === 'flat') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round' && f.boreShape !== 'spline';
-  if (k === 'boreClear') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round';
+  if (k === 'boreClear' || k === 'boreTurn') return (f.bore || 0) > 0 && f.boreShape && f.boreShape !== 'round';   // 0.16 MW.1219: the turn with the other bore boxes
   if (k === 'splines' || k === 'splineRoot') return (f.bore || 0) > 0 && f.boreShape === 'spline';   // 0.16 MW.1116
   return true;
 });
 /** "Usual shafts": [shape, bore, flat] (mm). Data only: check them against the motor's data sheet. */
 export const USUAL_SHAFTS = [['d', 5, 4.5], ['round', 6.35, 0], ['d', 6.35, 5.85], ['round', 8, 0], ['d', 8, 7], ['d', 3, 2.5], ['d', 4, 3.5]];
 export { BORE_SHAPES } from './gear-math.js';
+
+const HYPOID_DEFAULTS = { teeth: 11, mate: 41, module: 4, width: 22, offset: 20, spiral: 30, hand: 'left', below: true, pressure: 20, backlash: 0.1, bore: 10, bore2: 30, member: 'both' };
 
 export const GEAR_DEFAULTS = {
   gear: (kind = 'spur') => {
@@ -72,6 +82,7 @@ export const GEAR_DEFAULTS = {
       helix: 15, hand: 'right', rim: k === 'rack' ? 6 : 5, mate: mateOf[k] || 0,
       ...(k === 'bevel' ? { shaft: 90 } : k === 'crown' ? { base: 4 } : k === 'worm' || k === 'wheel' ? { starts: 1, wormDia: 20, ...(k === 'wheel' ? { throat: 0 } : {}) } : {}),
       ...(k === 'ratchet' ? { teeth: 16, width: 8, bore: 6, ...RATCHET_DEFAULTS } : {}),
+      ...(k === 'hypoid' ? { ...HYPOID_DEFAULTS } : {}),
       outer: 40, inner: 20, tooth: 60, crest: 0, rootflat: 0, base: 4, clearance: 0, mating: false,
       boreShape: 'round', flat: 7, boreClear: 0, splines: 25, splineRoot: +(0.9 * (k === 'ring' || k === 'rack' ? 0 : k === 'face' ? 6 : 8)).toFixed(4),   // 0.16 MW.1116: splines and splineRoot likewise; 0.14 MW.461 (written to a file only when the shape is not round)
     };
@@ -85,9 +96,13 @@ registerParamField('gear', 'module', { ...label('module'), kind: 'length', min: 
 registerParamField('gear', 'teeth', { ...label('teeth'), kind: 'count', min: 3, max: 2000 });
 registerParamField('gear', 'pressure', { ...label('pressure'), kind: 'angle', min: 5, max: 35, when: toothed });
 registerParamField('gear', 'width', { ...label('width'), kind: 'length', min: 1e-6, max: 1e6 });
-registerParamField('gear', 'bore', { ...label('bore'), kind: 'length', min: 0, max: 1e6, when: on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet') });
+registerParamField('gear', 'bore', { ...label('bore'), kind: 'length', min: 0, max: 1e6, when: on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet', 'hypoid') });
+registerParamField('gear', 'bore2', { ...label('bore2'), kind: 'length', min: 0, max: 1e6, when: on('hypoid') });
+registerParamField('gear', 'offset', { ...label('offset'), kind: 'length', min: 0, max: 1e5, when: on('hypoid') });
+registerParamField('gear', 'spiral', { ...label('spiral'), kind: 'angle', min: 0, max: 45, when: on('hypoid') });
 registerParamField('gear', 'flat', { ...label('flat'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
 registerParamField('gear', 'boreClear', { get label() { return t('gear.field.bore_clear'); }, kind: 'length', min: 0, max: 5, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });
+registerParamField('gear', 'boreTurn', { get label() { return t('gear.field.bore_turn'); }, kind: 'angle', min: -360, max: 360, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && !!f.boreShape && f.boreShape !== 'round' });   // 0.16 MW.1219
 registerParamField('gear', 'splines', { get label() { return t('gear.field.splines'); }, kind: 'count', min: 4, max: 60, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && f.boreShape === 'spline' });
 registerParamField('gear', 'splineRoot', { get label() { return t('gear.field.spline_root'); }, kind: 'length', min: 1e-6, max: 1e6, when: (f) => on('spur', 'helical', 'herringbone', 'face', 'bevel', 'crown', 'worm', 'wheel', 'ratchet')(f) && (f.bore || 0) > 0 && f.boreShape === 'spline' });
 registerParamField('gear', 'backlash', { ...label('backlash'), kind: 'length', min: 0, max: 500, when: toothed });
@@ -132,6 +147,7 @@ export function readGear(f, g, c) {
   need(f.boreClear === undefined || num(f.boreClear, 0, 5), 'gear.file.bad.bore');
   need(f.splines === undefined || (Number.isInteger(f.splines) && f.splines >= 4 && f.splines <= 60), 'gear.file.bad.bore');
   need(f.splineRoot === undefined || num(f.splineRoot, 1e-6, 1e6), 'gear.file.bad.bore');
+  need(f.boreTurn === undefined || num(f.boreTurn, -360, 360), 'gear.file.bad.bore');   // 0.16 MW.1219
   need(f.helix === undefined || num(f.helix, 0.5, 45), 'gear.file.bad.helix');
   need(f.hand === undefined || GEAR_HANDS.includes(f.hand), 'gear.file.bad.hand');
   const fnum = (k, lo, hi, dflt) => f[k] === undefined ? dflt : (num(f[k], lo, hi) ? f[k] : null);
@@ -151,6 +167,9 @@ export function readGear(f, g, c) {
   need(f.wormDia === undefined || num(f.wormDia, 1e-3, 1e6), 'gear.file.bad.size');
   need(f.throat === undefined || num(f.throat, 0, 1e6), 'gear.file.bad.size');
   need(f.pair === undefined || typeof f.pair === 'boolean', 'gear.file.bad.pair');
+  if (f.kind === 'hypoid') {   // 0.16 MW.1516
+    need(num(f.offset, 0, 1e5) && num(f.spiral, 0, 45) && num(f.bore2 ?? 0, 0, 1e6) && (f.below === undefined || typeof f.below === 'boolean') && (f.member === undefined || HYPOID_MEMBERS.includes(f.member)), 'gear.file.bad.hypoid');
+  }
   need(f.mate === undefined || (Number.isInteger(f.mate) && f.mate >= 0 && f.mate <= 2000), 'gear.file.bad.size');
   Object.assign(g, {
     kind: f.kind, plane, at: [...f.at], angle: f.angle ?? 0, op: f.op, reverse: f.reverse === true, module: f.module, teeth: f.teeth, pressure: f.pressure,
@@ -161,8 +180,10 @@ export function readGear(f, g, c) {
   });
   // 0.14 MW.356: written only when set, so a part from before reads back the same
   if (f.boreShape === 'spline') { g.splines = f.splines ?? 25; g.splineRoot = f.splineRoot ?? +(0.9 * (f.bore ?? 0)).toFixed(4); }   // 0.16 MW.1116
+  if (gearTurned({ ...f, type: 'gear' })) g.boreTurn = f.boreTurn;   // 0.16 MW.1219: only a turned D, double D or splined bore keeps it
   for (const k of ['form', 'roll', 'shaft', 'starts', 'wormDia', 'throat', 'depth', 'rake', 'tipLand', 'rootR']) if (f[k] !== undefined) g[k] = f[k];
   if (f.pair === true) g.pair = true;
+  if (f.kind === 'hypoid') Object.assign(g, { offset: f.offset, spiral: f.spiral, bore2: f.bore2 ?? 0, below: f.below !== false, member: f.member ?? 'both' });
 }
 
 /** Feature ids a gear depends on: the face it stands on. */
@@ -175,8 +196,17 @@ export function gearDeps(f, nameFeatures) {
 
 /** 0.14 MW.461: a gear or face coupling with a D or double-D bore (file version 40: an older PartCraft would cut a round hole). */
 export const usesGearBore = (part) => part.features.some((f) => f.type === 'gear' && f.boreShape && f.boreShape !== 'round' && (f.bore || 0) > 0);
+/** 0.16 MW.1219: a gear whose shaft hole is turned (a round hole or no hole has no turn). */
+export const gearTurned = (f) => f.type === 'gear' && Number.isFinite(f.boreTurn) && f.boreTurn !== 0 && !!f.boreShape && f.boreShape !== 'round' && (f.bore || 0) > 0 && f.kind !== 'ring' && f.kind !== 'rack';
+/** 0.16 MW.1219: the features as a file keeps them: a turn that does nothing (round hole, bearing seat, 0) is not written. The same list when nothing is stray. */
+export const dropBoreTurn = (list) => {
+  const stray = (f) => 'boreTurn' in f && !gearTurned(f) && !pulleyTurned(f);
+  return list.some(stray) ? list.map((f) => { if (!stray(f)) return f; const { boreTurn, ...g } = f; return g; }) : list;
+};
 export const usesGear = (part) => part.features.some((f) => f.type === 'gear');
 /** 0.14 MW.356: a bevel, crown, worm or wheel gear, a cycloidal tooth form or a Pair (file version 52: an older PartCraft would refuse the kind, or build a spur gear's involute tooth and one body). */
 export const usesGearMore = (part) => part.features.some((f) => f.type === 'gear' && (['bevel', 'crown', 'worm', 'wheel'].includes(f.kind) || f.form === 'cycloidal' || f.pair === true));
+/** 0.16 MW.1516: a hypoid pair (file version 211: an older PartCraft does not know the kind). */
+export const usesGearHypoid = (part) => part.features.some((f) => f.type === 'gear' && f.kind === 'hypoid');
 /** MW.903: a ratchet wheel (file version 131: an older PartCraft does not know the kind). */
 export const usesGearRatchet = (part) => part.features.some((f) => f.type === 'gear' && f.kind === 'ratchet');

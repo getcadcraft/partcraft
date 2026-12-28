@@ -29,3 +29,30 @@ export function crankAssembly(blockAt = null) {
   const block = blockAt ? A.insertPart(asm, bar('Block', [0]).part, { place: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, blockAt[0], blockAt[1], blockAt[2], 1] }) : null;
   return { asm, joint, crank: ic, block };
 }
+
+/** MW.1383: a chain of bars on a fixed one, each turning on the hole of the one before; `lengths` mm hole to hole. close = true joins the last back (a four-bar loop). */
+export function barChain(lengths = [60, 50], { close = false, density = 2.7, reversed = false } = {}) {
+  const asm = A.newAssembly('Arm');
+  const base = bar('Base', [0, 80]);
+  let prev = { ...A.insertPart(asm, base.part), bar: base, at: 0 };
+  const first = prev;
+  const names = ['Shoulder', 'Elbow', 'Wrist'];
+  const end = (b, i, face) => ({ inst: i, plane: { kind: 'face', feature: b.e, face } });
+  const parts = [prev];
+  lengths.forEach((len, n) => {
+    const arm = bar(['Upper', 'Fore', 'Hand'][n], [0, len]);
+    const inst = A.insertPart(asm, arm.part);
+    const a = { ...end(prev.bar, prev.id, 'end'), axis: { feature: prev.bar.h, index: prev.at } };
+    const b = { ...end(arm, inst.id, 'start'), axis: { feature: arm.h, index: 0 } };
+    const j = reversed ? A.addJoint(asm, 'revolute', b, a, { angle: 0 }) : A.addJoint(asm, 'revolute', a, b, { angle: 0 });
+    j.name = names[n];
+    prev = { ...inst, bar: arm, at: 1 };
+    parts.push(prev);
+  });
+  if (close) {
+    const j = A.addJoint(asm, 'revolute', { ...end(prev.bar, prev.id, 'end'), axis: { feature: prev.bar.h, index: 1 } }, { ...end(base, first.id, 'start'), axis: { feature: base.h, index: 1 } }, { angle: 0 });
+    j.name = 'Closing';
+  }
+  if (density) for (const p of Object.values(asm.parts)) p.material = { name: 'Aluminum', density };
+  return { asm, parts };
+}

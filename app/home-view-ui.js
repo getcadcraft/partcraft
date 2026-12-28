@@ -22,7 +22,7 @@ import { t } from './i18n.js';
 const MOVE_MS = 300;
 
 export function mountHomeView(ctx) {
-  const { ST, ui, asmHist, settings, renderAll, commitView, viewCube, status, notInDesign } = ctx;
+  const { ST, ui, asmHist, settings, renderAll, commitView, viewCube, status, notInDesign, viewFov, setViewFov } = ctx;
   const inAsm = () => ST.mode === 'assembly';
   const doc = () => (inAsm() ? ST.asm : ST.part);
   const usable = () => ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active && !ST.view.sketchFrame;
@@ -30,11 +30,13 @@ export function mountHomeView(ctx) {
   const ms = () => (reducedMotion() ? 0 : MOVE_MS);
 
   function show() {
+    ST.view.releaseView();   // 0.16 MW.1249: a saved view ends a hold, without the turn back
     const cam = NV.homeCam(doc());
     if (cam) ST.view.moveTo(cam, 0); else ST.view.view('iso');
   }
   function go() {
     if (refuse()) return;
+    ST.view.releaseView();
     const cam = NV.homeCam(doc());
     if (cam) ST.view.moveTo(cam, ms()); else ST.view.view('iso');
     status(t(cam ? 'homeview.status.went' : 'homeview.status.iso'));
@@ -105,7 +107,10 @@ export function mountHomeView(ctx) {
       item(t('homeview.set'), 'set', set),
       item(t('homeview.reset'), 'reset', reset, !doc()?.homeView),
       el('hr', {}),
-      item(t('homeview.level'), 'level', level));
+      fovField(),
+      item(t('homeview.level'), 'level', level),
+      ST.view.held ? item(t('input.cmd.view.release'), 'release', () => ST.viewHold?.release()) : item(t('input.cmd.view.hold'), 'hold', () => ST.viewHold?.hold()),
+      doc()?.viewCubeBody ? item(t('viewfigure.back'), 'figureBack', () => { ST.viewFigure?.back(); renderAll(); }) : null);   // 0.16 MW.1249
     // the toolbar's menu look (.pc-menu-list), placed at the pointer and kept inside the window
     Object.assign(menu.style, { position: 'fixed', right: 'auto', top: '0', left: '0', display: 'flex', zIndex: '1080' });
     ui.tools.closest('[data-partcraft]')?.append(menu);
@@ -114,6 +119,7 @@ export function mountHomeView(ctx) {
     menu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
     menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
     menu.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' && e.key !== 'Escape' && e.key !== 'Tab') { e.stopPropagation(); return; }   // the field of view box keeps its own keys
       const items = [...menu.querySelectorAll('button:not([disabled])')], i = items.indexOf(document.activeElement);
       const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
       if (to !== undefined) items[(to + items.length) % items.length]?.focus(); else if (e.key === 'Escape') closeMenu(true); else if (e.key === 'Tab') { closeMenu(); return; } else return;
@@ -121,6 +127,14 @@ export function mountHomeView(ctx) {
     });
     document.addEventListener('pointerdown', outside, true);
     menu.querySelector('button')?.focus();
+  }
+  /** MW.1543: the Perspective view's field of view, typed (10 to 90 degrees). The part keeps its size at the turning point. */
+  function fovField() {
+    const input = el('input', { type: 'number', min: '10', max: '90', step: '1', value: String(viewFov()), className: 'form-control form-control-sm', dataset: { viewFov: '' } });
+    input.style.width = '5em';
+    input.addEventListener('change', () => { const n = input.value === '' ? viewFov() : Number(input.value); input.value = String(setViewFov(n)); });
+    const label = el('label', { className: 'd-flex align-items-center justify-content-between gap-2 px-3 py-1 mb-0', title: t('viewlook.fov.tip') }, el('span', {}, t('viewlook.fov')), input);
+    return label;
   }
   viewCube?.el.addEventListener('contextmenu', (e) => {
     e.preventDefault(); e.stopPropagation();

@@ -45,6 +45,9 @@ export function frameFor(n, p) {
   return { o: mul(n, d), x, y, n };
 }
 
+/** A fixed plane's frame (0.16): frameFor, or the frame kept with it (a linked sketch that stood on a face keeps that face's x and origin). */
+export const fixedFrame = (ref) => { if (!ref.x) return frameFor(ref.n, ref.o); const n = norm(ref.n), x = norm(sub(ref.x, mul(n, dot(ref.x, n)))); return { o: [...ref.o], x, y: cross(n, x), n }; };
+
 export const toWorld = (f, u, v) => [f.o[0] + f.x[0] * u + f.y[0] * v, f.o[1] + f.x[1] * u + f.y[1] * v, f.o[2] + f.x[2] * u + f.y[2] * v];
 export const toPlane = (f, p) => { const d = sub(p, f.o); return [dot(d, f.x), dot(d, f.y)]; };
 export const flipFrame = (f) => ({ o: f.o, x: mul(f.x, -1), y: f.y, n: mul(f.n, -1) });

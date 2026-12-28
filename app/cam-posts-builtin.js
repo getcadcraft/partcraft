@@ -103,7 +103,10 @@ const TOOL_STOP = `
 `;
 
 // {dwell.ms|int} on a Fanuc-style control (P in milliseconds, no decimal point), {dwell.s} on LinuxCNC (P in seconds).
-const canned = (wait) => `
+// MW.1751, the hole-finishing cycles. Fanuc style: M29 S then G84 (G74 left hand) with F = pitch x rpm, G85 ream or bore out at
+// the feed (G89 with a wait), G86 spindle stop and rapid out. LinuxCNC style: G33.1 K (rigid tapping, one block a hole, M4 for a
+// left-hand tap), G85, G89 P, G86 P. Written from knowledge of these controls; NOT checked against their manuals, not run on one.
+const canned = (wait, linux) => `
 on cycle-start
   if cycle.kind == drill
     if dwell.s
@@ -118,11 +121,47 @@ on cycle-start
       set code G73
     end
   end
-  reset retplane Z R Q
+  if cycle.kind == ream
+    set code G85
+    if dwell.s
+      set code G89
+    end
+  end
+  if cycle.kind == bore
+    set code G85
+    if dwell.s
+      set code G89
+    end
+  end
+  if cycle.kind == borestop
+    set code G86
+  end
+${linux ? `  if cycle.kind == tap
+    set code G33.1
+    if cycle.left
+      emit S{rpm} M4
+    end
+  end
+` : `  if cycle.kind == tap
+    set code G84
+    if cycle.left
+      set code G74
+    end
+    emit M29 S{rpm}
+  end
+`}  reset retplane Z R Q
 end
 
 on cycle-hole
-  if hole.return == r
+${linux ? `  if cycle.kind == tap
+    emit G0~! X{hole.x}~! Y{hole.y}~!
+    emit G0~! Z{hole.r}~!
+    emit G33.1 Z{hole.z}~! K{cycle.pitch}
+    if hole.return != r
+      emit G0~! Z{cycle.init}~!
+    end
+  else
+` : ''}  if hole.return == r
     word G99~
   else
     word G98~
@@ -131,21 +170,32 @@ on cycle-hole
     word {code}
   end
   word X{hole.x}~! Y{hole.y}~! Z{hole.z}~ R{hole.r}~
-  if cycle.kind != drill
+  if cycle.kind == peck
+    word Q{hole.q}~
+  end
+  if cycle.kind == chipbreak
     word Q{hole.q}~
   end
   if hole.first
     if code == G82
       word P${wait}
     end
-    word F{feed}~!
+    if code == G89
+      word P${wait}
+    end
+${linux ? `    if code == G86
+      word P{dwell.s??0}
+    end
+` : ''}    word F{feed}~!
   end
   emit
-end
+${linux ? '  end\n' : ''}end
 
 on cycle-end
-  emit G80
-  reset motion
+${linux ? `  if cycle.kind != tap
+    emit G80
+  end
+` : '  emit G80\n'}  reset motion
   if hole.return == r
     set at.z hole.r
   else
@@ -161,7 +211,8 @@ extension nc
 line-numbers 10
 decimal-point yes
 canned-cycles yes
-dwell-cycles drill
+dwell-cycles drill ream bore
+hole-cycles tap ream bore borestop
 modal motion G0 G1 G2 G3
 modal retplane G98 G99
 modal feedmode G93 G94
@@ -202,7 +253,7 @@ on approach
     do rapid at.x??first.x at.y??first.y first.z
   end
 end
-${canned('{dwell.ms|int}')}
+${canned('{dwell.ms|int}', false)}
 on dwell
   emit G4 P{dwell.ms|int}
 end
@@ -258,7 +309,8 @@ extension ngc
 line-numbers off
 decimal-point no
 canned-cycles yes
-dwell-cycles drill
+dwell-cycles drill ream bore borestop
+hole-cycles tap ream bore borestop
 modal motion G0 G1 G2 G3
 modal retplane G98 G99
 modal feedmode G93 G94
@@ -296,7 +348,7 @@ on approach
     do rapid at.x??first.x at.y??first.y first.z
   end
 end
-${canned('{dwell.s}')}
+${canned('{dwell.s}', true)}
 on dwell
   emit G4 P{dwell.s}
 end
@@ -586,13 +638,15 @@ end
 // a program that needs them is refused with the event this post lacks.
 const HEIDENHAIN = `// Conversational control: BEGIN PGM / END PGM, line counter from 0, signed numbers, CC + C arcs, CYCL DEF 200 / 203 drilling with M99.
 // Written from the control maker's published programming manual; not run on a control (see the help topic).
+// MW.1751: cycles 201, 202 and 207 are from knowledge of the control, NOT checked against the manual.
 post heidenhain
 name Conversational control, Heidenhain-style (.h)
 extension h
 line-numbers 1 from 0 bare all
 decimal-point no
 canned-cycles yes
-dwell-cycles drill peck chipbreak
+dwell-cycles drill peck chipbreak ream bore borestop
+hole-cycles tap ream bore borestop
 helical-arcs lines
 
 on start
@@ -671,6 +725,44 @@ end
 
 on cycle-hole
   if hole.first or hole.depth != pdepth or hole.clear != pclear or hole.clear2 != pclear2 or hole.pass != ppass or hole.top != ptop or cycle.kind != pkind
+    if cycle.kind == tap
+      raw CYCL DEF 207 RIGID TAPPING
+      raw   Q200={hole.clear} ;SET-UP CLEARANCE
+      raw   Q201={hole.depth} ;DEPTH OF THREAD
+      raw   Q239={cycle.spitch|sign} ;THREAD PITCH
+      raw   Q203={hole.top|sign} ;SURFACE COORDINATE
+      raw   Q204={hole.clear2} ;2ND SET-UP CLEARANCE
+    else
+    if cycle.kind == ream
+      set reamed yes
+    else
+      set reamed none
+    end
+    if cycle.kind == bore
+      set reamed yes
+    end
+    if reamed
+      raw CYCL DEF 201 REAMING
+      raw   Q200={hole.clear} ;SET-UP CLEARANCE
+      raw   Q201={hole.depth} ;DEPTH
+      raw   Q206={feed} ;FEED RATE FOR PLUNGING
+      raw   Q211={dwell.s??0} ;DWELL TIME AT DEPTH
+      raw   Q208={feed} ;RETRACTION FEED RATE
+      raw   Q203={hole.top|sign} ;SURFACE COORDINATE
+      raw   Q204={hole.clear2} ;2ND SET-UP CLEARANCE
+    else
+    if cycle.kind == borestop
+      raw CYCL DEF 202 BORING
+      raw   Q200={hole.clear} ;SET-UP CLEARANCE
+      raw   Q201={hole.depth} ;DEPTH
+      raw   Q206={feed} ;FEED RATE FOR PLUNGING
+      raw   Q211={dwell.s??0} ;DWELL TIME AT DEPTH
+      raw   Q208=99999 ;RETRACTION FEED RATE
+      raw   Q203={hole.top|sign} ;SURFACE COORDINATE
+      raw   Q204={hole.clear2} ;2ND SET-UP CLEARANCE
+      raw   Q214=0 ;DISENGAGING DIRECTION
+      raw   Q336=0 ;ANGLE OF SPINDLE
+    else
     if cycle.kind == drill
       raw CYCL DEF 200 DRILLING
     else
@@ -696,6 +788,9 @@ on cycle-hole
       raw   Q211={dwell.s??0} ;DWELL TIME AT DEPTH
       raw   Q208=0 ;RETRACTION FEED RATE
       raw   Q256=0.254 ;DIST. FOR CHIP BRKNG
+    end
+    end
+    end
     end
     set pdepth hole.depth
     set pclear hole.clear

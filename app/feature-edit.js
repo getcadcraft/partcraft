@@ -24,21 +24,27 @@
  * rebuild (same two face names, nearest `at`).
  */
 import * as P from './part.js';
+import { gt } from './pattern-gap-words.js';
+import { sheetCorners, sheetOfBuild } from './face-edges.js';   // MW.1578
+import { linksOf, usedBy, nameRefs } from './feature-links.js';   // 0.16 MW.1318: the reason for each link
 import { settleScrew } from './screw-sizes.js';   // 0.14 MW.159
 import * as S from './sketch.js';
+import { alignMany, addAlign } from './sketch-align.js';   // MW.1554
+import * as S3 from './sketch3d.js';   // 0.16 MW.1469
 import { solveSketch } from './solver.js';
 import { refForName, findFace, nameFeatures } from './brep.js';
 import { faceIndicesOf, edgeIndicesOf, RuleError } from './select-rules.js';   // MW.1032
 import { namedTopology, faceByName, edgeByNames, edgeLabel, namer, internalNames } from './topo-names.js';   // MW.922
-import { bodyLabel, setBodyMaterial } from './bodies.js';
+import { bodyLabel, setBodyMaterial, copyTargetLook, newOriginals } from './bodies.js';
 import { MATERIALS, MAX_DENSITY, readMaterial } from './bom.js';
 import { bodyRows } from './body-material.js';
-import { faceRefAt } from './kernel.js';
+import { faceRefAt, planeFrame } from './kernel.js';
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import * as CF from './configs.js';
 import * as CR from './config-rules.js';   // 0.16 MW.1123
 import { rowBuilds } from './config-build-check.js';
+import { noteTried } from './config-row-print.js';   // MW.1760
 import { formatNumber, parse } from './expr.js';
 import { rewriteWhen } from './build-when.js';   // 0.14 MW.227
 import { renameInValues, namesInValues } from './pattern-values.js';   // 0.15 MW.783
@@ -343,17 +349,44 @@ function memberSegOf(part, g, i) {
   return { ...g, sketch: sk.id, line: hit.id };
 }
 
+/** MW.1578: fillet / chamfer { sheetCornersOf: a face, inside } → the corner edges of that sheet panel, added to edges. */
+function sheetCornerInputs(part, o, ctx) {
+  const regen = ctx.regen(), ref = faceRefOf(o.sheetCornersOf, ctx);
+  const state = regen && sheetOfBuild(part, regen);
+  if (!state) bad('sheetCornersOf needs a part with sheet metal.');
+  const fi = findFace(regen.faces || [], ref);
+  const found = sheetCorners(regen, fi ?? -1, { state, inside: o.inside === true });
+  if (!found) bad('sheetCornersOf: ' + ref.name + ' is not face A or B of a sheet panel (a flat face of the sheet, not an edge face or a bend).');
+  if (!found.edges.length) bad('sheetCornersOf: this panel has no free corner to take.');
+  o.edges = [...(o.edges || []), ...found.edges.map((i) => ({ faces: [...regen.edges[i].faces], at: regen.edges[i].at.map((x) => +x.toFixed(6)) }))];
+  delete o.sheetCornersOf; delete o.inside;
+}
+
 /** Turn what a person or script writes into what part.js stores: names to ids, handles to refs, shorthand planes and directions. */
 function normalizeInputs(part, type, inputs, ctx) {
   const o = clone(inputs || {});
   const list = (x) => (Array.isArray(x) ? x : [x]);
   if (o.sketch !== undefined && o.sketch !== null && typeof o.sketch === 'string') o.sketch = idOf(part, o.sketch, 'sketch');
+  if (type === 'deform' && Array.isArray(o.bodies)) {   // 0.16 MW.1625: a body by its name or id
+    const ids = (ctx.regen?.()?.bodies || []).map((b) => b.id).filter(Boolean);
+    o.bodies = o.bodies.map((x) => {
+      if (typeof x !== 'string' || /^f\d+(?::\d+)?(?:@f\d+#\d+)*$/.test(x)) return x;
+      const hit = ids.filter((id) => bodyLabel(part, id) === x);
+      if (hit.length !== 1) bad(hit.length ? 'More than one body is named "' + x + '".' : 'No body is named "' + x + '".');
+      return hit[0];
+    });
+  }
   if (o.seeds !== undefined && o.seeds !== 'body') o.seeds = list(o.seeds).map((s) => idOf(part, s));
+  if (typeof o.bounds?.sketch === 'string') o.bounds = { ...o.bounds, sketch: idOf(part, o.bounds.sketch, 'sketch') };   // 0.16 MW.1242
+  if (type === 'sheetloft') for (const k of ['a', 'b']) if (typeof o[k] === 'string') o[k] = idOf(part, o[k], 'sketch');   // MW.1431: the two profiles
   if (type === 'sketch' || type === 'mirror') { if (o.plane !== undefined) o.plane = planeRefOf(o.plane, part, ctx); }
-  if (type === 'extrude' && o.startFace !== undefined && o.startFace !== null) o.startFace = planeRefOf(o.startFace, part, ctx);   // 0.13 MW.6
+  if ((type === 'extrude' || type === 'hole') && o.startFace !== undefined && o.startFace !== null) o.startFace = planeRefOf(o.startFace, part, ctx);   // 0.13 MW.6
   if (type === 'hole' && o.nutSlot !== undefined && o.nutSlot !== null) o.nutSlot = planeRefOf(o.nutSlot, part, ctx);   // 0.15 MW.741
   if (type === 'lpattern' && o.dir !== undefined) o.dir = dirRefOf(o.dir, part);
-  if (type === 'lpattern' && o.layerDir !== undefined && o.layerDir !== null) o.layerDir = dirRefOf(o.layerDir, part);   // MW.1020
+  if (type === 'lpattern' && typeof o.dir2 === 'string') o.dir2 = dirRefOf(o.dir2, part);
+  // MW.1575: a gap written by a person or an assistant is never negative (the stored sign only turns the row)
+  if (type === 'lpattern' && o.spacingIs === 'gap' && [o.spacing, o.spacing2, o.layerSpacing].some((v) => typeof v === 'number' && v < 0)) bad(gt('pattern.gapform.err.negative'));
+  if (type === 'lpattern' && o.layerDir !== undefined && o.layerDir !== null) { o.layerDir = dirRefOf(o.layerDir, part); o.layerDirOwn = true; }   // MW.1020, MW.1319: also with a second direction
   if (type === 'extrude' && o.dir !== undefined && o.dir !== null) o.dir = dirRefOf(o.dir, part);   // 0.14 MW.549
   if (type === 'cpattern' && o.axis !== undefined) o.axis = dirRefOf(o.axis, part);
   if (type === 'revolve' && o.axis !== undefined && o.axis !== null && typeof o.axis === 'object') o.axis = dirRefOf(o.axis, part);
@@ -364,11 +397,17 @@ function normalizeInputs(part, type, inputs, ctx) {
       else deep(v);
     }
   };
-  for (const k of ['path', 'guide', 'sections', 'rails', 'planes', 'points', 'bodies', 'binormal', 'upto', 'startFace', 'nutSlot', 'vertex', 'neutral', 'pull', 'axis', 'dir', 'plane']) if (o[k] && typeof o[k] === 'object') deep(o[k]);
+  for (const k of ['path', 'guide', 'sections', 'rails', 'centerline', 'planes', 'points', 'bodies', 'binormal', 'upto', 'startFace', 'nutSlot', 'vertex', 'neutral', 'pull', 'axis', 'dir', 'plane', 'turn']) if (o[k] && typeof o[k] === 'object') deep(o[k]);
   if (type === 'member' && Array.isArray(o.segs)) o.segs = o.segs.map((g, i) => memberSegOf(part, g, i));
   if (Array.isArray(o.edges)) o.edges = o.edges.map((e) => edgeRefOf(e, ctx));
-  if ((type === 'shell' || type === 'draft' || type === 'defeature' || type === 'cornerrelief' || type === 'knurl' || type === 'emboss' || type === 'scaleface' || type === 'moveface' || type === 'splitface' || type === 'resizehole' || type === 'offsetface' || type === 'mergefaces') && Array.isArray(o.faces)) o.faces = o.faces.map((f) => faceRefOf(f, ctx));
+  if ((type === 'fillet' || type === 'chamfer') && o.sheetCornersOf !== undefined) sheetCornerInputs(part, o, ctx);   // MW.1578
+  if ((type === 'shell' || type === 'draft' || type === 'defeature' || type === 'cornerrelief' || type === 'knurl' || type === 'emboss' || type === 'scaleface' || type === 'moveface' || type === 'splitface' || type === 'resizehole' || type === 'reblend' || type === 'offsetface' || type === 'mergefaces' || type === 'lpattern' || type === 'cpattern') && Array.isArray(o.faces)) o.faces = o.faces.map((f) => faceRefOf(f, ctx));
   if (type === 'draft' && o.neutral !== undefined) o.neutral = planeRefOf(o.neutral, part, ctx);
+  if (type === 'moveface' && o.turn?.axis?.edge) o.turn = { ...o.turn, axis: { edge: edgeRefOf(o.turn.axis.edge, ctx) } };   // MW.1494
+  // MW.1672: a curved face marks the step, so an older PartCraft says the file is newer (the file holds only the face's name)
+  if (type === 'moveface' && Array.isArray(o.faces) && !o.copy && o.faces.some((r) => ctx.regen()?.faces?.some((x) => x.name === r.name && x.type !== 'plane'))) o.curved = true;
+  if (type === 'moveface' && o.dir?.edge) o.dir = { edge: edgeRefOf(o.dir.edge, ctx) };
+  if (type === 'moveface' && o.dir?.v) delete o.distance;
   if (type === 'splitface' && o.tool?.kind === 'face') o.tool = { kind: 'face', face: faceRefOf(o.tool.face, ctx) };   // 0.15 MW.820
   return o;
 }
@@ -438,6 +477,7 @@ async function saveConfigChecked(ctx, a, save) {
   const name = CF.cleanName(a.name), part = ctx.part(), row = (part.configs?.rows || []).find((r) => r.name === name);
   if (!ctx.buildPart || !row) return { ...out, builds: null, note: 'The row was saved; whether the part builds with it could not be tried here.' };
   const res = await rowBuilds(part, row, { build: ctx.buildPart });
+  noteTried(part, row, res);   // MW.1760
   if (res.ok) return { ...out, builds: true };
   return { ...out, builds: false, fails: { feature: res.feature || null, message: res.message }, note: 'The configuration was saved, but the part does not build with it: change the values or turn the feature off, then save it again.' };
 }
@@ -498,7 +538,7 @@ export function drawInto(sk, spec, aliases = new Map(Object.entries(sk.names || 
     } else bad('An entity is a line, rect, circle, arc, point or polyline.');
   }
   const ref = (t) => { const s = String(t); if (aliases.has(s)) return aliases.get(s); if (s === 'origin') return S.ORIGIN; if (s === S.ORIGIN || S.byId(sk, s)) return s; return bad('"' + s + '" is not an entity of this sketch (a name given in entities, or an id).'); };
-  for (const r of spec.constraints || []) { if (!S.RELATIONS.includes(r.type)) bad('"' + r.type + '" is not a relation the solver has.'); try { S.addConstraint(sk, r.type, r.refs.map(ref)); } catch (e) { bad(r.type + ' ' + r.refs.join(' ') + ': ' + e.message); } }
+  for (const r of spec.constraints || []) { if (!S.RELATIONS.includes(r.type)) bad('"' + r.type + '" is not a relation the solver has.'); try { const ids = r.refs.map(ref); if ((r.type === 'horizontal' || r.type === 'vertical') && alignMany(sk, ids)) addAlign(sk, r.type, ids); else S.addConstraint(sk, r.type, ids); } catch (e) { bad(r.type + ' ' + r.refs.join(' ') + ': ' + e.message); } }
   for (const d of spec.dimensions || []) {
     if (!S.DIMENSIONS.includes(d.type)) bad('"' + d.type + '" is not a dimension.');
     let c;
@@ -514,6 +554,26 @@ function rememberNames(sk, aliases) {
   for (const [n, id] of aliases) if (n !== 'origin' && n.length <= 80 && Object.keys(names).length < 2000) names[n] = id;
   if (Object.keys(names).length) sk.names = names;
 }
+/** MW.1613: an id, or a name given to entities when the sketch was drawn (a rect's name stands for its four lines) → ids. */
+function namedIds(sk, ref) {
+  const names = sk.names || {};
+  const sides = ['bottom', 'right', 'top', 'left'].map((w) => names[ref + '.' + w]);
+  if (sides.every(Boolean)) return sides;
+  return [Object.hasOwn(names, ref) ? names[ref] : ref];
+}
+/** MW.1613: a dimension by its id, its label ("D2"), or the name of the one entity it measures ("hole" → its radius or diameter). */
+function dimensionId(sk, sketchName, key) {
+  const dims = sk.constraints.filter((c) => S.CONSTRAINTS[c.type]?.dim && !c.driven);
+  if (dims.some((c) => c.id === key)) return key;
+  const label = /^D([1-9]\d{0,3})$/.exec(key);
+  if (label && !Object.hasOwn(sk.names || {}, key)) return dims[Number(label[1]) - 1]?.id ?? key;
+  if (Object.hasOwn(sk.names || {}, key)) {
+    const ids = namedIds(sk, key), hit = dims.filter((c) => c.refs.length === 1 && ids.includes(c.refs[0]));
+    if (hit.length === 1) return hit[0].id;
+    if (hit.length > 1) bad('Several dimensions of ' + sketchName + ' measure "' + key + '"; give the dimension\'s label (D1, D2 …).');
+  }
+  return key;
+}
 function settle(sk, what) {
   const r = solveSketch(sk);
   if (!r.ok || r.status === 'over') bad(what + ' cannot be solved' + (r.conflicts.length ? ' (conflicting: ' + [...new Set([...r.conflicts, ...r.redundant])].join(', ') + ')' : '') + '. Remove or change a relation or dimension.');
@@ -522,6 +582,9 @@ function settle(sk, what) {
 const SKETCH_PROPS = { entities: { type: 'array', items: ENTITY_SCHEMA, maxItems: 2000 }, dimensions: { type: 'array', items: DIM_SCHEMA, maxItems: 500 }, constraints: { type: 'array', items: REL_SCHEMA, maxItems: 1000 } };
 
 // ---------------------------------------------------------------- the tools
+
+/** 0.16 MW.1573: one link of feature_get, with the names of the faces and edges it follows (the words of the card). */
+const linkRow = (part, regen, { id, why, refs }) => ({ id, name: P.featureById(part, id)?.name, why, ...(refs.length ? { names: [...new Set(nameRefs(part, regen, refs).map((r) => r.label))] } : {}) });
 
 const FEATURE_TYPES = () => Object.keys(P.FEATURE_LABELS).filter((k) => k !== 'sketch');
 
@@ -532,14 +595,14 @@ export const TOOL_DEFS = [
     inputSchema: obj({ inputs: { type: 'boolean', default: false, description: 'Include each feature\'s inputs (long texts and meshes are named, not copied).' } }),
     exec: async (ctx, a) => { ctx.check?.(); await ctx.built(); const part = ctx.part(); return { features: featureRowsFull(part, ctx.regen(), a), built: P.builtCount(part), rollback: part.rollback }; } },
   { name: 'feature_get', group: 'read', untrusted: true, title: 'One feature in full',
-    description: 'One feature in full: type, name, state and message, every input (a sketch with its geometry), the features it needs and the ones that need it, and the numbers an equation can drive (key "f3.depth"). ' + FEATURE_REF,
+    description: 'One feature in full: type, name, state and message, every input (a sketch with its geometry), the features it needs and the ones that need it (with names: the faces and edges it follows), and the numbers an equation can drive (key "f3.depth"). ' + FEATURE_REF,
     inputSchema: obj({ feature: { type: 'string', description: FEATURE_REF } }, ['feature']),
     exec: async (ctx, a) => {
       ctx.check?.(); await ctx.built();
       const part = ctx.part(), regen = ctx.regen(), f = featureOf(part, a.feature);
       const keys = [...PP.partAdapter.targets(part)].filter(([, t]) => t.feature === f.id).map(([key, t]) => ({ key, label: t.label, value: r6(t.get()), ...(PP.linkOf(part, key) ? { driven: PP.linkOf(part, key).expr } : {}) }));
       return { id: f.id, index: part.features.indexOf(f), name: f.name, type: f.type, label: P.FEATURE_LABELS[f.type] || f.type, suppressed: !!f.suppressed, ...stateOf(part, regen, f),
-        inputs: compactInputs(f, true), needs: P.dependsOn(f).map((id) => ({ id, name: P.featureById(part, id)?.name })), neededBy: P.dependents(part, f.id).map((g) => ({ id: g.id, name: g.name })), numbers: keys };
+        inputs: compactInputs(f, true), needs: linksOf(part, f).map((l) => linkRow(part, regen, l)), neededBy: usedBy(part, f.id).map((l) => linkRow(part, regen, l)), numbers: keys };
     } },
   { name: 'feature_kinds', group: 'read', title: 'Kinds of feature',
     description: 'Every kind of feature the history holds (the types feature_add takes): its label, whether only the exact kernel builds it (the mesh kernel then reports it failing, or builds it approximately), and the inputs it starts with.',
@@ -620,6 +683,98 @@ export const TOOL_DEFS = [
       } });
       return r;
     } },
+  { name: 'sketch3d_add', group: 'edit', rollbackPreview: true, title: 'Add a 3D sketch',
+    description: 'Add a sketch in space to the history: points at x, y, z (mm) and lines, splines, arcs (counter-clockwise about normal from one point to another round a center point) and circles between them, with relations: coincident, fixed, alongx, alongy, alongz, parallel, perpendicular, equal, distance (mm), angle (degrees), onplane (needs plane), online, midpoint, tangentend (a line and the end side of a spline that starts at one of its points), and for arcs and circles: radius (mm), diameter (mm), arclength (mm along an arc; a circle has none), equalradius, concentric, oncurve (a point on an arc or circle), tangent (a line and an arc or circle, or two arcs sharing an end), onplane, normalx, normaly, normalz. A spline is shaped by its control points (3 to 50); a side of its control polygon, named { spline, side } (side from 0), is taken wherever a line is. Its connected lines, splines and arcs (or a circle) can be the path of a sweep or pipe. mirror copies points and lines about a plane; pattern repeats them in a line (direction, n, step; optional direction2, n2, step2) or round an axis (axis, through, n, angle, total). Copies stay tied to their originals; n counts the original. It is solved; relations that cannot be met are refused. One undo step.',
+    inputSchema: obj({
+      points: { type: 'array', maxItems: 500, items: obj({ name: { type: 'string', maxLength: 40 }, at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, ['name', 'at']) },
+      lines: { type: 'array', maxItems: 500, items: obj({ name: { type: 'string', maxLength: 40 }, from: { type: 'string', description: 'A point name.' }, to: { type: 'string', description: 'A point name.' }, construction: { type: 'boolean' } }, ['from', 'to']) },
+      splines: { type: 'array', maxItems: 50, items: obj({ name: { type: 'string', maxLength: 40 }, points: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 50, description: 'Control point names, in order.' }, closed: { type: 'boolean' }, construction: { type: 'boolean' } }, ['name', 'points']) },
+      arcs: { type: 'array', maxItems: 200, items: obj({ name: { type: 'string', maxLength: 40 }, center: { type: 'string', description: 'A point name.' }, from: { type: 'string', description: 'A point name.' }, to: { type: 'string', description: 'A point name.' }, normal: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'The arc turns counter-clockwise about this direction.' }, construction: { type: 'boolean' } }, ['center', 'from', 'to', 'normal']) },
+      circles: { type: 'array', maxItems: 200, items: obj({ name: { type: 'string', maxLength: 40 }, center: { type: 'string', description: 'A point name.' }, radius: { type: 'number', description: 'mm.' }, normal: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }, construction: { type: 'boolean' } }, ['center', 'radius', 'normal']) },
+      constraints: { type: 'array', maxItems: 1000, items: obj({ type: { type: 'string', enum: Object.keys(S3.TYPES).filter((k) => !S3.TYPES[k].tie) }, refs: { type: 'array', items: { anyOf: [{ type: 'string' }, obj({ spline: { type: 'string' }, side: { type: 'integer', minimum: 0 } }, ['spline', 'side'])] }, minItems: 1, maxItems: 2, description: 'Point or line names, or a polygon side { spline, side }.' }, value: { type: 'number' }, plane: { description: 'For onplane: "front", "top", "right" or a plane feature\'s name.', anyOf: [{ type: 'string' }, { type: 'object' }] } }, ['type', 'refs']) },
+      mirror: { type: 'array', maxItems: 50, items: obj({ of: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500, description: 'Point or line names.' }, plane: { description: '"front", "top", "right", a plane feature\'s name or a flat face.', anyOf: [{ type: 'string' }, { type: 'object' }] } }, ['of', 'plane']) },
+      pattern: { type: 'array', maxItems: 50, items: obj({ of: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 500, description: 'Point or line names.' }, kind: { type: 'string', enum: ['linear', 'circular'] },
+        direction: { type: 'string', description: 'Linear: "x", "y", "z" or a line name.' }, n: { type: 'integer', minimum: 2, maximum: 200, description: 'Copies including the original.' }, step: { type: 'number', description: 'Linear: spacing in mm.' },
+        direction2: { type: 'string' }, n2: { type: 'integer', minimum: 1, maximum: 200 }, step2: { type: 'number' },
+        axis: { type: 'string', description: 'Circular: "x", "y", "z" or a line name.' }, through: { type: 'string', description: 'Circular about x, y or z: the point name the axis goes through (default the origin).' },
+        angle: { type: 'number', description: 'Degrees (default 360).' }, total: { type: 'boolean', description: 'angle is the total angle (default), else the angle between copies.' } }, ['of', 'kind', 'n']) },
+      name: { type: 'string', maxLength: 60, description: 'The feature\'s name.' }, ...ALLOW }, ['points']),
+    exec: async (ctx, a) => runEdit(ctx, { label: 'add 3D sketch', allow: a.allow_failure, apply: (part) => {
+      const sk = S3.newSketch3d(), ids = new Map();
+      const named = (n) => ids.get(n) || bad('There is no point or line named "' + n + '".');
+      const keep = (n, id) => { if (ids.has(n)) bad('The name "' + n + '" is used twice.'); ids.set(n, id); };
+      for (const p of a.points || []) {
+        if (!Array.isArray(p.at) || p.at.length !== 3 || !p.at.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e7)) bad('A point is at [x, y, z] in mm.');
+        keep(p.name, S3.addPoint(sk, p.at));
+      }
+      for (const l of a.lines || []) {
+        const from = named(l.from), to = named(l.to);
+        if (S3.kindOf(sk, from) !== 'point' || S3.kindOf(sk, to) !== 'point' || from === to) bad('A line joins two different points.');
+        const id = S3.addLine(sk, from, to, l.construction === true);
+        if (l.name) keep(l.name, id);
+      }
+      for (const c of a.splines || []) {
+        const id = S3.addSpline(sk, (c.points || []).map(named), { closed: c.closed === true, construction: c.construction === true });
+        if (!id) bad('A spline takes 3 to 50 different control points.');
+        keep(c.name, id);
+      }
+      const normalOf = (v) => {
+        if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => Number.isFinite(x)) || !(Math.hypot(...v) > 1e-9)) bad('A normal is a direction [x, y, z] that is not zero.');
+        return v;
+      };
+      const pointNamed = (n) => { const id = named(n); if (S3.kindOf(sk, id) !== 'point') bad('"' + n + '" is not a point.'); return id; };
+      for (const c of a.arcs || []) {
+        const ctr = pointNamed(c.center), from = pointNamed(c.from), to = pointNamed(c.to), n = normalOf(c.normal), l = Math.hypot(...n);
+        const id = S3.addArc(sk, ctr, from, to, n, { construction: c.construction === true });
+        if (!id) bad('An arc takes a center and two different end points.');
+        const at = (p) => { const q = S3.byId(sk, p); return [q.x, q.y, q.z]; }, o = at(ctr);
+        const [u, v] = [from, to].map((p) => at(p).map((x, k) => x - o[k]));
+        const off = (w) => Math.abs(w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / l;
+        if (!(Math.hypot(...u) > 1e-9) || Math.abs(Math.hypot(...u) - Math.hypot(...v)) > 0.01 || off(u) > 0.01 || off(v) > 0.01) bad('The ends of an arc are at one distance from its center, in the plane square to its normal.');
+        if (c.name) keep(c.name, id);
+      }
+      for (const c of a.circles || []) {
+        const id = S3.addCircle(sk, pointNamed(c.center), c.radius, normalOf(c.normal), { construction: c.construction === true });
+        if (!id) bad('A circle takes a center point and a radius more than 0.');
+        if (c.name) keep(c.name, id);
+      }
+      const copyRefused = (e) => {
+        if (!e.code) throw e;
+        const d = e.data || {};
+        bad({ select: 'Name the points or lines to copy.', copy_of_copy: 'These are already copies. Copy the originals.', nothing: 'Every picked point is its own copy (on the plane or the axis): there is nothing to copy.',
+          plane: 'The mirror plane was not found.', guide: 'The direction or axis is x, y, z or a line with a length (not one of the copies).', count: 'A number of copies is from 2 to ' + d.max + ', the original included.',
+          step: 'The spacing is a length that is not zero.', angle: 'The angle is not zero and at most 360 degrees.', too_many: 'At most ' + d.n + ' copies fit here (a 3D sketch holds ' + d.max + ' lines and ' + d.points + ' points).' }[e.code] || e.code);
+      };
+      for (const m of a.mirror || []) {
+        const of = (m.of || []).map(named), ref = planeRefOf(m.plane, part, ctx);
+        const frame = planeFrame(ref, ctx.regen(), part);
+        try { S3.addMirror(sk, of, ref, frame && { o: [...frame.o], n: [...frame.n] }); } catch (e) { copyRefused(e); }
+      }
+      const guide = (v) => (/^[xyz]$/i.test(v || '') ? { kind: 'axis', axis: 'xyz'.indexOf(v.toLowerCase()) } : { kind: 'line', id: named(v) });
+      for (const m of a.pattern || []) {
+        const of = (m.of || []).map(named);
+        let spec;
+        if (m.kind === 'linear') spec = { kind: 'linear', dir: guide(m.direction), n: m.n, step: m.step, ...(m.n2 > 1 ? { dir2: guide(m.direction2), n2: m.n2, step2: m.step2 } : {}) };
+        else {
+          const axis = guide(m.axis);
+          if (m.through !== undefined && axis.kind === 'axis') axis.through = named(m.through);
+          spec = { kind: m.kind, axis, n: m.n, angle: m.angle, total: m.total };
+        }
+        try { S3.addPattern(sk, of, spec); } catch (e) { copyRefused(e); }
+      }
+      for (const c of a.constraints || []) {
+        const extra = {};
+        if (c.value !== undefined) { if (!Number.isFinite(c.value) || c.value < 0 || (c.type === 'angle' && c.value > 180)) bad('A length is 0 or more, an angle 0 to 180.'); extra.value = c.value; }
+        if (c.type === 'onplane') extra.plane = planeRefOf(c.plane, part, ctx);
+        const refs = c.refs.map((r) => (typeof r === 'string' ? named(r) : { spline: named(r.spline), side: r.side }));
+        if (c.type === 'arclength' && refs.length === 1 && S3.kindOf(sk, refs[0]) === 'circle') bad('A full circle has no length along it that can be set: use radius or diameter.');
+        if (!S3.addConstraint(sk, c.type, refs, extra)) bad('The relation ' + c.type + ' does not fit ' + c.refs.map((r) => (typeof r === 'string' ? r : r.spline + ' side ' + r.side)).join(', ') + '.');
+      }
+      if (!sk.lines.length && !sk.splines?.length && !sk.arcs?.length && !sk.circles?.length) bad('A 3D sketch needs at least one line, spline, arc or circle.');
+      const f = P.addFeature(part, 'sketch3d', { sketch3d: sk });
+      if (a.name !== undefined) f.name = nameFree(part, a.name, f);
+      return { feature: { id: f.id, name: f.name } };
+    } }) },
   { name: 'sketch_edit', group: 'edit', rollbackPreview: true, title: 'Edit a sketch',
     description: 'Change a sketch: add entities, dimensions and relations (existing entities by their ids from sketch_get), remove entities or relations by id (what depends on a removed entity goes with it), and set dimension values (set_values: { "k7": 25 }). One undo step; a sketch that cannot be solved is refused and nothing changes.',
     inputSchema: obj({ sketch: { type: 'string', description: 'The sketch feature\'s id or name.' }, ...SKETCH_PROPS,
@@ -629,13 +784,15 @@ export const TOOL_DEFS = [
       const f = featureOf(part, a.sketch); if (f.type !== 'sketch') bad(f.name + ' is not a sketch.');
       const sk = f.sketch;
       if (a.remove?.length) {
-        const ents = a.remove.filter((id) => sk.entities.some((e) => e.id === id)), rels = a.remove.filter((id) => sk.constraints.some((c) => c.id === id));
-        const unknown = a.remove.filter((id) => !ents.includes(id) && !rels.includes(id));
+        const wanted = a.remove.flatMap((r) => namedIds(sk, r));
+        const ents = wanted.filter((id) => sk.entities.some((e) => e.id === id)), rels = wanted.filter((id) => sk.constraints.some((c) => c.id === id));
+        const unknown = wanted.filter((id) => !ents.includes(id) && !rels.includes(id));
         if (unknown.length) bad('There is nothing with the id ' + unknown.join(', ') + ' in ' + f.name + '. sketch_get lists the ids.');
         if (ents.length) S.removeEntities(sk, ents);
         if (rels.length) S.removeConstraints(sk, rels);
       }
-      for (const [id, v] of Object.entries(a.set_values || {})) {
+      for (const [key, v] of Object.entries(a.set_values || {})) {
+        const id = dimensionId(sk, f.name, key);
         const c = sk.constraints.find((k) => k.id === id && S.CONSTRAINTS[k.type]?.dim && !k.driven);
         if (!c) bad(id + ' is not a driving dimension of ' + f.name + '.');
         if (PP.linkOf(part, f.id + '.' + id)) bad(f.name + ' ' + id + ' is driven by an equation; change the parameters it uses, or remove the equation with param_link.');
@@ -649,13 +806,14 @@ export const TOOL_DEFS = [
       return { feature: { id: f.id, name: f.name, status: solve.status, freedom: solve.dof }, ...(errors.length ? { equationErrors: errors } : {}) };
     } }) },
   { name: 'feature_add', group: 'edit', rollbackPreview: true, title: 'Add a feature',
-    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap"|"rivetnut" (a rivet nut hole, screw "M3"…"M10"; grip 0|1 picks the short or long range by hand, absent = from the wall), d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", nutAF, nutDepth, gap, turn, printShape: "teardrop"|"flatroof"|"auto" (a simple sideways hole that prints without supports, roof up the part\'s Y), roofTip (60 to 120 degrees, 90), roundUpTo (mm, 16, auto only), corners: true with cornerU, cornerV (mm from the edges of the rectangular face under the sketch: the hole is made in all four corners), and for a nut pocket nutThin: true (a thin nut), nutSink (mm the pocket starts below the face), nutSlot (a side face the nut slides in from) } · fillet { edges, r } (or by: "width", w: the distance in mm straight across each round) · chamfer { edges, d } (or a corner cut: mode: "corner", edges: [], corners: [{ faces: [the three face names that meet there], at: [x, y, z] }], d; with three: true also d2 and d3) · shell { faces, t } · lpattern { seeds, dir, count, spacing } · cpattern { seeds, axis, count, angle } (both may add layers, layerSpacing (mm, not 0, minus = the other way): the pattern stacked along the axis, or square to two directions; a one-direction lpattern may give layerDir) · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point); or segments: [{ start, width, length, angle }] (several flange pieces on the one straight edge: start and width in mm along the edge; they may not overlap or touch); or profile: a sketch id (the flat leg takes its closed outline and holes: sketch X along the edge from its left end seen from inside the bend, Y out from the end of the bend, one straight side on Y = 0; straight edges only) } · sheetcorner { flanges: [two edge flanges], corner: "miter"|"overlap"|"underlap"|"trim" (trim: both walls cut back to the bend), gap } · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
+    description: 'Add a feature to the history (at the rollback bar, else at the end) with the inputs its own panel takes. kind is a type from feature_kinds; inputs are that type\'s fields (feature_kinds shows each kind\'s fields and defaults). Conveniences: a feature may be given by name or id ("sketch": "Sketch1"); a plane as "front", "top", "right", a face handle or a plane feature; a direction as "x", "y", "z"; edges and faces as handles from edges_list / faces_list. Examples: extrude { sketch, op: "add"|"cut", end: "blind"|"mid"|"through"|"upto"|"next"|"vertex"|"offset", depth, reverse, two, depth2, taper (degrees, -89 to 89; goes with mid and two), taper2 (degrees: the taper of the second direction, absent = the same as taper), twist (degrees, -3600 to 3600; blind or mid only), thin: { t (mm), side: "in"|"out"|"mid" } (a thin wall along the sketch; absent = the solid outline), start: "offset"|"face" (absent = the sketch plane), startOffset (mm), startFace (a plane), dir (Along a line: "x"|"y"|"z", { sketch, line } or { feature }; absent = square to the sketch; Blind, Mid-plane or Through all, no twist or taper), depthSq (true = the depth is square to the sketch, not along dir) } · sweep { sketch (the profile), path: [{ sketch }], op, scale (end size, 1 = unchanged), twist (degrees, -3600 to 3600), profileAt: "start" (Exact Solids: the profile sketch may be drawn anywhere; its origin is carried to the start of the path, square to it; absent = where it is drawn), profileTurn (degrees about the path, with profileAt) } · pipe { path: [{ sketch } or { edge } (a model edge: line, circle or arc), joined end to end, in one plane or in space, open or closed], op, d (outside diameter, mm), wall (mm, 0 = solid), bend (center-line radius; 0 = mitered, in one plane only), capped } · loft { sections: two or more, in order, of { sketch } (a plane sketch, or a 3D sketch that holds exactly one flat closed loop), { sketch (a 3D sketch), entities: [ids of the curves of one flat closed loop] }, { face } or { point }; a section between two others (any section of a closed loft) may add through: true (the loft crosses it square to its plane) and throughStrength (0.1 to 3, default 1; not with ruled); op, ruled, closed, centerline: [{ sketch, entities }] } · revolve { sketch, op, angle, axis: a sketch line id or null, thin: { t, side }, start: "offset" (absent = the sketch plane), startOffset (mm along the sketch normal) } · hole { sketch (points), start: "offset"|"face" (absent = the sketch plane), startOffset (mm, positive the way the hole is drilled), startFace (a flat face or plane parallel to the sketch); a start under the surface is cut back to the surface, kind: "simple"|"cbore"|"csink"|"tapped"|"nut"|"insert"|"selftap"|"rivetnut" (a rivet nut hole, screw "M3"…"M10"; grip 0|1 picks the short or long range by hand, absent = from the wall), d, depth, through, cboreD, cboreDepth, screw: "M2"…"M24" (the sizes then come from the table for the type; a size you give is kept), fit: "close"|"normal"|"loose", clearFrom: "table" (an inch screw: clearance and flat head by the inch standards; absent = our rule), nutAF, nutDepth, gap, turn, printShape: "teardrop"|"flatroof"|"auto" (a simple sideways hole that prints without supports, roof up the part\'s Y), roofTip (60 to 120 degrees, 90), roundUpTo (mm, 16, auto only), corners: true with cornerU, cornerV (mm from the edges of the rectangular face under the sketch: the hole is made in all four corners), and for a nut pocket nutThin: true (a thin nut), nutSink (mm the pocket starts below the face), nutSlot (a side face the nut slides in from) } · fillet { edges, r; corners: "swept" turns the round about the upright line at each inside corner where two picked edges meet, absent = those corners are mitred } (or by: "width", w: the distance in mm straight across each round; section: "circular"|"conic" (rho 0.05 to 0.95)|"curvature"|"tangent" (weight 0.2 to 3, 1 = circular; more keeps to the faces longer before turning); d2: a second distance in mm, so the round reaches r onto one face and d2 onto the other (needs section conic, curvature or tangent; swap: true puts them the other way round; not with by width, full or keep)) · fillet and chamfer on a sheet-metal part may give sheetCornersOf: a face of a sheet panel (a handle from faces_list) in place of, or besides, edges: that panel\'s free outside corners are taken, and with inside: true its inside corners too · chamfer { edges, d } (or a corner cut: mode: "corner", edges: [], corners: [{ faces: [the three face names that meet there], at: [x, y, z] }], d; with three: true also d2 and d3; on edges, where three or more chamfered edges meet, cornerCut: "flat" (one face cuts the point off) or "miter", absent = the kernel\'s own) · shell { faces, t } · lpattern { seeds, dir, count, spacing; count2, dir2, spacing2 (a grid); spacingIs: "gap" makes spacing, spacing2 and layerSpacing the free gap between neighbouring copies instead of the step from copy to copy, never negative (reverse turns the row) } · cpattern { seeds, axis, count, angle } (both may add layers, layerSpacing (mm, not 0, minus = the other way): the pattern stacked along the axis, or square to two directions; an lpattern may give layerDir, with one direction or two) · mirror { seeds, plane } · sheetflange { edge, angle, length, upTo: { kind: "sketch", sketch (its id), entity (the point\'s id) } (the leg ends level with that point; length is then what it falls back to), upOffset (mm past the point); or segments: [{ start, width, length, angle }] (several flange pieces on the one straight edge: start and width in mm along the edge; they may not overlap or touch); or profile: a sketch id (the flat leg takes its closed outline and holes: sketch X along the edge from its left end seen from inside the bend, Y out from the end of the bend, one straight side on Y = 0; straight edges only) } · sheetroll { sketch (one open chain of lines and arcs), axis: null (the sketch\'s centerline) | { kind: "ref", feature } | { kind: "edge", edge }, angle (1 to 360), gap (mm, the seam of a full turn), reverse, flip, unroll: "middle"|"radius"|"length", unrollR, unrollL; t, r, k when it is the part\'s first sheet feature; or edge (a straight sheet edge to start from, with radius, offsets, sketch optional) } · sheetconvert { face (a flat face, the one the flat pattern is viewed from; or the round face of a tube or a cone: the round shell becomes one rolled piece), r, k; for a round face: round: true, rip: [x, y, z] (a point on the ruling a closed tube is ripped along), gap (mm at the rip, 0 = the edges meet) } · sheetflatcut { sketch (closed loops, its x and y are the flat pattern coordinates of the piece), piece (the piece id such as "f3:0"; null = the first rolled piece) } · sheetloft { a, b (two sketches on different planes, each one chain of lines, arcs and splines, both open or both closed), tol (chord tolerance, mm), output: "bends"|"formed", seam: { at (share of profile a\'s length, 0 to 1), gap (mm) } (closed profiles need it), startA, startB (open: 1 = from the other end; closed: startB = share of profile b), flipB, reverse, t, r, k, reliefWidth } · sheetcorner { flanges: [two edge flanges], corner: "miter"|"overlap"|"underlap"|"trim" (trim: both walls cut back to the bend), gap } · loft { sections: [{ sketch } | { face } | { point: PointRef }] (a point only first or last), op, ruled, rails: [{ sketch }] (guide curves through every section; into a point 1 to 16, each ending at the point), centerline: [{ sketch }] (a sketch or 3D sketch of lines, arcs and splines running smoothly into each other, which the sections follow from the first to the last; not with a point or ruled), startCond/endCond: { kind: "square"|"tangent"|"curvature", strength } (not on the end at a point; tangent and curvature need the section on the outline of faces of the part; not curvature with a centerline), match: [[ { corner: i } or { side: i, t: 0 to 1 }, one per section in order ], ...] (matching points, Exact Solids: each list joins one point of every section; corners and sides count from 0 along the drawn loop; a circle is side 0 with t the share of a turn from the sketch X axis; the sections start at the first list; between neighboring lists every section needs the same number of sides), closed: true (a ring: the last section joins the first; three or more sketch sections, no point, no centerline; guides must be closed curves; startCond and endCond do not apply) } · toolgroove (Exact Solids: the groove a tool leaves) { tool: { kind: "flat"|"ball"|"bull"|"sphere" (a plain ball), d, cornerR (bull only) }, path: [{ sketch }] (lines, arcs, splines, sketch or 3D sketch; where the tool TIP runs), depth (mm the tip runs below the path), shank (mm above the highest tip; null = up past the body), op: "cut"|"add"|"new"|"intersect" } · rib (Exact Solids) { sketch (an open chain), t, side: "mid"|"front"|"back", flip, draft, draftAt, join: true|false (false keeps the wall as a body of its own, still fitted to the part) } · web (Exact Solids) { sketch, t, side: "mid"|"left"|"right"|"both", draft, draftAt, join: true|false (false keeps each wall as a body of its own) } · boxlid (Box and lid) { mode: "sizes", length, width, height, wall, floor, style: "plug"|"cap"|"flat"|…, cellsL, cellsW (compartments), lids: "one"|"each"|"group"|"doors" (doors: two doors, a lid cut along the middle parallel to the long walls, each hinged on its own long wall, so lidHinge: true is needed; doorGap 0.2 to 3 mm; lidMagnet: true puts magnets in the end walls beside the gap; no latch) } · combine { op: "join"|"cut"|"intersect", target (body id), targets (further target bodies, each cut or intersected on its own; a join makes one body), tools: [body ids], keep (keep the tool bodies), keepTarget (true keeps an untouched copy of each target) } · deform { kind: "twist"|"taper"|"bend"|"bulge"|"stretch"|"flow", dir (the axis), lo, hi, amount; a bend (wrap around an axis) may give by: "radius", radius, turn, and bodies: [body names or ids from bodies_list] (those bodies are wrapped together from one shared start, each staying a body of its own; needs Exact Solids) } · moveface { faces, dir: "normal"|"x"|"y"|"z"|{ edge }|{ v: [x, y, z] } (mm in the part\'s axes: the move itself, no distance), distance } (with x, y, z, an edge or v a face of any kind moves, also a curved one; "normal" is for flat faces; a whole hole, pocket or boss moved along the face it sits on keeps its shape; or turn: { axis, angle }; or copy: true with x, y, z, angle, axis) · plane / axis / point (reference geometry). What the reader (the one that opens files) refuses is refused here, in its words. equations: { depth: "plate_t" } drives a number from the parameters. A feature that then fails to build is refused (nothing changes) unless allow_failure. One undo step.',
     inputSchema: obj({ kind: { type: 'string', enum: FEATURE_TYPES(), description: 'The feature type (feature_kinds). A sketch is added with sketch_add.' }, inputs: { type: 'object', description: 'The feature\'s fields.' },
       name: { type: 'string', maxLength: 60, description: 'The feature\'s name (default Extrude1 …).' }, equations: { type: 'object', additionalProperties: { type: 'string' }, description: 'Equations for numeric inputs: { "depth": "thickness * 2" }.' }, ...ALLOW }, ['kind']),
     exec: async (ctx, a) => runEdit(ctx, { label: 'add ' + a.kind, allow: a.allow_failure, apply: (part) => {
       if (!FEATURE_TYPES().includes(a.kind)) bad('"' + a.kind + '" is not a feature kind (sketches go through sketch_add). feature_kinds lists them.');
       const given = normalizeInputs(part, a.kind, a.inputs, ctx);
       const f = P.addFeature(part, a.kind, given);
+      if (f.type === 'combine') copyTargetLook(part, f, newOriginals(null, f), ctx.regen());   // MW.1779
       settleScrew(f, Object.keys(given));   // 0.14 MW.159
       if (a.name !== undefined) f.name = nameFree(part, a.name, f);
       unknownInputs(part, f, given);
@@ -696,14 +854,15 @@ export const TOOL_DEFS = [
     } }) },
   { name: 'feature_move', group: 'edit', rollbackPreview: true, title: 'Reorder a feature',
     description: 'Move a feature to a position in the history: to: its new index (0 = first), or after: the feature it should follow. Refused, with the reason, when a feature would then come before one it needs. One undo step.',
-    inputSchema: obj({ feature: { type: 'string', description: FEATURE_REF }, to: { type: 'integer', minimum: 0, description: 'The new index (as features_list shows it).' }, after: { type: 'string', description: 'Put it just after this feature (id or name), or "" for the very start.' }, ...ALLOW }, ['feature']),
+    inputSchema: obj({ feature: { type: 'string', description: FEATURE_REF }, to: { type: 'integer', minimum: 0, description: 'The new index (as features_list shows it).' }, before: { type: 'string', description: 'Put it just before this feature (id or name).' }, after: { type: 'string', description: 'Put it just after this feature (id or name), or "" for the very start.' }, ...ALLOW }, ['feature']),
     exec: async (ctx, a) => runEdit(ctx, { label: 'reorder ' + String(a.feature), allow: a.allow_failure, apply: (part) => {
       const f = featureOf(part, a.feature);
       let to;
-      if (a.to !== undefined && a.after !== undefined) bad('Give to or after, not both.');
+      if ([a.to, a.after, a.before].filter((x) => x !== undefined).length > 1) bad('Give one of to, after or before.');
       if (a.to !== undefined) to = a.to;
       else if (a.after !== undefined) { if (a.after === '') to = 0; else { const g = featureOf(part, a.after); if (g === f) bad('A feature cannot go after itself.'); const gi = part.features.indexOf(g), fi = part.features.indexOf(f); to = fi < gi ? gi : gi + 1; } }
-      else bad('Give to (an index) or after (a feature).');
+      else if (a.before !== undefined) { const g = featureOf(part, a.before); if (g === f) bad('A feature cannot go before itself.'); const gi = part.features.indexOf(g), fi = part.features.indexOf(f); to = fi < gi ? gi - 1 : gi; }
+      else bad('Give to (an index), after or before (a feature).');
       const r = P.moveFeature(part, f.id, to);
       if (!r.ok) bad(r.reason);
       return { feature: { id: f.id, name: f.name, index: part.features.indexOf(f) } };
@@ -735,11 +894,13 @@ export const TOOL_DEFS = [
   // ------------------------------------------------ editing: parameters
   { name: 'param_add', group: 'edit', rollbackPreview: true, title: 'Add a parameter',
     description: 'Add a parameter (a named variable): a number in millimeters, or an expression of other parameters ("width / 2"; units mm cm m in ft deg rad). Refused when the name is taken (use param_set) or not a valid name. One undo step; param_set then changes it and rebuilds.',
-    inputSchema: obj({ name: { type: 'string', minLength: 1, maxLength: 60 }, value: { type: ['number', 'string'], description: 'A number or an expression.' }, note: { type: 'string', maxLength: 200 } }, ['name', 'value']),
+    inputSchema: obj({ name: { type: 'string', minLength: 1, maxLength: 60 }, value: { type: ['number', 'string'], description: 'A number or an expression.' }, note: { type: 'string', maxLength: 200 },
+      min: { type: 'number', description: 'Lowest value of the slider (give max too).' }, max: { type: 'number', description: 'Highest value of the slider (give min too).' } }, ['name', 'value']),
     exec: async (ctx, a) => runEdit(ctx, { label: 'add parameter ' + a.name, strict: false, apply: (part) => {
       const p = part.params ? PR.cloneParams(part.params) : PR.emptyParams();
       if (PR.varByName(p, a.name)) bad('There is already a parameter "' + a.name + '"; param_set changes it.');
-      const r = PR.setVar(p, a.name, String(a.value), a.note !== undefined ? { note: a.note } : {});
+      if ((a.min === undefined) !== (a.max === undefined) || a.min > a.max) bad('Give min and max together, with min not above max.');
+      const r = PR.setVar(p, a.name, String(a.value), { ...(a.note !== undefined ? { note: a.note } : {}), ...(a.min !== undefined ? { slider: { min: a.min, max: a.max } } : {}) });
       if (!r.ok) bad(r.error);
       part.params = p;
       const ev = PR.evaluateVars(p);
@@ -839,6 +1000,84 @@ export const TOOL_DEFS = [
       return { deleted: a.name };
     } }) },
 ];
+
+// ---------------------------------------------------------------- param_set (MW.1613: moved here from agents.js; DOM-free)
+
+export const PARAM_SET_SCHEMA = obj({
+  name: { type: 'string', minLength: 1, maxLength: 200, description: 'A parameter (variable) name, or a feature\'s number as params_list names it: "Extrude1.depth", "Sketch1.D2", "f3.depth".' },
+  value: { type: ['number', 'string'], description: 'A number (mm, degrees), or for a variable an expression such as "wall * 2".' },
+}, ['name', 'value']);
+
+/**
+ * Set a variable (a number or an expression) or one of the part's numbers ("Extrude1.depth", "Sketch1.D2"), then apply
+ * the equations. Mutates `part`; → {ok, kind, name|key, label, errors} or {ok: false, error}. Try it on a copy first.
+ */
+export function setParameter(part, name, value) {
+  const p = part.params ? PR.cloneParams(part.params) : PR.emptyParams();
+  const isVar = p.vars.some((v) => v.name === name);
+  const key = isVar ? null : PP.resolveTarget(part, name);
+  if (isVar && PR.isText(p.vars.find((v) => v.name === name))) {   // 0.16 MW.1149: a word or choice takes its text; a word is no number
+    const r = PR.setTextValue(p, name, String(value));
+    if (!r.ok) return { ok: false, error: r.error };
+    part.params = p;
+    const applied = PP.applyPartParams(part);
+    return { ok: true, kind: 'variable', name, errors: applied.errors || [] };
+  }
+  if (isVar) {
+    const r = PR.setVar(p, name, String(value));
+    if (!r.ok) return { ok: false, error: r.error };
+    part.params = p;
+    PP.tidyParams(part);
+    const applied = PP.applyPartParams(part);
+    return { ok: true, kind: 'variable', name, errors: applied.errors || [] };
+  }
+  if (!key) return { ok: false, error: 'There is no parameter or number "' + name + '". params_list shows the parameters and the numbers ("Extrude1.depth", "Sketch1.D2").' };
+  const t = PP.partAdapter.targets(part).get(key);
+  const link = PP.linkOf(part, key);
+  if (link) return { ok: false, error: t.label + ' is driven by the equation "' + link.expr + '": set the parameters it uses instead.' };
+  const v = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(v)) return { ok: false, error: t.label + ' takes a number.' };
+  if ((t.min !== undefined && v < t.min) || (t.max !== undefined && v > t.max) || (t.integer && !Number.isInteger(v))) return { ok: false, error: t.label + ' must be ' + (t.integer ? 'a whole number ' : '') + 'between ' + t.min + ' and ' + t.max + '.' };
+  const old = t.get();
+  t.set(v);
+  if (t.surface) {   // 0.16 MW.1749: a kept control point move shapes its surface again
+    const r = PP.partAdapter.afterApply(part, [key]);
+    if (r.errors.length) return { ok: false, error: r.errors[0].message };
+  }
+  if (t.constraint) {
+    const f = part.features.find((g) => g.id === t.feature);
+    const s = solveSketch(f.sketch);
+    if (!s.ok) { t.set(old); solveSketch(f.sketch); return { ok: false, error: f.name + ' cannot be solved with ' + t.label + ' = ' + v + '; nothing changed.' }; }
+  }
+  const applied = PP.applyPartParams(part);
+  return { ok: true, kind: 'number', key, label: t.label, errors: applied.errors || [] };
+}
+
+/**
+ * param_set as a tool over the same ctx as TOOL_DEFS (not in TOOL_DEFS: the window, the headless tools and Python list their own
+ * param_set around it). One undo step. ctx.strictParams: refuse (and undo) a value that leaves a step failing, as the other edits do.
+ */
+export async function runParamSet(ctx, a) {
+  ctx.check?.();
+  await ctx.built();
+  const before = ctx.strictParams ? troubles(ctx.part(), ctx.regen()) : null;
+  const trial = clone(ctx.part());
+  const t = setParameter(trial, a.name, a.value);
+  if (!t.ok) bad(t.error);
+  const label = ctx.prefix + 'set ' + a.name + ' = ' + a.value;
+  let r = null;
+  ctx.commit(label, () => { r = setParameter(ctx.part(), a.name, a.value); });
+  await ctx.built();
+  if (before) {
+    const fresh = [...troubles(ctx.part(), ctx.regen())].filter(([id]) => !before.has(id));
+    if (fresh.length) {
+      const why = fresh.map(([id, m]) => trouble(ctx.part(), id, m)).slice(0, 3).join(' ');
+      await ctx.revert(); await ctx.built();
+      bad(why + ' Nothing was changed.');
+    }
+  }
+  return { ...r, undo: label };
+}
 
 // The AI tool contract (tools/mcp/contract-check.mjs): every property says what it is, every string and list has a limit.
 const SAY = { feature: FEATURE_REF, sketch: 'The sketch feature\'s id or name.', name: 'The name.', new_name: 'The new name.', after: 'A feature (id or name) to go after.', suppressed: 'true turns the feature off, false turns it on.',

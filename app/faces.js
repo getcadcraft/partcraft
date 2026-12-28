@@ -39,7 +39,7 @@ export function faceGroups(mesh) {
 }
 
 /** Coplanar edge-connected triangles of any mesh (ignores B-rep faces; used where facets are wanted). */
-export function planarGroupsMesh(mesh, angTol = 1e-5) {
+export function planarGroupsMesh(mesh, angTol = 1e-5, sameFace = null) {   // sameFace(t, u) (MW.1378): two triangles may join only when it says so
   const { positions: pos, indices: idx } = mesh;
   const nt = idx.length / 3;
   const info = [];
@@ -57,7 +57,7 @@ export function planarGroupsMesh(mesh, angTol = 1e-5) {
       const o = edges.get(key);
       if (o === undefined) { edges.set(key, t); continue; }
       const A = info[t], B = info[o];
-      if (V.dot(A.n, B.n) > 1 - angTol && Math.abs(A.d - B.d) < dTol) parent[find(t)] = find(o);
+      if (V.dot(A.n, B.n) > 1 - angTol && Math.abs(A.d - B.d) < dTol && (!sameFace || sameFace(t, o))) parent[find(t)] = find(o);
     }
   }
   const faceOf = new Int32Array(nt);

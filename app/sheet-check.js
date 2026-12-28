@@ -5,7 +5,7 @@
  *
  *   checkSheetMetal(part, regen, limits?, opts?) → { items, flat, stock } — items: [{ code, severity: 'error'|'warning', featureId,
  *       where: { point: [x,y,z] | null (on the folded part), flat: [x,y] | null, radius }, value, limit, name?, why?, fix?: { featureId, key, value } }]
- *   Rules: radius-small, flange-short, hole-near-bend, form-near-bend, no-relief, walls-clash, flat-overlap, flat-too-big, no-flat.
+ *   Rules: radius-small, flange-short, hole-near-bend, form-near-bend, no-relief, walls-clash, flat-overlap, flat-too-big, no-flat, bump-strip, loft-strip.
  *   applyFix(part, item) → true when the feature's own number was set (the caller makes the undo step).
  *   limitsOf(part), defaultLimits(), cleanSheetCheck(j): the limits table and the stock size kept in the part (part.sheetCheck).
  *
@@ -14,19 +14,20 @@
  * Hole distances are measured on the flat pattern (the folded mesh is faceted). Walls clash when the middle surfaces of two walls
  * that are not neighbours across a bend cross.
  */
-import { SHEET_TYPE_LIST, SHEET_STARTS } from './sheetmetal.js';
+import { SHEET_TYPE_LIST, SHEET_STARTS, bumpPlan, bendOf } from './sheetmetal.js';
 import { sheetState, flatFromRegen } from './sheet-unfold.js';
 import { arcPoints } from './sheet-flat.js';
 import { insideLoops } from './sketch.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import { rollSpot } from './sheet-roll.js';
 
 const EPS = 1e-9;
 const up4 = (v) => Math.ceil(v * 1e4 - 1e-6) / 1e4;   // a fix lands on the limit, never a hair under it
 const round = (v) => +(+v).toFixed(4);
 
 export { DEFAULT_ROWS, defaultLimits, cleanSheetCheck, limitsOf, rowOf };
-import { DEFAULT_ROWS, defaultLimits, cleanSheetCheck, limitsOf, rowOf } from './sheet-limits.js';
+import { DEFAULT_ROWS, defaultLimits, cleanSheetCheck, limitsOf, rowOf, stretchLimit } from './sheet-limits.js';
 export const hasSheet = (part) => part.features.some((f) => SHEET_TYPE_LIST.includes(f.type) && !f.suppressed);
 
 // ---------------------------------------------------------------- 2-D helpers (flat pattern)
@@ -132,6 +133,13 @@ function wallClashes(state, part) {
   return out;
 }
 
+/** How wide a flat strip is at its widest: the farthest corner from the line of its longest edge. */
+function wideAt(loop) {
+  let a = loop[0], b = loop[0], long = 0;
+  loop.forEach((p, i) => { const q = loop[(i + 1) % loop.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > long) { long = l; a = p; b = q; } });
+  return Math.max(...loop.map((p) => Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / (long || 1)));
+}
+
 // ---------------------------------------------------------------- the check
 /**
  * `regen` is the part's build (kernel.regenerate). `limits` the table (limitsOf(part) when left out). Returns { items, flat, stock, sheet }:
@@ -165,6 +173,15 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
     }
     const minR = row.r * th;
     for (const { f, r, at } of owners.values()) if (r < minR - 1e-9) add({ code: 'radius-small', featureId: f.id, where: spot(at), value: round(r), limit: round(minR), fix: { featureId: f.id, key: f.type === 'sheetconvert' && f.bendR !== null && f.bendR !== undefined ? 'bendR' : 'r', value: up4(minR) } });   // MW.896: the radius the bends were rebuilt with
+    // ---- 12 contour rolls (0.16 MW.1430): the radius rolled to, the corners of its section, and the stretch of an unrolled one
+    for (const pc of state.pieces) {
+      if (pc.k !== 'roll') continue;
+      const where = { point: rollSpot(pc), flat: null, radius: 8 * th };
+      if (pc.rollR < minR - 1e-9) add({ code: 'roll-radius', featureId: pc.fid, where, name: pc.name, value: round(pc.rollR), limit: round(minR) });
+      if (pc.cuts.some((c) => c.corner) && pc.r < minR - 1e-9 && !items.some((i) => i.code === 'radius-small' && i.featureId === base.id)) add({ code: 'radius-small', featureId: base.id, where, value: round(pc.r), limit: round(minR), fix: { featureId: base.id, key: 'r', value: up4(minR) } });
+      const worst = Math.max(pc.un.stretch, pc.un.shrink), most = stretchLimit(limits);
+      if (worst > most + 1e-9) add({ code: 'roll-stretch', featureId: pc.fid, where, name: pc.name, value: round(worst), limit: round(most) });
+    }
     // ---- 2 flange-short, 4 no-relief
     for (const f of part.features) {
       if (!built(f)) continue;
@@ -181,6 +198,27 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
         if (short > 1e-6) add({ code: 'no-relief', featureId: f.id, where: spot(f.id), name: f.name, value: round(short), limit: 0, fix: { featureId: f.id, key: 'relief', value: 'rect' } });
       }
     }
+    // ---- 11 bump-strip (0.16): a row of small bends whose strips are under this material's smallest flange
+    for (const f of part.features) {
+      if (f.type !== 'sheetbend' || !f.bump || !built(f)) continue;
+      const min = row.f * th, plan = bumpPlan(f.angle, f.bump.radius, th, f.r ?? base.r ?? state.r, f.bump, { k: state.k, minFlange: min, allow: (a) => bendOf(state, a, f.r ?? state.r).ba });
+      if (plan.why === 'flange') add({ code: 'bump-strip', featureId: f.id, where: spot(f.id), name: f.name, value: round(plan.strip), limit: round(min) });
+    }
+    // ---- 13 loft-strip (0.16 MW.1431): bends of a lofted sheet closer together than the smallest flange
+    for (const f of part.features) {
+      if (f.type !== 'sheetloft' || f.output === 'formed' || !built(f)) continue;
+      const min = row.f * th, widths = [];
+      state.pieces.forEach((pc, i) => {
+        if (pc.feat === f.id && pc.k === 'panel' && state.pieces[i - 1]?.k === 'bend' && state.pieces[i + 1]?.k === 'bend') widths.push(wideAt(pc.region[0]));
+      });
+      const narrow = widths.filter((w) => w < min - 1e-9);
+      if (narrow.length) add({ code: 'loft-strip', featureId: f.id, where: spot(f.id), name: f.name, value: round(Math.min(...narrow)), limit: round(min), count: narrow.length });
+    }
+    // ---- 10 gusset (0.16): a gusset that no longer fits its bend (the bend is gone, a wall got shorter than its reach)
+    for (const f of part.features) {
+      const res = f.type === 'sheetgusset' && !f.suppressed ? regen.results.get(f.id) : null;
+      if (res && res.status !== 'ok') add({ code: 'gusset', severity: 'error', featureId: f.id, where: spot(f.bend ? f.bend.slice(0, f.bend.lastIndexOf('.')) : ''), name: f.name, why: res.message, value: null, limit: null });
+    }
     // ---- 5 walls-clash
     for (const c of wallClashes(state, part)) {
       const fa = feat(c.A.feat), fb = feat(c.B.feat);
@@ -191,6 +229,11 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
     return out;
   }
 
+  // ---- 14 form-bend (MW.1676): a shape across a bend that no longer fits after the bend or the sheet changed
+  for (const f of part.features) {
+    const r = regen?.results.get(f.id);
+    if (f.type === 'sheetform' && f.place === 'bend' && !f.suppressed && r && r.status === 'error') add({ code: 'form-bend', severity: 'error', featureId: f.id, name: f.name, why: r.message || '', value: null, limit: null });
+  }
   // ---- the flat pattern: 3 hole-near-bend, 6 flat-overlap, 7 flat-too-big, 8 no-flat
   let flat = null;
   try { flat = opts.flat || flatFromRegen(part, regen); } catch (e) {
@@ -214,6 +257,7 @@ export function checkSheetMetal(part, regen, limits = limitsOf(part), opts = {})
   }
   // ---- 9 form-near-bend: a formed shape nearer a bend line than the hole rule asks (factor × thickness + bend radius)
   for (const fm of flat.forms || []) {
+    if (fm.kind === 'gusset' || fm.onBend) continue;   // 0.16: a gusset, or a shape pressed across a bend (MW.1676), is meant to cross it
     for (const b of flat.bends) {
       const need = row.h * th + b.r;
       const d = b.arc ? Infinity : Math.min(...fm.outline.map((p, i) => segSegDist(p, fm.outline[(i + 1) % fm.outline.length], b.a, b.b)));

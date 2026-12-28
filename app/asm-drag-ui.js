@@ -14,13 +14,20 @@
  * alone, as its joints to the parts held still allow: asm-drag-solve.js solveDragOnly). Joints' "return to rest" is not applied to an
  * 'only' drag: it would move the parts that were to stay.
  *
+ * MW.1387: a third choice, 'none' (Nothing moves): a left drag on any part is spent. No pull, slide or free move, the view does not turn,
+ * the part is selected and there is no card. The assembly may keep its own choice (asm.dragMoves, read in assembly.js): that one is then
+ * in use instead of this browser's. Only the open assembly's key is looked at, never a sub-assembly's.
+ *
  *   createPosePull(ctx) → { refresh(), rootNodes(), jointNodes(joint), instNodes(inst), flag(joint) → text | null, atLimit(joint) → { key, side } | null }
  */
+import { releaseHeld } from './asm-held.js';   // MW.1756
+import { askRelease, heldInfo, heldWhy } from './asm-held-ui.js';
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import * as A from './assembly.js';
 import * as V from './vec.js';
 import * as D from './asm-drag-solve.js';
+import { dragStep, alongDrag, heading, takeNotch } from './drag-wheel.js';   // 0.16 MW.1307
 import * as C from './asm-clearance.js';
 import { captureState } from './asm-states.js';
 import { el } from './ui-util.js';
@@ -30,14 +37,15 @@ export const GAP_MAX_PARTS = 40;   // above this many parts the readout is skipp
 const GAP_REACH = 25;   // mm: a gap wider than this reads "more than 25 mm"
 const MOVE_PX = 4;
 const MODE_KEY = 'cc-pc-drag-moves';
-const readMode = () => { try { return localStorage.getItem(MODE_KEY) === 'only' ? 'only' : 'follow'; } catch { return 'follow'; } };
+const readMode = () => { try { const v = localStorage.getItem(MODE_KEY); return A.DRAG_MOVES.includes(v) ? v : 'follow'; } catch { return 'follow'; } };
 
 export function createPosePull(ctx) {
-  const { ST, btn, numInput, selectInput, check, msg, status, commitAsm, instById } = ctx;
+  const { ST, ui, btn, numInput, selectInput, check, msg, status, commitAsm, instById } = ctx;
   const st = { pick: null, xyz: [0, 0, 0], armed: false, drag: null, card: null, gapAt: 0, gap: null, last: null, mode: readMode() };
   let bound = false;
 
   const asm = () => ST.asm;
+  const dragMoves = () => asm()?.dragMoves || st.mode;   // MW.1387: the assembly's own choice wins over the browser's
   const view = () => ST.view;
   const world = () => ST.asmPlace?.world;
   const canvas = () => view().canvas;
@@ -117,18 +125,21 @@ export function createPosePull(ctx) {
   function pointerdown(e) {
     if (e.button !== 0 || e.target !== canvas() || !inAsm() || !ready()) return;
     if (st.armed) { pickPoint(e); return; }
-    if (toolBusy() || ST.asmSel?.kind !== 'inst') return;
+    if (toolBusy()) return;
+    if (dragMoves() === 'none') { spendDrag(e); return; }
+    if (ST.asmSel?.kind !== 'inst') return;
     const id = ST.asmSel.id, inst = instById(id);
     if (!inst || inst === asm().instances[0] || inst.pat || inst.mir || inst.hs) return;
     const mine = asm().joints.filter((j) => j.a.inst === id || j.b.inst === id);
     if (!mine.length) return;   // no joint: the free move stays as it was
-    if (mine.length === 1 && mine[0].type === 'planar' && mine[0].b.inst === id && !mine[0].sub) return;   // a planar joint alone: the slide (asm-place-ui.js)
+    if (mine.length === 1 && mine[0].type === 'planar' && mine[0].b.inst === id && !mine[0].sub && !A.centeredFaces(mine[0])) return;   // a planar joint alone: the slide (asm-place-ui.js)
     const h = view().pickAt(e.clientX, e.clientY, { planes: false, edges: false });
     if (h?.inst !== id) return;
     const w0 = world().get(id);
     const path = D.pathJoints(asm(), ST.asmBuilds, world(), id);
     if (!path) return;
-    const only = st.mode === 'only';
+    const only = dragMoves() === 'only';
+    if (!path.some((j) => A.dofOf(j).length)) { heldOffer(inst); return; }   // MW.1756: nothing on the way to the grounded part can move
     if (!only && !path.some((j) => !D.isPinned(asm(), j.id) && A.dofOf(j).length)) { status(t('mw455.all_pinned', { name: inst.name }), true); return; }
     const pointW = h.worldPoint;
     const local = V.applyMat(A.rigidInverse(w0), pointW);
@@ -137,6 +148,78 @@ export function createPosePull(ctx) {
     st.drag = { id, only, why: null, local, pointW, n, snap: snapshot(), x0: e.clientX, y0: e.clientY, moved: false, worldBefore, raf: 0, ev: null, limits: [], answer: null, stopper: undefined, stopped: null };
     view().controls.enabled = false;
     window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+    // MW.1307: a notch moves the part one step along the drag; Esc puts it back
+    window.addEventListener('wheel', wheel, { capture: true, passive: false }); window.addEventListener('keydown', key, true); window.addEventListener('blur', up);
+  }
+  /** MW.1756: a drag that the joints refuse says so, with the offer to remove them. */
+  function heldOffer(inst) {
+    const info = heldInfo(asm(), inst.id);
+    status(info.joints ? t('mw1756.drag', { name: inst.name }) : heldWhy(info.why, inst.name), true);
+    if (!info.joints) return;
+    ui.status.append(' ', btn(t('mw1756.drag.button'), async () => {
+      const now = heldInfo(asm(), inst.id);
+      if (!now.joints || !(await askRelease(ctx.ask, now, inst.name))) return;
+      commitAsm(t('mw1756.undo'), () => releaseHeld(asm(), inst.id, world(), ST.asmPlace.loops));
+      status(t('mw1756.released', { name: inst.name, n: now.joints.length }), true);
+    }, 'pc-btn btn-line btn-xs-cc', { dataset: { heldOffer: inst.id } }));
+  }
+  /** MW.1387 Nothing moves: the view keeps still for this press; once it is a drag the part is selected. A plain click is left to the view. */
+  function spendDrag(e) {
+    const h = view().pickAt(e.clientX, e.clientY, { planes: false, edges: false });
+    const id = h?.inst;
+    if (!id || !instById(id)) return;
+    const x0 = e.clientX, y0 = e.clientY, pointer = e.pointerId;
+    let moved = false;
+    view().controls.enabled = false;
+    const move = (ev) => { if (ev.pointerId === pointer && Math.hypot(ev.clientX - x0, ev.clientY - y0) > MOVE_PX) moved = true; };
+    const end = (ev) => {
+      if (ev?.pointerId !== undefined && ev.pointerId !== pointer) return;
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', end, true); window.removeEventListener('pointercancel', end, true); window.removeEventListener('blur', end);
+      view().controls.enabled = true;
+      if (moved && instById(id)) ctx.select(id);
+    };
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true); window.addEventListener('blur', end);
+  }
+  function unlisten() {
+    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
+    window.removeEventListener('wheel', wheel, { capture: true }); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', up);
+  }
+  /** Where the pointer alone asks the picked point to be, or null when the view is edge on. */
+  function pointerTarget(d) {
+    const ray = view().ray(d.ev.x, d.ev.y).ray, o = ray.origin.toArray(), dir = ray.direction.toArray(), den = V.dot(dir, d.n);
+    return Math.abs(den) < 1e-6 ? null : V.add(o, V.mul(dir, V.dot(V.sub(d.pointW, o), d.n) / den));
+  }
+  function wheel(e) {
+    const d = st.drag;
+    if (!d) return;
+    const n = takeNotch(d, e);
+    if (!n) return;
+    if (!d.ev) d.ev = { x: d.x0, y: d.y0, shift: false };
+    const ptr = pointerTarget(d);
+    if (!ptr) return;
+    const b = view().box, size = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) : 100;
+    const dir = Math.hypot(d.ev.x - d.x0, d.ev.y - d.y0) > MOVE_PX ? heading(d.pointW, ptr) : [1, 0, 0];
+    d.w = alongDrag(d.w || [0, 0, 0], dir, n, dragStep({ size, shift: e.shiftKey, ctrl: e.ctrlKey }));
+    d.moved = true; d.wheeled = true;
+    if (d.raf) { cancelAnimationFrame(d.raf); d.raf = 0; }
+    step();
+    // at a joint limit nothing is stored past it, so turning back answers at once
+    if (d.limits.length) d.w = V.sub(V.applyMat(world().get(d.id), d.local), ptr);
+  }
+  function key(e) {
+    const d = st.drag;
+    if (e.key !== 'Escape' || !d?.moved) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    unlisten();
+    view().controls.enabled = true;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    st.drag = null;
+    d.stopper?.dispose();
+    restore(d.snap);
+    ST.asmPlace = A.placeAll(asm(), ST.asmBuilds, { prev: ST.asmPlace });
+    ctx.showInstances(); ctx.sets()?.unmark();
+    ctx.renderAll();
+    window.addEventListener('pointerup', (ev) => ev.stopPropagation(), { capture: true, once: true });   // the release is not a click
   }
   function move(e) {
     const d = st.drag;
@@ -148,9 +231,9 @@ export function createPosePull(ctx) {
   function step(final = false) {
     const d = st.drag;
     if (!d || !d.ev) return;
-    const ray = view().ray(d.ev.x, d.ev.y).ray, o = ray.origin.toArray(), dir = ray.direction.toArray(), den = V.dot(dir, d.n);
-    if (Math.abs(den) < 1e-6) return;
-    const target = V.add(o, V.mul(dir, V.dot(V.sub(d.pointW, o), d.n) / den));
+    const ptr = pointerTarget(d);
+    if (!ptr) return;
+    const target = d.w ? V.add(ptr, d.w) : ptr;
     const solve = d.only ? D.solveDragOnly : D.solveDrag;
     const ans = solve(asm(), ST.asmBuilds, { inst: d.id, local: d.local, target, keepDirection: d.ev.shift, ...(final ? { maxMs: 400, maxIter: 200 } : {}) });   // on release: a longer look, so the pose settles
     if (d.only) d.why = ans.error === 'held' ? 'held' : ans.error === 'conflict' ? 'conflict' : !ans.error && !ans.free ? 'stuck' : null;
@@ -179,9 +262,10 @@ export function createPosePull(ctx) {
     }
     paint({ name: instById(d.id).name, gap: st.gap, skipped: tooMany, limits, stopped: d.stopped, only: d.only, why: d.why });
   }
-  function up() {
+  function up(e) {
     const d = st.drag;
-    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
+    unlisten();
+    if (d?.wheeled && e?.type === 'pointerup') e.stopPropagation();   // MW.1307: a drag by the wheel alone never moved the pointer: not a click
     view().controls.enabled = true;
     if (!d) return;
     if (d.raf) { cancelAnimationFrame(d.raf); d.raf = 0; }
@@ -230,18 +314,27 @@ export function createPosePull(ctx) {
     else status(PU.say(t, 'mw455.unreachable', { d: num(ans.err) }, { d: 'len' }), true);
   }
 
-  /** MW.854: the choice of what a drag moves, in the assembly's panel and in a jointed part's. */
+  /** MW.854: the choice of what a drag moves, in the assembly's panel and in a jointed part's. MW.1387: it may be kept with the assembly. */
   function modeNodes() {
-    const sel = selectInput([['follow', t('mw854.mode.follow')], ['only', t('mw854.mode.only')]], st.mode, (v) => {
-      st.mode = v === 'only' ? 'only' : 'follow';
+    const mode = dragMoves(), kept = !!asm().dragMoves;
+    const sel = selectInput([['follow', t('mw854.mode.follow')], ['only', t('mw854.mode.only')], ['none', t('mw1387.mode.none')]], mode, (v) => {
+      const next = A.DRAG_MOVES.includes(v) ? v : 'follow';
+      if (asm().dragMoves) { commitAsm(t('mw1387.undo'), () => { asm().dragMoves = next; }); return; }   // the file's choice changes; the browser's stays
+      st.mode = next;
       try { localStorage.setItem(MODE_KEY, st.mode); } catch { /* no storage: kept until the page closes */ }
+      if (next === 'none') dropCard();
       ctx.renderAll();
     });
-    sel.dataset.dragMoves = st.mode;
-    return [el('div', { className: 'pc-props' }, el('label', { className: 'pc-field' }, el('span', {}, t('mw854.mode.label')), sel)),
-      el('p', { className: 'pc-note' }, t(st.mode === 'only' ? 'mw854.mode.only_note' : 'mw854.mode.follow_note'))];
+    sel.dataset.dragMoves = mode;
+    const keep = check(t('mw1387.keep'), kept, (v) => commitAsm(t('mw1387.undo'), () => { if (v) asm().dragMoves = dragMoves(); else delete asm().dragMoves; }));
+    keep.dataset.dragKeep = kept ? 'on' : 'off';
+    const note = { follow: 'mw854.mode.follow_note', only: 'mw854.mode.only_note', none: 'mw1387.mode.none_note' }[mode];
+    return [el('div', { className: 'pc-props' }, el('label', { className: 'pc-field' }, el('span', {}, t('mw854.mode.label')), sel), keep),
+      el('p', { className: 'pc-note' }, t(note)),
+      ...(kept ? [el('p', { className: 'pc-note', dataset: { dragKept: '' } }, t('mw1387.kept_note'))] : [])];
   }
-  const rootNodes = () => (asm().joints.length ? [el('div', { className: 'pc-block' }, ...modeNodes())] : []);
+  // MW.1387: also shown with no joint while the choice is Nothing moves or kept, so it can always be changed back
+  const rootNodes = () => (asm().joints.length || asm().dragMoves || st.mode === 'none' ? [el('div', { className: 'pc-block' }, ...modeNodes())] : []);
 
   /** The panel of a part: Move point to. */
   function instNodes(inst) {
@@ -281,6 +374,7 @@ export function createPosePull(ctx) {
     bind();
     if (!inAsm()) { if (st.card) dropCard(); st.pick = null; st.armed = false; return; }
     if (st.pick && !instById(st.pick.inst)) st.pick = null;
+    if (st.card && dragMoves() === 'none') dropCard();   // MW.1387
   }
-  return { refresh, rootNodes, jointNodes, instNodes, flag, atLimit, rowPin, state: st };
+  return { refresh, rootNodes, jointNodes, instNodes, flag, atLimit, rowPin, dragMoves, state: st };
 }

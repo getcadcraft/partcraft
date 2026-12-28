@@ -48,6 +48,7 @@ export function continueFrom(sk) {
  * `picks` are the snaps the person clicked ({ xy, ref, on }); any of the arc's three points that sits on one joins it (a coincident
  * relation to the existing point, or to the curve it was snapped onto) — the rest are new points. → { id, c, s, e, joined }.
  * opts: auto (join at all; the sketch's autoRelations setting), construction, tangentTo (entity id, Continue), radius (a typed radius).
+ * `failed` in the result is the message of a relation that could not be added (MW.1764).
  */
 export function addSolvedArc(sk, arc, picks, opts = {}) {
   const auto = opts.auto !== false, tol = 1e-7 * (1 + arc.r);
@@ -59,12 +60,12 @@ export function addSolvedArc(sk, arc, picks, opts = {}) {
     args[k] = auto && p && p.ref ? p.ref : pts[k];
   }
   const m = S.addArc(sk, args.c, args.s, args.e, { construction: !!opts.construction });
-  let joined = 0;
+  let joined = 0, failed = null;
   for (const k of ['c', 's', 'e']) {
     const p = at[k];
-    if (auto && p && !p.ref && p.on) { try { S.addConstraint(sk, 'coincident', [m[k], p.on]); joined++; } catch { /* already implied */ } }
+    if (auto && p && (!p.ref || p.tie) && p.on) { try { S.addConstraint(sk, 'coincident', [m[k], p.on]); joined++; } catch (err) { failed ||= err.message; } }
   }
-  if (opts.tangentTo) { try { S.addConstraint(sk, 'tangent', [opts.tangentTo, m.id]); } catch { /* not every join can be tangent */ } }
+  if (auto && opts.tangentTo) { try { S.addConstraint(sk, 'tangent', [opts.tangentTo, m.id]); } catch (err) { failed ||= err.message; } }   // MW.1764: no relations asked: tangent by position only
   if (opts.radius !== undefined) { try { S.addConstraint(sk, 'radius', [m.id], Math.abs(opts.radius)); } catch { /* already fixed */ } }
-  return { id: m.id, c: m.c, s: m.s, e: m.e, joined };
+  return { id: m.id, c: m.c, s: m.s, e: m.e, joined, failed };
 }

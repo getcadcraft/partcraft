@@ -83,7 +83,7 @@ try {
   const verdict = await page.getAttribute('[data-mesh-closed]', 'data-mesh-closed');
   const rep = await page.textContent('[data-mesh-report]');
   const keys = await page.$$eval('.pc-dialog button[data-key]', (bs) => bs.map((b) => b.dataset.key));
-  ok(verdict === '0' && /could not be closed/.test(rep) && keys.join() === 'cancel', 'an open STL: "does not close", the openings reported, only Close');
+  ok(verdict === '0' && /could not be closed/.test(rep) && keys.join() === 'cancel,scanadd,scan', 'an open STL: "does not close", the openings reported; Close, or kept as a scan (MW.1648)');
   await page.click('.pc-dialog button[data-key="cancel"]');
   ok((await pc(() => window.partcraft.part.features.length)) === before, 'nothing added');
   // the same STL added to the part with Use it to = Keep only the overlap: the pocketed body overlaps all of it

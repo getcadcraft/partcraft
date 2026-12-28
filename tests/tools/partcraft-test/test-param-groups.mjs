@@ -167,4 +167,68 @@ test('nesting: saved and read back; undo puts a group back where it was', () => 
   assert.ok(h.undo(q));
   assert.equal(q.paramGroups.find((g) => g.name === 'Feet').parent, 'Legs');
 });
+// ---------------------------------------------------------------- MW.1404: the group in the name
+const U = await import(D + 'params-uses.js');
+const framed = () => {
+  const p = P.newPart('T');
+  p.params = { vars: [{ name: 'width', expr: '10', group: 'frame' }, { name: 'door_w', expr: 'width/2', group: 'door' }], links: [] };
+  p.paramGroups = [{ name: 'frame' }, { name: 'door', parent: 'frame' }];
+  return p;
+};
+const switchedOn = () => { const p = framed(); p.paramGroupPrefix = true; p.params.vars[0].name = 'frame_width'; p.params.vars[1].name = 'frame_door_door_w'; return p; };
+
+test('prefix: the group path as typed, refused characters become one _', () => {
+  assert.equal(G.safeWord(' Side  wall (L) '), 'Side_wall_L');
+  assert.equal(G.safeWord('Größe'), 'Gro_e');
+  const p = framed();
+  assert.equal(G.prefixOf(p, 'door'), 'frame_door_');
+  assert.equal(G.prefixOf(p, ''), '');
+  p.paramGroups = [{ name: '2x' }, { name: '日本' }];
+  assert.equal(G.prefixOf(p, '2x'), '_2x_');
+  assert.equal(G.prefixOf(p, '日本'), '');
+  const q = switchedOn();
+  assert.equal(G.prefixed(q, 'door', 'width'), 'frame_door_width');
+  assert.equal(G.prefixed(q, 'door', 'frame_door_x'), 'frame_door_x');
+  assert.equal(G.prefixed(framed(), 'door', 'width'), 'width');
+});
+test('plan: switching on, a move, a group renamed, moved, removed; plan changes nothing', () => {
+  const p = framed(), was = P.toJSON(p);
+  assert.deepEqual(G.plan(p, { on: true }), { list: [['width', 'frame_width'], ['door_w', 'frame_door_door_w']], problems: [] });
+  assert.equal(P.toJSON(p), was);
+  p.params.vars[0].name = 'frame_width';
+  assert.deepEqual(G.plan(p, { on: true }).list, [['door_w', 'frame_door_door_w']], 'a name that has its prefix is left');
+  const q = switchedOn();
+  assert.deepEqual(G.plan(q, { move: 'frame_width', group: 'door' }).list, [['frame_width', 'frame_door_width']]);
+  assert.deepEqual(G.plan(q, { move: 'frame_door_door_w', group: '' }).list, [['frame_door_door_w', 'door_w']]);
+  assert.deepEqual(G.plan(q, { rename: 'frame', to: 'body' }).list, [['frame_width', 'body_width'], ['frame_door_door_w', 'body_door_door_w']]);
+  assert.deepEqual(G.plan(q, { parent: 'door', into: null }).list, [['frame_door_door_w', 'door_w']]);
+  assert.deepEqual(G.plan(q, { remove: 'frame' }).list, [['frame_width', 'width'], ['frame_door_door_w', 'door_w']]);
+  assert.deepEqual(G.plan(q, { remove: 'door' }).list, [['frame_door_door_w', 'door_w']]);
+});
+test('plan refusals: a taken name (own, shared, picture), too long, a reserved word', () => {
+  const q = switchedOn();
+  q.params.vars.push({ name: 'frame_door_width', expr: '1' });
+  assert.equal(G.plan(q, { move: 'frame_width', group: 'door' }).problems[0].why, 'twice');
+  const s = framed(); s.params.shared = { vars: [{ name: 'frame_width', expr: '1' }] };
+  assert.equal(G.plan(s, { on: true }).problems[0].why, 'twice');
+  const pic = framed(); pic.picParams = [{ name: 'frame_width' }];
+  assert.equal(G.plan(pic, { on: true }).problems[0].why, 'twice');
+  const l = switchedOn();
+  assert.equal(G.plan(l, { rename: 'frame', to: 'x'.repeat(36) }).problems[0].why, 'long');
+  const r = switchedOn(); r.params.vars = [{ name: 'frame_pi', expr: '1', group: 'frame' }];
+  assert.equal(G.plan(r, { move: 'frame_pi', group: '' }).problems[0].why, 'name');
+});
+test('the switch is saved with the part and read back; absent = off', () => {
+  const p = switchedOn();
+  assert.equal(P.readPart(P.toJSON(p)).paramGroupPrefix, true);
+  assert.equal('paramGroupPrefix' in P.readPart(P.toJSON(framed())), false);
+});
+test('renameElsewhere: conditions the part must meet, {param:} on drawings, property formulas', () => {
+  const p = { expects: [{ expr: 'width*2' }], drawing: { items: [{ text: 'W = {param: width} mm, {param:widths}' }] }, props: { fields: [{ kind: 'formula', value: '{width} x {width*2}' }, { kind: 'text', value: '{width}' }] } };
+  U.renameElsewhere(p, 'width', 'frame_width');
+  assert.equal(p.expects[0].expr, 'frame_width*2');
+  assert.equal(p.drawing.items[0].text, 'W = {param:frame_width} mm, {param:widths}');
+  assert.deepEqual(p.props.fields.map((f) => f.value), ['{frame_width} x {frame_width*2}', '{width}']);
+});
+
 console.log(`\n${n} tests passed`);

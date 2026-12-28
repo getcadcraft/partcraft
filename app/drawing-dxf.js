@@ -17,16 +17,16 @@ const f = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1e-12 ? '0.0' : Number(n.t
 const enc = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').replace(/\^/g, '^ ').replace(/[^\x20-\x7e]/g, (ch) => '\\U+' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'));
 /** The lineweights a DXF may state, 1/100 mm. */
 const WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
-const weight = (w) => WEIGHTS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
+export const dxfWeight = (w) => WEIGHTS.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
 
-/** One entity of the sheet's model as DXF groups. */
-const entity = (e) => (w, put) => {
+/** One entity of the sheet's model as DXF groups (also shop-docs.js, which puts several sheets in one file). */
+export const dxfEntity = (e) => (w, put) => {
   // the common groups an entity may add to its head: colour, linetype, lineweight (ByLayer when it says nothing)
   const head = (type, sub) => {
     put(type, e.layer, null);
     if (e.color && e.color.index !== 256) w(62, e.color.rgb !== undefined ? aciFromRgb(e.color.rgb) : e.color.index);   // MW.178
     if (e.linetype && e.linetype !== 'ByLayer') w(6, e.linetype);
-    if (e.lineweight >= 0) w(370, weight(e.lineweight));
+    if (e.lineweight >= 0) w(370, dxfWeight(e.lineweight));
     w(100, sub);
   };
   const pt = (code, p) => { w(code, f(p.x)); w(code + 10, f(p.y)); w(code + 20, f(p.z || 0)); };
@@ -46,17 +46,22 @@ const entity = (e) => (w, put) => {
     head('TEXT', 'AcDbText'); pt(10, e.insert); w(40, f(e.height)); w(1, enc(e.value)); w(50, f((e.rotation || 0) * 180 / Math.PI)); w(7, e.style);
     if (e.hAlign) { w(72, e.hAlign); pt(11, e.align || e.insert); }
     w(100, 'AcDbText');
+  } else if (e.type === 'MTEXT') {   // MW.1282: a bold or italic word of a note
+    head('MTEXT', 'AcDbMText'); pt(10, e.insert); w(40, f(e.height)); w(41, f(e.width)); w(71, e.attach); w(72, 1);
+    const parts = enc(e.value).match(/[\s\S]{1,250}/g) || [''];   // group 1 holds 250; what comes before goes in groups 3
+    parts.forEach((s, i) => w(i < parts.length - 1 ? 3 : 1, s));
+    w(7, e.style); w(50, f((e.rotation || 0) * 180 / Math.PI));
   } else throw new Error('drawing-dxf: ' + e.type);
 };
 
 export function sheetDxf(sheet, { title = '' } = {}) {
   const m = sheetDwgModel(sheet, { title });
   return writeDxfScene({
-    layers: [['0', 7], ...m.tables.layers.map((l) => [l.name, l.color.index, l.linetype, weight(l.lineweight)])],
+    layers: [['0', 7], ...m.tables.layers.map((l) => [l.name, l.color.index, l.linetype, dxfWeight(l.lineweight)])],
     linetypes: m.tables.linetypes,
     styles: m.tables.styles.map((s) => ({ name: s.name, font: s.font })),
     dashed: false,
     ext: { x0: 0, y0: 0, x1: sheet.w, y1: sheet.h },
-    entities: m.blocks[0].entities.map(entity),
+    entities: m.blocks[0].entities.map(dxfEntity),
   });
 }

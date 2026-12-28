@@ -38,6 +38,11 @@ export const KINDS = {
   turn: { get label() { return t('mfg.tool.kind.turn'); }, mills: false, lathe: true },
   groove: { get label() { return t('mfg.tool.kind.groove'); }, mills: false, lathe: true },
   probe: { get label() { return t('mfg.tool.kind.probe'); }, mills: false, probe: true },
+  // MW.1751: the tools that finish a drilled hole (their Drill cycles: tap, ream, bore)
+  tap: { get label() { return t('mfg.tool.kind.tap'); }, mills: false, holes: true },
+  reamer: { get label() { return t('mfg.tool.kind.reamer'); }, mills: false, holes: true },
+  bore: { get label() { return t('mfg.tool.kind.bore'); }, mills: false, holes: true },
+  threadmill: { get label() { return t('mfg.tool.kind.threadmill'); }, mills: false },   // 0.16 MW.1752
 };
 /** Starting feeds per revolution (mm/rev) for lathe tools, and the probing feed (mm/min). */
 export const LATHE_FEED = { turn: 0.2, groove: 0.08 };
@@ -75,6 +80,10 @@ export function newTool(kind = 'flat', props = {}) {
   if (kind === 'turn') { base.d = 12.7; base.flutes = 1; base.fluteLen = 12; base.cornerR = 0.4; base.angle = 55; }
   if (kind === 'groove') { base.d = 3; base.flutes = 1; base.fluteLen = 15; base.cornerR = 0.2; }
   if (kind === 'probe') { base.d = 6; base.flutes = 1; base.fluteLen = 50; }
+  if (kind === 'tap') { base.d = 8; base.pitch = 1.25; base.flutes = 3; base.fluteLen = 25; base.material = 'hss'; }
+  if (kind === 'reamer') { base.d = 10; base.flutes = 6; base.fluteLen = 40; base.material = 'hss'; }
+  if (kind === 'bore') { base.d = 30; base.flutes = 1; base.fluteLen = 60; }
+  if (kind === 'threadmill') { base.d = 12; base.flutes = 3; base.fluteLen = 30; base.pitch = 0; base.rows = 1; }   // 0.16 MW.1752: pitch 0 = a single point, any pitch
   const t = { ...base, ...props, kind };
   if (!t.name) t.name = describeTool(t);
   return t;
@@ -91,6 +100,10 @@ export function describeTool(t) {
   if (t.kind === 'turn') return `turning insert ${fmt(t.angle)}° R${fmt(t.cornerR)}`;   // i18n-ignore: tool name data / G-code comment
   if (t.kind === 'groove') return `grooving blade ${fmt(t.d)} mm`;   // i18n-ignore: tool name data / G-code comment
   if (t.kind === 'probe') return `⌀${fmt(t.d)} touch probe`;   // i18n-ignore: tool name data / G-code comment
+  if (t.kind === 'tap') return `⌀${fmt(t.d)} tap x${fmt(t.pitch)}${t.leftHand ? ' left hand' : ''}`;   // i18n-ignore: tool name data / G-code comment
+  if (t.kind === 'reamer') return `⌀${fmt(t.d)} reamer`;   // i18n-ignore: tool name data / G-code comment
+  if (t.kind === 'bore') return `⌀${fmt(t.d)} boring bar`;   // i18n-ignore: tool name data / G-code comment
+  if (t.kind === 'threadmill') return `⌀${fmt(t.d)} thread mill${t.pitch > 0 ? ` P${fmt(t.pitch)}` : ''}`;   // i18n-ignore: tool name data / G-code comment
   return `⌀${fmt(t.d)} ${k}`;
 }
 
@@ -111,6 +124,8 @@ export function validateTool(tool) {
   if (T.kind === 'turn' && !(T.lead >= 45 && T.lead <= 120)) return t('mfg.tool.err.lead');
   if (T.kind === 'turn' && !(T.lead + T.angle < 180)) return t('mfg.tool.err.lead_insert');
   if (T.kind === 'groove' && !(T.cornerR >= 0 && T.cornerR <= T.d / 2)) return t('mfg.tool.err.groove_corner');
+  if (T.kind === 'threadmill' && !((T.pitch || 0) >= 0 && (T.pitch || 0) <= 50 && Number.isInteger(T.rows ?? 1) && (T.rows ?? 1) >= 1 && (T.rows ?? 1) <= 50)) return t('mfg.tool.err.thread_teeth');
+  if (T.kind === 'tap' && !(T.pitch >= 0.05 && T.pitch <= 10)) return t('mfg.tool.err.pitch');
   if (T.holder) { try { readHolder(T.holder); } catch (e) { return e.message; } }
   for (const k of ['vc', 'fz', 'rpm', 'feed']) if (T[k] !== null && !(T[k] > 0 && T[k] < 1e6)) return t('mfg.tool.err.override', { name: k });
   return null;
@@ -137,6 +152,8 @@ export function readTool(j) {
     lead: num(j.lead ?? 93, 0, 180, w('lead')),
   };
   if (j.holder !== undefined && j.holder !== null) tool.holder = readHolder(j.holder);   // written only when used
+  if (j.kind === 'tap') { tool.pitch = num(j.pitch, 0.05, 10, w('pitch')); if (j.leftHand) tool.leftHand = true; }   // MW.1751
+  if (j.kind === 'threadmill') { tool.pitch = num(j.pitch ?? 0, 0, 50, t('mfg.param.pitch')); tool.rows = num(j.rows ?? 1, 1, 50, t('mfg.tools.rows')); }   // 0.16 MW.1752
   if (!Number.isInteger(tool.number) || !Number.isInteger(tool.flutes)) throw new Error(t('mfg.tool.err.whole'));
   const v = validateTool(tool);
   if (v) throw new Error(t('mfg.tool.err.bad', { why: v }));
@@ -152,6 +169,7 @@ export function speeds(tool, material = 'aluminum', machine = {}) {
     return { rpm: 0, feed, plunge: feed, ramp: feed, vc: 0, fz: 0, clamped: null, source: speedsSource(), probe: true };
   }
   if (KINDS[tool.kind] && KINDS[tool.kind].lathe) return latheSpeeds(tool, material, machine, 50);
+  if (KINDS[tool.kind] && KINDS[tool.kind].holes) return holeSpeeds(tool, M, machine);
   const drill = tool.kind === 'drill';
   const hss = tool.material === 'hss' ? HSS_FACTOR : 1;
   // a chamfer or ball cuts at a smaller effective diameter; we use the nominal one (conservative for rpm)
@@ -169,6 +187,22 @@ export function speeds(tool, material = 'aluminum', machine = {}) {
   };
 }
 const round1 = (v) => Math.round(v * 10) / 10;
+
+/**
+ * MW.1751: starting speeds of a tap, a reamer and a boring bar: a share of the material's milling speed; a tap feeds its pitch
+ * each turn (not rounded), a reamer as much as a drill of its size, a boring bar (one point) 0.08 mm a turn.
+ */
+const HOLE_VC = { tap: 0.25, reamer: 0.4, bore: 0.6 };
+function holeSpeeds(tool, M, machine) {
+  const vc = tool.vc ?? M.vc * (tool.material === 'hss' ? HSS_FACTOR : 1) * HOLE_VC[tool.kind];
+  const maxRpm = machine.maxRpm || 24000, minRpm = machine.minRpm || 0;
+  let rpm = tool.rpm ?? (1000 * vc) / (Math.PI * tool.d), clamped = null;
+  if (rpm > maxRpm) { rpm = maxRpm; clamped = 'max'; } else if (rpm < minRpm) { rpm = minRpm; clamped = 'min'; }
+  rpm = Math.max(1, Math.round(rpm));
+  const fz = tool.kind === 'tap' ? tool.pitch : tool.fz ?? (tool.kind === 'reamer' ? M.frk * tool.d : 0.08);
+  const feed = tool.kind === 'tap' ? rpm * fz : round1(tool.feed ?? rpm * fz);
+  return { rpm, feed, plunge: feed, ramp: feed, vc: (Math.PI * tool.d * rpm) / 1000, fz, clamped, source: srcOf(M) };
+}
 
 /**
  * Speeds for a lathe tool at a reference diameter (mm): the surface speed the control is asked to hold (css, m/min; null when the
@@ -206,6 +240,8 @@ export function profile(tool) {
       const rc = tool.cornerR, a = R - rc;
       return { R, h: (p) => (p > R ? Infinity : p <= a ? 0 : rc - Math.sqrt(Math.max(0, rc * rc - (p - a) * (p - a)))) };
     }
+    // MW.1751: in the stock a tap clears its core only (the thread is cut into the wall of the tap-drill hole, which is not a gouge)
+    case 'tap': { const c = R - 0.6134 * tool.pitch; return { R: c, h: (p) => (p > c ? Infinity : 0) }; }
     case 'drill': {
       const k = 1 / Math.tan((tool.angle / 2) * Math.PI / 180);
       return { R, h: (p) => (p > R ? Infinity : p * k), tip: R * k };
@@ -239,6 +275,8 @@ export const LIBRARY_MAX = 500;
 export const LIBRARY_BYTES = 2e6;
 /** Where a person's own tools are kept between parts (browser storage; a file via exportLibrary is the way to move them). */
 export const LIBRARY_KEY = 'partcraft.toollib';
+/** MW.1751: my saved taps, reamers and boring bars (an older build cannot read these kinds, and would lose the whole list). */
+export const HOLE_LIBRARY_KEY = 'partcraft.toollib.holes';
 
 /** The tools as a library file (JSON text). Ids are left out: the file's tools get new ones where they land. */
 export function exportLibrary(tools, name = '') {
@@ -257,7 +295,7 @@ export function readLibrary(src) {
   if (!Array.isArray(j.tools) || j.tools.length > LIBRARY_MAX) throw new Error(t('mfg.lib.err.list'));
   return j.tools.filter((x) => !(j.version === 2 && x?.kind === 'router')).map((x, k) => readTool({ ...x, id: 'lib' + k }));
 }
-export const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead'].every((k) => a[k] === b[k]) && JSON.stringify(a.holder || null) === JSON.stringify(b.holder || null);
+export const sameTool = (a, b) => ['kind', 'd', 'flutes', 'fluteLen', 'cornerR', 'angle', 'tipD', 'material', 'vc', 'fz', 'rpm', 'feed', 'lead', 'pitch', 'leftHand'].every((k) => a[k] === b[k]) && (a.kind !== 'threadmill' || (a.pitch === b.pitch && a.rows === b.rows)) && JSON.stringify(a.holder || null) === JSON.stringify(b.holder || null);
 /**
  * Put tools into a list: a tool that is already there (same kind, size, flutes and overrides) is skipped; one whose T number is
  * taken gets the next free number; ids are made new. → {tools (the whole list), added, skipped, renumbered [{name, from, to}]}
@@ -286,17 +324,28 @@ export function mergeTools(existing, incoming) {
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 /** My saved tools (empty where the browser keeps nothing; never throws). */
 export function savedLibrary(storage = store()) {
-  try {
-    const raw = storage && storage.getItem(LIBRARY_KEY);
-    return raw ? readLibrary(raw) : [];
-  } catch { return []; }
+  const read = (key) => {
+    try {
+      const raw = storage && storage.getItem(key);
+      return raw ? readLibrary(raw) : [];
+    } catch { return []; }
+  };
+  const holes = read(HOLE_LIBRARY_KEY);
+  return [...read(LIBRARY_KEY), ...holes.map((x, k) => ({ ...x, id: 'libh' + k }))];
+}
+// MW.1752: a thread mill is kept there too, for the same reason
+const apart = (x) => KINDS[x.kind]?.holes || x.kind === 'threadmill';
+function writeLibrary(list, storage) {
+  const holes = list.filter(apart);
+  if (holes.length || storage.getItem(HOLE_LIBRARY_KEY)) storage.setItem(HOLE_LIBRARY_KEY, exportLibrary(holes));
+  storage.setItem(LIBRARY_KEY, exportLibrary(list.filter((x) => !apart(x))));
 }
 /** Add tools to my saved library (the same rules as mergeTools). → {ok, added, skipped, renumbered} */
 export function saveToLibrary(tools, storage = store()) {
   const m = mergeTools(savedLibrary(storage), tools);
   try {
     if (!storage) return { ok: false, added: [], skipped: [], renumbered: [] };
-    storage.setItem(LIBRARY_KEY, exportLibrary(m.tools));
+    writeLibrary(m.tools, storage);
     return { ok: true, added: m.added, skipped: m.skipped, renumbered: m.renumbered };
   } catch { return { ok: false, added: [], skipped: [], renumbered: [] }; }
 }
@@ -305,7 +354,7 @@ export function removeFromLibrary(index, storage = store()) {
   const list = savedLibrary(storage);
   if (!(index >= 0 && index < list.length)) return false;
   list.splice(index, 1);
-  try { storage.setItem(LIBRARY_KEY, exportLibrary(list)); return true; } catch { return false; }
+  try { writeLibrary(list, storage); return true; } catch { return false; }
 }
 
 // ---------------------------------------------------------------- tool cribs (0.15 MW.863): named sets of tools, added to a part in one step

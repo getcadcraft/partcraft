@@ -29,7 +29,7 @@ export function assemblyEntries(asm, { buildPart }) {
   const pr = asm.print || {};
   return PL.printParts(asm, { buildPart }).map((e) => {
     const cfg = pr.parts?.[e.key] || {};
-    return { key: e.key, name: e.name, count: e.count, color: e.color || null, mesh: e.mesh?.indices?.length ? e.mesh : null, material: cfg.material || null, down: cfg.down || null, turns: cfg.turns || 0, skip: !!cfg.skip };
+    return { key: e.key, name: e.name, count: e.count, color: e.color || null, mesh: e.mesh?.indices?.length ? e.mesh : null, material: cfg.material || null, down: cfg.down || asm.parts[e.key]?.part?.print?.down || null, turns: cfg.turns || 0, skip: !!cfg.skip };
   });
 }
 

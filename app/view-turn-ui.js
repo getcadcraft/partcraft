@@ -9,6 +9,7 @@ import { VIEW_DEFAULTS, cleanView, describe } from './view-turn.js';
 const BTN = {
   left: 'viewturn.btn.left', middle: 'viewturn.btn.middle', right: 'viewturn.btn.right', wheel: 'viewturn.btn.wheel',
   'shift+middle': 'viewturn.btn.shift_middle', 'middle+right': 'viewturn.btn.middle_right', 'left+middle': 'viewturn.btn.left_middle',
+  swipe: 'viewturn.btn.swipe', 'shift+swipe': 'viewturn.btn.shift_swipe', pinch: 'viewturn.btn.pinch',   // MW.1778
 };
 
 /** The set of mouse buttons in use, in words. */
@@ -39,11 +40,16 @@ export function mountViewSettings({ dlg, t, settings, view, save, status }) {
     one('pcTurnStep').value = String(settings.turnStep);
     one('pcRollStep').value = String(settings.rollStep);   // MW.664
     one('pcAboutSel').checked = !!settings.aboutSel;
+    // MW.1778: with Scrolling fixed to Mouse wheel nothing is detected: the tick is greyed and says why
+    one('pcAutoPad').checked = !!settings.autoPad;
+    one('pcAutoPad').disabled = settings.scroll === 'mouse';
+    box.querySelector('[data-pc-autopad-off]').hidden = settings.scroll !== 'mouse';
+    one('pcFineStep').value = String(settings.fineStep);   // MW.1692
     box.querySelector('[data-pc-own]').hidden = settings.mouseSet !== 'own';
     for (const b of ['left', 'middle', 'right']) one('pcOwn_' + b).value = settings.ownButtons[b];
     box.querySelector('[data-pc-map-words]').textContent = mapWords(view.map, t);
     // the Left / Middle choice above belongs to the PartCraft set: greyed out, and says why, while another set is chosen
-    const old = dlg.querySelector('[data-pc-settings]'), other = settings.mouseSet !== 'partcraft';
+    const old = dlg.querySelector('[data-pc-settings]'), other = settings.mouseSet !== 'partcraft' && settings.mouseSet !== 'touchpad';   // the Touchpad set keeps its buttons
     if (old) old.disabled = other;
     box.querySelector('[data-pc-old-off]').hidden = !other;
   }
@@ -63,7 +69,9 @@ export function mountViewSettings({ dlg, t, settings, view, save, status }) {
     } else if (tg.name === 'pcMouseSet') { keep({ mouseSet: tg.value }); status(mapWords(view.map, t)); }
     else if (tg.name === 'pcTurnStep') keep({ turnStep: Number(tg.value) });
     else if (tg.name === 'pcRollStep') keep({ rollStep: Number(tg.value) });
+    else if (tg.name === 'pcFineStep') { keep({ fineStep: Number(tg.value) }); tg.value = String(settings.fineStep); }   // MW.1692: a value out of range keeps the old one
     else if (tg.name === 'pcAboutSel') { keep({ aboutSel: tg.checked }); status(t(tg.checked ? 'viewturn.status.about_sel' : 'viewturn.status.about_view')); }
+    else if (tg.name === 'pcAutoPad') { keep({ autoPad: tg.checked }); status(t(tg.checked ? 'viewturn.status.autopad_on' : 'viewturn.status.autopad_off')); }
     else if (tg.name.startsWith('pcOwn_')) keep({ ownButtons: { ...settings.ownButtons, [tg.name.slice(6)]: tg.value } });
   });
   box.addEventListener('click', (e) => {

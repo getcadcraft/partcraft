@@ -14,10 +14,14 @@
  */
 import { t } from './i18n.js';
 import { registerParamField } from './params-part.js';
+import { formWords } from './sheet-form-words.js';   // MW.1676
+import { punchNumbersOk, punchProblem, punchLocal, punchOutline, punchCuts, punchTools } from './sheet-punch.js';   // MW.1676: a form from a body
 
-export const FORM_SHAPES = ['dimple', 'louver', 'bridge', 'emboss', 'knockout', 'lance', 'flange', 'own'];
+export const FORM_SHAPES = ['dimple', 'louver', 'bridge', 'emboss', 'knockout', 'lance', 'flange', 'own', 'body'];
 /** 0.16: the shapes that turn about their middle by `angle`. */
-export const TURNS = ['louver', 'bridge', 'lance', 'own'];
+export const TURNS = ['louver', 'bridge', 'lance', 'own', 'body'];
+/** MW.1676: what a shape pressed across a bend carries besides its own numbers. */
+export const bendPlaceDefaults = () => ({ place: 'bend', bend: null, from: 10, across: 0, count: 1, spacing: 'even' });
 export const OWN_POINTS = 400;   // points in the outline of a shape of your own
 /** Our rule for the pre-punch hole of a flanged hole: the metal of the annulus between the pre-punch and the finished hole, and as much again drawn in from around, makes the collar. */
 export const DRAW = 2;
@@ -33,6 +37,7 @@ export const formDefaults = (shape = 'dimple', th = 1) => ({
   ...(shape === 'lance' ? { length: 12, width: 5, height: 2 } : {}),
   ...(shape === 'flange' ? { diameter: 6, height: 2 } : {}),
   ...(shape === 'own' ? { outline: null, form: '', loops: [], depth: 1.5, lean: 30, open: false } : {}),
+  ...(shape === 'body' ? { punch: null, form: '' } : {}),
 });
 
 for (const [key, label, kind, lo, hi, when] of [
@@ -48,11 +53,19 @@ for (const [key, label, kind, lo, hi, when] of [
   ['lean', 'sheet.form.lean', 'angle', 5, 60, (f) => f.shape === 'own'],
 ]) registerParamField('sheetform', key, { get label() { return t(label); }, kind, min: lo, max: hi, when });
 
+for (const [key, label, kind, lo, hi, when] of [   // MW.1676: where a shape across a bend lies
+  ['from', 'sheet.form.bend.from', 'length', 0, 1e5, (f) => f.place === 'bend'],
+  ['across', 'sheet.form.bend.across', 'length', -1e4, 1e4, (f) => f.place === 'bend'],
+  ['count', 'sheet.form.bend.count', 'count', 1, 200, (f) => f.place === 'bend'],
+  ['spacing', 'sheet.form.bend.distance', 'length', 0.1, 1e5, (f) => f.place === 'bend' && f.spacing !== 'even'],
+]) registerParamField('sheetform', key, { get label() { return formWords(label); }, kind, min: lo, max: hi, when, ...(kind === 'count' ? { integer: true } : {}) });
+
 const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 /** True when the numbers of a form read from a file are in range (the reader's check). */
 export function formNumbersOk(f) {
   if (f.shape === 'knockout' && !(Number.isInteger(f.tabs) && f.tabs >= 1 && f.tabs <= 6 && finite(f.tabWidth, 0.1, 1000) && finite(f.offset, 0.01, 1000))) return false;
   if (f.shape === 'own' && !(finite(f.lean, 5, 60) && typeof f.open === 'boolean' && ownLoopsOk(f.loops) && (f.outline === null || typeof f.outline === 'string') && typeof f.form === 'string' && f.form.length <= 40)) return false;
+  if (f.shape === 'body' && !(punchNumbersOk(f.punch) && typeof f.form === 'string' && f.form.length <= 40)) return false;
   return FORM_SHAPES.includes(f.shape) && finite(f.diameter, 0.1, 1000) && finite(f.depth, 0.01, 1000) && finite(f.top, 0, 1000) && finite(f.length, 0.1, 1000)
     && finite(f.width, 0.1, 1000) && finite(f.height, 0.01, 1000) && finite(f.angle, -360, 360);
 }
@@ -85,6 +98,7 @@ const ownLoop = (f) => (Array.isArray(f.loops) && f.loops[0] ? simpleLoop(f.loop
 export function formSizeProblem(f, th) {
   const n = (v) => +(+v).toFixed(4);
   switch (f.shape) {
+    case 'body': return punchProblem(f.punch, th);
     case 'dimple': case 'emboss': {
       if (f.diameter < 2 * th) return t('sheet.form.err.diameter', { min: n(2 * th) });
       if (f.depth < 0.25 * th) return t('sheet.form.err.shallow', { min: n(0.25 * th) });
@@ -183,6 +197,10 @@ export function formFootprint(f, c, res, th = 1) {
     return { loop, circle: null, reach: Math.hypot(L + w, hw + w),
       cuts: [[P(-L, -hw), P(L, -hw)], [P(L, -hw), P(L, hw)], [P(L, hw), P(-L, hw)]], marks: [[P(-L, -hw), P(-L, hw)]] };
   }
+  if (f.shape === 'body') {
+    const L = punchLocal(f.punch), l = L.error ? [[0, 0], [1, 0], [0, 1]] : punchOutline(L);
+    return { loop: l.map(R2), circle: null, reach: Math.max(...l.map((p) => Math.hypot(p[0], p[1]))), ...(L.error || !L.through.length ? {} : { cuts: punchCuts(L).map((s) => s.map(R2)) }) };
+  }
   if (f.shape === 'own') {
     const l = ownLoop(f) || [[0, 0], [1, 0], [0, 1]];
     return { loop: l.map(R2), circle: null, reach: Math.max(...l.map((p) => Math.hypot(p[0], p[1]))) };
@@ -215,10 +233,16 @@ function leanSolid(M, T, loop, z0, z1, foot, tanL, grow, res) {
  * The two tools of a form in its own frame (x along the length, y across; the footprint's middle at the origin; the wall fills
  * z = 0 … th), as manifolds of `M`: { add, cut } (0.16: and `slit`, `cut2`: more cuts, when the shape has them). `T` keeps the kernel's temporaries (ctx.T).
  */
-export function formTools(M, T, f, th, res) {
+export function formTools(M, T, f, th, res, lift = 0) {
   const eps = 0.25 * th, h = f.shape === 'louver' || f.shape === 'bridge' ? f.height : f.depth;
   const pair = (make) => ({ add: make(th, th - eps), cut: make(0, -eps) });   // (the wall's z of the surface line's foot, the tool's lowest z)
   const up = (m, z) => T(m.translate([0, 0, z]));
+  if (f.shape === 'body') {
+    const L = punchLocal(f.punch);
+    if (L.error) throw new Error(L.error);
+    const { add, cut } = punchTools(M, T, L, th, res);
+    return { add, cut };
+  }
   if (f.shape === 'knockout') {
     // the slit's outer edge lies a little inside the footprint's polygon (its sides are chords of the circle), so the flat pattern's fill covers it
     const w = slitWidth(th), n = koSides(res), R = f.diameter / 2, Rd = R - w, o = f.offset;
@@ -235,8 +259,8 @@ export function formTools(M, T, f, th, res) {
     const L = f.length / 2, hw = f.width / 2, H = f.height, w = slitWidth(th), a = 0.25 * w;
     const wedge = (zb, zt0) => T(M.Manifold.hull([[-L, -hw, zb], [L, -hw, zb], [L, hw, zb], [-L, hw, zb], [-L, -hw, zt0], [L, -hw, zt0 + H], [L, hw, zt0 + H], [-L, hw, zt0]]));
     const U = [[-L, -hw - w], [L + w, -hw - w], [L + w, hw + w], [-L, hw + w], [-L, hw - a], [L - a, hw - a], [L - a, -hw + a], [-L, -hw + a]];
-    const slit = up(T(new M.CrossSection([U], 'Positive')).extrude(th + 2 * eps), -eps);
-    return { add: wedge(th - eps, th), cut: wedge(-eps, 0), slit };
+    const slit = up(T(new M.CrossSection([U], 'Positive')).extrude(th + 2 * eps + (lift ? H + lift : 0)), -eps);   // (on a bend it goes through the tongue's whole height, or a flake of it is left)
+    return { add: wedge(th - eps, th + lift), cut: wedge(-eps, lift), slit };   // MW.1676: on a bend the hinge stands a hair proud, or the faceted round leaves flakes
   }
   if (f.shape === 'flange') {
     const r = f.diameter / 2, n = circleSegs(res), H = f.height, rf = th, e = 0.1 * th;

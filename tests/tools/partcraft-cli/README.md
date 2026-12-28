@@ -19,16 +19,20 @@ an ambiguous `drive`, a script error) · **2** bad usage.
 | `params <part>` | variables (expression → value) and equations (target → value) |
 | `set <part> name=value …` | forward. A parameter (`width=150`, `margin=bolt*1.5`; a new name adds it), a number by name (`Base.depth=12`, `Sketch1.D3=40`, `"Hole1 diameter=8"`, or the key `f2.depth`); `Base.depth==thick` (or any expression) links it. A plain number on a driven number is refused with the way out. |
 | `drive <part> <target or var>=<number> [--prefer v]` | backward: solves the driving parameter through the equation chain; several → exit 1 listing them |
-| `build <part> --out f.step\|.stl\|.3mf\|.json\|.pcscript\|.swb` | `--set k=v` (this build only), `--upto <feature>` (built up to and including it), `--format ap214` for an AP214 STEP |
+| `measure <part> [--config n\|--each-config] [--upto step\|--each-step]` | volume, area, mass, center of mass and size as one table; `--unit mm\|m\|in`, `--csv`, `--json`, `--kernel`. Reads only |
+| `build <part> --out f.step\|.stl\|.3mf\|.obj\|.glb\|.gltf\|.json\|.pcscript\|.swb` | mesh outputs take `--unit mm\|m\|in`, `--up y\|z` and `--facets coarse\|normal\|fine`; `--set k=v` (this build only), `--upto <feature>` (built up to and including it), `--format ap214` for an AP214 STEP; `--face-names` writes each face of the STEP with its name, `--face-list` adds `<file>-faces.csv` |
 | `build <part> --table t.csv --out-dir d [--format step]` | one file per design-table row, named by the row |
 | `script <in.pcscript> -o part.json` | script → part (a `step-file` is read beside the script) |
 | `to-script <part> -o x.pcscript [--exact]` | part → script (+ the STEP of each import beside it); `--exact` writes every digit |
-| `guides [<name>]` | the script technique guides (profile and extrude, patterns, holes and rounds, checking the result): no name lists them; a name prints the advice as `%` comments and an example, so `guides patterns > patterns.craft` then `run patterns.craft` works. The same text an assistant reads in the app. An unknown name exits 2 and lists the names |
+| `guides [<name>]` | the script technique guides (profile and extrude, patterns, holes and rounds, checking the result): no name lists them; a name prints the advice as comments and an example, so `guides patterns > patterns.craft` then `run patterns.craft` works (`one-program` is TypeScript: save it as `.ts`). The same text an assistant reads in the app. An unknown name exits 2 and lists the names |
+| `schema [--out-dir d]`, `schema --check <file> [--json]` | the part and assembly file formats as JSON Schema (without `--out-dir` prints the part schema); check a file, up to 20 places, exit 0 or 1. Format: the app's help topic *The part file format* |
 | `rollback <part> [<feature> \| --steps n]` | bar up one feature (default), n, or above a feature |
 | `forward <part> [--steps n \| --end]` | bar down |
+| `history <file> [--no-build]` | the steps in order with kind, state and what each is built on; an assembly: parts, joints, sub-assemblies (`history.mjs`) |
+| `deps <file> <step or parameter> [--step\|--param]` | what it is built on, what uses it, everything downstream; an assembly part: its joints and other ties |
 | `report <file> [--json]` | the Open report of any file PartCraft opens, with the format's support level (`open-any.mjs`) |
 | `drawing <part> --out f.dxf\|.svg\|.dwg` | one view alone at true size (`--view front\|top\|right\|left\|back\|bottom\|iso`, `--no-hidden`, `--tangent on\|thin\|off`, `--overwrite`); exit 1: no solid, unknown view, file exists |
-| `convert <in> <out>` | to `.step .stp .stl .3mf .glb .3dm .partcraft.json`; exit 1 unreadable or no body |
+| `convert <in> <out>` | to `.step .stp .stl .3mf .obj .glb .gltf .3dm .partcraft.json` (mesh outputs take `--unit`, `--up`); exit 1 unreadable or no body |
 | `formats [--json]` | every format and its support level (`dev/open-formats.js`) |
 | `check <part> [--strict] [--no-build]` | the operator-discipline lint (below) |
 | `check <part> --report <dir> [--size 800] [--no-step] [--no-pictures]` | the lint plus `report.json` (expect lines, closed/outward/self-cut test of the triangles, volume, area, centre of mass, size, parameters, kernel), `front.png` `top.png` `right.png` `iso.png` (software-rendered, the same on every machine) and `part.step`; exit 1 when a feature fails, an expect line is not met, the solid is not closed or cuts itself |
@@ -42,6 +46,19 @@ not counted), parameters no equation uses, equations whose stored value is stale
 not at the end. `--strict` makes every warning an error.
 
 `--report` tests the triangles only: closed (every edge shared by two oppositely wound triangles), outward (positive volume), no triangle edge through a triangle that does not touch it (not run above 20,000 triangles; flat overlaps are not tested). It does not call a part valid beyond that. Assemblies are refused (exit 2); the Exact Solids add-on is not loaded from the command line. Pictures are drawn by `report.mjs` (z-buffer, no GPU, no fonts, no dependency).
+
+## Build a part from a TypeScript script
+
+```
+node tools/partcraft-cli/partcraft.mjs run tools/partcraft-cli/examples/plate.ts --new --out plate.partcraft.json
+node tools/partcraft-cli/partcraft.mjs run boss.ts --part plate.partcraft.json --out boss.step
+```
+
+The script's `part` calls (the same as in the Script workspace) become ordinary steps of the part, applied through `feature-edit.js` (`tsrun.mjs`). `--new` or no `--part` starts empty. Without `--out` nothing is saved. A refused step prints the tool's sentence with `file.ts:line`, exits 1 and writes nothing. Steps are checked on the mesh kernel (`--kernel exact` or the part's `kernel` line: the exact one); files such as STEP are built on the kernel `build` uses. Test: `node tools/partcraft-test/test-mw1422-cli.mjs`.
+
+## Fresh processes with limits, and packs
+
+`run --fresh` (and `check --fresh`) gives every script a process of its own: `--time <s>` (60), `--memory <MB>` (512), `--allow-read <dir>`, `--allow-write <dir>`, no network. `pack <script…> [--load name=file] -o job.pcpack` makes one file; `run job.pcpack [name=value]`, `check` and `info` read it (`--trust` to raise its limits). Exit codes add 3: stopped by a limit. Limits set by this program, not a container; see the help topic "Scripts and the command line". Code: `fresh.mjs` (parent), `confine.mjs` (child), `pack.mjs`, `freshcmd.mjs`. Tests: `tools/partcraft-test/test-fresh-run.mjs` (`limits|files|net|state`) and `test-pack-cli.mjs`.
 
 ## Example
 

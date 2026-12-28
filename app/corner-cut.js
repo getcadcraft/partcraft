@@ -50,7 +50,7 @@ export function findCornerPoint(points, ref) {
 }
 
 /** The direction in face `fi`, square to the edge a→a+d, pointing into the face (from a triangle of the face along the edge). */
-function into(body, fi, n, a, d, L) {
+export function into(body, fi, n, a, d, L) {
   const P = body.mesh.positions, I = body.mesh.indices, tol = 1e-5 * Math.max(1, L);
   let u = V.norm(V.cross(d, n));
   for (let ti = 0; ti < I.length / 3; ti++) {

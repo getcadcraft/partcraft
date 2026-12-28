@@ -18,6 +18,8 @@ With the part on screen (no sketch or drawing open):
 | {{key:]}} or the down arrow button | The bar moves down one feature |
 | {{key:End}} or the bar-to-the-end button | Every feature is built again |
 
+While a [section view](topic:section-view#move-the-cut-with-keys-or-the-wheel) is on, {{key:[}} and {{key:]}} move the cut instead of the bar.
+
 The status bar says where the bar is, for example "Rollback bar after Sketch1: 1 of 2 features built". The buttons are off when the bar cannot move further that way.
 
 You can also choose {{ui:Roll back to here}} on any feature, or click **Rollback bar · roll forward** in the history.

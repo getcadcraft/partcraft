@@ -8,6 +8,7 @@
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as A from './assembly.js';
+import { setStepOpenHost } from './step-open-as-ui.js';   // MW.1170: File > Open > An assembly
 import { filePicker, fromFile } from './file-pick.js';   // MW.382: the picker, shared with Several files
 
 const isStepish = (n) => /\.(step|stp|zip)$/i.test(n);
@@ -175,6 +176,11 @@ export function mountStepBatch(mc) {
     });
     dlg.remove(); busy = false;
     if (choice !== 'open' || !out || !out.asm) return;
+    await openProject(out);
+  }
+
+  /** The read files' assembly becomes the open project (a new one, not saved yet). Also File > Open > An assembly (MW.1170). */
+  async function openProject(out) {
     if (ST.mode === 'assembly' && !(await closeAssembly())) return;
     const asm = out.asm;
     await openText(A.toJSON(asm), asm.name.replace(/[^A-Za-z0-9 _.-]+/g, '_') + '.partcraft-asm.json');
@@ -186,5 +192,6 @@ export function mountStepBatch(mc) {
   const accepts = (files) => files.length > 1 && files.every((f) => isStepish(f.name));
   const dropped = (files) => openManySteps(files.map((f) => fromFile(f)));
   ST.stepBatch = { accepts, dropped };
+  setStepOpenHost({ openProject, settings, persist });
   return { openManySteps };
 }

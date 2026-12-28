@@ -9,7 +9,8 @@
  *             coordinates — the caller turns it into sheet mm), off:[dx,dy] (sheet mm from the
  *             attachment point to the symbol) }
  *   datum   { letter }                                  datum feature symbol (ASME Y14.5)
- *   fcf     { char, dia, tol, mod, datums:[{letter, mod, pre?, post?}], pre?, post?, above?, below? }   feature control frame (ASME Y14.5)
+ *   fcf     { dim?: the id of the dimension the frame hangs on (MW.1755; `at` and `off` are then its place once let go),
+ *             char, dia, tol, mod, datums:[{letter, mod, pre?, post?}], pre?, post?, above?, below? }   feature control frame (ASME Y14.5)
  *           pre / post: text in the tolerance cell (12), above / below: one line each (40), per datum pre / post (6);
  *           text may hold symbol codes {dia} {sdia} {square} {proj} {free} {tangent} {unequal} {stat} {cont} {between}  (MW.78)
  *   finish  { ra, process:'any'|'removal'|'noRemoval', note }  surface texture (ASME Y14.36 / ISO 1302)
@@ -28,6 +29,7 @@ import { readColor } from './drawing-color.js';
 import { charAdvance, CP1252 } from './font.js';
 import { t as tr } from './i18n.js';
 import { readAnchor } from './drawing-anchors.js';   // ORS4.15
+import { END_KINDS, putEnd, resolveLeader } from './drawing-ends.js';   // MW.1725
 
 export const DRAW = {
   h: 3.5,          // lettering height (mm)
@@ -80,7 +82,7 @@ export function newAnnotation(kind, props = {}) {
     };
   }
   if (kind === 'finish') return { ...base, ra: props.ra ?? 1.6, process: props.process || 'removal', note: props.note || '' };
-  if (kind === 'weld') return { ...base, arrow: props.arrow === undefined ? { type: 'fillet', size: '', length: '' } : props.arrow, other: props.other || null, around: !!props.around, field: !!props.field, tail: props.tail || '' };   // ORS4.13
+  if (kind === 'weld') return { ...base, arrow: props.arrow === undefined ? { type: 'fillet', size: '', length: '' } : props.arrow, other: props.other || null, around: !!props.around, field: !!props.field, tail: props.tail || '', ...(props.dash === 'above' ? { dash: 'above' } : {}) };   // ORS4.13
   if (kind === 'edge') return { ...base, state: props.state || 'removed', size: props.size ?? 0.3, ...(props.sizeMin ? { sizeMin: props.sizeMin } : {}), dir: props.dir || '', general: !!props.general, note: props.note || '' };   // MW.726
   throw new Error(tr('model.gdt.unknown_kind'));
 }
@@ -101,7 +103,32 @@ export function edgeValues(a) {
 export const WELD_TYPES = ['fillet', 'square', 'v', 'bevel', 'plug', 'spot'];
 export const ROUGHNESS = ['Ra', 'Rz'];
 export const LAYS = ['', 'parallel', 'square', 'cross', 'multi', 'circular', 'radial'];
-const weldSide = (v) => v === null || v === undefined || (typeof v === 'object' && WELD_TYPES.includes(v.type) && ['size', 'length'].every((k) => typeof v[k] === 'string' && v[k].length <= 12));
+// MW.1605: the welding symbol standard of a design (part.weldStandard; absent = drawn as before) and the fields it uses
+export const WELD_STANDARDS = ['iso', 'aws'];
+export const readWeldStandard = (v) => (WELD_STANDARDS.includes(v) ? v : null);
+export const WELD_SIZE_KINDS = ['a', 'z'];   // ISO: throat or leg
+export const WELD_DASHES = ['below', 'above'];   // ISO: where the dashed line lies; below = absent
+const weldSide = (v) => v === null || v === undefined || (typeof v === 'object' && WELD_TYPES.includes(v.type) && ['size', 'length'].every((k) => typeof v[k] === 'string' && v[k].length <= 12)
+  && (v.sizeKind === undefined || WELD_SIZE_KINDS.includes(v.sizeKind))
+  && (v.count === undefined || (typeof v.count === 'string' && /^\d{0,4}$/.test(v.count)))
+  && (v.pitch === undefined || (typeof v.pitch === 'string' && v.pitch.length <= 12)));
+/** A side as kept in a record: the new fields only when they hold something. */
+export const weldSideRecord = (v) => (v && typeof v === 'object' ? { type: v.type, size: clean(v.size, 12), length: clean(v.length, 12),
+  ...(v.sizeKind !== undefined && v.sizeKind !== '' ? { sizeKind: v.sizeKind } : {}), ...(v.count !== undefined && v.count !== '' ? { count: clean(v.count, 12) } : {}), ...(v.pitch !== undefined && v.pitch !== '' ? { pitch: clean(v.pitch, 12) } : {}) } : null);
+/** True when a drawing holds a welding symbol with a field an older PartCraft does not know. */
+export const usesWeldFields = (d) => !!(d?.notes || []).some((n) => n.kind === 'weld' && (n.dash !== undefined || [n.arrow, n.other].some((v) => v && (v.sizeKind !== undefined || v.count !== undefined || v.pitch !== undefined))));
+/** The words written before and after a symbol of one side, under a standard (undefined: as before). */
+export function weldWords(v, std) {
+  if (!v) return ['', ''];
+  if (std === 'iso') {
+    const pre = v.size && v.type === 'fillet' && /^[\d.,]/.test(v.size) ? (v.sizeKind || 'a') + v.size : v.size;
+    const len = v.count && v.length ? v.count + ' x ' + v.length : v.length;
+    return [pre, [len, v.pitch ? '(' + v.pitch + ')' : ''].filter(Boolean).join(' ')];
+  }
+  if (std === 'aws') return [v.size, v.length && v.pitch ? v.length + '-' + v.pitch : v.length];
+  return [v.size, v.length];
+}
+const sameWeld = (a, b) => !!a && !!b && ['type', 'size', 'length', 'sizeKind', 'count', 'pitch'].every((k) => (a[k] ?? (k === 'sizeKind' ? 'a' : '')) === (b[k] ?? (k === 'sizeKind' ? 'a' : '')));
 
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -177,6 +204,7 @@ export function validate(a) {
     if (!weldSide(a.arrow) || !weldSide(a.other)) return tr('draw.weld.err.side');
     if (!a.arrow && !a.other) return tr('draw.weld.err.none');
     if (typeof a.tail !== 'string' || a.tail.length > 40) return tr('model.gdt.note_long');
+    if (a.dash !== undefined && !WELD_DASHES.includes(a.dash)) return tr('draw.weld.err.side');
     return null;
   }
   if (a.kind !== 'fcf') return tr('model.gdt.unknown_kind');
@@ -224,14 +252,15 @@ export function readNotes(raw) {
     const a = { id: n.id, kind: n.kind, view: n.view, at: [...n.at], off: [...n.off] };
     if (n.ref !== undefined && n.ref !== null) { const r = readAnchor(n.ref); if (!r || r.k === 'uv') throw bad('model.gdt.note.bad_at'); a.ref = r; }   // ORS4.15: the edge the symbol holds
     if (n.on !== undefined) { if (typeof n.on !== 'string' || !/^a[1-9]\d{0,5}$/.test(n.on) || !fin(n.t) || n.t < 0 || n.t > 1) throw bad('model.gdt.note.bad_at'); a.on = n.on; a.t = n.t; }   // MW.79: on an alignment line
+    if (n.dim !== undefined && n.dim !== null) { if (n.kind !== 'fcf' || typeof n.dim !== 'string' || !/^m[1-9]\d{0,5}$/.test(n.dim)) throw bad('model.gdt.note.bad_at'); a.dim = n.dim; }   // MW.1755: the frame hangs on a dimension
     if (n.kind === 'datum') a.letter = clean(n.letter, 2);
     else if (n.kind === 'finish') { Object.assign(a, { ra: n.ra, process: n.process, note: clean(n.note, 40) }); for (const k of ['param', 'lay', 'allowance']) if (n[k] !== undefined && n[k] !== '' && !(k === 'param' && n[k] === 'Ra')) a[k] = n[k]; }   // ORS4.13
     else if (n.kind === 'edge') {   // MW.726: values are not repaired; validate refuses them in words
       Object.assign(a, { state: n.state, size: n.size, ...(n.sizeMin !== undefined && n.sizeMin !== null ? { sizeMin: n.sizeMin } : {}), dir: n.dir ?? '', general: n.general ?? false, note: clean(n.note, 40) });
     }
     else if (n.kind === 'weld') {   // ORS4.13
-      const side = (v) => (v && typeof v === 'object' ? { type: v.type, size: clean(v.size, 12), length: clean(v.length, 12) } : null);
-      Object.assign(a, { arrow: side(n.arrow), other: side(n.other), around: n.around === true, field: n.field === true, tail: clean(n.tail, 40) });
+      Object.assign(a, { arrow: weldSideRecord(n.arrow), other: weldSideRecord(n.other), around: n.around === true, field: n.field === true, tail: clean(n.tail, 40) });
+      if (n.dash !== undefined && n.dash !== 'below') a.dash = n.dash;   // MW.1605
     } else {
       if (!Array.isArray(n.datums) || n.datums.length > 3) throw bad('model.gdt.note.bad_datums');
       const txt = (o, keys) => { const r = {}; for (const k of keys) if (o && typeof o[k] === 'string' && o[k] !== '') r[k] = clean(o[k], 400); return r; };   // MW.78: cut by validate, not here
@@ -239,6 +268,7 @@ export function readNotes(raw) {
     }
     if (typeof n.src === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(n.src)) a.src = n.src;   // 0.14 MW.405: the annotation on the part this symbol was made from
     if (readColor(n.color)) a.color = readColor(n.color);   // MW.178
+    if (END_KINDS.includes(n.head)) a.head = n.head;   // MW.1725: this symbol's own leader end
     const why = validate(a);
     if (why) throw new Error(tr('model.gdt.note.invalid', { n: i + 1, why: why.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()) }));
     return a;
@@ -255,7 +285,7 @@ export function describe(a) {
     return [tr('draw.edge.describe.' + a.state, { values: edgeValues(a).join(' / ') }), a.dir ? tr('draw.edge.describe.dir_' + a.dir) : '', a.general ? tr('draw.edge.describe.general') : '', a.note].filter(Boolean).join(' | ');
   }
   if (a.kind === 'weld') {   // ORS4.13
-    const side = (v, key) => (v ? tr(key, { type: tr('draw.weld.type.' + v.type), size: [v.size, v.length].filter(Boolean).join(' / ') }) : '');
+    const side = (v, key) => (v ? tr(key, { type: tr('draw.weld.type.' + v.type), size: [(v.sizeKind && v.size ? v.sizeKind : '') + v.size, v.count && v.length ? v.count + ' x ' + v.length : v.length, v.pitch ? '(' + v.pitch + ')' : ''].filter(Boolean).join(' / ') }) : '');
     return [side(a.arrow, 'draw.weld.describe.arrow'), side(a.other, 'draw.weld.describe.other'), a.around ? tr('draw.weld.around') : '', a.field ? tr('draw.weld.field') : '', a.tail].filter(Boolean).join(' | ');
   }
   const c = CHARACTERISTICS[a.char];
@@ -281,10 +311,10 @@ export function circlePts(c, r, n = 32, a0 = 0, sweep = 2 * Math.PI) {
 const poly = (pts, segs) => { for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]); };
 const textW = (s, size) => { let w = 0; for (const ch of s) w += charAdvance(ch); return w / 1000 * size; };
 
-function arrowHead(fills, tip, from) {
+/** The end of a leader at `tip` (MW.1725: any kind of drawing-ends.js; strokes go to `segs`, the leader's own pen). */
+function leaderHead(fills, segs, tip, from, kind) {
   const dx = tip[0] - from[0], dy = tip[1] - from[1], l = Math.hypot(dx, dy) || 1;
-  const ux = dx / l, uy = dy / l, L = DRAW.arrowL, w = DRAW.arrowW;
-  fills.push({ pts: [[tip[0], tip[1]], [tip[0] - ux * L - uy * w, tip[1] - uy * L + ux * w], [tip[0] - ux * L + uy * w, tip[1] - uy * L - ux * w]] });
+  putEnd(fills, segs, kind, tip, [dx / l, dy / l], { L: DRAW.arrowL, w: DRAW.arrowW });
 }
 
 /** Characteristic symbol centred at c, about 1.5h tall (Y14.5 Fig. 3-1 proportions). */
@@ -432,19 +462,24 @@ function boxOf(strokes, fills, texts) {
 function nearestOnBox(b, p) { return [Math.min(b[2], Math.max(b[0], p[0])), Math.min(b[3], Math.max(b[1], p[1]))]; }
 const inside = (b, p) => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3];
 
+/** MW.1605: the annotate function composeSheet takes, drawing welding symbols by the standard of the design `doc` (part or assembly). */
+export const annotateWith = (doc) => (n, anchor, ends = null) => annotationGeometry(n, anchor, { weld: doc?.weldStandard, ...ends });
+
 /**
  * Geometry of one annotation with its attachment point at `anchor` (sheet mm).
+ * `opts.weld`: the design's welding symbol standard, 'iso' or 'aws' (MW.1605); absent draws welding symbols as before.
+ * `opts.sheet` and `opts.drawing` (MW.1725): the two levels a leader's end is chosen at, under the symbol's own `head`.
  * → { strokes:[{width, segs}], fills:[{pts}], texts, box:[x0,y0,x1,y1], parts? }
  * `parts` (fcf) lists the compartment rectangles, for tests and hit tests.
  */
-export function annotationGeometry(a, anchor) {
+export function annotationGeometry(a, anchor, opts = {}) {
   const h = DRAW.h;
   const frame = { width: DRAW.frame, segs: [] }, leader = { width: DRAW.leader, segs: [] };
   const fills = [], texts = [];
   const P = [anchor[0] + a.off[0], anchor[1] + a.off[1]];
   const out = { strokes: [frame, leader], fills, texts };
   const rect = (x0, y0, x1, y1, segs) => segs.push([x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]);
-  const leaderTo = (from) => { if (Math.hypot(anchor[0] - from[0], anchor[1] - from[1]) > DRAW.arrowL * 1.2) { leader.segs.push([from[0], from[1], anchor[0], anchor[1]]); arrowHead(fills, anchor, from); } };
+  const leaderTo = (from) => { if (Math.hypot(anchor[0] - from[0], anchor[1] - from[1]) > DRAW.arrowL * 1.2) { leader.segs.push([from[0], from[1], anchor[0], anchor[1]]); leaderHead(fills, leader.segs, anchor, from, resolveLeader(a.head, opts.sheet, opts.drawing)); } };
 
   if (a.kind === 'fcf') {
     const H = 2 * h, pad = DRAW.pad, y0 = P[1] - H / 2, y1 = P[1] + H / 2, ty = P[1] - 0.35 * h;
@@ -532,7 +567,7 @@ export function annotationGeometry(a, anchor) {
     texts.push({ x: lTop[0] + 1, y: lTop[1] - 1 - 0.75 * h, size: h, text: raText, anchor: 'start' });
     if (a.note) texts.push({ x: lTop[0] + 1, y: lTop[1] + 1, size: 2.5, text: a.note, anchor: 'start' });
     if (Math.hypot(a.off[0], a.off[1]) > 1e-9) leaderTo(tip);
-  } else if (a.kind === 'weld') weldGeometry(a, anchor, P, frame, fills, texts, leaderTo);   // ORS4.13
+  } else if (a.kind === 'weld') weldGeometry(a, anchor, P, frame, fills, texts, leaderTo, readWeldStandard(opts.weld));   // ORS4.13
   else if (a.kind === 'edge') edgeGeometry(a, anchor, P, frame, texts, leaderTo);   // MW.726
   else throw new Error(tr('model.gdt.unknown_kind'));
   out.box = boxOf(out.strokes, fills, texts);
@@ -564,23 +599,30 @@ function edgeGeometry(a, anchor, P, frame, texts, leaderTo) {
   leaderTo(to);
 }
 
+const WELD_DASH_GAP = 1.4;   // sheet mm between the reference line and the dashed one
+
 /**
- * ORS4.13: a welding symbol: the arrow to the joint, the reference line, and one symbol on each side that is used (the
- * arrow side below the line, the other side above it), size to the left and length to the right, the all-around circle,
- * the field-weld flag and the tail with a note. Drawn the way these symbols are commonly drawn; not checked against the
- * text of ISO 2553 or AWS A2.4.
+ * ORS4.13: a welding symbol: the arrow to the joint, the reference line, and one symbol on each side that is used, the all-around
+ * circle, the field-weld flag and the tail with a note. MW.1605: `std` is the design's welding symbol standard.
+ *   absent: the arrow side below the line, the other side above it, size to the left and length to the right, as typed
+ *   'aws':  the same places; an intermittent weld is written length-pitch
+ *   'iso':  a dashed line beside the reference line (below it, or above with a.dash 'above'); the arrow side symbol stands on the
+ *           reference line, the other side symbol on the dashed line; two equal sides have no dashed line. Fillet size with its
+ *           letter (a or z); intermittent welds as number x length (spacing)
+ * Our own drawing from what is generally published about the two systems; not checked against the text of ISO 2553 or AWS A2.4.
  */
-function weldGeometry(a, anchor, P, frame, fills, texts, leaderTo) {
+function weldGeometry(a, anchor, P, frame, fills, texts, leaderTo, std) {
   const g = frame.segs, dir = a.off[0] < 0 ? -1 : 1, h = 3;
-  const widthOf = (v) => (v ? textW(v.size, h) + textW(v.length, h) + 10 : 0);
-  const L = Math.max(24, widthOf(a.arrow), widthOf(a.other)) + (a.field ? 4 : 0);
+  const arrowW = weldWords(a.arrow, std), otherW = weldWords(a.other, std);
+  const widthOf = (v, w) => (v ? textW(w[0], h) + textW(w[1], h) + 10 : 0);
+  const L = Math.max(24, widthOf(a.arrow, arrowW), widthOf(a.other, otherW)) + (a.field ? 4 : 0);
   const end = P[0] + dir * L, left = Math.min(P[0], end), y = P[1];
   g.push([P[0], y, end, y]);
-  const lead = Math.max(textW(a.arrow?.size || '', h), textW(a.other?.size || '', h));
-  const sx = left + 4 + (a.field ? 2 : 0) + lead + (L - 8 - lead - Math.max(textW(a.arrow?.length || '', h), textW(a.other?.length || '', h)) - 4) / 2;
-  const sym = (v, s) => {   // s: -1 below the line (arrow side), 1 above (other side)
+  const lead = Math.max(textW(arrowW[0] || '', h), textW(otherW[0] || '', h));
+  const sx = left + 4 + (a.field ? 2 : 0) + lead + (L - 8 - lead - Math.max(textW(arrowW[1] || '', h), textW(otherW[1] || '', h)) - 4) / 2;
+  const sym = (v, words, s, base) => {   // s: -1 the symbol hangs below the line `base`, 1 it stands on it
     if (!v) return;
-    const at = (x, d) => [sx + x, y + s * d];
+    const at = (x, d) => [sx + x, base + s * d];
     const line = (...pts) => { for (let i = 0; i + 1 < pts.length; i++) g.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]); };
     if (v.type === 'fillet') line(at(0, 0), at(0, 4), at(4, 0));
     else if (v.type === 'square') { line(at(0.8, 0), at(0.8, 4)); line(at(3, 0), at(3, 4)); }
@@ -588,11 +630,17 @@ function weldGeometry(a, anchor, P, frame, fills, texts, leaderTo) {
     else if (v.type === 'bevel') { line(at(0.8, 0), at(0.8, 4)); line(at(0.8, 0), at(4, 4)); }
     else if (v.type === 'plug') line(at(0, 0), at(0, 3), at(4, 3), at(4, 0));
     else poly(circlePts(at(2, 2.1), 2.1, 24), g);
-    const ty = s < 0 ? y - 3.6 : y + 0.9;
-    if (v.size) texts.push({ x: sx - 1, y: ty, size: h, text: v.size, anchor: 'end' });
-    if (v.length) texts.push({ x: sx + 5.2, y: ty, size: h, text: v.length, anchor: 'start' });
+    const ty = s < 0 ? base - 3.6 : base + 0.9;
+    if (words[0]) texts.push({ x: sx - 1, y: ty, size: h, text: words[0], anchor: 'end' });
+    if (words[1]) texts.push({ x: sx + 5.2, y: ty, size: h, text: words[1], anchor: 'start' });
   };
-  sym(a.arrow, -1); sym(a.other, 1);
+  if (std !== 'iso') { sym(a.arrow, arrowW, -1, y); sym(a.other, otherW, 1, y); }
+  else if (sameWeld(a.arrow, a.other)) { sym(a.arrow, arrowW, 1, y); sym(a.other, otherW, -1, y); }
+  else {
+    const ds = a.dash === 'above' ? 1 : -1, yd = y + ds * WELD_DASH_GAP;
+    for (let x = 0; x < L - 1e-9; x += 3) g.push([left + x, yd, left + Math.min(L, x + 2), yd]);
+    sym(a.arrow, arrowW, -ds, y); sym(a.other, otherW, ds, yd);
+  }
   if (a.around) poly(circlePts(P, 1.5, 24), g);
   if (a.field) { g.push([P[0], y, P[0], y + 8]); fills.push({ pts: [[P[0], y + 8], [P[0] + dir * 4, y + 6.7], [P[0], y + 5.4]] }); }
   if (a.tail) {

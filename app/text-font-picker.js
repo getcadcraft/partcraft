@@ -9,7 +9,7 @@
  */
 import { createFontPicker, setFontSources } from './draftkit/font-picker.js';
 import { faceOf } from './draftkit/font-list.js';
-import { FAMILIES, cleanFamily } from './sketch-text.js';
+import { FAMILIES, SINGLE_LINE, cleanFamily } from './sketch-text.js';
 import { BUNDLED, fontFile, localFonts, canReadLocalFonts } from './text-font.js';
 import { findFontFile, fromB64 } from './text-font-file.js';   // 0.15 MW.708
 import { t } from './i18n.js';
@@ -35,6 +35,7 @@ function setUp() {
   // the faces the bundled names are drawn in (the files the letters are made from)
   if (globalThis.FontFace && document.fonts) {
     for (const k of FAMILIES) {
+      if (BUNDLED[k].stroke) continue;   // 0.16 MW.1777: drawn by the app, no font file
       const face = new FontFace(cssName(k), `url("${BUNDLED[k].base}${fontFile(k, false, false)}")`);
       document.fonts.add(face);   // loaded when a row is drawn in it (there are many)
     }
@@ -44,7 +45,7 @@ function setUp() {
   }
 }
 
-const bundledItem = (k) => ({ value: k, label: `${t('app.sketch.text.font.' + k)} (${BUNDLED[k].name})`, face: `"${cssName(k)}", sans-serif` });
+const bundledItem = (k) => (k === SINGLE_LINE ? { value: k, label: t('app.sketch.text.font.single'), face: 'inherit' } : { value: k, label: `${t('app.sketch.text.font.' + k)} (${BUNDLED[k].name})`, face: `"${cssName(k)}", sans-serif` });
 
 /** One value-to-fields mapping for a chosen row and a row only tried (MW.1118). */
 const fieldsOf = (v) => (v.startsWith(FILE) ? { file: v.slice(FILE.length), fileName: findFontFile(v.slice(FILE.length))?.name || '', family: '' }
