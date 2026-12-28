@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* i18n-ignore-file: the English words of MW.1635 (how each build step goes together), used until their keys are in the language files. */
+import { t, has, fill } from './i18n.js';
+
+/*
+ * Translator notes: every line is one short instruction to a person putting a printed or made thing together. {n} is a count,
+ * {size} a wrench size in mm, {turns} a number of turns. "Insert" is a brass heat-set threaded insert; "rivet nut" a threaded
+ * rivet fitted in a hole; a "bayonet" cap is pushed on and turned part of a turn until its pins lock.
+ */
+export const HOW_WORDS = {
+  'mw1635.label': 'How it goes together',
+  'mw1635.auto': 'Worked out',
+  'mw1635.choice.screws': 'Screws',
+  'mw1635.choice.snap': 'Snap',
+  'mw1635.choice.thread': 'Thread',
+  'mw1635.choice.press': 'Press fit',
+  'mw1635.choice.slide': 'Slide',
+  'mw1635.choice.hinge': 'Hinge pin',
+  'mw1635.choice.glue': 'Glue',
+  'mw1635.choice.place': 'Only put in place',
+  // a single screw
+  'mw1635.screw.tapped_1': 'Fix it with the screw into the tapped hole.',
+  'mw1635.screw.insert_1': 'Press the heat-set insert into its hole first, then fix it with the screw into the insert.',
+  'mw1635.screw.selftap_1': 'Fix it with the screw, which cuts its own thread in the plastic.',
+  'mw1635.screw.rivetnut_1': 'Set the rivet nut first, then fix it with the screw into the rivet nut.',
+  'mw1635.screw.nutpocket_1': 'Put the nut in its pocket, then fix it with the screw.',
+  'mw1635.screw.nut_1': 'Put the screw through and tighten the nut on it.',
+  'mw1635.screw.plain_1': 'Put the screw through; nothing in the model says what it screws into.',
+  // several screws
+  'mw1635.screw.tapped': 'Fix it with {n} screws into the tapped holes.',
+  'mw1635.screw.insert': 'Press the heat-set inserts into their holes first, then fix it with {n} screws into the inserts.',
+  'mw1635.screw.selftap': 'Fix it with {n} screws, which cut their own thread in the plastic.',
+  'mw1635.screw.rivetnut': 'Set the rivet nuts first, then fix it with {n} screws into the rivet nuts.',
+  'mw1635.screw.nutpocket': 'Put the nuts in their pockets, then fix it with {n} screws.',
+  'mw1635.screw.nut': 'Put the {n} screws through and tighten the nuts on them.',
+  'mw1635.screw.plain': 'Put the {n} screws through; nothing in the model says what they screw into.',
+  'mw1635.washer_1': 'Use the washer.',
+  'mw1635.washers': 'Use the {n} washers.',
+  'mw1635.cbore_1': 'The screw head sits in a counterbore.',
+  'mw1635.cbore': 'The screw heads sit in counterbores.',
+  'mw1635.csink_1': 'The screw head sits in a countersink.',
+  'mw1635.csink': 'The screw heads sit in countersinks.',
+  'mw1635.fasteners_only': 'Put the washers and nuts on and tighten them.',
+  // features
+  'mw1635.snap.clip_1': 'Push the parts together until the clip clicks.',
+  'mw1635.snap.clip': 'Push the parts together until the {n} clips click.',
+  'mw1635.snap.lid': 'Push the lid on until it clicks.',
+  'mw1635.snap.hinge': 'Push the hinge pin into its clips until it clicks.',
+  'mw1635.snap.lip': 'Press the lip into the groove until it seats.',
+  'mw1635.thread.on': 'Screw it on: turn it until it is tight.',
+  'mw1635.thread.left': 'Screw it on: turn it anticlockwise (a left-hand thread) until it is tight.',
+  'mw1635.thread.cap': 'Screw the cap on: turn it about {turns} turns until it is tight.',
+  'mw1635.thread.screwlid': 'Screw the lid in until it is tight.',
+  'mw1635.thread.bayonet': 'Push the cap down and turn it a quarter turn clockwise (seen from above).',
+  'mw1635.press.pin': 'Press it in: the sizes are a press fit.',
+  'mw1635.press.magnet': 'Press the magnet into its pocket.',
+  'mw1635.slide.lid': 'Slide the lid into place until it stops.',
+  'mw1635.slide.joint': 'Slide it on.',
+  'mw1635.hinge.pin': 'Line up the hinge knuckles and push the pin through.',
+  'mw1635.hinge.inplace': 'Nothing to do: the hinge is printed in place.',
+  // the joint's motion
+  'mw1635.joint.revolute': 'Put it on its shaft; it turns there.',
+  'mw1635.joint.cylindrical': 'Put it on its shaft; it turns and slides there.',
+  'mw1635.joint.planar': 'Lay it flat on the face; it can move on it.',
+  'mw1635.joint.ball': 'Put the ball in its socket; it swivels there.',
+  'mw1635.joint.pinslot': 'Put the pin in the slot; it slides and turns there.',
+  'mw1635.joint.tangent': 'Rest it against the curved face.',
+  'mw1635.start': 'Start with this piece.',
+  'mw1635.none': 'Nothing in the model holds this piece.',
+  // what a person chose, when the model says something else or nothing
+  'mw1635.pick.screws_1': 'Fix it with a screw.',
+  'mw1635.pick.screws': 'Fix it with {n} screws.',
+  'mw1635.pick.screws_any': 'Fix it with screws.',
+  'mw1635.pick.snap': 'Push the parts together until they click.',
+  'mw1635.pick.thread': 'Screw it on: turn it until it is tight.',
+  'mw1635.pick.press': 'Press it in.',
+  'mw1635.pick.slide': 'Slide it into place.',
+  'mw1635.pick.hinge': 'Line up the hinge and push the pin through.',
+  'mw1635.pick.glue': 'Glue it in place.',
+  'mw1635.pick.place': 'Only put it in place.',
+  'mw1635.tool.wrench': '{size} mm wrench',
+  'mw1635.tools': 'Tools: {list}',
+  'mw1635.warn.selftap': 'Do not overtighten: the screws cut their thread in plastic.',
+  'mw1635.warn.clip': 'A clip bends past the strain you allowed; bend it gently, or change the clip.',
+  // 0.16 MW.1766: a glued joint
+  'mw1766.ui.glued': 'Glued',
+  'mw1766.ui.glue': 'Glue',
+  'mw1766.ui.note': 'Glue note',
+  'mw1766.ui.hint': 'The assembly instructions name the glue and the note in the step that makes this joint.',
+  'mw1766.ui.undo': 'Glued joint',
+  'mw1766.glue.step': 'Glue {piece} to {other}: spread {glue} on the faces that meet.',
+  'mw1766.glue.word': 'glue',
+  'mw1766.glue.note': 'Note: {note}',
+  'mw1766.glue.need': 'You need: {list}',
+  'mw1766.glue.need_1': '{name} (1 step)',
+  'mw1766.glue.need_n': '{name} ({n} steps)',
+};
+
+/** The string in the page's language, else the English above. */
+export const howWords = (key, vars = {}) => (has(key) ? t(key, vars) : fill(HOW_WORDS[key], vars));

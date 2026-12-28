@@ -15,6 +15,8 @@
  *   cleanSet(raw) → saved set | null; readSets(raw) → sets (unique names, ≤ MAX_SETS)
  *   setsFile(sets) → file text; readSetsFile(text) → sets (throws Error code 'lighting_file')
  */
+import { cleanSoftness, cleanWarmth } from './render/light-tune.js';
+
 export const SKY_PICTURES = Object.freeze(['softboxes', 'clear', 'overcast', 'sunset']);
 export const OWN_SKY = 'own';
 export const MAX_LAMPS = 8;
@@ -147,6 +149,7 @@ export function cleanSet(raw) {
   const sky = cleanSky(raw.sky);
   return { name, lighting: text(raw.lighting, 40) || 'softbox', sky, skyFile: sky === OWN_SKY ? text(raw.skyFile, 120) : '',
     skyTurn: Math.round(clamp(raw.skyTurn, -180, 180, 0)), brightness: Number.isFinite(b) ? Math.min(2, Math.max(-2, Math.round(b * 2) / 2)) : 0,
+    warmth: cleanWarmth(raw.warmth), softness: cleanSoftness(raw.softness),   // MW.1559: a set from before them loads with 6500 K and 50
     ground: raw.ground !== false, lamps: cleanLamps(raw.lamps) };
 }
 export function readSets(raw) {

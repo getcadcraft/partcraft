@@ -1,0 +1,5 @@
+{ "scripts": [
+  { "id": "wardrobe", "file": "wardrobe.craft", "lang": "craft" },
+  { "id": "shelf-unit", "file": "shelf-unit.craft", "lang": "craft" },
+  { "id": "hinged-lid-frame", "file": "hinged-lid-frame.craft", "lang": "craft" }
+] }

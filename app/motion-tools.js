@@ -4,6 +4,8 @@
  * motion-tools.js — motion driven from a script or an assistant (DOM-free): list the joints of the open assembly, run a motion study and
  * read it back as numbers, set a joint value, show a study on the Motion card. The window (agents.js) runs these, so the Python add-on
  * has them as cadcraft.assembly_joints() and so on. The study is motion.js motionStudy, the same code the card runs.
+ * MW.1383: an episode (assembly_episode_reset / _step / _observe) drives the assembly under gravity and efforts one time step at a time:
+ * the model is asm-robot.js robotModel, the stepping is motion/episode.js, one episode per window kept on ctx.
  *
  *   MOTION_TOOL_DEFS: [{ name, group, title, description, inputSchema, untrusted, exec(ctx, args), preview?(ctx, args) }]
  *   ctx = { prefix, asm(): Promise<assembly>, liveAsm(), builds(): Map, manifold(), commit(label, fn): one undo step, rebuild?(): Promise,
@@ -12,6 +14,7 @@
 import * as A from './assembly.js';
 import * as MO from './motion.js';
 import { couplingDriving } from './asm-couple.js';
+import { orderReport } from './asm-order-how.js';   // 0.16 MW.1635
 
 const bad = (m) => { throw new Error(m); };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -117,6 +120,135 @@ export const SETTINGS = {
 };
 export const SETTING_NEEDS = ['joint', 'from', 'to'];
 
+// ---------------------------------------------------------------- MW.1383: an episode — start, step and observe the assembly under forces
+
+export const EPISODE_LIMITS = { steps: 2000, dtMin: 0.0001, dtMax: 0.02, dt: 0.002 };
+const RAD = Math.PI / 180;
+
+/** The robot model of the assembly for an episode, or a refusal in words. */
+async function episodeModel(asm, builds) {
+  const closed = () => bad('This assembly has joints that close a loop: episodes are not built yet for closed loops.');
+  if (asm.instances.length && A.loopJoints(asm).onLoop.size) closed();
+  if (asm.couplings?.length) bad('This assembly has a coupling (gear, rack, screw or cam): episodes are not built yet for couplings.');
+  const tied = asm.joints.find((j) => j.type === 'tangent');
+  if (tied) bad('The joint "' + (tied.name || tied.id) + '" is tangent: episodes are not built yet for tangent joints.');
+  const { robotModel } = await import('./asm-robot.js');
+  const model = robotModel(asm, builds);
+  if (model.loops.length) closed();
+  if (model.massless.length) bad('The part "' + model.massless[0] + '" has no mass: give it a material (click the part in the assembly, then Material in its panel).');
+  return model;
+}
+
+/** Each moving value of the assembly: the name the script uses, the robot's joint and the factor from degrees or mm to radians or m. */
+function episodeValues(asm, model) {
+  const out = [];
+  for (const j of asm.joints) {
+    const dof = A.dofOf(j), name = asm.joints.filter((x) => (x.name || x.id) === (j.name || j.id)).length > 1 ? j.id : j.name || j.id;
+    for (const k of dof) {
+      const c = model.coords.get(j.id + '.' + k);
+      if (!c) continue;
+      const label = dof.length > 1 ? name + '.' + k : name, L = A.limitOf(j, k);
+      const alias = [j.id + '.' + k, (j.name || j.id) + '.' + k, ...(dof.length > 1 ? [] : [j.id, j.name || j.id])];
+      out.push({ label, alias, robot: c.robot, scale: c.scale, zero: c.zero, unit: A.VALUE_UNIT[k] || '', now: A.jointValue(j, k), min: L ? L.min : null, max: L ? L.max : null });
+    }
+  }
+  return out;
+}
+
+/** { name: number } of a script → Map(value record → number). */
+function byValue(values, map, what) {
+  const out = new Map();
+  for (const [name, v] of Object.entries(map || {})) {
+    let hits = values.filter((x) => x.label === name);
+    if (!hits.length) hits = values.filter((x) => x.alias.includes(name));
+    if (!hits.length) bad('There is no moving joint "' + name + '" (' + what + '). The moving joints: ' + values.map((x) => x.label).join(', ') + '.');
+    if (hits.length > 1) bad('More than one joint is called "' + name + '": use its id.');
+    if (typeof v !== 'number' || !Number.isFinite(v)) bad('The ' + what + ' of "' + name + '" needs a number.');
+    if (out.has(hits[0])) bad('The ' + what + ' of "' + hits[0].label + '" is given twice.');
+    out.set(hits[0], v);
+  }
+  return out;
+}
+
+/** A link's pose (meters, Z up) as the part's place in the assembly's own axes: position in mm and a 3 × 3 rotation by rows. */
+function partPose(T, origin) {
+  const R = T.R, o = origin.R;
+  const m = [0, 1, 2].map((r) => [0, 1, 2].map((c) => R[r * 3] * o[c] + R[r * 3 + 1] * o[3 + c] + R[r * 3 + 2] * o[6 + c]));
+  const p = [0, 1, 2].map((r) => (R[r * 3] * origin.p[0] + R[r * 3 + 1] * origin.p[1] + R[r * 3 + 2] * origin.p[2] + T.p[r]) * 1000);
+  // the robot's Z up back to PartCraft's Y up: (x, y, z) → (x, z, −y)
+  return { position: [p[0], p[2], -p[1]].map(r6), rotation: [m[0], m[2], m[1].map((v) => -v)].flat().map(r6) };
+}
+
+/** Joules to 10 figures: a few grams moving a few mm are millionths of a joule. */
+const sig = (v) => (Number.isFinite(v) ? +v.toPrecision(10) : v);
+/** An observation of the library (SI, robot names) in the tools' units and names. */
+function episodeAnswer(ep, obs) {
+  return {
+    time: r6(obs.time),
+    joints: Object.fromEntries(ep.values.map((v) => [v.label, r6(obs.q[v.robot] / v.scale + v.zero)])),
+    speeds: Object.fromEntries(ep.values.map((v) => [v.label, r6(obs.qd[v.robot] / v.scale)])),
+    parts: Object.fromEntries(ep.parts.map((x) => [x.name, partPose(obs.links[x.link], x.origin)])),
+    energy: { kinetic: sig(obs.energy.kinetic), potential: sig(obs.energy.potential), total: sig(obs.energy.total) },
+  };
+}
+
+const needEpisode = (ctx) => ctx.episode || bad('There is no episode yet: call assembly_episode_reset first.');
+const numbers = (description) => ({ type: 'object', additionalProperties: { type: 'number', minimum: -1e12, maximum: 1e12 }, description });
+
+export const EPISODE_TOOL_DEFS = [
+  { name: 'assembly_episode_reset', group: 'read', title: 'Start an episode', untrusted: true,
+    description: 'Start driving the open assembly under gravity and forces, one small time step at a time (for a balance controller or a training program). Takes a snapshot of the assembly; each part needs a material; no closed loops, couplings, tangent joints, contact or friction. Gravity points down the assembly\'s Y axis. Joints not named start at the value they have now, at rest. Returns the first observation: time (s), joints (degrees or mm), speeds (per second), each part\'s position (mm) and rotation (3 x 3 by rows), and energy (J). Changes nothing in the assembly. There is one episode per window.',
+    inputSchema: obj({
+      joints: numbers('Start values by joint name, degrees or mm (a joint with several values: "name.value").'),
+      speeds: numbers('Start speeds by joint name, degrees or mm per second (default 0).'),
+      dt: { type: 'number', minimum: EPISODE_LIMITS.dtMin, maximum: EPISODE_LIMITS.dtMax, description: 'Time step in seconds (default 0.002).' },
+      noise: { type: 'number', minimum: 0, maximum: 1e4, description: 'Largest random offset added to each start value, degrees or mm (default 0).' },
+      seed: { type: 'integer', minimum: 0, maximum: 4294967295, description: 'The seed of the noise: the same seed gives the same start (default 1).' },
+    }),
+    async exec(ctx, a) {
+      ctx.episode = null;
+      const asm = await ctx.asm();
+      const model = await episodeModel(asm, ctx.builds());
+      const values = episodeValues(asm, model);
+      if (!values.length) bad('This assembly has no joint that moves.');
+      const { episode } = await import('./motion/episode.js');
+      const dt = a.dt ?? EPISODE_LIMITS.dt;
+      const env = episode(model.robot, { dt });
+      const given = byValue(values, a.joints, 'start value'), speed = byValue(values, a.speeds, 'start speed');
+      for (const [v, x] of given) if ((v.min !== null && x < v.min - 1e-9) || (v.max !== null && x > v.max + 1e-9)) bad(x + unitWord(v.unit) + ' is past the limit of "' + v.label + '": it moves from ' + r6(v.min) + unitWord(v.unit) + ' to ' + r6(v.max) + unitWord(v.unit) + '.');
+      const obs = env.reset({
+        q: Object.fromEntries(values.map((v) => [v.robot, ((given.has(v) ? given.get(v) : v.now) - v.zero) * v.scale])),
+        qd: Object.fromEntries(values.map((v) => [v.robot, (speed.get(v) || 0) * v.scale])),
+        noise: Object.fromEntries(values.map((v) => [v.robot, (a.noise || 0) * v.scale])),
+        seed: a.seed ?? 1,
+      });
+      const inst = new Map(asm.instances.map((i) => [i.id, i]));
+      const parts = [...model.robot.links.values()].filter((l) => l.inst).map((l) => ({ name: inst.get(l.inst)?.name || l.inst, link: l.name, origin: l.visual[0].origin }));
+      ctx.episode = { env, values, parts };
+      return {
+        ...episodeAnswer(ctx.episode, obs), ok: true, dt,
+        efforts: values.map((v) => ({ joint: v.label, value: v.unit, effort: v.scale === RAD ? 'N·m' : 'N', min: v.min === null ? null : r6(v.min), max: v.max === null ? null : r6(v.max) })),
+        ...(model.report.length ? { notes: model.report } : {}),
+      };
+    } },
+  { name: 'assembly_episode_step', group: 'read', title: 'Step the episode', untrusted: true,
+    description: 'Apply an effort at each named joint (N·m for a turning joint, N for a sliding one; a positive effort raises the joint\'s value; joints not named get 0) for a number of time steps, and return the last observation. A joint that passes a limit stops dead there (speed 0) and is named in limited. ok is false, with a reason, when a step gave no finite result: reset to go on. Changes nothing in the assembly.',
+    inputSchema: obj({ efforts: numbers('Efforts by joint name.'), steps: { type: 'integer', minimum: 1, maximum: EPISODE_LIMITS.steps, description: 'How many time steps with these efforts (default 1).' } }),
+    async exec(ctx, a) {
+      const ep = needEpisode(ctx);
+      const efforts = byValue(ep.values, a.efforts, 'effort');
+      const r = ep.env.step(Object.fromEntries([...efforts].map(([v, x]) => [v.robot, x])), { steps: a.steps ?? 1 });
+      return { ...episodeAnswer(ep, r.obs), ok: r.ok, ...(r.reason ? { reason: r.reason } : {}), limited: r.limited.map((n) => ep.values.find((v) => v.robot === n).label) };
+    } },
+  { name: 'assembly_episode_observe', group: 'read', title: 'Read the episode', untrusted: true,
+    description: 'The observation of the running episode as it is now: time, joints, speeds, part positions and energy. Changes nothing.',
+    inputSchema: obj({}),
+    async exec(ctx) {
+      const ep = needEpisode(ctx);
+      return episodeAnswer(ep, ep.env.observe());
+    } },
+];
+
 export const MOTION_TOOL_DEFS = [
   { name: 'assembly_joints', group: 'read', title: 'List the joints', untrusted: true,
     description: 'The joints of the open assembly: id, name, type, the two parts, and each value a joint moves with its unit, the value now and the limits (null = no limit). Changes nothing.',
@@ -124,6 +256,14 @@ export const MOTION_TOOL_DEFS = [
     async exec(ctx, a) {
       const all = listJoints(await ctx.asm()), off = a.offset || 0, n = a.limit || 100;
       return { joints: all.slice(off, off + n), total: all.length };
+    } },
+  { name: 'assembly_order', group: 'read', title: 'Read the build order', untrusted: true,
+    description: 'The build order of the open assembly as the Assemble view shows it: for each step its pieces, its screws, what it goes onto, and how they go together (screws, snap, thread, press fit, slide, hinge pin, glue or only put in place) with the tools and warnings. A way a person chose for a step is marked chosen. Changes nothing.',
+    inputSchema: obj({ offset: { type: 'integer', minimum: 0, default: 0, description: 'How many steps to skip.' }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50, description: 'Most steps in one call.' } }),
+    async exec(ctx, a) {
+      const asm = await ctx.asm(), builds = ctx.builds(), off = a.offset || 0;
+      const r = orderReport(asm, builds, { world: A.placeAll(asm, builds).world, M: ctx.manifold?.() || null });
+      return { changedByHand: r.changedByHand, total: r.steps.length, steps: r.steps.slice(off, off + (a.limit || 50)) };
     } },
   { name: 'assembly_motion_study', group: 'read', title: 'Run a motion study', untrusted: true,
     description: 'Drive one joint value from one number to another in a time and read the study back: a row per step (time, value, the followed point with its speed and acceleration, the clashing parts, the least gap) and a summary with the first clash. The same study as the Motion card. Changes nothing: the parts stay where they are and nothing is written to the file.',
@@ -175,4 +315,5 @@ export const MOTION_TOOL_DEFS = [
       if (st?.error) bad(st.error);
       return { shown: true, summary: studyAnswer(asm, st, { limit: 0 }).summary };
     } },
+  ...EPISODE_TOOL_DEFS,
 ];

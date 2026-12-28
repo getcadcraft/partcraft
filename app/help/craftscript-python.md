@@ -59,6 +59,10 @@ part.add('extrude', sketch=s.name, depth=10)
 
 On a computer with Node.js 24 and a copy of the CadCraft source, `node tools/partcraft-cli/partcraft.mjs run plate.py --kernel exact --out plate.step` runs it and writes the part; see [The command line tool](topic:scripts-and-cli). While the script runs, each feature is checked on the mesh kernel; the files are written on the kernel you name. A script error prints the line it happened on, nothing is written, and the command ends with exit code 1.
 
+Wrap several bodies round one axis, each staying a body: `part.add('deform', kind='bend', dir={'kind': 'world', 'axis': 'x'}, lo=0, hi=120, amount=90, turn=-90, bodies=['Extrude1', 'Extrude2'])` (see [Wrap several bodies together](topic:deform#wrap-several-bodies-together)).
+
+Thin walls: `part.add('rib', sketch=s.name, t=2, join=False)` and `part.add('web', sketch=s.name, t=2, side='mid', join=False)` keep each wall as a body of its own (Exact Solids; see [Ribs and gussets](topic:rib#keep-the-rib-as-a-body-of-its-own)).
+
 In a part script, faces and edges are reached by name, never by a point in space:
 
 ```

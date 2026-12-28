@@ -78,7 +78,7 @@ Each of Fusion, Solid Edge, Inventor, CATIA V5, Creo, NX and Alibre has a suppor
 
 ## Open IGES or STEP with exact surfaces
 
-{{ui:File}} › {{ui:Open}} of an IGES or STEP file shows the import box it always did, with one more button, **With exact surfaces**. It puts the file's faces into the Surfaces workspace on their true surfaces instead of making one body of triangles. The same read is used by {{ui:Import…}} in the Surfaces panel when its own reader cannot take an IGES file whole (the answer "holds no B-spline curve or surface") or refuses a STEP file. One Undo step takes the whole import back.
+{{ui:File}} › {{ui:Open}} of an IGES or STEP file shows the import box it always did, with one more button, **With exact surfaces**. It puts the file's faces into the Surfaces workspace on their true surfaces instead of making one body of triangles. The same read is used by {{ui:Import…}} in the Surfaces panel when its own reader cannot take an IGES file whole (the answer "holds no B-spline curve or surface") or refuses a STEP file. One Undo step takes the whole import back. With the {{ui:Exact Solids}} add-on on it is the main button of the box for a STEP file. In a STEP assembly every part comes in where the file places it, a part used twice twice.
 
 What comes in:
 

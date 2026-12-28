@@ -189,5 +189,36 @@ console.log('\n== MW.1021: codes in braces and worked-out properties');
   ok(pn.value === 'P-{width}', 'turned into text it keeps the line');
 }
 
+// MW.1760: the time worked: the clock, the file key, undo and restore
+{
+  const W = await import(DEV + 'work-time.js'), R = await import(DEV + 'restore-pc.js'), A2 = await import(DEV + 'assembly.js');
+  let at = 0, on = true, seen = true, cur = null;
+  const c = W.createWorkClock({ now: () => at, doc: () => cur, on: () => on, visible: () => seen });
+  const run = (s, input = true) => { for (let i = 0; i < s; i++) { if (input) c.activity(); at += 1000; c.tick(); } };
+  const part = P.newPart('Timed'); cur = part; c.tick();
+  run(30);
+  ok(c.visitMs(part) === 30000 && c.totalMs(part) === 30000 && part.workedSeconds === undefined, 'counted beside the part, not on it');
+  run(300, false);
+  ok(c.visitMs(part) === 30000 + W.IDLE_MS - 1000 || c.visitMs(part) === 30000 + W.IDLE_MS, 'stops two minutes after the last input');
+  const v = c.visitMs(part); seen = false; run(60); seen = true;
+  ok(c.visitMs(part) === v, 'nothing while the window is hidden');
+  on = false; run(60); ok(c.visitMs(part) === v && c.take(part) === null && c.stamped(part, null) === part, 'off: nothing counted, nothing written'); on = true;
+  const snap = c.take(part), text = P.toJSON(c.stamped(part, snap));
+  ok(JSON.parse(text).workedSeconds === snap.seconds && part.workedSeconds === undefined, 'the file carries it; the part takes it only after the save');
+  run(5); c.commit(part, snap);
+  ok(part.workedSeconds === snap.seconds && c.totalMs(part) === snap.seconds * 1000 + 5000, 'committed once; the time since stays to be saved');
+  ok(P.readPart(text).workedSeconds === snap.seconds && !('workedSeconds' in P.readPart(P.toJSON(P.newPart()))), 'read back; absent stays absent');
+  for (const bad of [-1, 1.5, '12', 1e20, null]) ok(P.readPart({ ...JSON.parse(text), workedSeconds: bad }).workedSeconds === undefined, 'a bad total is dropped: ' + bad);
+  const a = A2.newAssembly('a'); a.workedSeconds = 77;
+  ok(A2.readAssembly(A2.toJSON(a)).workedSeconds === 77, 'an assembly keeps it');
+  const doc = P.readPart(text); const h = new P.History(); h.push(doc, 'x'); doc.name = 'B'; doc.workedSeconds = 500; h.undo(doc);
+  ok(doc.name === 'Timed' && doc.workedSeconds === 500, 'undo does not lower it');
+  R.putBack(doc, text, false);
+  ok(doc.workedSeconds === 500, 'Revert does not lower it');
+  c.move(part, doc); ok(c.visitMs(doc) > 0 && c.visitMs(part) === 0, 'the clock follows a replaced object');
+  c.clear(doc); ok(c.totalMs(doc) === 0 && doc.workedSeconds === undefined, 'Clear total');
+  ok(W.hoursMinutes(3725000).h === 1 && W.hoursMinutes(3725000).m === 2, 'hours and minutes');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

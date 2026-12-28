@@ -492,7 +492,7 @@ export function followRefs(sk, frame, refGeom) {
   const lost = [];
   const tol = 1e-9 * Math.max(1, S.extent(sk));
   for (const e of sk.entities) {
-    if (!e.src) continue;
+    if (!e.src?.feature) continue;   // MW.1250: `src.sketch` is followed by sketch-others.js
     let g = null;
     try { g = refShape(frame, refGeom?.get(e.src.feature)); } catch { g = null; }
     if (!g || g.kind !== (e.type === 'point' ? 'point' : 'line') || (g.kind === 'point') !== (e.src.kind === 'point' || (e.src.kind === 'axis' && e.type === 'point'))) { e.broken = true; lost.push(e.id); continue; }
@@ -502,4 +502,4 @@ export function followRefs(sk, frame, refGeom) {
   return { moved, lost };
 }
 
-export const followsMore = (sk) => sk.entities.some((e) => e.cut || e.src);
+export const followsMore = (sk) => sk.entities.some((e) => e.cut || e.src?.feature);

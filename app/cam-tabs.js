@@ -107,3 +107,88 @@ export function cleanTabAt(a) {
   const out = a.filter((e) => Array.isArray(e) && e.length === 2 && Number.isInteger(e[0]) && e[0] >= 0 && e[0] < 256 && typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] >= 0 && e[1] <= 1).map((e) => [e[0], e[1]]);
   return out.length === a.length ? out : null;
 }
+
+// ---------------------------------------------------------------- 0.16 MW.1753: triangular tabs
+
+/**
+ * A triangular tab for a flat cutter of diameter d: the tool's centre climbs over half the tab width, stays at the top for one
+ * diameter and comes down over the other half, so what stays standing is a triangle `tw` wide at `base` and peaking at `peak`.
+ * `tri` = { centres (arc lengths), L (loop length), tw, flat (= d), base, peak }. The slope carries on below `base` (a cut that
+ * breaks out under the part), so the width at `base` stays the typed one.
+ */
+export function triHeight(tri, u) {
+  const { centres, L, tw, flat, base, peak } = tri;
+  const slope = (peak - base) / (tw / 2), W = tw + flat;
+  let best = -Infinity;
+  for (const c of centres) {
+    let d = Math.abs(u - c) % L;
+    d = Math.min(d, L - d);
+    best = Math.max(best, Math.min(peak, base + slope * (W / 2 - d)));
+  }
+  return best;
+}
+
+/**
+ * Cut `prims` (the loop, or its first part) with the depth running from z0 to z1 along it, never under the tabs' profile.
+ * → [{ prims, z0, z1, lifted }] in travel order; `lifted` marks the stretches that ride a tab.
+ */
+export function followTri(prims, z0, z1, tri) {
+  const len = O.loopLength(prims);
+  if (!(len > 1e-9)) return [];
+  const { centres, L, tw, flat, base, peak } = tri, slope = (peak - base) / (tw / 2), W = tw + flat;
+  const at = (u) => z0 + (z1 - z0) * (u / len);
+  const knots = [0, len];
+  const add = (u) => { const v = ((u % L) + L) % L; if (v > 1e-6 && v < len - 1e-6) knots.push(v); };
+  const sorted = centres.slice().sort((a, b) => a - b);
+  sorted.forEach((c, i) => {
+    for (const d of [-flat / 2, 0, flat / 2, L / 2]) add(c + d);
+    const next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + L;
+    add((c + next) / 2);
+    if (z0 === z1) { const d = W / 2 - (z0 - base) / slope; if (d > 0) { add(c - d); add(c + d); } }
+  });
+  knots.sort((a, b) => a - b);
+  const all = [];
+  for (let i = 0; i + 1 < knots.length; i++) {
+    const a = knots[i], b = knots[i + 1];
+    if (b - a < 1e-7) continue;
+    all.push(a);
+    const fa = triHeight(tri, a) - at(a), fb = triHeight(tri, b) - at(b);
+    if ((fa > 1e-9 && fb < -1e-9) || (fa < -1e-9 && fb > 1e-9)) { const u = a + (b - a) * (fa / (fa - fb)); if (u - a > 1e-6 && b - u > 1e-6) all.push(u); }
+  }
+  all.push(len);
+  const pieces = O.splitAtLengths(prims, all.slice(1, -1)).filter((p) => p.length);
+  let acc = 0;
+  return pieces.map((pc) => {
+    const a = acc, b = (acc += O.loopLength(pc));
+    const pa = triHeight(tri, a), pb = triHeight(tri, b);
+    return { prims: pc, z0: Math.max(at(a), pa), z1: Math.max(at(b), pb), lifted: (pa + pb) / 2 > at((a + b) / 2) + 1e-9 };
+  });
+}
+
+/** The unit tangent of a closed loop at arc length u. */
+export function tangentAtArc(loop, u) {
+  const L = O.loopLength(loop);
+  let want = ((u % L) + L) % L;
+  for (const p of loop) {
+    const l = O.lengthOf(p);
+    if (want <= l + 1e-12) return O.tangentAt(p, l > 0 ? Math.min(1, want / l) : 0);
+    want -= l;
+  }
+  return O.tangentAt(loop[loop.length - 1], 1);
+}
+
+/**
+ * The lowest a smaller cutter of radius R may go at q beside triangular tabs the main cutter left:
+ * tabs = [{ c (point), t (tangent of the main path there), tw, base, peak, reach }]; -Infinity away from every tab.
+ */
+export function triFloor(tabs, q, R) {
+  let z = -Infinity;
+  for (const k of tabs) {
+    const dx = q[0] - k.c[0], dy = q[1] - k.c[1];
+    if (Math.hypot(dx, dy) >= k.reach) continue;
+    const along = Math.max(0, Math.abs(dx * k.t[0] + dy * k.t[1]) - R);
+    const h = Math.min(k.peak, k.base + ((k.peak - k.base) / (k.tw / 2)) * (k.tw / 2 - along));
+    z = Math.max(z, h);
+  }
+  return z;
+}

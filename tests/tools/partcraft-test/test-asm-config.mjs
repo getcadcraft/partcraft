@@ -158,5 +158,54 @@ ok(words.includes('» M6') && words.includes('8.4') && drawn.strokes.some((s) =>
 TB.followColumns(read.items, { vars: [{ name: 'd' }] }, { vars: [{ name: 'dia' }] });
 ok(read.items[0].cfg.cols.join() === 'dia', 'a renamed parameter keeps its column');
 
+// ---- 0.16 MW.1504: values typed in a placed part's form
+{
+  const L = await import(DEV + 'asm-links.js');
+  const form = () => { const p = plate(); p.configs = undefined; delete p.configs; p.params.vars.push({ name: 'finish', expr: '0', kind: 'choice', text: 'matte', choices: ['matte', 'gloss'] });
+    p.paramForm = { rows: [{ kind: 'var', name: 'd' }, { kind: 'var', name: 't' }, { kind: 'var', name: 'finish' }] }; return p; };
+  const m = A.newAssembly('F');
+  const p1 = A.insertPart(m, form()), p2 = A.insertPart(m, null, { pid: p1.part }), p3 = A.insertPart(m, null, { pid: p1.part });
+  const basePid = p1.part, asJson = JSON.stringify(m.parts[basePid].part);
+  ok(CFG.setFormValue(m, p2.id, 'd', { expr: '6.6' }).length === 0 && Object.keys(m.parts).length === 1, 'the part\'s own value changes nothing');
+  CFG.setFormValue(m, p2.id, 'd', { expr: '12' });
+  ok(p2.part !== basePid && p1.part === basePid && holeD(m, p2) === 12 && holeD(m, p1) === 6.6, 'only the second placement changes');
+  ok(Object.keys(m.parts).length === 2 && BOM.bomRows(m, builds(m)).length === 2 && BOM.bomRows(m, builds(m)).some((r) => r.description.includes('d = 12')), 'two lines, the value in the description');
+  CFG.setFormValue(m, p3.id, 'd', { expr: '12' });
+  ok(p3.part === p2.part && Object.keys(m.parts).length === 2, 'identical sets share one part');
+  CFG.setFormValue(m, p3.id, 'finish', { text: 'gloss' });
+  ok(p3.part !== p2.part && m.parts[p3.part].part.params.vars.find((v) => v.name === 'finish').text === 'gloss', 'a choice is held');
+  const file = A.toJSON(m), back = A.readAssembly(file);
+  ok(JSON.parse(file).version === 2 && back.parts[p3.part].cfg.form.vars.finish.text === 'gloss' && back.parts[p3.part].cfg.saved.text.finish === 'matte' && back.parts[p2.part].cfg.form.vars.d.expr === '12', 'save and open keep the values (no new version)');
+  const bare = JSON.parse(file); for (const e of Object.values(bare.parts)) { delete e.cfg?.form; delete e.cfg?.saved.text; }
+  ok(holeD(A.readAssembly(bare), p2) === 12, 'with the form values ignored the file still opens at the held sizes');
+  CFG.setFormValue(m, p3.id, 'finish', { text: 'matte' });
+  ok(p3.part === p2.part, 'back to the other set joins it');
+  CFG.setFormValue(m, p3.id, null, null);
+  ok(p3.part === basePid && JSON.stringify(m.parts[basePid].part) === asJson, 'Reset goes back to the base part');
+  // edit part of the base reaches the placement; its own value stays
+  m.parts[basePid].part.features.find((f) => f.type === 'extrude').depth = 8;
+  CFG.followEdit(m, basePid);
+  ok(m.parts[p2.part].part.features.find((f) => f.type === 'extrude').depth === 8 && holeD(m, p2) === 12 && holeD(m, p1) === 6.6, 'an edit of the part reaches the placement, which keeps its value');
+  m.parts[p2.part].part.params.vars.find((v) => v.name === 'd').expr = '11';
+  CFG.followEdit(m, p2.part);
+  ok(m.parts[p2.part].cfg.form.vars.d.expr === '11' && m.parts[basePid].part.params.vars[0].expr === '6.6', 'a value typed over in Edit part is the placement\'s; the base keeps its own');
+  // copy as new part
+  const copy = CFG.copyAsNewPart(m, p2.id).inst;
+  ok(m.parts[copy.part].part.params.vars.find((v) => v.name === 'd').expr === '11' && !m.parts[copy.part].cfg, 'Copy as new part writes the values into the new part');
+  // linked part: update from the file
+  const lm = A.newAssembly('L'), f1 = form();
+  const i1 = L.insertLinkedPart(lm, f1, { file: '/x/plate.pcpart' }), i2 = L.insertLinkedPart(lm, f1, { file: '/x/plate.pcpart' });
+  CFG.setFormValue(lm, i2.id, 'd', { expr: '12' }); CFG.setFormValue(lm, i2.id, 'finish', { text: 'gloss' });
+  ok(!L.isEdited(lm, i2.part) && L.insertLinkedPart(lm, f1, { file: '/x/plate.pcpart' }).part === i1.part, 'a placement with values is not "edited here", and a new insert takes the file\'s part');
+  const f2 = form(); f2.features.find((f) => f.type === 'extrude').depth = 9; f2.params.vars.push({ name: 'w', expr: '1' }); f2.paramForm.rows.push({ kind: 'var', name: 'w' });
+  f2.params.vars = f2.params.vars.filter((v) => v.name !== 'finish'); f2.paramForm.rows = f2.paramForm.rows.filter((r) => r.name !== 'finish');
+  const all = builds(lm), next = K.regenerate(P.readPart(JSON.parse(P.toJSON(f2))), M, { checkpoints: false });
+  for (const pid of [i1.part, i2.part]) { const plan = L.planLinkUpdate(lm, pid, f2, { builds: all, nextBuild: next }); if (plan) L.applyLinkUpdate(lm, plan, f2); }
+  const e2 = lm.parts[i2.part];
+  ok(i1.part !== i2.part && holeD(lm, i2) === 12 && holeD(lm, i1) === 6.6 && e2.part.features.find((f) => f.type === 'extrude').depth === 9, 'Update takes the file and keeps the placement\'s value');
+  ok(e2.cfg.form.lost.join() === 'finish' && e2.part.paramForm.rows.some((r) => r.name === 'w') && !L.isEdited(lm, i2.part), 'a gone variable is listed, the new field is there');
+  ok(L.planLinkUpdate(lm, i2.part, f2, { builds: builds(lm) }) === null, 'and it is up to date');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

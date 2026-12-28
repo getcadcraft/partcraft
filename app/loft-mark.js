@@ -45,11 +45,12 @@ export function twistMark(secs, dir) {
   const first = lead ? V.sub(W(lead, lead.segs[0].a), lead.centre) : secs[0].frame.x;
   // the same start corner the loft uses: the piece (or the angle of a circle) nearest the first section that has corners
   const matched = (s) => {
+    if (s.pts) return s;
     if (isCircle(s)) {
       const sg = s.segs[0], n = V.mul(s.frame.n, V.dot(s.frame.n, dir) > 0 ? 1 : -1), x = V.norm(V.sub(first, V.mul(n, V.dot(first, n)))), y = V.cross(n, x), c = W(s, sg.c);
       return { ...s, round: (m) => Array.from({ length: m }, (_, k) => V.add(c, V.add(V.mul(x, sg.r * Math.cos((2 * Math.PI * k) / m)), V.mul(y, sg.r * Math.sin((2 * Math.PI * k) / m))))) };
     }
-    if (!lead || s === lead) return s;
+    if (s.pts || !lead || s === lead) return s;   // MW.1770: loops already matched by the loft's matching points
     let k = 0, bd = Infinity;
     const from = W(lead, lead.segs[0].a);
     s.segs.forEach((sg, j) => { const d = V.len(V.sub(W(s, sg.a), from)); if (d < bd) { bd = d; k = j; } });
@@ -59,7 +60,7 @@ export function twistMark(secs, dir) {
   for (let i = 0; i + 1 < list.length; i++) {
     const a = list[i], b = list[i + 1], equal = !a.round && !b.round && a.segs.length === b.segs.length;
     const N = equal ? 16 * a.segs.length : 96;
-    const pts = (s) => (s.round ? s.round(N) : (equal ? sampleSection(s.segs, 16) : sampleByLength(s.segs, N)).map((p) => W(s, p)));
+    const pts = (s) => (s.pts ? s.pts : s.round ? s.round(N) : (equal ? sampleSection(s.segs, 16) : sampleByLength(s.segs, N)).map((p) => W(s, p)));
     // between parallel planes the outline in between lies in a parallel plane: look along their normal, however far the loft leans
     const look = Math.abs(V.dot(a.frame.n, b.frame.n)) > 1 - 1e-9 ? a.frame.n : dir;
     const A = pts(a), B = pts(b), hit = twistCrossing(A, B, look);

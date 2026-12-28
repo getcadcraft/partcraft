@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startHarness, cliArgs } from './browser-harness.mjs';
 
+process.on('uncaughtException', (e) => { console.log('  FAIL ' + (e?.stack || e)); process.exit(1); });   // the runner keeps stdout only
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const { state, out } = cliArgs();
@@ -36,6 +37,8 @@ const toPage = (w) => pc((w) => { const v = window.partcraft.view, r = v.canvas.
 const newPart = () => pc(() => window.partcraft.openText(JSON.stringify({ format: 'partcraft', version: 2, name: 'Part1', units: 'mm', resolution: 64, seq: 1, rollback: null, features: [] }), 'Part1.partcraft.json'));
 const setField = async (key, v) => { const i = page.locator(`input[data-param-key="${key}"]`).first(); await i.fill(String(v)); await i.press('Enter'); await settle(); };
 const CYL = (d, hh) => Math.PI * (d / 2) ** 2 * hh;
+let ovalText = '';
+const PER = (a, b) => Array.from({ length: 2000 }, (_, i) => Math.hypot(a * Math.sin(Math.PI * i / 1000), b * Math.cos(Math.PI * i / 1000))).reduce((x, y) => x + y, 0) * Math.PI / 1000;
 
 try {
   console.log('\n== MW.17 ready shapes');
@@ -250,13 +253,93 @@ try {
     ok(JSON.parse(txt).version === 145, 'saved with a flare: file version 145');
     await pc((t) => window.partcraft.openText(t, 'Again.partcraft.json'), txt); await settle();
     const s2 = await state1(); ok(!s2.bad.length && near(s2.vol, wantF, wantF * 0.002), 'open again: the same solid ' + s2.vol.toFixed(1));
+    await h.open(); await settle();   // MW.1209 keeps each opened file in a tab, at most 12: a fresh page before more opens
     await openParts([plate, post]);
     const t2 = await pc(async () => { const P = await import('/assets/apps/partcraft/dev/part.js'); return P.toJSON(window.partcraft.part); });
     ok(!/footFlare|topFlare/.test(t2), 'a part with no flare has no flare field in its file');
   }
 
+  // 8b. MW.1184: ellipse and slot bars, hollow or solid, with flares
+  console.log('\n== MW.1184 ellipse and slot bars');
+  {
+    const pi = Math.PI;
+    const select = async (value, v) => { await page.locator('[data-props] select', { has: page.locator(`option[value="${value}"]`) }).first().selectOption(v); await settle(); };
+    const plate = { id: 'f1', type: 'shape', name: 'Box1', kind: 'box', plane: { kind: 'base', name: 'top' }, at: [0, 0], angle: 0, op: 'add', reverse: false, centred: true, length: 80, width: 60, height: 5 };
+    await h.open(); await settle();
+    await pc((t) => window.partcraft.openText(t, 'Ovals.partcraft.json'), JSON.stringify({ format: 'partcraft', version: 8, name: 'Ovals', units: 'mm', resolution: 64, seq: 2, rollback: null, features: [plate] })); await settle();
+    await pc(() => window.partcraft.view.view('iso')); await page.waitForTimeout(300);
+    await shape('tube');
+    const [cx, cy] = await toPage([0, 5, 0]);
+    await page.mouse.move(cx + 3, cy + 2); await page.waitForTimeout(250); await page.mouse.click(cx + 3, cy + 2); await settle();
+    const id = await idAt(1);
+    await page.click(`.pc-tree [data-id="${id}"]`); await page.waitForTimeout(250);
+    const opts = await page.locator('[data-props] select', { has: page.locator('option[value="slot"]') }).first().locator('option').allTextContents();
+    ok(opts.join() === 'Round,Square,Hexagon,Octagon,Polygon,Ellipse,Slot', 'Outside offers Ellipse and Slot at the end: ' + opts.join(', '));
+    await select('ellipse', 'ellipse');
+    let f = await feat(id), s = await state1();
+    ok(f.outer === 'ellipse' && f.length === 20 && f.width === 12 && !('across' in f) && !s.bad.length && s.closed, `Outside Ellipse: ${f.length} x ${f.width}, wall ${f.wall}`);
+    await setField(id + '.length', 30); await setField(id + '.width', 18);
+    s = await state1(); f = await feat(id);
+    ok(s.closed && !s.bad.length && ['side', 'inner', 'end'].every((n) => s.names.includes(id + '.' + n)) && /Wall thickness/.test(await page.textContent('[data-props]')), `hollow ellipse bar: faces ${s.names.filter((n) => n.startsWith(id)).join(' ')}; volume ${s.vol.toFixed(1)}`);
+    await shot('mw1184-1-hollow-ellipse');
+    await setField(id + '.wall', 6); f = await feat(id);
+    ok(f.wall === 2 && /must be under 5\.4 mm/.test(await page.textContent('body')), 'wall 6 refused in words naming 5.4 mm, wall kept at ' + f.wall);
+    await setField(id + '.width', 31); f = await feat(id);
+    ok(f.width === 18 && /length must be at least the width/i.test(await page.textContent('body')), 'width over the length refused in words');
+    await setField(id + '.sweep', 90); f = await feat(id);
+    ok((f.sweep === undefined || f.sweep === 360) && /cannot be cut to an angle/.test(await page.textContent('body')), 'an angle cut refused in words');
+    await select('none', 'none');
+    s = await state1(); const we = 24000 + pi * 15 * 9 * 30;
+    ok(!s.bad.length && s.closed && near(s.vol, we, pi * 15 * 9 * 30 * 0.002), `solid ellipse bar on the plate: ${s.vol.toFixed(1)} vs ${we.toFixed(1)}`);
+    await setField(id + '.footFlare', 4);
+    s = await state1(); f = await feat(id);
+    ok(f.footFlare === 4 && !s.bad.length && s.closed && s.n === 2 && near(s.vol, we + 4 * (PER(15, 9) * 4 * (1 - pi / 4) + pi * 16 * (5 / 3 - pi / 2)), we * 0.002) && s.names.filter((n) => n === id + '.foot').length === 1, `ellipse foot flare 4 Rounded: ${s.vol.toFixed(1)}, one face ${id}.foot, 2 history features`);
+    await setField(id + '.topFlare', 2);
+    await page.locator('[data-props] select', { has: page.locator('option[value="chamfer"]') }).nth(1).selectOption('chamfer'); await settle();
+    await setField(id + '.topFlareHeight', 3);
+    s = await state1();
+    ok(!s.bad.length && s.closed && s.names.filter((n) => n === id + '.top').length === 1, `top flare 2 Chamfer height 3: ${s.vol.toFixed(1)}, one face ${id}.top`);
+    const flaredVol = s.vol;
+    await setField(id + '.length', 40); await pc((i) => window.partcraft.host.commit('Move', () => { window.partcraft.part.features.find((x) => x.id === i).at = [8, 3]; }), id); await settle();
+    s = await state1();
+    ok(!s.bad.length && s.closed && s.n === 2 && s.vol > flaredVol + 3000 && s.names.includes(id + '.foot'), `length 40 and moved: the flares follow (${s.vol.toFixed(1)}), no new step`);
+    await shot('mw1184-2-ellipse-flares');
+    await page.click(`.pc-tree [data-id="${id}"]`); await page.waitForTimeout(250);
+    await select('slot', 'slot');
+    s = await state1(); f = await feat(id);
+    ok(f.outer === 'slot' && f.length === 40 && f.width === 18 && !s.bad.length && s.closed && s.names.includes(id + '.foot') && s.names.includes(id + '.top') && ['side:s0', 'side:c0', 'side:s1', 'side:c1'].every((n) => s.names.includes(id + '.' + n)), `slot bar with the same flares: ${s.vol.toFixed(1)}; faces ${s.names.filter((n) => n.startsWith(id)).join(' ')}`);
+    await shot('mw1184-3-slot-flares');
+    await setField(id + '.footFlare', 0); await setField(id + '.topFlare', 0);
+    s = await state1(); const ws = 24000 + (pi * 81 + 18 * 22) * 30;
+    ok(!s.bad.length && near(s.vol, ws, ws * 0.001), `solid slot 40 x 18: ${s.vol.toFixed(1)} vs closed form ${ws.toFixed(1)}`);
+    await select('same', 'same');
+    s = await state1(); const wh = 24000 + ((pi * 81 + 18 * 22) - (pi * 49 + 14 * 22)) * 30;
+    ok(!s.bad.length && s.closed && near(s.vol, wh, wh * 0.001) && /flares are for solid bars/i.test(await page.textContent('[data-props]')) && !/Foot flare/.test(await page.textContent('[data-props]')), `hollow slot: ${s.vol.toFixed(1)} vs ${wh.toFixed(1)}; the panel says flares are for solid bars`);
+    await setField(id + '.length', 16); ok((await feat(id)).length === 40, 'slot length under the width is refused');
+    // a flared slot pocket (Cut)
+    await select('none', 'none'); await setField(id + '.height', 3); await setField(id + '.footFlare', 1);
+    await pc((i) => window.partcraft.host.commit('Cut', () => { const g = window.partcraft.part.features.find((x) => x.id === i); g.op = 'cut'; g.plane = { kind: 'face', feature: 'f1', face: 'end' }; g.at = [0, 0]; }), id); await settle();
+    s = await state1();
+    ok(!s.bad.length && s.closed && s.vol < 24000 - (pi * 81 + 18 * 22) * 3 && s.names.includes(id + '.foot'), `flared slot pocket as Cut: ${s.vol.toFixed(1)}`);
+    await shot('mw1184-4-pocket');
+    const txt = await pc(async () => { const P = await import('/assets/apps/partcraft/dev/part.js'); return { t: P.toJSON(window.partcraft.part), v: P.VERSION }; });
+    ok(JSON.parse(txt.t).version === 185, 'saved with a slot: file version ' + JSON.parse(txt.t).version);
+    const v0 = s.vol; await newPart(); await settle();
+    await pc((t) => window.partcraft.openText(t, 'Again.partcraft.json'), txt.t); await settle();
+    s = await state1(); ok(!s.bad.length && near(s.vol, v0, 1e-3), 'open again: the same solid ' + s.vol.toFixed(1));
+    // the waiting outline of an ellipse
+    await pc(() => window.partcraft.view.view('iso')); await page.waitForTimeout(300);
+    await pc(() => window.partcraft.placing.start({ kind: 'tube', outer: 'ellipse', length: 30, width: 18, inner: 'none' }));
+    const [mx, my] = await toPage([0, 5, 12]); await page.mouse.move(mx, my); await page.waitForTimeout(400);
+    ok(await pc(() => window.partcraft.placing.active && window.partcraft.view.overlays.has('shape-place')), 'a waiting ellipse bar draws its outline');
+    await shot('mw1184-5-waiting');
+    await page.keyboard.press('Escape');
+    // Exact Solids is checked below with this part
+    ovalText = txt.t;
+  }
+
   // 9. Exact Solids on: falls back, said so
-  console.log('\n== Exact Solids on: the mesh kernel builds the shapes, never called exact');
+  console.log('\n== Exact Solids on: whole shapes are exact, an outline it cannot build falls back and says so');
   await pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), 'exact-solids': true }; localStorage.setItem(k, JSON.stringify(p)); });
   await h.open();
   await page.waitForFunction(() => window.ccExactSolids && window.ccExactSolids.on, null, { timeout: 20000 }).catch(() => {});   // the add-on loads after the page
@@ -266,13 +349,22 @@ try {
     { id: 'f2', type: 'shape', name: 'Cylinder1', kind: 'cylinder', plane: { kind: 'face', feature: 'f1', face: 'end' }, at: [0, 0], angle: 0, op: 'add', reverse: false, diameter: 20, height: 30 }] };
   await pc((t) => window.partcraft.openText(t, 'Shapes.partcraft.json'), JSON.stringify(jb));
   let kr = null;
+  for (let i = 0; i < 180; i++) {   // the first exact build loads its kernels: slow without a GPU
+    await page.waitForTimeout(500);
+    kr = await pc(() => { const r = window.partcraft.regen; return { krn: r.krn ? { engine: r.krn.engine, method: r.krn.method, fallback: r.krn.fallback || null } : null }; });
+    if (kr.krn && (kr.krn.fallback || kr.krn.method === 'exact')) break;
+  }
+  ok(kr.krn && !kr.krn.fallback && kr.krn.method === 'exact', `a Box and a Cylinder build exactly (MW.1189 and later): engine ${kr.krn?.engine}, method ${kr.krn?.method}`);
+  await settle();
+  await pc((t) => window.partcraft.openText(t, 'Ovals.partcraft.json'), ovalText); await settle();
+  let ko = null;
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(500);
-    kr = await pc(() => { const r = window.partcraft.regen; return { krn: r.krn ? { engine: r.krn.engine, method: r.krn.method, fallback: r.krn.fallback || null } : null, vol: r.stats?.volume, st: [...r.results.values()].map((x) => x.status).join() }; });
-    if (kr.krn && kr.krn.fallback) break;
+    ko = await pc(() => { const r = window.partcraft.regen; return { fb: r.krn?.fallback?.why || null, engine: r.krn?.engine, st: [...r.results.values()].map((x) => x.status).join(), names: r.faces.map((f) => f.name).join(' ') }; });
+    if (ko.fb && /side:s0/.test(ko.names)) break;
   }
-  ok(kr.krn && kr.krn.fallback && kr.krn.engine === 'mesh' && kr.krn.method !== 'exact', `the rebuild is the mesh kernel's (engine ${kr.krn?.engine}, method ${kr.krn?.method}, why ${kr.krn?.fallback?.why})`);
-  ok(kr.st === 'ok,ok' && near(kr.vol, 24000 + CYL(20, 30), 80), `the shapes build all the same: volume ${kr.vol?.toFixed?.(2)}`);
+  ok(ko.engine === 'mesh' && ko.st === 'ok,ok' && /side:c0/.test(ko.names), `Exact Solids on: the slot builds on the mesh kernel (why ${ko.fb}), not as a round bar`);
+  await shot('mw1184-6-exact-on');
 
   const errs = h.problems.filter((x) => !/429/.test(x));
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ' (429 lines from the Library excused)'));

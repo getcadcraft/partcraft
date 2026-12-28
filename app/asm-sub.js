@@ -51,7 +51,7 @@ function fnv(s) {
 function partKey(p) {
   let part = p.part;
   try { part = JSON.parse(partJSON(readPart(p.part))); } catch { /* compared as it is */ }
-  return stable({ name: p.name, part, number: p.number, description: p.description, supplier: p.supplier, material: p.material, ...(p.cfg ? { cfg: p.cfg } : {}) });   // 0.14 MW.245: two configurations are two parts
+  return stable({ name: p.name, part, number: p.number, description: p.description, supplier: p.supplier, orderNo: p.orderNo, material: p.material, ...(p.cfg ? { cfg: p.cfg } : {}) });   // 0.14 MW.245: two configurations are two parts
 }
 
 /** The hash of what a file contributes as a sub-assembly: its parts, placed copies, joints, couplings and its own sub-assemblies. */
@@ -119,7 +119,7 @@ function merge(asm, src, g, at, keep = null) {
   const couplings = (src.couplings || []).map((c) => ({ ...JSON.parse(JSON.stringify(c)), id: 'c' + asm.seq++, name: memberName(g.name, c.name, 60), driver: { joint: jm.get(c.driver.joint), key: c.driver.key }, driven: { joint: jm.get(c.driven.joint), key: c.driven.key }, sub: groupOf(c) }));
   const composed = (m, to) => Object.fromEntries(Object.entries(m || {}).filter(([, v]) => to.has(v)).map(([k, v]) => [k, to.get(v)]));
   const inner = (src.subs || []).map((s) => ({ id: gm.get(s.id), name: memberName(g.name, s.name, 80), parent: s.parent ? gm.get(s.parent) : g.id, root: im.get(s.root),
-    ties: Object.fromEntries(Object.entries(s.ties).map(([id, rel]) => [im.get(id), [...rel]])), source: { ...s.source }, map: { insts: composed(s.map?.insts, im), joints: composed(s.map?.joints, jm), subs: composed(s.map?.subs, gm) } }));
+    ties: Object.fromEntries(Object.entries(s.ties).map(([id, rel]) => [im.get(id), [...rel]])), source: { ...s.source }, ...(s.talk ? { talk: copyTalk(s.talk) } : {}), ...(s.gen ? { gen: copyTalk(s.gen) } : {}), map: { insts: composed(s.map?.insts, im), joints: composed(s.map?.joints, jm), subs: composed(s.map?.subs, gm) } }));
 
   // the rigid ties: a part (or an island of joined parts) the source's joints and inner ties do not connect to its first part
   const ground = src.instances[0];
@@ -141,11 +141,19 @@ function merge(asm, src, g, at, keep = null) {
   return { insts, joints, couplings, inner };
 }
 
+// 0.16 MW.1502: a sub-assembly carries the conversation its file keeps; it is read only here
+const copyTalk = (v) => JSON.parse(JSON.stringify(v));
+/** The file's conversation put on the group (or taken off when the file has none). */
+function carryTalk(g, src) { if (src.talk) g.talk = copyTalk(src.talk); else delete g.talk; }
+/** Is the group's conversation the one this file holds? (A file whose conversation alone changed is still to be read again.) */
+export const sameTalk = (asm, gid, src) => JSON.stringify(subById(asm, gid)?.talk || null) === JSON.stringify(src.talk || null);
+
 /** An assembly put into this one as one sub-assembly. `at` = where its frame goes (a column-major matrix). → the new group */
 export function insertSub(asm, src, { at = IDENT, linked = false, file = '' } = {}) {
   checkRoom(asm, src);
   const g = { id: 'g' + asm.seq++, name: nextName(asm, src.name || 'Sub-assembly'), parent: null, root: null, ties: {}, source: { name: src.name || '', hash: sourceHash(src) }, map: {} };   // i18n-ignore: a default name saved in the file (data)
   if (linked) { g.source.linked = true; g.source.file = String(file).slice(0, 200); }
+  carryTalk(g, src);
   const m = merge(asm, src, g, at);
   (asm.subs ||= []).push(g, ...m.inner);
   asm.instances.push(...m.insts);
@@ -165,6 +173,7 @@ export function extractSub(asm, gid) {
   const root = members.find((i) => i.id === g.root) || members[0];
   const out = A.newAssembly(baseName(plainParent(asm, g)));
   out.seq = asm.seq;
+  if (g.talk) out.talk = copyTalk(g.talk);   // MW.1502: its conversation goes into its own file
   const down = (x) => { const c = JSON.parse(JSON.stringify(x)); c.name = plainName(g.name, c.name); if (c.sub === gid) delete c.sub; return c; };
   // the parts the group's own ties hold come first: an island of joined parts is then held by the same part when it is put in again
   const order = [root, ...members.filter((i) => i !== root && g.ties[i.id]), ...members.filter((i) => i !== root && !g.ties[i.id])];
@@ -187,6 +196,7 @@ export function copySub(asm, gid, at = IDENT) {
   const src = extractSub(asm, gid);
   const copy = insertSub(asm, src, { at, linked: !!g.source.linked, file: g.source.file || '' });
   copy.source = { ...g.source };
+  if (g.gen) copy.gen = copyTalk(g.gen);   // MW.1669: the copy can be built again too
   // the maps go from the ORIGINAL file's ids, so a linked copy updates like the first
   for (const kind of ['insts', 'joints', 'subs']) copy.map[kind] = Object.fromEntries(Object.entries(g.map?.[kind] || {}).filter(([, here]) => copy.map[kind][here]).map(([from, here]) => [from, copy.map[kind][here]]));
   return copy;
@@ -253,6 +263,7 @@ export function updateSub(asm, gid, src) {
   dropFromGroups(asm);   // MW.366: a part the file no longer has leaves its group
   dropUnusedParts(asm);
   const changed = hash !== g.source.hash;
+  carryTalk(g, src);   // MW.1502
   g.source.hash = hash;
   g.source.name = src.name || g.source.name;
   g.source.parts = partsHash(asm, subMembers(asm, gid));
@@ -377,9 +388,9 @@ export function bomTree(asm, builds, mode = 'indented') {
     const total = l.qty * times, each = massOfLine(l);
     if (l.kind === 'part') {
       const r = flat.get(l.pid);
-      out.push({ item, level, kind: 'part', pid: l.pid, qty: l.qty, total, number: r.number, name: r.name, description: r.description, supplier: r.supplier, material: r.material, density: r.density, volume: r.volume, massEach: each, massTotal: each === null ? null : each * total, exact: r.exact });
+      out.push({ item, level, kind: 'part', pid: l.pid, qty: l.qty, total, number: r.number, name: r.name, description: r.description, supplier: r.supplier, orderNo: r.orderNo, material: r.material, density: r.density, volume: r.volume, massEach: each, massTotal: each === null ? null : each * total, exact: r.exact, ...(r.tubes ? { pipe: { size: r.size, lengthMm: r.length, bends: r.bends, pipes: r.pipes } } : {}) });
     } else {
-      out.push({ item, level, kind: 'sub', one: l.node.one, subs: [...l.groups], qty: l.qty, total, number: '', name: l.node.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: each, massTotal: each === null ? null : each * total, exact: false });
+      out.push({ item, level, kind: 'sub', one: l.node.one, subs: [...l.groups], qty: l.qty, total, number: '', name: l.node.name, description: '', supplier: '', orderNo: '', material: '', density: null, volume: null, massEach: each, massTotal: each === null ? null : each * total, exact: false });
       if (mode === 'indented' && !l.node.one) put(l.node, item + '.', level + 1, total);
     }
   });
@@ -388,10 +399,10 @@ export function bomTree(asm, builds, mode = 'indented') {
 }
 const n3 = (v) => (v === null ? '' : String(Number(v.toFixed(3))));
 // i18n-ignore: CSV column headers (file content, like bom.js BOM_HEADER)
-export const BOM_TREE_HEADER = ['Item', 'Level', 'Type', 'Quantity', 'Total quantity', 'Part number', 'Name', 'Description', 'Supplier', 'Material', 'Mass each (g)', 'Mass of the total (g)'];
+export const BOM_TREE_HEADER = ['Item', 'Level', 'Type', 'Quantity', 'Total quantity', 'Part number', 'Name', 'Description', 'Supplier', 'Material', 'Mass each (g)', 'Mass of the total (g)', 'Order number'];
 export function bomTreeCsv(rows) {
   const num = (v) => csvCell(v, { text: false });
   const lines = [BOM_TREE_HEADER.map((h) => csvCell(h)).join(',')];
-  for (const r of rows) lines.push([csvCell(r.item), num(r.level), csvCell(r.kind === 'sub' ? 'Sub-assembly' : 'Part'), num(r.qty), num(r.total), csvCell(r.number), csvCell(r.name), csvCell(r.description), csvCell(r.supplier), csvCell(r.material), num(n3(r.massEach)), num(n3(r.massTotal))].join(','));   // i18n-ignore: file content
+  for (const r of rows) lines.push([csvCell(r.item), num(r.level), csvCell(r.kind === 'sub' ? 'Sub-assembly' : 'Part'), num(r.qty), num(r.total), csvCell(r.number), csvCell(r.name), csvCell(r.description), csvCell(r.supplier), csvCell(r.material), num(n3(r.massEach)), num(n3(r.massTotal)), csvCell(r.orderNo || '')].join(','));   // i18n-ignore: file content
   return '﻿' + lines.join('\r\n') + '\r\n';
 }

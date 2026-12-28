@@ -3,14 +3,39 @@ title: Troubleshooting
 summary: Problems you may meet in PartCraft, from the app not starting to features failing, sketches that will not solve, files that will not open and joints that misbehave, with the message you see and the fix.
 section: trouble
 order: 10
-keywords: problem, error, help, not working, fails, failing, crash, blank, webgl, webassembly, kernel, not built, over defined, open profile, cannot open, nothing happens, wrong direction, slow
+keywords: problem, error, help, not working, fails, failing, crash, blank, webgl, webassembly, kernel, not built, over defined, open profile, cannot open, nothing happens, wrong direction, slow, safe graphics, flicker, drawn with, processor, no graphics card
 ---
 
 When something does not work, read the **status bar** at the bottom first: PartCraft says there why it refused or what it expects next. A failing feature also shows its message at the top of its right panel and when you hover its row in the history.
 
+## When the 3D view does not start
+
+(In the lab build, 0.17.) A graphics driver can draw the 3D view black, flickering or not at all. PartCraft then steps down, one step at a time. None of the steps changes your file.
+
+| Drawn with | What it leaves out |
+| --- | --- |
+| {{ui:Graphics card (full)}} | nothing |
+| {{ui:Safe graphics (plainest settings)}} | smoothed edges, shadows, sharp high-density drawing; the browser chooses the graphics card |
+| {{ui:Processor (no graphics card)}} | all of the above, and textures, the surroundings and visual effects |
+
+**By itself:**
+
+- If the 3D view did not finish starting last time (the tab froze or crashed), the next start is one step down. Closing or reloading the page in the ordinary way does not count.
+- If the browser refuses one way of drawing, the next one is tried at once, without a reload.
+- If the drawing is lost twice in one visit, the next start is one step down.
+- The step that drew the view is kept on this computer and used next time.
+
+While a step below the top is in use, a note on the 3D view names it, says why, and has {{ui:Try full graphics again}}. The activity log has the same line.
+
+**Choose it yourself:** {{ui:Settings}} › {{ui:3D graphics}} › {{ui:Drawn with}}. {{ui:For this computer}} uses the step kept here. A choice takes effect when the page is loaded again. For one visit, add `?graphics=webgl2`, `?graphics=safe` or `?graphics=cpu` to the address; `?graphics=auto` forgets what is kept. `?safe-graphics` still works and means safe graphics.
+
+**Drawn by the processor** needs no graphics card. It draws faces in their material's colour with one light from where you look, edges and lines, section cuts and see-through faces; picking, snapping and selecting work as usual, and pictures of the view can be saved. While you turn the view it is drawn coarser, and sharp again when you stop. It was tested with about 200,000 triangles; a much larger model turns more slowly. The render window, the live view, several views in one picture, the red and cyan view and the headset view need the graphics card and say so.
+
 ## The app does not start
 
 ### "This browser cannot show 3D (WebGL is off or missing), so PartCraft cannot run here."
+
+In the lab build PartCraft draws with the processor instead ([above](topic:troubleshooting#when-the-3d-view-does-not-start)); this message is for earlier versions.
 
 **Cause:** the browser has 3D graphics (WebGL) turned off, blocked, or not supported by the graphics driver.
 

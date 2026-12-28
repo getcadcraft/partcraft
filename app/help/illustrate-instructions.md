@@ -12,6 +12,8 @@ For each step choose the {{ui:View}}, a {{ui:Title}}, the {{ui:Picture}} (as the
 
 {{ui:A cover page}} and {{ui:A parts-list page at the end}} are on by default. {{ui:Save as PDF}} writes the pages; {{ui:Save as HTML}} writes one page that reads on a screen and prints one step a page.
 
+A step made with {{ui:Make instructions}} in the assembly's Assemble view lists what that step adds (the pieces and fasteners, with counts), not everything its picture shows. Its picture has earlier pieces in gray and the new ones in color, pulled out part of the way. Other steps are as described above. See [Assemble](topic:assembly-bom-explode#assemble-the-build-order-step-by-step). Such a step also starts its notes with how the pieces go together (screws, snap, thread, press fit, slide, hinge pin), lists the wrench for standard hex screws and warns where the model gives a reason. What is read and what is only your choice: [How each step goes together](topic:assembly-bom-explode#how-each-step-goes-together).
+
 ## Templates
 
 The {{ui:Template}} sets the paper, landscape or portrait, a logo (PNG or JPEG), the heading color and a footer line. {{ui:Save template}} writes it as a `.partcraft-template.json` file to use in other manuals with {{ui:Use a template…}}.

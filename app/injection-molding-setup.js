@@ -7,11 +7,12 @@
  *   setup = { v:1, step, material:{id, over:{}}, gates:[{id, ref:{name,at:[x,y,z] mm}, kind, diameter mm, openTime s, closeTime s|null}],
  *             runner:{cavities, layout, d mm, shape}, cooling:{mode:'auto'|'custom', diameter, pitch, offset, coolantT, flow, channels:[{id,d,path}]},
  *             process:{kind, meltT, moldT, fillTime, packProfile:[{t,p}], coolTime|null, ejectT, ambient, extra:{}}, mold:{auto, margin, size[3], material, hasInsert},
+ *             bio:{on, moisture0 %, dryer:{on,T|null,hours|null (null: the grade's own drying)}, hopperMin, ambientRH %, barrel:{capacity g, hotRunner cm3}, regrind %, oxo, service:{T,RH,wet,wall mm|null}, MnOver|null},
  *             sequence:[...], solver:{...every setting}, mesh:{h|null}, cost:{...}, compare:{materials:[]}, window:{...}, doe:{...}, plot:{...} }
  */
 export const FILE_KEY = 'injection-molding';
 export const PROCESS_KINDS = ['conventional', 'multibarrel', 'overmold', 'coinjection', 'gasassist', 'foam', 'injcomp', 'compression'];   // ids of lib/mold/processes.js
-export const SEQUENCES = ['fill', 'pack', 'cool', 'warp', 'sink', 'cycle', 'cost', 'crystal', 'fiber', 'birefringence', 'stress', 'cure'];
+export const SEQUENCES = ['fill', 'pack', 'cool', 'warp', 'sink', 'cycle', 'cost', 'crystal', 'fiber', 'birefringence', 'stress', 'cure', 'degrade'];
 export const BASE_SEQUENCE = ['fill', 'pack', 'cool', 'warp', 'sink', 'cycle', 'cost'];
 export const MOLD_MATERIALS = {   // the ids thermal.js reads for job.mold.material (typical handbook values live there)
   'steel-p20': 1, 'steel-h13': 1, 'stainless-420': 1, 'aluminum-7075': 1, 'aluminum-qc7': 1, 'beryllium-copper': 1, 'copper-alloy': 1, 'laminate-steel-copper': 1,
@@ -67,6 +68,13 @@ export const solverDefaults = () => { const o = {}; for (const [k, , , d] of SOL
 export const newCost = () => ({ currency: 'USD', quantity: 100000, materialPrice: 3, scrapRate: 2, regrindReuse: 50, machineRate: 60, overhead: 15, moldCost: 40000, lifeShots: 500000,
   laborRate: 30, setupHours: 4, trimSeconds: 3, inspectSeconds: 2, packSeconds: 2, secondaryPerPart: 0, hotRunner: false });
 
+/** Degradable plastics (degrade.js), panel units: %, degC, hours, minutes, g, cm3, mm, kg/mol. The defaults reach every grade's moisture limit: the dryer runs
+ *  at the grade's own temperature and time (null; study.js buildJob fills them in, DRYER_FALLBACK for a grade without data) and the material goes from the dryer
+ *  into the machine (hopperMin 0 = no wait in room air; 15 minutes at 50 % RH takes dried PLA back over its limit). */
+export const DRYER_FALLBACK = { T: 80, hours: 4 };
+export const newBio = () => ({ on: false, moisture0: 0.3, dryer: { on: true, T: null, hours: null }, hopperMin: 0, ambientRH: 50, barrel: { capacity: 100, hotRunner: 0 }, regrind: 0, oxo: false,
+  service: { T: 23, RH: 50, wet: false, wall: null }, MnOver: null });
+
 export function getPath(o, p) { let v = o; for (const k of String(p).split('.')) { if (v === null || v === undefined) return undefined; v = v[k]; } return v; }
 export function setPath(o, p, val) { const ks = String(p).split('.'); let v = o; for (let i = 0; i < ks.length - 1; i++) { if (typeof v[ks[i]] !== 'object' || v[ks[i]] === null) v[ks[i]] = {}; v = v[ks[i]]; } v[ks[ks.length - 1]] = val; return o; }
 
@@ -76,7 +84,7 @@ export const newSetup = () => ({
   cooling: { mode: 'auto', diameter: 8, pitch: 25, offset: 15, coolantT: 25, flow: 8, channels: [] },
   process: { kind: 'conventional', meltT: 230, moldT: 50, fillTime: 1.5, packProfile: [{ t: 0, p: 60 }, { t: 6, p: 40 }], coolTime: null, ejectT: 90, ambient: 23, extra: {} },
   mold: { auto: true, margin: 40, size: [0, 0, 0], material: 'steel-p20', hasInsert: false },
-  sequence: BASE_SEQUENCE.slice(), seqParams: {}, solver: solverDefaults(), cost: newCost(),
+  sequence: BASE_SEQUENCE.slice(), seqParams: {}, solver: solverDefaults(), cost: newCost(), bio: newBio(),
   compare: { materials: [] }, window: { meltT: [210, 250, 5], fillTime: [0.8, 3, 5] },
   doe: { kind: 'full', levels: 3, factors: [{ path: 'process.meltT', lo: 210, hi: 250 }, { path: 'process.moldT', lo: 40, hi: 70 }], goals: [{ metric: 'cycle', goal: 'min', weight: 1 }, { metric: 'warp', goal: 'min', weight: 1 }], rounds: 1, seed: 1 },
   plot: { field: 'fill.frontTime', scheme: 'rainbow', bands: 10, lo: null, hi: null, scale: null, beside: true, frames: 12 },
@@ -151,6 +159,13 @@ export function readSetup(raw) {
   out.plot = { field: text(p.field || d.plot.field, 60), scheme: oneOf(p.scheme || 'rainbow', SCHEMES, 'color scale'), bands: Math.round(num(p.bands ?? 10, 2, 32, 'bands')), lo: opt(p.lo, -1e18, 1e18, 'range low'), hi: opt(p.hi, -1e18, 1e18, 'range high'),
     scale: opt(p.scale, 0, 1e6, 'scale'), beside: p.beside !== false, frames: Math.round(num(p.frames ?? 12, 2, 60, 'frames')) };
   out.saved = typeof r.saved === 'string' && r.saved.length <= MAX_SAVED && r.saved.startsWith('{') ? r.saved : null;
+  const bi = r.bio || {}, db = newBio(), dr = bi.dryer || {}, ba = bi.barrel || {}, sv = bi.service || {}, flag = (v, dflt) => (v === undefined ? dflt : v === true || v === 1 || v === 'true');
+  out.bio = { on: flag(bi.on, false), moisture0: num(bi.moisture0 ?? db.moisture0, 0, 20, 'moisture'), dryer: { on: flag(dr.on, true), T: opt(dr.T, 20, 200, 'dryer temperature'), hours: opt(dr.hours, 0, 200, 'drying time') },
+    hopperMin: num(bi.hopperMin ?? db.hopperMin, 0, 10000, 'time in the hopper'), ambientRH: num(bi.ambientRH ?? db.ambientRH, 0, 100, 'room humidity'),
+    barrel: { capacity: num(ba.capacity ?? db.barrel.capacity, 0.1, 1e6, 'barrel capacity'), hotRunner: num(ba.hotRunner ?? db.barrel.hotRunner, 0, 1e5, 'hot runner volume') },
+    regrind: num(bi.regrind ?? db.regrind, 0, 95, 'regrind'), oxo: flag(bi.oxo, false),
+    service: { T: num(sv.T ?? db.service.T, -40, 100, 'service temperature'), RH: num(sv.RH ?? db.service.RH, 0, 100, 'service humidity'), wet: flag(sv.wet, false), wall: opt(sv.wall, 0.01, 1000, 'wall') },
+    MnOver: opt(bi.MnOver, 1, 2000, 'molar mass') };
   out.v = 1;
   return out;
 }

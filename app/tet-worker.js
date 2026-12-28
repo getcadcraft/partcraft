@@ -12,7 +12,8 @@
  */
 import { addOps } from './worker-ops.js';
 import './hex-worker.js';   // MW.15: the curved hex-mesh study (op hexSolve) rides in the same worker
-import { solveTetStudy, solveTetOnMesh } from './tetfea.js';
+import { meshElements } from './inside-elements.js';
+import { solveTetStudy, solveTetOnMesh, meshJob } from './tetfea.js';
 import { solveTetThermal, solveTetThermalOnMesh, solveTetThermoStatic, solveTetBuckling, solveTetBucklingOnMesh } from './tet-elements.js';
 import { adaptiveTet } from './tetadapt.js';
 
@@ -45,6 +46,7 @@ function adaptive(job, solve, prog) { const out = adaptiveTet(job, (cur, p) => s
 
 export function tetSolve(job, ctx = { progress() {}, transfer() {} }) {
   const prog = progress(ctx);
+  if (job.loadSets && job.kind === 'static') return tetCases(job, ctx, prog);   // MW.1799: several load cases on one mesh
   const loaded = job.thermalLoad && job.thermalLoad.mode && job.thermalLoad.mode !== 'none';
   const adapt = adaptiveApplies(job);
   if (job.kind === 'thermal') {
@@ -74,14 +76,44 @@ export function tetSolve(job, ctx = { progress() {}, transfer() {} }) {
     return { kind: 'modal', mesher: 'tet', summary: r.summary, freqs: r.freqs, shapes, iterations: r.iterations, residuals: r.residuals, plotMesh: send(ctx, pm), ms: r.ms, errorPct: r.errorPct ?? null, adaptive: r.adaptive || null };
   }
   const r = loaded ? solveTetThermoStatic(job, prog) : adapt ? adaptive(job, solveTetOnMesh, prog) : solveTetStudy(job, prog), pm = tetPlotMesh(r.model);
+  return staticResult(job, ctx, r, pm, send(ctx, pm));
+}
+
+/**
+ * MW.1799: the load cases of one study. The mesh is made once; with automatic refinement it is refined as the first case needs and
+ * the other cases are solved on that last mesh. Progress: case i covers [i/n, (i+1)/n]. → { caseResults: [result], in order }
+ */
+function tetCases(job, ctx, prog) {
+  const n = job.loadSets.length, span = (i) => (f) => prog((i + Math.min(f, 0.999)) / n);
+  const { loadSets, ...one } = job;
+  const caseJob = (s) => ({ ...one, bcs: { ...one.bcs, loads: s.loads } });
+  let mesh = null, first, adaptiveTable = null;
+  const j0 = caseJob(loadSets[0]);
+  if (adaptiveApplies(j0)) {
+    const out = adaptiveTet(j0, (cur, p) => { const r = solveTetOnMesh(j0, cur, p); r.mesh = cur; return r; }, { onProgress: span(0) });
+    first = out.result; mesh = first.mesh; adaptiveTable = out.adaptive; first.adaptive = adaptiveTable;
+  } else { mesh = meshJob(j0, span(0)); first = solveTetOnMesh(j0, mesh, span(0)); }
+  const pm = tetPlotMesh(first.model), plot = send(ctx, pm);
+  const results = [staticResult(j0, ctx, first, pm, plot)];
+  for (let i = 1; i < n; i++) {
+    span(i)(0);
+    const j = caseJob(loadSets[i]);
+    results.push(staticResult(j, ctx, solveTetOnMesh(j, mesh, span(i)), pm, plot));
+  }
+  return { kind: 'static', caseResults: results };
+}
+function staticResult(job, ctx, r, pm, plotMesh) {
   const vertex = { vm: at(pm, r.vm), disp: at(pm, r.disp), u: at(pm, r.u, 3), s1: at(pm, r.s1), s3: at(pm, r.s3), strain: at(pm, r.strain) };
   if (r.dT) vertex.dT = at(pm, r.dT);
   ctx.transfer(...Object.values(vertex).map((a) => a.buffer));
+  const inside = job.elements ? meshElements(r.model.X, r.model.tets10, 10, 4, r.vmElem) : null;   // MW.1800
+  if (inside) ctx.transfer(inside.centre.buffer, inside.size.buffer, inside.vm.buffer);
   return {
+    ...(inside ? { elements: inside } : {}),
     kind: 'static', mesher: 'tet', summary: r.summary, iterations: r.iterations, residual: r.residual, material: r.material, ms: r.ms,
     maxVm: r.maxVm, maxVmElem: r.maxVmElem, maxDisp: r.maxDisp, minSafety: r.minSafety, reaction: r.reaction, groupReactions: r.groupReactions, loadTotal: r.loadTotal,
     maxS1: r.maxS1, minS3: r.minS3, errorPct: r.errorPct, loadAreas: r.groups.loads.map((g) => ({ type: g.type, area: g.area ?? null, exactArea: g.exactArea ?? null })),
-    thermal: r.thermal || null, adaptive: r.adaptive || null, vertex, plotMesh: send(ctx, pm),
+    thermal: r.thermal || null, adaptive: r.adaptive || null, vertex, plotMesh,
   };
 }
 

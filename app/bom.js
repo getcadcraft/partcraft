@@ -3,7 +3,7 @@
  * bom.js — part properties, materials and the bill of materials of an assembly (DOM-free).
  *
  *   asm.parts[pid] = { name, part, number?, description?, material?: { name, density } }   (assembly v2)
- *     number ≤ 40 characters, description ≤ 200, supplier ≤ 60 (0.14 MW.170), material name ≤ 60, density in g/cm³, 0 < ρ ≤ 25.
+ *     number ≤ 40 characters, description ≤ 200, supplier ≤ 60 (0.14 MW.170), orderNo (the supplier's order number) ≤ 60 (0.16 MW.1774), material name ≤ 60, density in g/cm³, 0 < ρ ≤ 25.
  *   MATERIALS  materials with nominal densities in g/cm³: materials.js's list (Simulation, sourced there) plus cast
  *              iron, brass, copper, acetal, polycarbonate and dry oak (typical handbook values; a real grade varies
  *              by a few per cent; a custom density can be typed instead).
@@ -13,6 +13,7 @@
  *       (exact with the exact kernel, of the tessellation with the mesh kernel); masses in grams, null without a material.
  *   0.14 MW.146: a row's number and description fall back to the part's own Part number / Description fields when the assembly has
  *       none typed; row.props = { field name in lower case: words }, row.fields = [field name] (part-props.js).
+ *   0.16: a part with Pipe features that add material also has kind 'pipe', size, length (mm, one copy), bends, pipes (asm-pipe-rows.js).
  *   propColumns(rows) → the field names found on the placed parts, once each. bomCsv(rows, { columns: [name] }) adds them.
  *   MW.1012: asm.bomExtra = [{ id: 'x1', qty, unit, number, name, description, supplier }] rows of your own for things that are not
  *       modeled (at most 200; written only when there is one). bomRows(asm, builds, { extra: true }) appends them as { own: true, pid: 'x:x1' }.
@@ -23,13 +24,14 @@
  */
 import { MATERIALS as SIM } from './materials.js';
 import { fieldsOf, standardText, valueTextOf, setValue } from './part-props.js';   // 0.14 MW.146
-import { labelOf } from './asm-config-read.js';   // 0.14 MW.245
+import { labelOf, formWords } from './asm-config-read.js';   // 0.14 MW.245
 import { outSet } from './asm-out.js';
 import { subPath, subById } from './asm-sub-read.js';   // 0.14 MW.373
 import { t } from './i18n.js';
 import { exportBodies } from './bodies.js';
 import { weighPart, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798: a body's own material
 import { readCard } from './own-materials.js';   // 0.14: a card a part carries
+import { pipeFields, pipeLength, pipeTotals } from './asm-pipe-rows.js';   // 0.16: a part with pipes is listed as a pipe
 
 // Simulation's materials (materials.js: kg/m³, with their sources) first, then a few more that only need a density.
 // Names are getters (materials.js's too): read from the language file where they are shown, never frozen at import.
@@ -65,7 +67,9 @@ export function readMaterial(m) {
   if (typeof d !== 'number' || !Number.isFinite(d) || d <= 0 || d > MAX_DENSITY) throw new Error(t('xch.bom.bad_density', { max: MAX_DENSITY }));
   const out = { name: clean(m.name, 60) || 'Custom', density: d };
   // 0.14 (own materials): the part keeps a copy of the card it uses, so the file opens anywhere. A bad card is dropped; name and density stay.
-  if (m.card && typeof m.card === 'object') { try { const c = readCard(m.card); out.card = c; out.name = c.name; out.density = c.density / 1000; } catch { /* the plain material stays */ } }
+  if (m.card && typeof m.card === 'object') { try { const c = readCard(m.card); out.card = c; out.name = c.name; out.density = c.density / 1000;
+    if (typeof m.lib === 'string' && m.lib) out.lib = clean(m.lib, 80);   // 0.16 MW.1273: the library the card came from
+    if (typeof m.kept === 'string' && /^[0-9a-f]{1,16}$/.test(m.kept)) out.kept = m.kept; } catch { /* the plain material stays */ } }
   return out;
 }
 
@@ -75,6 +79,8 @@ export function readPartProps(p) {
   if (p.number !== undefined) { const v = clean(p.number, 40); if (v) out.number = v; }
   if (p.description !== undefined) { const v = clean(p.description, 200); if (v) out.description = v; }
   if (p.supplier !== undefined) { const v = clean(p.supplier, 60); if (v) out.supplier = v; }   // 0.14 MW.170
+  if (p.orderNo !== undefined) { const v = clean(p.orderNo, 60); if (v) out.orderNo = v; }   // 0.16 MW.1774: text, leading zeros stay (no version change: an older PartCraft drops it)
+  if (p.bought === true) out.bought = true;   // 0.17 ORS4.31: bought rather than made (no version change)
   const m = readMaterial(p.material);
   if (m) out.material = m;
   if (p.bomOut === true) out.bomOut = true;   // 0.14 MW.373: left out of the parts list (no version change)
@@ -135,7 +141,7 @@ export function leftOutItems(asm) {
 
 // ---------------------------------------------------------------- MW.1012: rows of your own (not modeled: grease, paint, fluids)
 export const MAX_EXTRA_ROWS = 200;
-export const EXTRA_TEXT = { unit: 12, number: 40, name: 120, description: 200, supplier: 60 };
+export const EXTRA_TEXT = { unit: 12, number: 40, name: 120, description: 200, supplier: 60, orderNo: 60 };
 /** A quantity, 0 to 1e6 with up to 3 decimals, or null. Accepts what was typed (a comma as the decimal mark too). */
 function extraQty(v) {
   const s = typeof v === 'string' ? v.trim().replace(',', '.') : v;
@@ -160,7 +166,7 @@ export function cleanExtra(raw) {
 export function addExtra(asm) {
   const list = asm.bomExtra || [];
   if (list.length >= MAX_EXTRA_ROWS) throw new Error(t('mw1012.err.max', { max: MAX_EXTRA_ROWS }));
-  const row = { id: 'x' + (list.reduce((m, r) => Math.max(m, Number(r.id.slice(1)) || 0), 0) + 1), qty: 1, unit: '', number: '', name: '', description: '', supplier: '' };
+  const row = { id: 'x' + (list.reduce((m, r) => Math.max(m, Number(r.id.slice(1)) || 0), 0) + 1), qty: 1, unit: '', number: '', name: '', description: '', supplier: '', orderNo: '' };
   asm.bomExtra = [...list, row];
   return row;
 }
@@ -179,7 +185,7 @@ export function removeExtra(asm, id) {
   if (list.length) asm.bomExtra = list; else delete asm.bomExtra;
 }
 /** The rows of your own as parts-list rows, numbered on from `after`. */
-export const extraRows = (asm, after = 0) => (asm.bomExtra || []).map((r, i) => ({ own: true, pid: 'x:' + r.id, id: r.id, item: after + i + 1, qty: r.qty, unit: r.unit, number: r.number, name: r.name, description: r.description, supplier: r.supplier,
+export const extraRows = (asm, after = 0) => (asm.bomExtra || []).map((r, i) => ({ own: true, pid: 'x:' + r.id, id: r.id, item: after + i + 1, qty: r.qty, unit: r.unit, number: r.number, name: r.name, description: r.description, supplier: r.supplier, orderNo: r.orderNo || '',
   material: '', density: null, volume: null, massEach: null, massTotal: null, exact: true, fastener: '', inPatterns: 0 }));
 
 // ---------------------------------------------------------------- MW.1012: the order and the filter of the list shown
@@ -203,8 +209,8 @@ export function filterRows(rows, text, columns = []) {
   const words = String(text ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [...rows];
   return rows.filter((r) => {
-    if (r.own && !r.number && !r.name && !r.description && !r.supplier) return true;
-    const cells = [r.item, r.qty, r.unit, r.number, r.name, r.description, r.supplier, r.material, ...columns.map((c) => propCell(r, c))].map((v) => String(v ?? '').toLocaleLowerCase());
+    if (r.own && !r.number && !r.name && !r.description && !r.supplier && !r.orderNo) return true;
+    const cells = [r.item, r.qty, r.unit, r.number, r.name, r.description, r.supplier, r.orderNo, r.material, ...(r.kind === 'pipe' ? [t('pipelist.kind'), r.size] : []), ...columns.map((c) => propCell(r, c))].map((v) => String(v ?? '').toLocaleLowerCase());
     return words.every((w) => cells.some((c) => c.includes(w)));
   });
 }
@@ -228,7 +234,7 @@ export function bomRows(asm, builds, { raw = false, extra = false } = {}) {
       let r = lineRows.get(key);
       if (!r) {
         const line = L.lines.find((l) => l.key === key), g0 = subById(asm, line.gids[0]);
-        r = { item: 0, pid: key, sub: true, qty: line.gids.length, number: line.gids.map((id) => subById(asm, id)?.bomNumber).find(Boolean) || '', name: g0.source?.name || g0.name, description: '', supplier: '', material: '', density: null, volume: null, massEach: 0, massTotal: null, exact: true, fastener: '', cfg: '', inPatterns: 0, gids: line.gids };
+        r = { item: 0, pid: key, sub: true, qty: line.gids.length, number: line.gids.map((id) => subById(asm, id)?.bomNumber).find(Boolean) || '', name: g0.source?.name || g0.name, description: '', supplier: '', orderNo: '', material: '', density: null, volume: null, massEach: 0, massTotal: null, exact: true, fastener: '', cfg: '', inPatterns: 0, gids: line.gids };
         lineRows.set(key, r);
         r.first = true;
       }
@@ -248,7 +254,7 @@ export function bomRows(asm, builds, { raw = false, extra = false } = {}) {
       const mixed = ownBodies(p, builds?.get(inst.part));   // MW.798
       const density = mixed ? mixed.density : p.material ? p.material.density : null;
       const own = fieldsOf(p.part);
-      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: p.description || standardText(p.part, 'description'), supplier: p.supplier || '', material: mixed ? mixed.names.join(' + ') : p.material ? p.material.name : '', density: mixed && mixed.names.length > 1 ? null : density, ...(mixed ? { weighed: density } : {}), volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueTextOf(p.part, x)])) } : {}) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
+      r = { item: rows.length + 1, pid: inst.part, qty: 0, number: p.number || standardText(p.part, 'number').slice(0, 40), name: labelOf(p), description: [p.description || standardText(p.part, 'description'), formWords(p)].filter(Boolean).join('; '), supplier: p.supplier || '', orderNo: p.orderNo || '', ...(p.bought ? { bought: true } : {}), material: mixed ? mixed.names.join(' + ') : p.material ? p.material.name : '', density: mixed && mixed.names.length > 1 ? null : density, ...(mixed ? { weighed: density } : {}), volume, massEach: volume !== null && density !== null ? massOf(volume, density) : null, massTotal: null, exact: !!st?.exact, fastener: p.fastener?.kind || '', cfg: p.cfg?.name || '', inPatterns: 0, ...(own.length ? { fields: own.map((x) => x.name), props: new Map(own.map((x) => [x.name.toLowerCase(), valueTextOf(p.part, x)])) } : {}), ...pipeFields(p.part, builds?.get(inst.part), asm) };   // inPatterns (0.13 MW.9): how many of qty are copies made by a component pattern
       byPid.set(inst.part, r); rows.push(r);
     }
     r.qty++; r.off = (r.off || 0) + off;
@@ -314,24 +320,30 @@ export function csvCell(v, { text = true } = {}) {
 
 const n3 = (v) => (v === null ? '' : String(Number(v.toFixed(3))));
 // i18n-ignore: CSV column headers (file content)
-export const BOM_HEADER = ['Item', 'Quantity', 'Part number', 'Name', 'Description', 'Supplier', 'Material', 'Density (g/cm³)', 'Volume each (mm³)', 'Mass each (g)', 'Mass total (g)'];
+export const BOM_HEADER = ['Item', 'Quantity', 'Part number', 'Name', 'Description', 'Supplier', 'Material', 'Density (g/cm³)', 'Volume each (mm³)', 'Mass each (g)', 'Mass total (g)', 'Order number'];
 
 // 0.14 MW.569: the three columns of the screws' check (fastener-check-asm.js), when some row carries one
 export const CHECK_HEADER = ['Class', 'Torque (N m)', 'Engagement ok'];   // i18n-ignore: CSV column headers (file content)
 export const checkCells = (r) => (r.check ? [r.check.cls, r.check.torque === null ? '' : String(Number(r.check.torque.toFixed(2))), r.check.engage] : ['', '', '']);   // engage: 'yes' | 'short' | 'unknown' | '' (none)
 
-export function bomCsv(rows, { fastenersFrom = -1, columns = [] } = {}) {
+export function bomCsv(rows, { fastenersFrom = -1, columns = [], asm = null } = {}) {
   const withCheck = rows.some((r) => r.check);
   const withUnit = rows.some((r) => r.own && r.unit);   // MW.1012: last, so the other columns stay where they were
-  const lines = [[...BOM_HEADER, ...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? ['Unit'] : [])].map((h) => csvCell(h)).join(',')];   // i18n-ignore: CSV column header (file content)
-  const blank = [...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? [''] : [])].map(() => '');
+  const harness = rows.some((r) => r.harness);   // MW.520: an add-on's rows bring the Kind and Length columns, last
+  const pipes = rows.some((r) => r.kind === 'pipe');   // 0.16: pipes bring the same two, then Size and Bends
+  const extraHead = harness || pipes ? ['Kind', 'Length', ...(pipes ? ['Size', 'Bends'] : [])] : [];   // i18n-ignore: CSV column headers (file content)
+  const extra = (r) => (!harness && !pipes ? [] : r.kind === 'pipe' ? [csvCell('Pipe'), csvCell(pipeLength(r.length, asm)), csvCell(r.size), csvCell(r.bends, { text: false })] : [csvCell(r.harness ? 'Harness' : 'Part'), csvCell(r.harness ? r.length : ''), ...(pipes ? ['', ''] : [])]);   // i18n-ignore: file content, like BOM_HEADER
+  const bought = rows.some((r) => r.bought);   // 0.17 ORS4.31: the column only when a part is marked
+  const lines = [[...BOM_HEADER, ...(bought ? ['Bought'] : []), ...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? ['Unit'] : []), ...extraHead].map((h) => csvCell(h)).join(',')];   // i18n-ignore: CSV column header (file content)
+  const blank = [...(bought ? [''] : []), ...columns, ...(withCheck ? CHECK_HEADER : []), ...(withUnit ? [''] : []), ...extraHead].map(() => '');
   for (const [n, r] of rows.entries()) {
-    if (n === fastenersFrom) lines.push(['', '', '', csvCell('Fasteners'), '', '', '', '', '', '', '', ...blank].join(','));   // i18n-ignore: file content, like BOM_HEADER
+    if (n === fastenersFrom) lines.push(['', '', '', csvCell('Fasteners'), '', '', '', '', '', '', '', '', ...blank].join(','));   // i18n-ignore: file content, like BOM_HEADER
     lines.push([csvCell(r.item, { text: false }), csvCell(r.qty, { text: false }), csvCell(r.number), csvCell(r.name), csvCell(r.description), csvCell(r.supplier), csvCell(r.material),
-      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }), ...columns.map((c) => csvCell(propCell(r, c), { text: !/^-?[\d.]+(e[+-]?\d+)?$/i.test(propCell(r, c)) })), ...(withCheck ? checkCells(r).map((v, k) => csvCell(v, { text: k !== 1 })) : []), ...(withUnit ? [csvCell(r.unit || '')] : [])].join(','));
+      csvCell(r.density ?? '', { text: false }), csvCell(n3(r.volume), { text: false }), csvCell(n3(r.massEach), { text: false }), csvCell(n3(r.massTotal), { text: false }), csvCell(r.orderNo), ...(bought ? [csvCell(r.bought ? 'yes' : '')] : []), ...columns.map((c) => csvCell(propCell(r, c), { text: !/^-?[\d.]+(e[+-]?\d+)?$/i.test(propCell(r, c)) })), ...(withCheck ? checkCells(r).map((v, k) => csvCell(v, { text: k !== 1 })) : []), ...(withUnit ? [csvCell(r.unit || '')] : []), ...extra(r)].join(','));
   }
-  const parts = rows.filter((r) => !r.own);   // MW.1012: rows of your own are not weighed or counted
+  const parts = rows.filter((r) => !r.own && !r.harness);   // MW.1012: rows of your own are not weighed or counted (nor MW.520's harness rows)
   const total = parts.every((r) => r.massTotal !== null) && parts.length ? parts.reduce((s, r) => s + r.massTotal, 0) : null;
-  lines.push(['', csvCell(parts.reduce((s, r) => s + r.qty, 0), { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(total), { text: false }), ...blank].join(','));
+  lines.push(['', csvCell(parts.reduce((s, r) => s + r.qty, 0), { text: false }), '', csvCell('Total'), '', '', '', '', '', '', csvCell(n3(total), { text: false }), '', ...blank].join(','));
+  for (const p of pipeTotals(parts, asm)) lines.push(['', '', '', csvCell('Pipe total ' + p.size), '', '', '', '', '', '', '', '', ...blank.slice(0, blank.length - 4), csvCell('Pipe'), csvCell(pipeLength(p.length, asm)), csvCell(p.size), ''].join(','));   // i18n-ignore: file content
   return '﻿' + lines.join('\r\n') + '\r\n';
 }

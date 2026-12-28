@@ -35,11 +35,19 @@ Wood, rolled sheet and 3D-printed parts are stiffer one way than the other. Tick
 
 Paste or type points in the curve box, one per line: strain in %, then stress in MPa. Tabs, semicolons, spaces or a comma between the two numbers all work, and so does a decimal comma. Strain must rise from one line to the next. The curve is drawn as a graph on the card. It and the tensile strength are kept, shown and exported; the studies stay linear and do not read them.
 
+## Find a material's stiffness
+
+{{ui:Find the stiffness from a bend test}} on a saved card opens the [Bend test](topic:bend-test): load a clamped strip, type how far it bent, and the stiffness is worked out and written to the card (lab build).
+
 ## Use a card
 
 Pick the card in the **Material** list of the part. The mass and the title block use its density and name. In Simulation, pick it in the study's **Material** list; the study uses its stiffness, Poisson ratio, yield strength and thermal values, and the results list the material, its sources and the stiffness used.
 
-The part keeps a copy of the card it uses, so its file opens on any computer that has no such card. If you change the card later, PartCraft asks **Update this part's material?** and leaves the part as it is unless you say yes. A study keeps its own copy too; pick the card again in the study to take new values.
+The part keeps a copy of the card it uses, so its file opens on any computer that has no such card. If you change the card later, PartCraft asks **Update this part's material?** and leaves the part's values as they are unless you say yes. A study keeps its own copy too; pick the card again in the study to take new values.
+
+A [body's own material](topic:bodies#a-bodys-own-material) can be a card as well, from this browser or from a library.
+
+**When a card has changed** (lab build, 0.16). A part or a body whose copy differs from the card as it is now shows {{ui:The card changed}} beside its material, after you save the card and when you open the part. {{ui:Update}} takes the card as it is now. {{ui:Keep}} leaves your values and takes the mark away until the card changes again. The card is looked for by its name, in the library it was taken from or among the cards of this browser. A card that cannot be found (deleted, renamed, or in a folder that is not open) gives no mark, and the copy stays. A card chosen from a library before this version is not tied to that library, so only a card of the same name in this browser is compared with it. Studies are not marked.
 
 ## Libraries in a folder
 
@@ -58,7 +66,6 @@ A **library** is a materials file (the same JSON that {{ui:Export all (JSON)}} w
 - A library holds at most 200 cards. A folder gives at most 200 `.json` files, each up to 2 MB; any beyond that count as skipped.
 - {{ui:Import…}}, {{ui:Export all (JSON)}} and the steel grade packs work with the cards kept in this browser. To put one of those into a library, open it, choose the library in {{ui:Save in}} and save.
 - A card in a file that fails the checks is not listed, and stays in the file as it is.
-- A [body's own material](topic:bodies#a-bodys-own-material) choice offers the built-in materials and the cards kept in this browser, not the library cards.
 
 ### More than one folder
 

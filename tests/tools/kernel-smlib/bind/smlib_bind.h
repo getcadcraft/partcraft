@@ -112,7 +112,20 @@ std::string tagOf(const std::string& tag, const std::string& rest);
 double distToFace(SmFace* f, V3 p);
 std::string solidJson(int h);
 std::vector<std::string> traceCopy();     // the kernel's error trail so far in this call
+/// Editing switched on for a body held by pointer: canon() replaces the body, so the switch is put back on whatever `b` names
+/// then (a guard on the old body's own member wrote into freed memory).
+struct Editing {
+  SmBrep*& b; const SmBoolean was;
+  explicit Editing(SmBrep*& x) : b(x), was(x->m_bEditingEnabled) { b->m_bEditingEnabled = TRUE; }
+  ~Editing() { b->m_bEditingEnabled = was; }
+};
 void canon(SmBrep*& b);                 // the kernel's own recognition of analytic surfaces and lines (see bind_core.cpp)
+
+// --- our own arrangement of faces that cross each other (bind_arrange.cpp)
+/// The faces (each the one face of its own Brep) cut where they cross; of the pieces those with the set `in` on one side and not
+/// on the other, asked `step` off the piece on either side, one Brep each in `out` (the caller's to sew and to delete). False
+/// with `why` when the arrangement cannot be made. size / fine: its mesh step.
+bool arrangeOuter(const std::vector<SmFace*>& faces_, const std::vector<std::string>& names, double size, const std::function<bool(V3)>& in, double step, SmTArray<SmBrep*>& out, std::vector<std::string>& outNames, std::string& why, double fine);
 
 // --- curves from plain data (bind_make.cpp)
 SmCurve* curveFrom(const val& c);

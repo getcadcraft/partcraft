@@ -16,6 +16,7 @@
 import * as A from './part-annotations.js';
 import * as G from './gdt.js';
 import * as TR from './topo-refs.js';
+import { isFit } from './dim-figures.js';
 import { t } from './i18n.js';
 
 export const MAX_STORED_POINTS = 60000;
@@ -131,22 +132,28 @@ export function applyPmi(part, regen, pmi, solids, { up = 'z', scale = 1, source
     const k = d.type === 'angle' ? 1 : scale, v = d.value * k;
     const tol = {};
     for (const key of ['plus', 'minus', 'upper', 'lower']) if (d[key] !== undefined) tol[key] = +(d[key] * k).toFixed(6);
+    // MW.1365: the fit class and the basic and reference marks go on the dimension (a basic or reference size carries no tolerance)
+    const marks = {};
+    if (d.basic) marks.basic = true; else if (d.ref) marks.ref = true;
+    if (marks.basic || marks.ref) for (const key of Object.keys(tol)) delete tol[key];
+    else if (d.fit && isFit(d.fit)) marks.fit = d.fit;
     let dim = null;
     const round = d.type === 'diameter' || d.type === 'radius';
     if (round || (d.type === 'distance' && h2 && h2.rec !== h.rec)) {
       const hr = round ? [at.get((d.faces || []).find((id) => at.get(id)?.rec.type === 'cylinder'))].filter(Boolean)[0] : h;
       if (hr) {
         const refs = (round ? [hr] : [h, h2]).map((x) => ({ kind: 'face', ref: TR.refOf('face', x.rec) }));
-        const a = A.addDimension(part, regen, { mode: d.type, refs, ...tol });
+        const a = A.addDimension(part, regen, { mode: d.type, refs, ...tol, ...marks });
         if (!a.error) {
-          if (Math.abs(a.val - v) <= Math.max(0.02, Math.abs(v) * 2e-3) && !d.fit) dim = a;
+          if (Math.abs(a.val - v) <= Math.max(0.02, Math.abs(v) * 2e-3) && !(d.fit && !marks.fit && !marks.basic && !marks.ref)) dim = a;
           else A.removeAnnotation(part, a.id);   // the faces measure something else: the file's own numbers are kept as a note
         }
       }
     }
     if (dim) { dim.from = 'file'; made.dim++; continue; }
     const lead = d.type === 'diameter' ? '⌀' : d.type === 'radius' ? 'R' : '';
-    note(h, { text: lead + num(v) + (d.type === 'angle' ? '°' : '') + (d.fit ? ' ' + d.fit : ''), ...tol });
+    const words = lead + num(v) + (d.type === 'angle' ? '°' : '') + (d.fit ? ' ' + d.fit : '');
+    note(h, { text: d.basic ? '[' + words + ']' : d.ref ? '(' + words + ')' : words, ...tol });
   }
 
   // the drawn form, turned with the part

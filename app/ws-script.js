@@ -20,6 +20,8 @@ import { typeOf, valueText, isTensor, fmtNum } from './cs-values.js';
 import { colorsFor, gradientCss, sig } from './sim-ui.js';
 import { t } from './i18n.js';
 import { evaluateVars } from './params.js';
+import { partPicture } from './cs-ts-picture.js';   // MW.1613
+import { pt } from './part-edit-words.js';
 import { scriptParams } from './params-uses.js';
 
 /** The worker's modules: builder A's cs-worker.js (the whole runtime through cs-all.js). */
@@ -187,15 +189,17 @@ async function run(host, { selection = false, source = null, repl = false } = {}
   try {
     const eng = engine(host);
     if (!S.info) await info(host);
-    const r = await eng.run(text, { lang, file, budget: S.budget, files: partTabs().map((x) => ({ name: x.name, lang: x.lang, text: x.text })), libBase: libUrl(''), part: /\b(part|bodies)\b/.test(text) ? partModel(host) : undefined, params: paramValues(host.part), ...(lang === 'ts' && !repl && !lib && host.scriptFeature && host.scriptFeature.applyPart ? { partApplies: true } : {}) });
+    const r = await eng.run(text, { lang, file, budget: S.budget, files: partTabs().map((x) => ({ name: x.name, lang: x.lang, text: x.text })), libBase: libUrl(''), part: /\b(part|bodies)\b/.test(text) ? partModel(host) : undefined, stepSource: /\.(step|stp)\b/i.test(text) ? stepSource(host) : undefined, params: paramValues(host.part), ...(lang === 'ts' && !repl && !lib && host.scriptFeature && host.scriptFeature.applyPart ? { partApplies: true, ...(/\bpart\b/.test(text) && host.part?.features ? { partPicture: partPicture(host.part) } : {}) } : {}) });
     if (id !== S.runSeq) return null;
     drain(host);
     S.vars = r.list || S.vars;
     const secs = ((Date.now() - S.runStart) / 1000).toFixed(r.ms !== null && r.ms < 1000 ? 2 : 1);
     // 0.16 MW.1096: the steps a TypeScript script gathered with `part`: all of them as one undo step, or none
     let partFail = null;
-    if (r.ok && Array.isArray(r.partSteps) && r.partSteps.length) {
-      try { const a = await host.scriptFeature.applyPart(r.partSteps); if (a.ok) say('note', t('script.ws.part.added', { n: a.count })); else partFail = { message: a.message, line: a.line ? a.line + offset : 0 }; }
+    if (r.ok && (r.partSteps?.length || r.partExpects?.length) && host.scriptFeature?.applyPart) {
+      try { const a = await host.scriptFeature.applyPart(r.partSteps || [], r.partStamp, r.partExpects);
+        if (a.rows?.length) { const { expectWords } = await import('./part-expect.js'); for (const row of a.rows) say(row.ok ? 'note' : 'err', expectWords(row), row.line && tab ? { line: row.line + offset, col: 0, tab: tab.id } : null); }   // MW.1686
+        if (a.ok && !a.count) { /* checks only */ } else if (a.ok) say('note', r.partSteps.every((x) => x.tool === 'sketch_add' || x.tool === 'feature_add') ? t('script.ws.part.added', { n: a.count }) : pt('script.ws.part.changed', { n: a.count })); else partFail = { message: a.message, line: a.line ? a.line + offset : 0 }; }
       catch (e) { partFail = { message: e && e.message ? e.message : String(e), line: 0 }; }
     }
     if (partFail) {
@@ -247,6 +251,12 @@ function partModel(host) {
   const m = host.regen && host.regen.mesh;
   if (!m || !m.positions || !m.indices) return null;
   return { t: 'model', source: 'part', ref: String(host.part.name || 'Part').slice(0, 120) /* i18n-ignore: a data reference */, mesh: { t: 'mesh', kind: 'tri', nodes: Float64Array.from(m.positions), elems: Int32Array.from(m.indices) } };
+}
+/** MW.1549: what save('x.step') writes: the part and its build (sent only when the script names a STEP file). */
+function stepSource(host) {
+  const r = host.regen;
+  if (!r?.mesh?.indices?.length) return undefined;
+  return { part: JSON.parse(JSON.stringify(host.part)), regen: { mesh: r.mesh, faces: r.faces, faceBody: r.faceBody, bodies: (r.bodies || []).map((b) => ({ id: b.id, name: b.name, volume: b.volume })), stats: r.stats && { volume: r.stats.volume, bbox: r.stats.bbox } } };
 }
 /** The part's parameters with a value, { name: number }, for param() / params() (0.5 WL.30). */
 function paramValues(part) {

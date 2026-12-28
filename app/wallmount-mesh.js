@@ -7,9 +7,11 @@
  * part at the face (else the footprint is off the face) and reads the material up to where it leaves it (the wall).
  */
 import * as V from './vec.js';
-import { wallmountProblem, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, tongueGeometry, wireGeometry, joinPlateGeometry, joinSlotGeometry, joinClipGeometry } from './wallmount.js';
+import { wallmountProblem, keyholeGeometry, cleatGeometry, zipGeometry, pegGeometry, pegLocked, lockGeometry, tongueGeometry, pegPlaceStrings, wireGeometry, joinPlateGeometry, joinSlotGeometry, joinClipGeometry, slotGeometry, wallPegGeometry } from './wallmount.js';
 import { boardPlan, boardSides, BOARD_PIECE_GAP } from './boardpanel.js';
 import { lineHits } from './seatpad.js';
+import * as MF from './meshfaces.js';
+import { slotPegSolid } from './slotpeg-mesh.js';   // 0.16 MW.1591
 import { t } from './i18n.js';
 
 const R6 = (v) => +Number(v).toPrecision(6);
@@ -157,6 +159,7 @@ export function wallmountTools(f, ctx, lib) {
       const inside = (x, y) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1;
       const shape = nc || nr ? T(whole.intersect(rect(p.x0, p.y0, p.x1, p.y1))) : whole;
       const holes = plan.holes.filter(([x, y]) => inside(x, y)).map(([x, y]) => (plan.slot ? stadium(x, y) : ring(x, y, f.holeD / 2)));
+      for (const q of plan.openings) if (inside(q[0][0], q[0][1])) holes.push(q);   // 0.16 MW.1271: cut in the same subtraction as the holes
       let body = prism(holes.length ? T(shape.subtract(poly(holes))) : shape, 0, f.boardT);
       const screwsHere = plan.screws.filter((q) => inside(q.x, q.y));
       if (screwsHere.length) {
@@ -173,34 +176,62 @@ export function wallmountTools(f, ctx, lib) {
     return union(list);
   };
 
-  let m, info = null;
+  /** The keyhole's cut, entry at (0, 0), the slot running toward +y: the opening through the lip, then the wider pocket behind it. */
+  const keySlot = (g) => {
+    const R = g.entry / 2, L = g.travel;
+    const face = T(M.CrossSection.union([poly([circle(R)]), rect(-g.slot / 2, 0, g.slot / 2, L), poly([circle(g.slot / 2, 0, L)])]));
+    const behind = T(M.CrossSection.union([poly([circle(R)]), rect(-R, 0, R, L), poly([circle(R, 0, L)])]));
+    return union([prism(face, -E, g.lip + E), prism(behind, g.lip, g.depth)]);
+  };
+
+  let m, info = null, faces = null;   // faces: the wall peg's named flat and round faces, in the piece's own frame → surfaces in the part's
+  if (f.kind === 'boardpegs') pegPlaceStrings();
   if (f.kind === 'boardpegs' && f.pegStyle === 'pegs') {   // 0.15 MW.794
     const g = pegGeometry(f), r = g.d / 2;
     if (f.op === 'add' && f.plane.kind === 'face') {
       measure();
       const fits = (list) => list.every(([u, v]) => onFace(discSamples(u, v, r - E)));
-      if (!fits(g.upper)) {
+      const top = g.places.filter((q) => q.row === 0).map((q) => [q.u, q.v]), below = g.places.filter((q) => q.row > 0).map((q) => [q.u, q.v]);
+      if (!fits(top)) {
         if (f.columns > 1 && onFace(discSamples(0, 0, r - E))) fail(t('hardware.err.peg_wide', { n: f.columns, need: R6((f.columns - 1) * f.spacing + g.d) }));
         fail(t('hardware.err.peg_off'));
       }
-      if (!fits(g.lowerAt)) fail(t('hardware.err.peg_short', { need: R6(f.spacing + g.d), spacing: R6(f.spacing) }));
+      if (!fits(below)) {
+        const deep = Math.max(...g.places.map((q) => q.row));
+        fail(f.places === undefined ? t('hardware.err.peg_short', { need: R6(f.spacing + g.d), spacing: R6(f.spacing) })
+          : t('hardware.err.peg_rows_short', { need: R6(deep * f.spacing + g.d), row: deep + 1 }));
+      }
+      if (pegLocked(f)) {   // 0.16: each tongue's root, one spacing up
+        const k = lockGeometry(f), x = k.w / 2 - E;
+        if (!k.at.every(([u, v]) => onFace(rectSamples(u - x, v + k.bottom + E, u + x, v + k.top - E)))) fail(t('hardware.err.peg_lock_off', { need: R6(+(f.spacing + k.top).toFixed(2)), spacing: R6(f.spacing) }));
+      }
     }
-    const list = g.upper.map(([u]) => bentPeg(u, g));
-    for (const [u, v] of g.lowerAt) list.push(T(T(M.Manifold.cylinder(g.lowerL + E, r, r, res)).translate([u, v, -E])));
+    const list = g.hooks.map(([u, v]) => (v ? T(bentPeg(u, g).translate([0, v, 0])) : bentPeg(u, g)));
+    for (const [u, v] of g.pegs) list.push(T(T(M.Manifold.cylinder(g.lowerL + E, r, r, res)).translate([u, v, -E])));
+    if (pegLocked(f)) {   // 0.16: the tongue's side view in (y, z), with the catch's two 45° slopes on top, pushed to its width
+      const k = lockGeometry(f), z0 = k.peak - k.c;
+      const side = poly([[[k.bottom, -E], [k.top, -E], [k.top, z0], [k.top + k.c, k.peak], [k.top, k.length], [k.bottom, k.length]]]);
+      for (const [u, v] of k.at) list.push(T(along(side, k.w).translate([u, v, 0])));
+    }
     m = union(list);
   } else if (f.kind === 'boardpegs' && f.pegStyle === 'slots') {   // 0.15: flat tongues through slots
     const g = tongueGeometry(f), x = g.th / 2 - E, y = g.w / 2 - E;
     if (f.op === 'add' && f.plane.kind === 'face') {
       measure();
       const fits = (list) => list.every(([u, v]) => onFace(rectSamples(u - x, v - y, u + x, v + y)));
-      if (!fits(g.upper)) {
+      const top = g.places.filter((q) => q.row === 0).map((q) => [q.u, q.v]), below = g.places.filter((q) => q.row > 0).map((q) => [q.u, q.v]);
+      if (!fits(top)) {
         if (f.columns > 1 && onFace(rectSamples(-x, -y, x, y))) fail(t('hardware.err.peg_wide', { n: f.columns, need: R6((f.columns - 1) * f.spacing + g.th) }));
         fail(t('hardware.err.tongue_off'));
       }
-      if (!fits(g.lowerAt)) fail(t('hardware.err.tongue_lower_off', { need: R6(f.spacingUp + g.w), spacing: R6(f.spacingUp) }));
+      if (!fits(below)) {
+        const deep = Math.max(...g.places.map((q) => q.row));
+        fail(f.places === undefined ? t('hardware.err.tongue_lower_off', { need: R6(f.spacingUp + g.w), spacing: R6(f.spacingUp) })
+          : t('hardware.err.peg_rows_short', { need: R6(deep * f.spacingUp + g.w), row: deep + 1 }));
+      }
     }
-    const list = g.upper.map(([u]) => bentTongue(u, g));
-    for (const [u, v] of g.lowerAt) list.push(T(T(M.Manifold.cube([g.th, g.w, g.lowerL + E])).translate([u - g.th / 2, v - g.w / 2, -E])));
+    const list = g.hooks.map(([u, v]) => (v ? T(bentTongue(u, g).translate([0, v, 0])) : bentTongue(u, g)));
+    for (const [u, v] of g.pegs) list.push(T(T(M.Manifold.cube([g.th, g.w, g.lowerL + E])).translate([u - g.th / 2, v - g.w / 2, -E])));
     m = union(list);
   } else if (f.kind === 'boardpegs') {   // 0.15 MW.794: the wire hook, drawn in (y, z) and pushed along the wire
     const g = wireGeometry(f), w = f.wall, s = g.slot, W = f.width, half = Math.max(4, Math.ceil(res / 2));
@@ -234,9 +265,50 @@ export function wallmountTools(f, ctx, lib) {
   } else if (f.kind === 'keyhole') {
     const g = keyholeGeometry(f, screws), R = g.entry / 2, L = g.travel;
     info = { mount: skin(stadiumSamples(R, L), stadiumSamples(R + f.wall - E, L), g.depth) };
-    const face = T(M.CrossSection.union([poly([circle(R)]), rect(-g.slot / 2, 0, g.slot / 2, L), poly([circle(g.slot / 2, 0, L)])]));
-    const behind = T(M.CrossSection.union([poly([circle(R)]), rect(-R, 0, R, L), poly([circle(R, 0, L)])]));
-    m = union([prism(face, -E, g.lip + E), prism(behind, g.lip, g.depth)]);
+    m = keySlot(g);
+  } else if (f.kind === 'slotback') {   // 0.16: the keyhole's slot at every grid place
+    const g = slotGeometry(f), R = g.entry / 2, L = g.travel;
+    const at = (list) => g.at.flatMap(([u, v]) => list.map(([x, y]) => [x + u, y + v]));
+    info = { mount: skin(at(stadiumSamples(R, L)), at(stadiumSamples(R + f.wall - E, L)), g.depth) };
+    const one = keySlot(g);
+    m = union(g.at.map(([u, v]) => T(one.translate([u, v, 0]))));
+  } else if (f.kind === 'wallpeg') {   // 0.16: the pegs stand on z = 0 (their bases, or one bar), the screw holes countersunk from the head
+    const g = wallPegGeometry(f, screws), B = f.baseD / 2, z0 = f.op === 'add' ? -E : 0, top = g.height;
+    const post = (r, a, b, u, r1 = r) => T(T(M.Manifold.cylinder(b - a, r, r1, res)).translate([u, 0, a]));
+    if (f.op === 'add' && f.plane.kind === 'face') {
+      measure();
+      const ends = f.strip && g.at.length > 1 ? rectSamples(g.at[0], -B + E, g.at[g.at.length - 1], B - E) : [];
+      if (!onFace([...g.at.flatMap((u) => discSamples(u, 0, B - E)), ...ends])) fail(t('hardware.err.wallpeg_off'));
+    }
+    const list = g.at.map((u) => union([post(f.neckD / 2, f.baseT - E, f.baseT + g.neckL + E, u), post(f.headD / 2, f.baseT + g.neckL, top, u)]));
+    if (f.strip && g.at.length > 1) {
+      const a = g.at[0], b = g.at[g.at.length - 1];
+      list.push(prism(T(M.CrossSection.union([poly([circle(B, a, 0)]), rect(a, -B, b, B), poly([circle(B, b, 0)])])), z0, f.baseT));
+    } else for (const u of g.at) list.push(post(B, z0, f.baseT, u));
+    const holes = g.at.flatMap((u) => [post(g.hole / 2, z0 - E, top + E, u), post(g.hole / 2, top - g.sinkDepth, top + E, u, g.sink / 2 + E)]);
+    m = T(union(list).subtract(union(holes)));
+    faces = (at, dir) => {
+      const up = dir([0, 0, 1]), name = (s) => `${f.id}.${s}`;   // i18n-ignore: a face name (identifier)
+      const out = [['bottom', z0, -1], ['basetop', f.baseT, 1], ['underhead', f.baseT + g.neckL, -1], ['top', top, 1]].map(([s, z, way]) => MF.plane(name(s), up.map((v) => v * way), at([0, 0, z])));
+      const bar = f.strip && g.at.length > 1;
+      g.at.forEach((u, i) => {
+        out.push(MF.cylinder(name('neck:' + i), at([u, 0, 0]), up, f.neckD / 2), MF.cylinder(name('head:' + i), at([u, 0, 0]), up, f.headD / 2),
+          MF.cylinder(name('bore:' + i), at([u, 0, 0]), up, g.hole / 2), MF.cone(name('sink:' + i), at([u, 0, top - g.sinkDepth - g.hole / 2]), up, 1));
+        if (!bar || i === 0 || i === g.at.length - 1) out.push(MF.cylinder(name('base:' + i), at([u, 0, 0]), up, B));
+      });
+      if (bar) for (const way of [-1, 1]) out.push(MF.plane(name(way < 0 ? 'barside:0' : 'barside:1'), dir([0, way, 0]), at([0, way * B, 0])));
+      return out;
+    };
+  } else if (f.kind === 'slotpeg') {   // 0.16 MW.1591: see slotpeg-mesh.js
+    const peg = slotPegSolid(f, { M, T, res, along, union, poly });
+    if (f.op === 'add' && f.plane.kind === 'face') {
+      measure();
+      const x = peg.k.rb - E, y = peg.k.hs - peg.k.rb;
+      if (!onFace([...rectSamples(-x, -y, x, y), ...discSamples(0, y, x), ...discSamples(0, -y, x)])) fail(t('hardware.err.slotpeg_off'));
+    }
+    m = peg.m;
+    faces = peg.faces;
+    info = { slotpeg: { volume: m.volume() } };
   } else if (f.kind === 'adhesive') {
     const x = f.length / 2, y = f.width / 2, w = f.wall - E;
     info = { mount: skin(rectSamples(-x + E, -y + E, x - E, y - E), rectSamples(-x - w, -y - w, x + w, y + w), f.depth) };
@@ -287,5 +359,9 @@ export function wallmountTools(f, ctx, lib) {
   const placed = T(T(T(m.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
   if (placed.status() !== 'NoError' || placed.isEmpty()) fail(t('hardware.err.not_solid'));
   ctx.candidates.set(f.id, []);
-  return { tools: [{ m: placed, op: cut ? 'cut' : 'add', surfs: [] }], ...(info ? { info } : {}) };
+  // the same turn, move and mirror as the piece, for its face surfaces
+  const ca = Math.cos((f.angle || 0) * Math.PI / 180), sa = Math.sin((f.angle || 0) * Math.PI / 180), mz = (cut ? !f.reverse : f.reverse) ? -1 : 1;
+  const dir = ([x, y, z]) => { const u = x * ca - y * sa, v = x * sa + y * ca, w = z * mz; return [0, 1, 2].map((k) => u * frame.x[k] + v * frame.y[k] + w * frame.n[k]); };
+  const at = ([x, y, z]) => { const d = dir([x, y, z]); return [0, 1, 2].map((k) => frame.o[k] + f.at[0] * frame.x[k] + f.at[1] * frame.y[k] + d[k]); };
+  return { tools: [{ m: placed, op: cut ? 'cut' : 'add', surfs: faces ? faces(at, dir) : [] }], ...(info ? { info } : {}) };
 }

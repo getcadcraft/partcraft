@@ -182,7 +182,7 @@ ok(L.fileHash(v1) === L.fileHash(P.readPart(JSON.parse(fileText(v1)))), 'hash do
   const one = read(F.bracket({ name: 'Block' })), k = G.geoKey(one);
   ok(k === G.geoKey(read(one)) && k === G.geoKey(JSON.parse(P.toJSON(one))), 'the key does not depend on how the part was read or written');
   const changed = (fn) => { const p = copy(one); fn(p); return G.geoKey(p) !== k; };
-  const looks = { name: 'Other', version: 109, formatVersion: 7, seq: 999, faceColors: [{ name: 'x', color: '#ff0000' }], filaments: { '#ff0000': 2 }, notes: [{ id: 'n1' }], annotations: [{ id: 'a1' }], askPins: [1], savedViews: [{}], homeView: {}, selSets: [{}], folders: [{}], paramGroups: [{ name: 'g' }], printChoice: {}, printFindings: {}, measureUnits: { unit: 'in' }, sizeUnits: { unit: 'in' }, ownUnit: {}, sketchGrid: {}, webPage: {}, combView: {}, openReport: {} };
+  const looks = { paramForm: { columns: 2, rows: [] } /* MW.1419 / MW.1504 */, talk: { keep: true, turns: [] } /* MW.1502 */, assistSteps: { v: 1, dropped: 0, rows: [] } /* MW.1512 */, pointBlobs: { 'a-1': 'AAAA' }, name: 'Other', version: 109, formatVersion: 7, seq: 999, faceColors: [{ name: 'x', color: '#ff0000' }], filaments: { '#ff0000': 2 }, notes: [{ id: 'n1' }], annotations: [{ id: 'a1' }], askPins: [1], savedViews: [{}], homeView: {}, selSets: [{}], folders: [{}], paramGroups: [{ name: 'g' }], printChoice: {}, printFindings: {}, measureUnits: { unit: 'in' }, sizeUnits: { unit: 'in' }, ownUnit: {}, sketchGrid: {}, webPage: {}, combView: {}, openReport: {} };
   ok(Object.keys(looks).sort().join() === [...G.LOOK_FIELDS].sort().join(), 'every field left out of the key is tried');
   for (const [f, v] of Object.entries(looks)) ok(!changed((p) => { p[f] = v; }), 'looks only: ' + f);
   for (const f of G.BODY_LOOK_FIELDS) ok(!changed((p) => { p.bodyInfo = { f2: { [f]: f === 'name' ? 'Lid' : f === 'opacity' ? 0.5 : true } }; }), 'looks only: body ' + f);
@@ -234,6 +234,16 @@ ok(L.fileHash(v1) === L.fileHash(P.readPart(JSON.parse(fileText(v1)))), 'hash do
   ok(e2.name === 'Block' && e2.number === '7' && e2.link.hash === L.fileHash(file) && e2.link.size === 130 && !L.isEdited(a2, i1.part), 'the assembly name and number stay; the link follows; not marked edited');
   ok(JSON.stringify(a2.joints) === joints2 && JSON.stringify(a2.instances) === insts2, 'joints and copies untouched');
   ok(G.sameSolid(had, e2.part, false), 'the stored part still matches the build in hand');
+}
+
+// ---- MW.1774: a supplier's order number stays through a link update that changes the solid
+{
+  const a4 = A.newAssembly('Orders');
+  const i1 = L.insertLinkedPart(a4, P.readPart(JSON.parse(fileText(v1))), { file: 'block.partcraft.json' });
+  Object.assign(a4.parts[i1.part], { supplier: 'Acme', orderNo: '00042' });
+  const plan = L.planLinkUpdate(a4, i1.part, P.readPart(JSON.parse(fileText(v2))), { builds: buildsOf(a4), nextBuild: undefined });
+  const done = L.applyLinkUpdate(a4, plan, P.readPart(JSON.parse(fileText(v2))));
+  ok(a4.parts[done.pid].orderNo === '00042' && a4.parts[done.pid].supplier === 'Acme', 'a link update keeps the order number and the supplier');
 }
 
 console.log(`test-asm-links: ${pass} passed, ${fail} failed`);

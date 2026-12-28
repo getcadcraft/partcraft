@@ -4,9 +4,10 @@
  * mountFiles(ctx) is called once by init(); ctx carries what the closure shared with this code: values by name, and
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
+import { bornNow } from './file-info.js';   // 0.16 MW.1490
 import * as PU from './part-units.js';
 import { keepOriginal } from './convert/original.js';
-import { getHost } from "./host.js";
+import { getHost, saveAsking } from "./host.js";
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as A from './assembly.js';
@@ -23,11 +24,17 @@ import { regenerate } from './kernel.js';   // ORS4.3: laser flats from the mesh
 import { flatFromRegen } from './sheet-unfold.js';
 import { mountOpenLink } from './open-link-ui.js';   // 0.14 MW.292
 import { busy } from './app-busy.js';
+import { painted, orStopped, throwIfStopped } from './open-stop.js';
 import { mountProjectPolicy } from './project-policy-ui.js';   // 0.16 MW.1080
+import { mountProjectFile } from './project-file-ui.js';   // 0.16 MW.1435
+import { runOpenList, openListLines } from './open-list.js';   // 0.16 MW.1556
+import { MAX_TABS } from './part-tabs.js';
 import { engineKind } from './engine-map.js';   // 0.13 CVT.1: DOM-free; the engine itself (engine-import.js, convert/) loads on the first file that needs it
+import { stampJson } from './checksum/checksum.js';
+import { changedNotice } from './checksum/notice.js';
 
 export function mountFiles(mc) {
-  const { ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
+  const { commit, commitView, ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
 
   // Files through the shell's host adapter (0.4 W.2 / 1.4): the browser's picker or the desktop's dialogs, the recent list
   // on the start hint, files handed over at launch. Saving a part writes in place on the desktop (a download in the browser).
@@ -49,8 +56,9 @@ export function mountFiles(mc) {
   ST.startPicture = startPicture;
   async function openFromHost(hf) {
     if (!hf) return;
-    const was = docs, wasAsm = asms;
+    const was = docs, wasAsm = asms, wasPart = ST.part, wasBare = !ST.part?.features?.length;
     await openFile(hf);
+    if (docs !== was || asms !== wasAsm || (wasBare && (ST.part !== wasPart || ST.part.features.length))) ST.tabs?.setSource(hf);   // MW.1556
     if (hf.handle || hf.path) { if (ST.mode === 'assembly') { if (asms !== wasAsm) ST.asmFile = hf; } else if (docs !== was) ST.docFile = hf; }
     ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
   }
@@ -78,8 +86,64 @@ export function mountFiles(mc) {
     ST.part.openReport = rep;
     status(t('restore.open.left', { name: hf.name, ...said }), true);
   }
-  fileHost.onOpenFiles(async (files) => { if (files[0] && await confirmDiscard()) await openFromHost(files[0]); });
-  ready.then(async () => { const [first] = await fileHost.launchFiles(); if (first) await openFromHost(first); });   // desktop: the file it was started with
+  // 0.16 MW.1556: several files at once (the Open picker, a drop, files handed over): one after another, each through the path one Open takes
+  const AS_ITSELF = /\.(step|stp|p21|brep|brp|stl|obj|ply|3mf|nas|bdf|dat|3dm|dxf|dwg)$/i;   // kinds that read into the part on screen: each gets a new part first
+  const intoPart = (name) => AS_ITSELF.test(name) || engineKind(name) === 'primary' || (!/\.(json|sc|solidcraft|fcstd|sldprt|sldasm|kicad_pcb|kicad_pro|zip)$/i.test(name) && !!ST.addons?.importerFor?.(name));
+  async function openInTab(hf) {
+    const tabbed = !!ST.tabs?.on(), prev = tabbed ? ST.tabs.frontId() : null;
+    let made = false, added = false;
+    if (tabbed && intoPart(hf.name)) {
+      added = !ST.tabs.isPristine();
+      if (!(await newPart())) return { ok: false, why: ui.status.textContent };
+      made = true;
+      await built();
+    }
+    const seen = () => ({ part: ST.part, asm: ST.asm, dfile: ST.dfile, n: ST.part?.features?.length || 0, steps: hist.undoStack.length, docs, asms });
+    const a = seen();
+    const cap = { why: '', said: '' };
+    ST.openCapture = cap;   // status() and ask() note what a refusal says, for the report
+    try {
+      await openFile(hf);
+      await built();
+    } catch (err) { cap.why = String(err?.message || err); } finally { ST.openCapture = null; }
+    const b = seen();
+    const ok = b.docs !== a.docs || b.asms !== a.asms || b.part !== a.part || b.asm !== a.asm || (!!b.dfile && b.dfile !== a.dfile) || b.n !== a.n || b.steps > a.steps;
+    if (!ok) {
+      if (added) await ST.tabs.drop(prev);
+      return { ok: false, why: cap.why || cap.said };
+    }
+    if (made && ST.part === a.part && ST.mode !== 'assembly') { ST.part.name = hf.name.replace(/\.[^.]+$/, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || ST.part.name; renderAll(); }
+    if (hf.handle || hf.path) {
+      if (ST.mode === 'assembly') { if (b.asms !== a.asms) ST.asmFile = hf; } else if (b.docs !== a.docs && !made) ST.docFile = hf;
+    }
+    if (!made) ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
+    ST.tabs?.setSource(hf);
+    ST.tabs?.keep();
+    return { ok: true, id: tabbed ? ST.tabs.frontId() : 'front' };
+  }
+  let listing = Promise.resolve();
+  function openList(files) {
+    const run = listing.then(async () => {
+      if (ST.tabs?.refuse()) return null;
+      const r = await runOpenList(files, {
+        tabs: () => !!ST.tabs?.on(), find: (f) => ST.tabs.find(f), room: () => ST.tabs.room(), show: (id) => ST.tabs.switchTo(id),
+        open: async (f) => ((ST.tabs?.on() || await confirmDiscard()) ? openInTab(f) : { ok: false }),
+      });
+      const { lines, plain } = openListLines(r, t, MAX_TABS);
+      if (!lines.length) return r;
+      if (plain) { status(lines[0], true); return r; }
+      status(lines.join(' '), true);
+      await ask({ title: t('openlist.title'), body: el('ul', { className: 'pc-mesh-report', dataset: { openList: '' } }, ...lines.map((s) => el('li', {}, s))), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      return r;
+    });
+    listing = run.catch(() => {});
+    return run;
+  }
+  fileHost.onOpenFiles(async (files) => {
+    if (files.length > 1) await openList(files);
+    else if (files[0] && await confirmDiscard()) await openFromHost(files[0]);
+  });
+  ready.then(async () => { const given = await fileHost.launchFiles(); if (given.length > 1) await openList(given); else if (given[0]) await openFromHost(given[0]); });   // desktop: the files it was started with
   // 0.14 MW.292: ?open=<address> and File > Open from a web address (open-link-ui.js): the question comes first, then the fetch; the parameter leaves the address
   ST.openLink = mountOpenLink({ ST, ask, status, el, confirmDiscard, openFile, busy });
   ready.then(() => ST.openLink.receive()).catch((err) => console.warn('open link:', err));   // i18n-ignore: a developer message
@@ -90,6 +154,7 @@ export function mountFiles(mc) {
   ST.vaultUi = null; ST.vaultRef = null;
   // 0.16 MW.1080: the design policy kept in the chosen project folder (project-policy-ui.js)
   ST.policy = mountProjectPolicy({ ST, el, t, ask, status, settings: mc.settings, getGrid: mc.getGrid, unitName: (u) => t('pc.units.' + PU.choiceOf(u)) });
+  ST.projectFile = mountProjectFile({ ST, el, t, status });   // 0.16 MW.1435: partcraft-project.json, under the policy block
   async function openVault() {
     if (!ST.vaultUi) {
       const { installVaultPanel } = await import('./vault/vault-app.js');
@@ -102,18 +167,22 @@ export function mountFiles(mc) {
           if (ST.mode === 'sketch') exitSketch();
           const asmOpen = ST.mode === 'assembly';
           if ((rec.kind === 'assembly') !== asmOpen) return { wrong: true };
-          return { bytes: new TextEncoder().encode(asmOpen ? A.toJSON(ST.asm) : P.toJSON(ST.part)) };
+          const doc = asmOpen ? ST.asm : ST.part, snap = ST.work?.take(doc), out = ST.work ? ST.work.stamped(doc, snap) : doc;   // MW.1760
+          vaultWorked = snap ? { doc, snap } : null;
+          return { bytes: new TextEncoder().encode(stampJson(asmOpen ? A.toJSON(out) : P.toJSON(out))) };   // MW.1726: the vault keeps the stamped bytes
         },
         beforeCheckin: () => ST.policy.beforeCheckin(),   // 0.16 MW.1080
-        getRef: () => ST.vaultRef, setRef: (r) => { ST.vaultRef = r; ST.policy.opened(); }, afterCheckin: () => { ST.dirty = false; },
+        getRef: () => ST.vaultRef, setRef: (r) => { ST.vaultRef = r; ST.policy.opened(); }, afterCheckin: () => { ST.dirty = false; if (vaultWorked) { ST.work.commit(vaultWorked.doc, vaultWorked.snap); vaultWorked = null; } },
         saveBlob: (name, text, mime) => download(text, name, mime),
-        facts: vaultFacts,
+        facts: (path, bytes) => vaultFacts(path, bytes, { sheet: (n) => t('draw.sheet.n', { n }), plate: (n) => t('mw62.plate', { n }) }),
       });
     }
     await ST.vaultUi.open();
   }
 
+  let vaultWorked = null;   // MW.1760: the time written into the bytes of a check-in, taken when it succeeded
   async function savePart() {
+    ST.skPlace?.cancel();   // MW.1584: an unfinished Move sketch is not saved
     if (ST.vaultUi && ST.vaultRef) { const ro = await ST.vaultUi.saveBlocked(); if (ro) { status(ro); return; } }   // a vault file: only while checked out to you
     if (ST.mode === 'assembly') { saveAssembly(); return; }
     // 0.15 MW.731: the part was opened without its restore points; the first Save asks before the points can be lost
@@ -130,9 +199,14 @@ export function mountFiles(mc) {
     if (ST.mode === 'sketch') exitSketch();
     const name = fileBase() + (asNew ? ' (copy)' : '') + '.partcraft.json';   // i18n-ignore: a file name
     ST.shellKit?.stampSave?.();   // 0.9 DI.1
+    ST.talk?.flush();   // 0.16 MW.1447: steps still waiting for their turn go into the file too
     await ST.restore?.beforeSave();   // 0.14 MW.357: with "A point at every save" on, the file carries a new automatic point
+    await ST.assistSteps?.sync(ST.part); await ST.syncPieces?.(ST.part);   // 0.16 MW.1512: the pieces the part no longer has
     const first = !ST.saveTarget && !asNew;   // no file was opened or saved yet: the dialog is the person's first word on the file's name
-    const r = await fileHost.save({ target: asNew ? null : ST.saveTarget, data: P.toJSON(ST.part), name, types: PART_TYPES });
+    // MW.1760: the time worked goes into the file here, counted once however often this save writes
+    const doc = ST.part, snap = ST.work?.take(doc) || null, asWritten = () => P.toJSON(snap ? ST.work.stamped(doc, snap) : doc);
+    // MW.1347: the part's file changed on disk since it was opened or saved → ask before anything is written
+    const r = await saveAsking(fileHost, { target: asNew ? null : ST.saveTarget, data: stampJson(asWritten()), name, types: PART_TYPES }, (w) => ask({ title: w.title, text: w.text, buttons: [['cancel', w.cancel, 'pc-btn btn-line btn-xs-cc'], ['asnew', w.asNew, 'pc-btn btn-line btn-xs-cc'], ['over', w.over, 'pc-btn btn-plot btn-xs-cc is-primary']] }));
     if (!r.ok) { if (!r.cancelled) status(t('app.file.save_failed', { error: String(r.error?.message || r.error || '') })); return; }
     if (r.target?.writable) ST.saveTarget = r.target; else if (asNew) ST.saveTarget = null;
     ST.leftOut = null;   // asked once
@@ -144,11 +218,13 @@ export function mountFiles(mc) {
         hist.push(ST.part, t('app.undo.rename_part'));
         ST.part.name = stem;
         renderAll();
-        const r2 = await fileHost.save({ target: r.target, data: P.toJSON(ST.part), name: r.name, types: PART_TYPES });   // the file carries the name too
+        const r2 = await fileHost.save({ target: r.target, data: stampJson(asWritten()), name: r.name, types: PART_TYPES });   // the file carries the name too
         if (!r2.ok) { if (!r2.cancelled) status(t('app.file.save_failed', { error: String(r2.error?.message || r2.error || '') })); return; }
       }
     }
     ST.dirty = false;
+    if (snap) ST.work.commit(doc, snap);   // MW.1760
+    ST.usage?.saved();   // MW.1593
     ST.designKind?.note(r.name || name, ST.designKind.current());   // 0.15 MW.392: the icon in the file lists
     ST.restore?.noteSaved();   // 0.14 MW.357: Revert goes back to this
     if (r.target?.handle || r.path) ST.docFile = r.target;
@@ -166,7 +242,8 @@ export function mountFiles(mc) {
     if (ST.mode === 'sketch') exitSketch();
     ST.shellKit?.stampSave?.();
     let data;
-    try { data = P.olderCopy(P.toJSON(ST.part)); } catch { status(t('app.file.older_full')); return; }
+    const snap = ST.work?.take(ST.part) || null;   // MW.1760: the copy carries the time; this part's own total is not moved on
+    try { data = stampJson(P.olderCopy(P.toJSON(snap ? ST.work.stamped(ST.part, snap) : ST.part))); } catch { status(t('app.file.older_full')); return; }
     const name = fileBase() + ' (0.10).partcraft.json';   // i18n-ignore: a file name
     const r = await fileHost.save({ target: null, data, name, types: PART_TYPES });
     if (!r.ok) { if (!r.cancelled) status(t('app.file.save_failed', { error: String(r.error?.message || r.error || '') })); return; }
@@ -186,7 +263,8 @@ export function mountFiles(mc) {
     if (ST.mode === 'pick') endPick();
     if (ST.mode === 'drawing') leaveDrawing();
     await ST.policy.refresh();   // 0.16 MW.1080: a project folder's policy is the start of the design
-    ST.part = ST.newDesign.start(PU.startIn(P.newPart()));   // 0.14 MW.358: the unit picked last; 0.15 MW.675: or the saved design settings
+    ST.isolate?.off(true);   // MW.1274
+    ST.part = bornNow(ST.newDesign.start(PU.startIn(P.newPart())));   // 0.14 MW.358: the unit picked last; 0.15 MW.675: or the saved design settings
     ST.newDesign.toggles();
     hist.clear(); ST.dirty = false; ST.sel = null; ST.pick = null; ST.pendingSketch = false;
     ST.restore?.leave(); ST.restore?.noteNew();   // 0.14 MW.357
@@ -231,7 +309,19 @@ export function mountFiles(mc) {
     const SP = await import('./stdparts.js');
     const fam = el('select', { className: 'pc-select', id: 'pc-std-fam' }, ...SP.ALL_TEMPLATES.map((x) => el('option', { value: x.id }, x.name + ' (' + x.standard + ')')));
     const size = el('select', { className: 'pc-select', id: 'pc-std-size' });
-    const fill = () => size.replaceChildren(...SP.templateSizes(fam.value).map((z) => el('option', { value: z.size }, z.name)));
+    // 0.16 MW.1171: the threaded rod, printed screw and printed nut add their own rows; their size list follows the thread family and head
+    const { threadedRowsUI } = await import('./stdparts-threaded-ui.js');
+    stdKept.threaded = stdKept.threaded || {};
+    const th = threadedRowsUI({ el, t, kept: stdKept.threaded, onChange: () => { fill(); show(); ownHints(); }, play: () => ST.part?.printClearance || 0 });
+    // 0.16 MW.1577: with a printed screw open, the window starts on that screw
+    const screw = ST.part?.stdPart?.family === 'print-screw' && ST.part.stdPart.head ? ST.part.stdPart : null;
+    if (screw) { fam.value = 'print-screw'; th.load(screw); }
+    const fill = () => {
+      const was = size.value, { family, head, nutShape } = th.options(fam.value), list = SP.templateSizes(fam.value, { family, head, nutShape });
+      size.replaceChildren(...list.map((z) => el('option', { value: z.size }, z.name)));
+      const usual = family ? list.find((z) => /^M8(×1\.25)?$/.test(z.size)) : null;
+      if (list.some((z) => z.size === was)) size.value = was; else if (usual) size.value = usual.size;
+    };
     // 0.14 MW.217: a modeled thread for hex bolts, screws and nuts; the choices are kept for the next time (this visit only)
     const thread = el('input', { type: 'checkbox', checked: !!stdKept.thread, dataset: { stdThread: '' } });
     const clearance = el('input', { type: 'number', className: 'pc-input', id: 'pc-std-clear', min: '0', max: String(SP.MAX_CLEARANCE), step: '0.05', value: String(stdKept.clearance ?? DEFAULT_CLEARANCE), dataset: { stdClearance: '' } });
@@ -262,14 +352,16 @@ export function mountFiles(mc) {
     };
     const show = () => {
       const kind = SP.THREADABLE[fam.value], on = !!kind && thread.checked;
-      note.textContent = t(fam.value === 'rivet-nut' ? 'app.std.note_rivet' : 'app.std.note');   // 0.15 MW.734: whose sizes these are
+      const threaded = th.options(fam.value).family !== undefined;   // 0.16 MW.1171
+      note.textContent = t(threaded ? 'std.threaded.own' : fam.value === 'rivet-nut' ? 'app.std.note_rivet' : 'app.std.note');   // 0.15 MW.734: whose sizes these are
+      th.show(fam.value, size.value, thread.checked);
       threadRow.hidden = !kind;
-      lengthLabel.hidden = length.hidden = !(on && kind === 'screw');
+      lengthLabel.hidden = length.hidden = !(on && kind === 'screw' && !threaded);
       clearLabel.hidden = clearance.hidden = threadNote.hidden = !on;
       // with the length chosen below, the size list names the thread alone
-      const names = SP.templateSizes(fam.value);
-      [...size.options].forEach((o, i) => { o.textContent = on && kind === 'screw' ? names[i].name.split(' × ')[0] : names[i].name; });
-      if (kind === 'screw') lengths();
+      const names = threaded ? [] : SP.templateSizes(fam.value);
+      if (!threaded) [...size.options].forEach((o, i) => { o.textContent = on && kind === 'screw' ? names[i].name.split(' × ')[0] : names[i].name; });
+      if (kind === 'screw' && !threaded) lengths();
       ownSet();
     };
     // 0.16 MW.1117: the gallery of cards drives the family list (the two mirror each other); its pictures are built one at a time off the open part
@@ -279,13 +371,15 @@ export function mountFiles(mc) {
     fam.addEventListener('change', () => { gallery.set(fam.value); fill(); show(); ownHints(); });
     size.addEventListener('change', () => { show(); ownHints(); });
     thread.addEventListener('change', show);
+    if (screw) { thread.checked = screw.thread === 'modelled'; if (screw.thread === 'modelled') clearance.value = String(screw.clearance); }
     fill();
+    if (screw && [...size.options].some((o) => o.value === screw.size)) size.value = screw.size;
     show();
     ownHints();
     const body = el('div', { className: 'pc-std' },
       gallery.root,
       el('label', { htmlFor: 'pc-std-fam', className: 'pc-std-famlabel' }, t('std.gallery.family')), fam,
-      el('label', { htmlFor: 'pc-std-size' }, t('app.std.size')), size,
+      th.nodes.slice(0, 2), el('label', { htmlFor: 'pc-std-size' }, t('app.std.size')), size, th.nodes.slice(2),
       threadRow, lengthLabel, length, clearLabel, clearance, threadNote,
       ...Object.keys(ownBox).flatMap((k) => [ownLabels[k], ownBox[k]]), ownNote,
       note);
@@ -297,12 +391,12 @@ export function mountFiles(mc) {
     if (modelled && !SP.goodClearance(gap)) { status(t('asm.fasten.block.clearance', { max: SP.MAX_CLEARANCE })); return; }
     if (SP.THREADABLE[fam.value]) stdKept.thread = thread.checked;
     if (modelled) stdKept.clearance = gap;
-    const typed = ownTyped(), problem = SP.ownProblem(fam.value, size.value, typed);
+    const typed = { ...ownTyped(), ...th.options(fam.value) }, problem = SP.ownProblem(fam.value, size.value, modelled ? { ...typed, thread: 'modelled' } : typed);   // 0.16 MW.1171
     if (problem) { status(problem.error, true); await ask({ title: t('app.std.title'), text: problem.error, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }   // 0.16 MW.1105: refused in words
-    const made = SP.makeTemplate(fam.value, size.value, { ...typed, ...(modelled ? { thread: 'modelled', clearance: gap, length: Number(length.value) || null } : {}) });
+    const made = SP.makeTemplate(fam.value, size.value, { ...typed, ...(modelled ? { thread: 'modelled', clearance: gap, length: typed.length || Number(length.value) || null } : {}) });
     await openText(P.toJSON(made), made.name);
     ST.dirty = true;   // a new part, not a file on disk yet
-    status(made.configs ? t('app.std.opened', { name: made.name, size: made.configs.active }) : t('app.std.opened_thread', { name: made.name, size: SP.templateSizes(fam.value).find((z) => z.size === size.value).name.split(' × ')[0] }));
+    status(made.configs ? t('app.std.opened', { name: made.name, size: made.configs.active }) : t('app.std.opened_thread', { name: made.name, size: SP.templateSizes(fam.value, typed).find((z) => z.size === size.value)?.name.split(' × ')[0] ?? size.value }));
   }
 
   /** A cadcraft-sw-export file (CadCraftExport.swb run in SolidWorks): rebuilt by swimport.js in the exact kernel's worker. */
@@ -314,10 +408,11 @@ export function mountFiles(mc) {
     }
     status(t('app.sw.rebuilding', { name }), true);
     let r;
-    try { r = await exact.call('swImport', { json: text }); } catch (err) { status(err.message); await refuseFile(ST.opening); await ask({ title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
+    try { r = await exact.call('swImport', { json: text }); } catch (err) { status(err.message); await refuseFile(ST.opening); await ask({ log: 'error', title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     let p;
     try { p = P.readPart(JSON.stringify(r.part)); } catch (err) { status(err.message); await refuseFile(ST.opening); return; }
     if (ST.mode === 'sketch') exitSketch();
+    ST.isolate?.off(true);   // MW.1274
     ST.part = p;
     hist.clear(); ST.dirty = true; ST.sel = null; ST.pick = null; ST.multi = []; ST.pendingSketch = false;
     ST.view.setHighlight(null);
@@ -328,7 +423,7 @@ export function mountFiles(mc) {
     await ask({ title: t('app.sw.opened_title', { name }), text: r.report.lines.join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   }
 
-  ui.file.addEventListener('change', async () => { const f = ui.file.files[0]; ui.file.value = ''; if (f) openFile(f); });
+  ui.file.addEventListener('change', async () => { const all = [...ui.file.files]; ui.file.value = ''; if (all.length > 1) openList(all); else if (all[0]) openFile(all[0]); });
   // 2026-11-12: the start card's "Try a sample file" button (and the same entry in the command palette): opens a small bracket through the normal open path
   async function openSample() {
     try {
@@ -344,7 +439,8 @@ export function mountFiles(mc) {
   async function openFile(f) {
     ST.opening = f;   // the file being opened, for the refusals below (openText, the assembly reader)
     keepOriginal(f);   // 0.14 CVT.1: Export > Original file, unchanged
-    try { await openFileKind(f); } finally { ST.opening = null; }
+    const logged = globalThis.ccAboutLog?.openStep?.(f?.name, f?.size);   // MW.1481: Help > Activity log
+    try { await openFileKind(f); } finally { ST.opening = null; logged?.end(); }
   }
   const refuseFile = async (f) => { try { await fileHost.recent.refused(f); } catch { /* the list stays */ } };   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
   ST.engineOpen = async (f, o) => (await import('./engine-import.js')).openWithEngine({ ui, importMesh }, f, o);   // 0.13 CVT.1: the conversion engine (IGES, USD, Fusion, Inventor, ...; fallback for STEP and .3dm)
@@ -352,6 +448,7 @@ export function mountFiles(mc) {
   async function openFileKind(f) {
     if (/\.(step|stp)$/i.test(f.name) || (/\.p21$/i.test(f.name) && ST.addons?.importerFor?.(f.name))) { await importStep(f); return; }   // 0.12: STEP is asked of an add-on importer first, inside importStep (a .p21 file only when an add-on reads it)
     if (/\.(brep|brp)$/i.test(f.name)) { await importMesh(f, { brep: true }); return; }   // 0.13 MW.3: OpenCASCADE's text B-rep, read by brep-file/read.js (no add-on is asked: the format is read in the app)
+    if (/\.(zip|kicad_pro)$/i.test(f.name) && await (await import('./kicad-project-ui.js')).openProjectFile({ ...mc, fileHost }, f)) return;   // MW.1423: a board project in a zip, or its project file
     try { if (await ST.addons?.openFromAddon(f)) return; } catch (e) { status(t('app.file.addon_failed', { name: f.name, error: e && e.message ? e.message : String(e) })); return; }   // an add-on's importer
     if (/\.dwg$/i.test(f.name) || /\.dxf$/i.test(f.name)) {   // MW.587: a DWG, or a DXF that holds 3D content: solids as bodies, blocks as parts (dwg3d-ui.js)
       if (await (await import('./dwg3d-ui.js')).openDrawing3d({ ST, ui, status, ask, openText, download, importDxf: (x, r) => mc.importDxf(x, r) }, f)) return;
@@ -380,7 +477,29 @@ export function mountFiles(mc) {
     const asmFile = /\.partcraft-asm\.json$/i.test(f.name);
     if (f.size > (asmFile ? 400 : 50) * 1024 * 1024) { status(t(asmFile ? 'app.file.too_big_asm' : 'app.file.too_big')); await refuseFile(f); return; }
     if (!/\.json$/i.test(f.name)) { status(t('app.file.unknown_kind', { name: f.name })); await refuseFile(f); return; }   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await openText(await f.text(), f.name);
+    await openOwn(f);
+  }
+  /** 0.16: our own part or assembly file under the shared card: Stop works while the file is read; replacing the part cannot be stopped. */
+  async function openOwn(f) {
+    const large = (f.size || 0) > 4 * 1048576;   // a large file's parse holds the page: the card goes up first
+    try {
+      await busy({ title: t('app.open.h', { name: f.name }), detail: f.size ? (f.size / 1048576).toFixed(1) + ' MB' : '', delayMs: large ? 0 : (f.size || 0) < 1048576 ? 1500 : 300 }, async (job) => {
+        job.stage(t('app.open.reading'));
+        if (large) await painted();
+        const raw = await orStopped(job, f.bytes ? f.bytes() : f.arrayBuffer().then((b) => new Uint8Array(b)));
+        const changed = await changedNotice(raw, f.name), text = new TextDecoder().decode(raw);   // MW.1726
+        await painted();   // a Stop pressed in this last moment still counts
+        throwIfStopped(job);
+        job.canStop(false);
+        job.stage(t('app.open.replacing'));
+        if (large) await painted();
+        await openText(text, f.name);
+        if (changed) built().then(() => status(changed, true));   // MW.1726: said once the rebuild's own lines are done; the file is open as it is
+      });
+    } catch (err) {
+      if (!err || !err.openStopped) throw err;
+      status(t('app.open.stopped', { name: f.name }), true);
+    }
   }
 
   const stage = $('[data-stage]');
@@ -391,8 +510,14 @@ export function mountFiles(mc) {
   stage.addEventListener('drop', async (e) => {
     e.preventDefault(); ST.dragDepth = 0; ui.drop.hidden = true;
     const all = [...(e.dataTransfer?.files || [])];
+    // MW.1423: a dropped folder, or several files with a board among them, is a board project (the entries must be taken now, before any wait)
+    const entries = [...(e.dataTransfer?.items || [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+    if (entries.some((x) => x.isDirectory) || (all.length > 1 && all.some((x) => /\.kicad_p(cb|ro)$/i.test(x.name)))) {
+      if (await (await import('./kicad-project-ui.js')).openDropped(mc, entries, all)) return;
+    }
     if (ST.stepBatch?.accepts(all)) { ST.stepBatch.dropped(all); return; }   // SU.615: two or more STEP files (or zips) dropped: the batch dialog
-    const f = e.dataTransfer?.files?.[0];
+    if (all.length > 1) { openList(all); return; }   // MW.1556: each in its own tab
+    const f = all[0];
     if (f && ST.mode === 'assembly' && await ST.fasten?.dropFile(f, { clientX: e.clientX, clientY: e.clientY })) return;   // ORS4.16: a part that remembers how it mates snaps where it is dropped
     if (f && (await confirmDiscard())) openFile(f);
   });
@@ -404,15 +529,17 @@ export function mountFiles(mc) {
   // Autosave and crash recovery (0.4 item 1.2; the shell's app-autosave.js): the open part, or the open assembly, is one
   // document. Every undoable edit goes through hist / asmHist.push (and undo/redo), so those mark it changed; a copy is written a
   // moment later. Saving, New, Open and closing clear `dirty` / `asmDirty`, and the watcher below then drops the copy.
-  const autosave = new Autosave({ app: 'partcraft' });
+  const autosave = new Autosave({ app: 'partcraft', onSaved: () => ST.usage?.saved() });   // MW.1593: the storage figure is asked again
   // MW.1212 (lab): the open part or assembly for About > Report a problem's "Attach a copy of the open file": the text Save writes now, built only at Send
   window.ccAboutFile = {
     name: () => (ST.mode === 'assembly' && ST.asm ? (ST.asm.name || 'assembly') + '.partcraft-asm.json' : fileBase() + '.partcraft.json'),   // i18n-ignore: a file name
     size: () => null,
-    bytes: () => new Blob([ST.mode === 'assembly' && ST.asm ? A.toJSON(ST.asm) : P.toJSON(ST.part)], { type: 'application/json' }),
+    bytes: () => new Blob([ST.dfile ? ST.drawfile.snapshotText() : ST.mode === 'assembly' && ST.asm ? A.toJSON(ST.asm) : P.toJSON(ST.part)], { type: 'application/json' }),   // MW.1433
   };
   ST.autosave = autosave;   // MW.1209: a parked tab keeps a recovery copy of its own (part-tabs-ctl.js)
-  const asmShown = () => !!ST.asm && !ST.editPartOf;
+  const asmShown = () => !!ST.asm && !ST.editPartOf && !ST.dfile;
+  // MW.1433: an open drawing file has a recovery copy of its own (never the assembly behind it)
+  const ddoc = autosave.doc({ id: 'dfile', name: 'drawing', snapshot: async () => (ST.dfile ? { data: { kind: 'drawing', text: ST.drawfile.snapshotText() }, meta: { docKind: 'drawing', name: ST.dfile.doc.name + '.partcraft-drawing.json' } } : null) });
   // 0.10 PERF.24: the first copy is the whole document, then only the chunks each edit changed (lib/history); the history that is followed is the shown document's
   const adoc = autosave.doc({ id: 'open', name: fileBase(), journal: followJournal(() => (asmShown()
     ? asmHist.journal(() => ST.asm, () => ({ docKind: 'assembly', name: (ST.asm.name || 'assembly') + '.partcraft-asm.json' }))
@@ -420,11 +547,12 @@ export function mountFiles(mc) {
   ST.copyPending = false;
   const noteChange = () => {
     if (!(ST.dirty || ST.asmDirty)) return;
+    if (ST.dfile) { ddoc.rename(ST.dfile.doc.name); ddoc.changed(); ST.copyPending = true; return; }   // MW.1433
     adoc.rename(asmShown() ? ST.asm.name || 'assembly' : fileBase());
     adoc.changed(); ST.copyPending = true;
   };
   for (const h of [hist, asmHist]) { const push = h.push.bind(h); h.push = (...a) => { const r = push(...a); queueMicrotask(noteChange); return r; }; }
-  setInterval(() => { if (ST.copyPending && !ST.dirty && !ST.asmDirty) { adoc.clean(); ST.copyPending = false; } }, 1500);
+  setInterval(() => { if (ST.copyPending && !ST.dirty && !ST.asmDirty) { adoc.clean(); ddoc.clean(); ST.copyPending = false; } }, 1500);
   ready.then(() => autosave.offer({
     onRecover: async (rec) => {
       const d = rec.data;
@@ -434,7 +562,7 @@ export function mountFiles(mc) {
       if (chunks) { const doc = recoverState(rec, P.HISTORY_SPEC); text = docKind === 'assembly' ? A.toJSON(doc) : P.toJSON(doc); }
       if (typeof text !== 'string') throw new Error('This copy is empty.');   // i18n-ignore: shown by the shell's dialog for a damaged copy
       await openText(text, rec.meta?.name || rec.name || t('app.file.recovered'));
-      if (docKind === 'assembly') ST.asmDirty = true; else ST.dirty = true;   // recovered work is not saved to a file yet
+      if (docKind === 'assembly' || docKind === 'drawing') ST.asmDirty = true; else ST.dirty = true;   // recovered work is not saved to a file yet
       noteChange(); renderAll();
     },
   }));
@@ -481,6 +609,8 @@ export function mountFiles(mc) {
         const src = await ST.threadExport.source(choice);
         return src && { mesh: src.cut ? B.exportBodies(src.part, src.regen, { hidden: false }).mesh : refs?.mesh, note: src.note };
       } } };
+    // 0.16 MW.1426: Split by color (color-split-pc.js): one solid per face color, as files or as bodies of the part
+    if (cmd === 'export-colorsplit') return (await import('./color-split-pc.js')).openColorSplit({ ...ctx, threads: ctx.threads, t, part: () => ST.part, regen: () => ST.regen, commit, commitView, settings: mc.settings });
     return cmd === 'export-scaled' ? PX.openScaleDialog(ctx) : PX.openSplitDialog(ctx);
   }
 
@@ -510,5 +640,5 @@ export function mountFiles(mc) {
 
   ui.gl.tabIndex = 0; ui.sk.tabIndex = 0;
 
-  return { fileHost, openFromHost, openWithoutPoints, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode: openPartFromCodeCmd, openSwExport, noteChange, openSheets, printExport, openLaser };
+  return { fileHost, openList, openFromHost, openWithoutPoints, openVault, savePart, saveOlder, newPart, openStandardPart, openPartFromCode: openPartFromCodeCmd, openSwExport, noteChange, openSheets, printExport, openLaser };
 }

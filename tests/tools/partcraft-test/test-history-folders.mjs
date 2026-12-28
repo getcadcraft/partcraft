@@ -41,7 +41,7 @@ const g = HF.group(p, ['f6', 'f3', 'f5', 'f4'], '  Mounting holes ');
 ok(g && fo(p) === 'Mounting holes:f3-f6:o', 'folder made, name trimmed: ' + fo(p));
 ok(HF.members(p, g).join() === 'f3,f4,f5,f6', 'members are the run');
 ok(ids(p) === 'f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12', 'build order unchanged');
-ok(!HF.canGroup(p, ['f5', 'f6', 'f7']).ok && HF.canGroup(p, ['f5', 'f6', 'f7']).reason === 'folders.why.in_folder', 'a step in a folder cannot join another (no nesting)');
+ok(!HF.canGroup(p, ['f5', 'f6', 'f7']).ok && HF.canGroup(p, ['f5', 'f6', 'f7']).reason === 'folders.why.cut', 'a selection that cuts through a folder is refused');
 ok(HF.folderOf(p, 'f4').id === g.id && HF.folderOf(p, 'f7') === null, 'folderOf');
 ok(HF.rename(p, g.id, 'Holes') && fo(p) === 'Holes:f3-f6:o', 'rename');
 ok(!HF.rename(p, g.id, '   '), 'an empty name is refused');
@@ -86,7 +86,7 @@ ok(fo(q) === 'F:f3-f6:o', 'delete outside leaves it');
 q = mk(); HF.group(q, ['f2', 'f3'], 'A'); HF.group(q, ['f4', 'f5'], 'B'); P.deleteFeatures(q, ['f3']);
 ok(fo(q) === 'A:f2-f2:o|B:f4-f5:o', 'two folders: ' + fo(q));
 q = mk(); HF.group(q, ['f2', 'f3'], 'A'); HF.group(q, ['f5', 'f6'], 'B'); P.moveFeature(q, 'f4', 1);   // step 4 to just before A's end
-ok(q.folders.length === 2 && !q.folders.some((a) => HF.members(q, a).some((m) => HF.members(q, q.folders.find((b) => b !== a)).includes(m))), 'folders never overlap after a move: ' + fo(q));
+ok(q.folders.length === 2 && !q.folders.some((a) => HF.members(q, a).some((m) => HF.members(q, q.folders.find((b) => b !== a)).includes(m))), 'folders never cross after a move: ' + fo(q));
 q = mk(); HF.group(q, ['f4', 'f5'], 'A'); P.moveFeature(q, 'f6', 3);
 ok(!q.folders.some((a) => { const m = HF.members(q, a); return m.length === 0; }), 'no empty folder');
 q = run((x) => { P.addFeature(x, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: { entities: [], constraints: [] } }); });
@@ -115,6 +115,85 @@ if (fs.existsSync(cur) && !fs.existsSync(path.join(DEV, '../current/history-fold
   ok(!/\bfolders\b/.test(cs.replace(/\/\/.*$/gm, '')), 'the released part.js never reads a "folders" key (its readPart builds the part from known keys)');
 }
 
+console.log('== 0.16 MW.1604: folders inside folders');
+{
+  const names = (q) => (q.folders || []).map((x) => `${x.name}:${HF.members(q, x).map((i) => i.slice(1)).join(',')}`).join('|');
+  const lam = (q) => { const sp = (x) => { const m = HF.members(q, x); return [q.features.findIndex((f) => f.id === m[0]), q.features.findIndex((f) => f.id === m.at(-1))]; };
+    const l = (q.folders || []).map(sp); return l.every(([a, b], i) => l.every(([c, d], k) => i === k || b < c || d < a || ((a <= c && d <= b) !== (c <= a && b <= d)))); };
+  const tree = () => { const q = mk(10); const A = HF.group(q, ['f2', 'f3', 'f4', 'f5', 'f6', 'f7'], 'A'); const B = HF.group(q, ['f3', 'f4', 'f5'], 'B'); const C = HF.group(q, ['f4'], 'C'); return [q, A, B, C]; };
+  let [q, A, B, C] = tree();
+  ok(A && B && C && names(q) === 'A:2,3,4,5,6,7|B:3,4,5|C:4', 'A, B inside A, C (one step) inside B: ' + names(q));
+  ok(HF.folderOf(q, 'f4') === C && HF.foldersOf(q, 'f4').map((x) => x.name).join() === 'A,B,C' && HF.parentOf(q, C.id) === B && HF.parentOf(q, A.id) === null, 'folderOf is the innermost; foldersOf, parentOf');
+  ok(HF.canGroup(q, ['f9']).reason === 'folders.why.few' && HF.canGroup(q, ['f4']).reason === 'folders.why.same' && HF.canGroup(q, ['f3', 'f4', 'f5']).reason === 'folders.why.same', 'one step outside folders, and the same run twice: refused');
+  ok(HF.canGroup(q, ['f5', 'f6']).reason === 'folders.why.cut' && HF.canGroup(q, ['f7', 'f8']).reason === 'folders.why.cut', 'cutting through is refused');
+  ok(HF.canGroup(q, ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8']).ok, 'a selection may take whole folders');
+  let r = HF.rows(q);
+  ok(r.filter((x) => x.kind === 'folder').map((x) => x.depth).join() === '0,1,2' && r.find((x) => x.id === 'f4').chain.length === 3, 'rows give depth and chain');
+  HF.setOpen(q, A.id, false); r = HF.rows(q);
+  ok(r.filter((x) => x.kind === 'folder').length === 1 && B.open && C.open, 'a closed outer folder hides the inner ones, their state kept');
+  ok(HF.rows(q, (i) => i === 'f4').filter((x) => x.kind === 'folder' && x.open).length === 3, 'force opens every folder around');
+  HF.setOpen(q, A.id, true);
+  // takeIn / takeOut
+  [q, A, B, C] = tree();
+  ok(HF.takeIn(q, B.id, 'f6').ok && names(q) === 'A:2,3,4,5,6,7|B:3,4,5,6|C:4', 'takeIn on an inner folder');
+  ok(HF.takeOut(q, 'f6').ok && names(q) === 'A:2,3,4,5,6,7|B:3,4,5|C:4', 'taken out of an inner folder, it stays in the outer one');
+  ok(HF.takeOut(q, 'f4').reason === 'folders.why.two', 'the only step of a folder is not taken out');
+  ok(HF.takeIn(q, C.id, 'f8').reason === 'folders.why.edge', 'not beside it');
+  { const [z] = tree(); HF.group(z, ['f8', 'f9'], 'D'); ok(HF.takeIn(z, z.folders[0].id, 'f8').reason === 'folders.why.in_folder', 'a step of another folder cannot come'); }
+  { const z = mk(10); HF.group(z, ['f2', 'f3', 'f4', 'f5'], 'A'); const b = HF.group(z, ['f2', 'f3'], 'B'); ok(HF.takeIn(z, b.id, 'f1').ok && names(z) === 'A:1,2,3,4,5|B:1,2,3', 'the folders around grow with it: ' + names(z));
+    const c = HF.group(z, ['f4'], 'C'); ok(c && HF.takeIn(z, b.id, 'f4').reason === 'folders.why.in_folder', 'sibling'); HF.ungroup(z, c.id);
+    ok(HF.takeIn(z, b.id, 'f4').ok && HF.takeIn(z, b.id, 'f5').reason === 'folders.why.same', 'never the same run as the folder around'); }
+  // ungroup
+  [q, A, B, C] = tree(); HF.ungroup(q, B.id);
+  ok(names(q) === 'A:2,3,4,5,6,7|C:4' && HF.parentOf(q, C.id) === A, 'ungroup removes one level');
+  // move and delete
+  [q] = tree(); ok(P.moveFeature(q, 'f9', 5).ok && HF.place(q, ['f9'], q.folders[1].id).ok, 'step 9 into B');
+  ok(names(q) === 'A:2,3,4,5,9,6,7|B:3,4,5,9|C:4' && lam(q), 'B has 4, A has 7: ' + names(q));
+  P.moveFeature(q, 'f3', 6); HF.place(q, ['f3'], q.folders[0].id);
+  ok(names(q) === 'A:2,4,5,9,6,3,7|B:4,5,9|C:4' && lam(q), 'step 3 out between 6 and 7: in A, not in B: ' + names(q));
+  [q, A, B] = tree(); ok(P.moveRun(q, ['f3', 'f4', 'f5'], 4).ok && HF.place(q, ['f3', 'f4', 'f5'], A.id, true).ok, 'folder B moved below step 7');
+  ok(ids(q) === 'f1,f2,f6,f7,f3,f4,f5,f8,f9,f10' && names(q) === 'A:2,6,7,3,4,5|B:3,4,5|C:4' && lam(q), 'its steps and C moved with it, still in A: ' + names(q));
+  { const [z, a, b] = tree(); ok(!HF.place(z, HF.members(z, a), b.id, true).ok, 'a folder cannot go into itself'); }
+  [q] = tree(); P.deleteFeatures(q, ['f4']);
+  ok(names(q) === 'A:2,3,5,6,7|B:3,5', 'delete the only step of C: C is gone: ' + names(q));
+  [q] = tree(); P.deleteFeatures(q, ['f2', 'f6', 'f7']);
+  ok(names(q) === 'A:3,4,5|C:4', 'two folders left with the same steps: the inner goes: ' + names(q));
+  [q] = tree(); P.deleteFeatures(q, ['f3']);
+  ok(names(q) === 'A:2,4,5,6,7|B:4,5|C:4', 'delete an end shared with no one: ' + names(q));
+  // every single move keeps the rule
+  let bad = '';
+  for (let i = 1; i <= 10; i++) for (let to = 0; to < 10; to++) { const [z] = tree(); if (P.moveFeature(z, 'f' + i, to).ok && !lam(z)) bad += `${i}>${to} `; }
+  ok(!bad, 'folders never cross after any single move ' + bad);
+  // restore from the deleted list
+  { const D = await import(DEV + 'deleted-items.js'); const [z] = tree(); P.deleteFeatures(z, ['f5'], true); ok(names(z) === 'A:2,3,4,6,7|B:3,4|C:4', 'deleted 5: ' + names(z));
+    const res = D.restore(z, z.deleted.items?.[0]?.id ?? z.deleted[0].id, { readPart: P.readPart, toJSON: P.toJSON, afterChange: HF.afterChange, builtCount: P.builtCount, buildDeps: P.buildDeps });
+    ok(res.ok && lam(z) && HF.members(z, z.folders[0]).includes('f5'), 'restored in the middle of A: A holds it: ' + names(z)); }
+  // cut at a step
+  { const { stepCopy } = await import(DEV + 'step-copy.js'); const z = mk(10); HF.group(z, ['f3', 'f4', 'f5', 'f6', 'f7'], 'A'); HF.group(z, ['f3', 'f4', 'f5'], 'B'); const c = stepCopy(z, 'f5');
+    ok(c.ok && names(c.part) === 'A:3,4,5', 'cut at step 5: the outer keeps the run, the equal inner goes: ' + names(c.part)); ok(names(stepCopy(tree()[0], 'f4').part) === 'A:2,3,4|B:3,4|C:4', 'nested cut'); }
+  // depth
+  { const z = mk(12); for (let d = 0; d < 8; d++) HF.group(z, Array.from({ length: 12 - d }, (_, i) => 'f' + (i + 1)), 'L' + (d + 1));
+    ok(z.folders.length === 8, 'eight levels');
+    ok(HF.canGroup(z, ['f1', 'f2']).reason === 'folders.why.deep', 'a ninth inside is refused');
+    { const y = mk(12); for (let d = 1; d < 9; d++) HF.group(y, Array.from({ length: 12 - d }, (_, i) => 'f' + (i + 1)), 'L' + d); ok(y.folders.length === 8 && HF.canGroup(y, Array.from({ length: 12 }, (_, i) => 'f' + (i + 1))).reason === 'folders.why.deep', 'a ninth around is refused too'); }
+    ok(P.readPart(P.toJSON(z)).folders.length === 8, 'eight levels read back');
+    const j = JSON.parse(P.toJSON(z)); j.folders.push({ id: 'd99', name: 'nine', first: 'f1', last: 'f2' });
+    ok(P.readPart(JSON.stringify(j)).folders.length === 8 && P.lastFolderNotes()[0].key === 'folders.file.deep', 'a ninth in a file is dropped with a note'); }
+  // file
+  [q] = tree();
+  const txt = P.toJSON(q), j = JSON.parse(txt);
+  ok(j.folders.map((x) => x.name).join() === 'A,B,C' && P.readPart(txt).folders.length === 3 && P.lastFolderNotes().length === 0, 'written outer first, read back whole');
+  ok(j.version === JSON.parse(P.toJSON(mk(10))).version, 'no version rise');
+  j.folders.push({ id: 'd9', name: 'cross', first: 'f5', last: 'f9' }, { id: 'd8', name: 'twin', first: 'f3', last: 'f5' });
+  ok(P.readPart(JSON.stringify(j)).folders.length === 3 && P.lastFolderNotes().map((n) => n.key).join() === 'folders.file.overlap,folders.file.overlap', 'crossing and twin folders in a file are dropped');
+  // component folders inside plain ones
+  { const z = mk(10); z.folders = [{ id: 'd1', name: 'I', first: 'f3', last: 'f5', open: true, use: { comp: 'x', ids: ['f3', 'f4', 'f5'] } }];
+    ok(HF.canGroup(z, ['f3', 'f4']).reason === 'folders.why.in_component' && HF.canGroup(z, ['f4']).reason === 'folders.why.in_component', 'no plain folder inside a component');
+    const a = HF.group(z, ['f2', 'f3', 'f4', 'f5', 'f6'], 'A'); ok(a && HF.parentOf(z, 'd1') === a, 'a plain folder holds a component');
+    ok(!HF.place(z, ['f9'], 'd1').ok, 'nothing is placed in a component');
+    const orig = structuredClone(z); z.features = z.features.filter((f) => !['f4', 'f5'].includes(f.id)); z.folders.find((x) => x.id === 'd1').last = 'f3';
+    HF.replaceSteps(z, orig, 'd1', ['f3', 'f4', 'f5'], ['f3']); ok(names(z) === 'A:2,3,6|I:3', 'built again with fewer steps: ' + names(z)); }
+}
 console.log('== rows (what the tree draws)');
 p = mk(); const f2 = HF.group(p, ['f3', 'f4', 'f5', 'f6'], 'F');
 let r = HF.rows(p);

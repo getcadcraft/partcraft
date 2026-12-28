@@ -578,6 +578,100 @@ export async function runCamMultiaxisTests({ ok, section, near }) {
   }
 
   // ===================================================================================
+  section('CAM turning: groove finish (0.16 MW.1581)');
+  {
+    // a ⌀40 bar, 40 long, with a groove 8 wide (Z −23 … −15) and 5 deep, 0.5 fillets in the two floor corners
+    const arc = (cz, cr, rad, a0, a1) => Array.from({ length: 13 }, (_, i) => { const a = (a0 + ((a1 - a0) * i) / 12) * DEG; return [cz + rad * Math.cos(a), cr + rad * Math.sin(a)]; });
+    const groove = [[-15, 20], ...arc(-15.5, 15.5, 0.5, 0, -90), ...arc(-22.5, 15.5, 0.5, -90, -180), [-23, 20]];
+    const regen = revolve([[0, 0], [0, 20], ...groove, [-40, 20], [-40, 0]], 96);
+    const setup = setupOf({ stock: { kind: 'cylinder', side: 0, top: 0, bottom: 0 }, machine: { maxRpm: 4000, post: 'fanuc-lathe' } });
+    setup.origin = 'model-top-centre';
+    const model = C.machineModel(regen, setup);
+    // the bar already turned to the part's ⌀40 (a cylinder stock is drawn round the part's box): only the groove is left
+    model.stock.r = 20; if (model.stock0) model.stock0.r = 20;
+    const gv = tools.find((x) => x.id === 'gv');
+    ok(gv.d === 3 && gv.cornerR === 0.2, 'the blade: 3 wide, corner radius 0.2');
+    const sh = TU.toolShape(gv);
+    ok(sh.b(0) === 0 && sh.b(1.3) === 0 && near(sh.b(1.5), 0.2, 1e-7) && near(sh.b(1.3 + 0.2 * Math.sin(Math.PI / 4)), 0.2 - 0.2 * Math.cos(Math.PI / 4), 1e-9) && sh.b(1.51) === Infinity, 'its end is flat with a 0.2 radius at each corner');
+    const gr = TU.toolShape(gv, 0.2);
+    ok(near(gr.b(0), -0.2, 1e-12) && near(gr.b(1.7), 0.2, 1e-7) && gr.b(1.71) === Infinity, 'grown by stock to leave: the same shape 0.2 outward');
+    // (f) with a corner radius of 0 the edge is exactly the square end it was
+    for (const grow of [0, 0.2]) {
+      const sq0 = TU.toolShape({ ...gv, cornerR: 0 }, grow), h = 1.5 + grow;
+      let same = true;
+      for (let i = -2500; i <= 2500; i++) { const u = i / 1000; if (!Object.is(sq0.b(u), Math.abs(u) <= h + 1e-12 ? -grow : Infinity)) same = false; }
+      ok(same && sq0.uMax === h && sq0.tip.dz === 1.5, `corner radius 0, stock to leave ${grow}: the square end, value for value`);
+    }
+    const ops = [C.newOp('turngroove', { id: 'g1', tool: 'gv', params: { leave: 0.2 } }), C.newOp('turngroovefinish', { id: 'g2', tool: 'gv' })];
+    ok(ops[1].params.leave === 0 && ops[1].params.overlap === 0.1 && ops[1].params.feedFactor === 0.5 && ops[1].params.clearance === 2, 'groove finish defaults: leave 0, overlap 0.1, feed factor 0.5');
+    const study = studyOf(setup, tools, ops);
+    const pg = CP.generateProgram(study, regen, { model });
+    const [rough, fin] = pg.paths;
+    ok(pg.paths.every((p) => !p.error && p.kind === 'lathe' && p.sim.gouges === 0), `rough then groove finish: lathe paths, gouge count 0 (${pg.paths.map((p) => p.error || p.sim.gouges).join(', ')})`);
+    ok(fin.info.grooves === 1 && fin.info.passes === 2 && fin.warnings.filter((w) => /groove|undercut/i.test(w)).length === 0, `one groove, two passes, no warning (${fin.warnings.join(' | ')})`);
+    near(fin.speeds.feed, 0.08, 1e-12);
+    ok(fin.moves.filter((m) => m.k === 'feed').every((m) => near(m.f, 0.04, 1e-9)), 'fed at half the blade\'s feed per revolution');
+    // (c) the two passes: front wall first, each ending the overlap past the middle
+    const runs = [];
+    for (let i = 1, cur = null; i < fin.moves.length; i++) { const m = fin.moves[i]; if (m.k === 'feed') { if (!cur) runs.push(cur = [fin.moves[i - 1]]); cur.push(m); } else cur = null; }
+    const ends = runs.map((q) => q[q.length - 1].p[2] + 1.5);
+    ok(runs.length === 2 && near(ends[0], -19 - 0.1, 0.02) && near(ends[1], -19 + 0.1, 0.02) && runs[0][0].p[2] > runs[1][0].p[2], `two passes meeting in the middle: from the front to ${ends[0]?.toFixed(3)}, then from the back to ${ends[1]?.toFixed(3)} (blade middle)`);
+    ok(runs.every((q) => near(q[q.length - 1].p[0], 15, 0.02)), 'both end on the floor');
+    // (a) this test's own measure: each point of the true groove against the blade's outline (rounded rectangle) along the finish path
+    const at = [];
+    for (const [a, b] of feeds(fin)) { const L = hyp(b.p[0] - a.p[0], b.p[2] - a.p[2]), m = Math.max(1, Math.ceil(L / 0.002)); for (let k = 0; k <= m; k++) at.push([a.p[2] + ((b.p[2] - a.p[2]) * k) / m, a.p[0] + ((b.p[0] - a.p[0]) * k) / m]); }
+    const dist = (z, r) => { let best = Infinity; for (const [zp, rp] of at) { const dz = Math.max(zp + 0.2 - z, 0, z - (zp + 2.8)), dr = Math.max(rp + 0.2 - r, 0); if (dz - 0.2 >= best) continue; const d = hyp(dz, dr) - 0.2; if (d < best) best = d; } return best; };
+    let worst = -Infinity, deep = Infinity, n = 0;
+    for (let i = 0; i + 1 < groove.length; i++) {
+      const a = groove[i], b = groove[i + 1], m = Math.max(1, Math.ceil(hyp(b[0] - a[0], b[1] - a[1]) / 0.05));
+      for (let k = 0; k < m; k++) { const d = dist(a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m); worst = Math.max(worst, d); deep = Math.min(deep, d); n++; }
+    }
+    ok(worst < 0.02 && deep > -0.02, `walls, fillets and floor (${n} points): at most ${worst.toFixed(4)} mm left, at most ${Math.max(0, -deep).toFixed(4)} mm under`);
+    // (b) removed by the finish, on a stock of this test's own with fine slabs holding exactly the 0.2 skin, against its closed form
+    const rOff = (z, o) => { const a = Math.abs(z + 19); if (a >= 4 - o) return 20; const rad = 0.5 - o, fz = a - 3.5; return fz <= 0 ? 15 + o : 15.5 - Math.sqrt(Math.max(0, rad * rad - fz * fz)); };
+    let skin = 0;
+    for (let i = 0, N = 400000; i < N; i++) { const z = -23 + (8 * (i + 0.5)) / N; skin += Math.PI * (rOff(z, 0.2) ** 2 - rOff(z, 0) ** 2) * (8 / N); }
+    const fine = TU.spunProfile(model, model.stock.c, -41, 1, 0.002);
+    const removedFrom = (before) => {
+      const stock = new TU.LatheStock(fine, 20, 0), s = TU.toolShape(gv);
+      const replay = (p) => { let prev = null; for (const m of p.moves) { const q = [m.p[2] + 1.5, m.p[0]]; if (m.k === 'feed' && prev) stock.sweep(s, prev, q); prev = q; } };
+      before(stock, replay);
+      const v0 = stock.volume();
+      replay(fin);
+      return v0 - stock.volume();
+    };
+    const exact = removedFrom((stock) => { for (let k = 0; k < stock.n; k++) if (stock.S[k] > 0) stock.S[k] = rOff(stock.zOf(k), 0.2); });
+    ok(Math.abs(exact - skin) / skin < 0.02, `removed by the finish from an even 0.2 skin ${exact.toFixed(1)} mm³ against ${skin.toFixed(1)} mm³ in closed form (${(100 * (exact / skin - 1)).toFixed(1)} %)`);
+    // after the roughing itself the floor corners hold a little more than 0.2, never less
+    const afterRough = removedFrom((stock, replay) => replay(rough));
+    ok(afterRough > skin * 0.98 && afterRough < skin * 1.25, `after the roughing with 0.2 to leave it removes ${afterRough.toFixed(1)} mm³ (the floor corners hold a little more than the skin)`);
+    // (e) both lathe posts
+    for (const post of ['fanuc-lathe', 'linuxcnc-lathe']) {
+      const gl = readGcode(PO.post(pg, { post, name: 'groove' }).text).filter((x) => (x.g === 0 || x.g === 1) && x.X !== null && x.Z !== null);
+      let j = 0, miss = 0;
+      for (const m of [...rough.moves, ...fin.moves]) { while (j < gl.length && !(Math.abs(gl[j].X - 2 * m.p[0]) < 1.5e-3 && Math.abs(gl[j].Z - m.p[2]) < 1e-3)) j++; if (j >= gl.length) { miss++; j = 0; } }
+      ok(!miss, `${post}: the G-code reads back to the same points, in order (${rough.moves.length + fin.moves.length} points, ${miss} missing)`);
+    }
+    const tm = CS.cycleTime(pg, study.setup);
+    ok(Number.isFinite(tm.seconds) && tm.seconds > 5, `the finish is in the time estimate (${tm.seconds.toFixed(0)} s for both)`);
+    // (d) a groove 2 wide is named, not cut; a deeper groove than the reach too; an undercut wall
+    const run = (profile, params = {}, tool = 'gv', list = tools) => CP.generateProgram(studyOf(setup, list, [C.newOp('turngroovefinish', { id: 'n1', tool, params })]), revolve(profile, 96), {}).paths[0];
+    const slim = run([[0, 0], [0, 20], [-30, 20], [-30, 17], [-32, 17], [-32, 20], [-40, 20], [-40, 0]]);
+    ok(slim.info.grooves === 0 && slim.warnings.some((w) => says('mfg.groovefin.narrow').test(w) || /cannot get into it/.test(w)) && !slim.moves.some((m) => m.k === 'feed'), `a groove 2 wide is reported, not cut (${slim.warnings.join(' | ')})`);
+    const short = run([[0, 0], [0, 20], [-10, 20], [-10, 12], [-18, 12], [-18, 20], [-40, 20], [-40, 0]], {}, 'gs', [...tools, T.newTool('groove', { id: 'gs', number: 8, d: 3, fluteLen: 5 })]);
+    ok(short.info.grooves === 0 && short.warnings.some((w) => says('mfg.groovefin.deep').test(w) || /reaches 5 mm/.test(w)) && !short.moves.some((m) => m.k === 'feed'), `a groove deeper than the blade's reach is reported, not cut (${short.warnings.join(' | ')})`);
+    const dove = run([[0, 0], [0, 20], [-12, 20], [-10, 16], [-20, 16], [-18, 20], [-40, 20], [-40, 0]]);
+    ok(dove.info.grooves === 1 && dove.warnings.some((w) => /undercut/.test(w)) && dove.sim.gouges === 0, `a dovetail: the undercut walls are reported, no gouge (${dove.warnings.join(' | ')})`);
+    const two = run([[0, 0], [0, 20], [-5, 20], [-5, 17], [-11, 17], [-11, 20], [-20, 20], [-24, 16], [-28, 16], [-32, 20], [-40, 20], [-40, 0]]);
+    ok(two.info.grooves === 2 && two.info.passes === 4 && two.sim.gouges === 0, `a square groove and one with sloped walls: two grooves, four passes, no gouge (${two.info.grooves}, ${two.warnings.join(' | ')})`);
+    const one = run([[0, 0], [0, 20], [-5, 20], [-5, 17], [-11, 17], [-11, 20], [-20, 20], [-20, 17], [-28, 17], [-28, 20], [-40, 20], [-40, 0]], { zFrom: -18, zTo: -30 });
+    ok(one.info.grooves === 1 && one.moves.filter((m) => m.k === 'feed').every((m) => m.p[2] < -18), 'From / To Z keep it to one groove');
+    const flat = run([[0, 0], [0, 20], [-40, 20], [-40, 0]]);
+    ok(flat.info.grooves === 0 && flat.warnings.length === 1, 'a plain bar: it says there is no groove');
+    ok(says('mfg.turn.tool_').test(run([[0, 0], [0, 20], [-40, 20], [-40, 0]], {}, 'tn').error || ''), 'a turning insert is refused');
+  }
+
+  // ===================================================================================
   section('CAM probing');
   {
     // a block 40 × 30 × 20 with a ⌀12 hole down from the top at (20, 15) and a ⌀10 boss on top at (8, 8)
@@ -610,7 +704,7 @@ export async function runCamMultiaxisTests({ ok, section, near }) {
     const ph = pg.paths[0];
     ok(!ph.error && ph.kind === 'probe' && !ph.sim, 'a probing path for a top face, a side face, a hole and a boss; it is not run through the stock simulation' + (ph.error ? ' — ' + ph.error : ''));
     const touches = ph.moves.filter((m) => m.k === 'probe'), sets = ph.moves.filter((m) => m.k === 'probeset');
-    ok(touches.length === 1 + 1 + 4 + 4 && sets.length === 4 && sets.map((s) => s.kind).join() === 'z,x,centre,centre', '1 touch for a flat face, 4 for a round one; one result each: z, x, centre, centre');
+    ok(touches.length === 1 + 1 + 4 + 4 && sets.length === 4 && sets.map((s) => s.kind).join() === 'z,x,center,center', '1 touch for a flat face, 4 for a round one; one result each: z, x, center, center');
     ok(near(sets[0].expect, 20, 1e-9) && near(touches[0].p[2], 15, 1e-9) && touches[0].axis === 'z', 'top face: expected Z 20, the touch may go 5 past it');
     ok(near(sets[1].expect, 43, 1e-9) && near(touches[1].p[0], 38, 1e-9) && touches[1].axis === 'x', 'the +X side at X 40: the ball\'s centre is expected at 40 + 3, the touch may go to 38');
     ok(near(sets[2].cx, 20, 1e-9) && near(sets[2].cy, 15, 1e-9) && near(sets[3].cx, 8, 1e-9) && near(sets[3].cy, 8, 1e-9), 'the hole\'s and the boss\'s centres are what is expected');
@@ -627,7 +721,11 @@ export async function runCamMultiaxisTests({ ok, section, near }) {
     const lx = PO.post(pg, { post: 'linuxcnc', name: 'probe' }).text;
     ok(/G38\.2 Z15 F100/.test(lx) && /#<_pc1>=#5063/.test(lx) && /G10 L2 P1 Z\[#5223\+#<_pc1>-\[20\]\]/.test(lx), 'LinuxCNC: G38.2, the touch kept in a parameter, G10 L2 with the new offset');
     const gx = PO.post(pg, { post: 'grbl', name: 'probe' }).text;
-    ok(/G38\.2 Z15 F100/.test(gx) && /G10 L20 P1 Z20/.test(gx) && /cannot work out a centre/.test(gx), 'GRBL: one touch sets an offset with G10 L20; a centre is not written and the file says so');
+    ok(/G38\.2 Z15 F100/.test(gx) && /G10 L20 P1 Z20/.test(gx) && /cannot work out a center/.test(gx), 'GRBL: one touch sets an offset with G10 L20; a centre is not written and the file says so');
+    // a saved post may spell the kind either way
+    const { BUILTIN_POSTS } = await import(new URL('../../public_html/assets/apps/partcraft/dev/cam-posts-builtin.js', import.meta.url));
+    const saved = (kind) => PO.post(pg, { post: 'custom:old', posts: [{ id: 'old', text: BUILTIN_POSTS.fanuc.replaceAll('probe.kind == center', 'probe.kind == ' + kind) }], name: 'probe' }).text;
+    ok(saved('centre') === fx && saved('"centre"') === fx, 'a saved post that says probe.kind == centre writes the same program');
     const pm = CP.generateProgram(mk(['f1.top'], { action: 'measure' }), regen, {});
     const fm = PO.post(pm, { post: 'fanuc' }).text;
     ok(/#110=#101-\[20\.\]/.test(fm) && !/#5223=/.test(fm), 'measure only: the difference is kept, no offset is changed');

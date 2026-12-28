@@ -10,6 +10,9 @@
  * A click on a line paints its places; Esc or closing the panel clears the paint.
  */
 import * as THREE from 'three';
+import * as N from './nurbs/index.js';
+import { checkSurfaces } from './geom-check.js';
+import { surfaceEntries, joinSurfaces } from './geom-join.js';   // 0.16 MW.1374: surfaces and the gaps between their free edges
 import { t } from './i18n.js';
 import { checkBody, QUICK_MAX_TRIS, LIST_MAX, groupByTag } from './geom-check.js';
 import { reportLines } from './meshimport.js';
@@ -60,8 +63,9 @@ export function bodiesOf(part, regen) {
 const cache = new WeakMap();
 export function quickProblems(part, regen, settings) {
   if (settings && settings.checkAfterRebuild === false) return [];
-  if (!regen?.mesh) return [];
-  if (cache.has(regen)) return cache.get(regen);
+  const loose = settings?.checkSurfacesToo === true ? surfaceProblems(part) : [];   // 0.16 MW.1374
+  if (!regen?.mesh) return loose;
+  if (cache.has(regen)) return [...cache.get(regen), ...loose];
   let out = [];
   const nt = regen.mesh.indices.length / 3;
   if (nt <= QUICK_MAX_TRIS) {
@@ -80,8 +84,51 @@ export function quickProblems(part, regen, settings) {
     }];
   }
   cache.set(regen, out);
+  return [...out, ...loose];
+}
+
+/** The part's surfaces (kept as a study), or null when it has none shown. */
+const surfaceDoc = (part) => (part?.studies?.nurbs?.items?.some((i) => i.kind === 'surface' && !i.hidden) ? part.studies.nurbs : null);
+const surfaceCache = new WeakMap();
+function surfaceProblems(part) {
+  const doc = surfaceDoc(part);
+  if (!doc) return [];
+  if (surfaceCache.has(doc)) return surfaceCache.get(doc);
+  let out = [];
+  try {
+    const r = checkSurfaces(surfaceEntries(N, doc));
+    const crossing = r.surfaces.filter((s) => s.faults.some((f) => f.kind === 'selfcross')).length;
+    if (r.gaps.length || crossing) out = [{
+      id: SRC_ID + ':surfaces', code: 'geom.surfaces', severity: 'warning',
+      msg: { key: 'app.geom.surf.problem', vars: { gaps: r.gaps.length, free: r.free.length, crossing } },
+      about: [], fixes: [{ id: 'open', action: 'open-geom', msg: { key: 'app.geom.problem.open' } }],
+      source: { kind: 'check', name: SRC_ID },
+    }];
+  } catch { /* a set the check cannot read says nothing here; the panel shows why */ }
+  surfaceCache.set(doc, out);
   return out;
 }
+
+const RAMP = [[0.13, 0.65, 0.3], [0.95, 0.8, 0.1], [0.88, 0.1, 0.1]];   // narrow → wide, as the scale in the panel shows
+function rampColor(f) {
+  const x = Math.max(0, Math.min(1, f)) * 2, i = Math.min(1, Math.floor(x)), k = x - i;
+  return RAMP[i].map((c, j) => c + (RAMP[i + 1][j] - c) * k);
+}
+const lineOverlay = (segs, color) => {
+  const geo = new THREE.BufferGeometry().setFromPoints(segs.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+  const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true }));
+  lines.renderOrder = 21;
+  return lines;
+};
+const meshOverlay = (pos, col) => {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (col) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ ...(col ? { vertexColors: true } : { color: 0xff3a1f }), side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.85 }));
+  m.renderOrder = 20;
+  return m;
+};
+const pairsOf = (line) => { const out = []; for (let i = 1; i < line.length; i++) out.push(line[i - 1], line[i]); return out; };
 
 const f3 = (v) => (Number.isFinite(v) ? Number(v.toPrecision(5)).toString() : '–');
 
@@ -103,13 +150,13 @@ function fitBox(view, lo, hi) {
   view.render();
 }
 
-export async function openCheckGeometry({ ST, settings, persistSettings, status, built, ask, el, commit, exactOff }) {
+export async function openCheckGeometry({ ST, settings, persistSettings, status, built, ask, el, commit, exactOff, surfaceJoin, showSurfaces }) {
   if (ST.mode === 'sketch' || ST.mode === 'assembly' || ST.mode === 'drawing') { status(t('app.geom.model_only'), true); return; }
   await built();
   const view = ST.view;
   let part = ST.part, regen = ST.regen, bodies = bodiesOf(part, regen);
-  if (!bodies.length) { status(t('app.export.no_solid')); return; }
-  let whole = regen.mesh, sameMesh = view?.data?.indices?.length === whole.indices.length;
+  if (!bodies.length && !surfaceDoc(part)) { status(t('app.export.no_solid')); return; }
+  let whole = regen?.mesh, sameMesh = !!whole && view?.data?.indices?.length === whole.indices.length;
   /** After a Heal step (or its Undo): the bodies as the part builds them now. */
   const refresh = async () => { await built(); part = ST.part; regen = ST.regen; bodies = bodiesOf(part, regen); whole = regen?.mesh; sameMesh = !!whole && view?.data?.indices?.length === whole.indices.length; };
   let healNote = null;   // { body, lines: [string] | why } what the last Heal said, kept above the list
@@ -236,8 +283,94 @@ export async function openCheckGeometry({ ST, settings, persistSettings, status,
     }
   };
 
+  // ---- 0.16 MW.1374: surfaces and the gaps between their free edges
+  const surfBox = surfaceDoc(part) ? el('div', { dataset: { geomSurfaces: '' } }) : null;
+  let searchText = '', surfNote = null;
+  const fitPoints = (pts) => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+    if (lo[0] !== Infinity) fitBox(view, lo, hi);
+  };
+  /** The panel moves to the side so the painted places in the middle of the view can be seen. */
+  const stepAside = () => { const d = surfBox?.closest('dialog'); if (d) { d.dataset.geomAside = ''; d.style.marginInlineStart = '1rem'; d.style.width = 'min(27rem, 40vw)'; d.style.minWidth = '0'; } };
+  const paint = (object, pts) => { paintOff(); showSurfaces?.(); stepAside(); if (!view) return; view.setOverlay(OVERLAY, object); fitPoints(pts); };   // the surfaces themselves show in the Surfaces workspace
+  const showGap = (g, widest) => {
+    const pos = [], col = [];
+    for (let i = 1; i < g.where.length; i++) {
+      const quad = [g.where[i - 1], g.to[i - 1], g.to[i], g.where[i - 1], g.to[i], g.where[i]];
+      for (const p of quad) pos.push(...p);
+      for (const j of [i - 1, i - 1, i, i - 1, i, i]) col.push(...rampColor(Math.hypot(g.to[j][0] - g.where[j][0], g.to[j][1] - g.where[j][1], g.to[j][2] - g.where[j][2]) / (widest || 1)));
+    }
+    const group = new THREE.Group();
+    group.add(meshOverlay(pos, col), lineOverlay([...pairsOf(g.where), ...pairsOf(g.to)], new THREE.Color(...rampColor(g.widest / (widest || 1))).getHex()));
+    paint(group, [...g.where, ...g.to]);
+  };
+  const button = (label, data, fn, look = 'btn-line') => { const b = el('button', { type: 'button', className: 'pc-btn ' + look + ' btn-xs-cc', dataset: data }, label); b.addEventListener('click', fn); return b; };
+  const runSurfaces = () => {
+    if (!surfBox) return;
+    surfBox.replaceChildren(el('h3', { className: 'pc-h' }, t('app.geom.surf.title')));
+    const doc = surfaceDoc(ST.part);
+    if (!doc) { surfBox.append(el('p', { className: 'pc-muted' }, t('app.geom.surf.gone'))); return; }
+    let entries, r;
+    const typed = Number(searchText.replace(',', '.'));
+    try { entries = surfaceEntries(N, doc); r = checkSurfaces(entries, { minSize, search: typed > 0 ? typed : undefined }); } catch (e) { surfBox.append(el('p', { className: 'pc-muted' }, String(e && e.message || e))); return; }
+    const search = el('input', { type: 'text', inputMode: 'decimal', className: 'field-cc', maxLength: 20, value: searchText, placeholder: f3(r.search), dataset: { geomSearch: '' } });
+    search.addEventListener('change', () => { searchText = search.value.trim(); paintOff(); runSurfaces(); });
+    surfBox.append(el('label', {}, t('app.geom.surf.search') + ' ', search),
+      el('p', { dataset: { geomSurfSummary: '', geomFree: String(r.free.length), geomGaps: String(r.gaps.length), geomWidest: String(r.widest), geomJoined: String(r.joined) } },
+        t('app.geom.surf.summary', { free: r.free.length, gaps: r.gaps.length, widest: f3(r.widest), joined: r.joined })));
+    if (surfNote) surfBox.append(el('p', { className: surfNote.bad ? 'pc-note is-bad' : 'pc-note', dataset: { geomSurfNote: surfNote.bad ? 'bad' : 'done' } }, surfNote.text));
+    const inSolid = new Set(N.solid.solids(doc).flatMap((b) => b.faces));
+    if (r.closes && !entries.every((e) => inSolid.has(e.id))) surfBox.append(el('p', { dataset: { geomCloses: '' } }, t('app.geom.surf.closes')));
+    else if (r.closes) surfBox.append(el('p', { dataset: { geomCloses: 'solid' } }, t('app.geom.surf.is_solid')));
+    const join = async (gaps) => {
+      const dist = Math.max(...gaps.map((g) => g.widest)) * 1.001 + 1e-6;
+      let res;
+      try { res = joinSurfaces(N, surfaceDoc(ST.part), gaps, { dist, all: r.gaps, links: r.links }); } catch (e) { res = { ok: false, why: 'nothing', error: e }; }
+      if (!res.ok) surfNote = { bad: true, text: res.why === 'limit' ? t('app.geom.surf.join_limit', { d: f3(dist), limit: f3(res.limit) }) : t('app.geom.surf.join_none') };
+      else if (!surfaceJoin || !(await surfaceJoin(res.doc, t('app.geom.surf.undo')))) surfNote = { bad: true, text: t('app.geom.surf.join_none') };
+      else surfNote = { bad: false, text: [t('app.geom.surf.joined', { d: f3(res.moved) }), res.solids ? t('app.geom.surf.joined_solid') : res.merged ? t('app.geom.surf.joined_one') : '', res.skipped ? t('app.geom.surf.joined_left', { n: res.skipped }) : ''].filter(Boolean).join(' ') };
+      part = ST.part; paintOff(); runSurfaces();
+    };
+    if (r.gaps.length) {
+      const scale = el('div', { dataset: { geomScale: '' } }, el('span', {}, '0 '),
+        el('span', { style: 'display:inline-block;width:10rem;height:.7rem;vertical-align:middle;background:linear-gradient(to right,' + RAMP.map((c) => 'rgb(' + c.map((v) => Math.round(v * 255)).join(',') + ')').join(',') + ')' }),
+        el('span', {}, ' ' + f3(r.widest) + ' mm'));
+      const ul = el('ul', { className: 'pc-geom-faults' });
+      for (const g of r.gaps) {
+        const li = el('li', {}, t('app.geom.surf.' + g.kind, { a: g.aName, b: g.bName, widest: f3(g.widest), mean: f3(g.mean), len: f3(g.length) }) + ' ',
+          button(t('app.geom.show'), { geomGap: g.kind, gapWidest: String(g.widest), gapMean: String(g.mean), gapLength: String(g.length) }, () => showGap(g, r.widest)));
+        if (g.kind === 'gap') li.append(' ', button(t('app.geom.surf.join'), { geomJoin: '' }, () => join([g])));
+        ul.append(li);
+      }
+      surfBox.append(scale, ul);
+      const open = r.gaps.filter((g) => g.kind === 'gap');
+      if (open.length > 1) surfBox.append(button(t('app.geom.surf.join_all', { n: open.length }), { geomJoinAll: '' }, () => join(open), 'btn-plot'));
+    }
+    const faulty = r.surfaces.filter((s) => s.faults.length);
+    if (faulty.length) {
+      const ul = el('ul', { className: 'pc-geom-faults' });
+      for (const s of faulty) for (const f of s.faults) {
+        const e = entries.find((x) => x.id === s.id);
+        ul.append(el('li', {}, s.name + ': ' + t('app.geom.kind.' + f.kind, { n: f.count }) + ' ', button(t('app.geom.show'), { geomSurfFault: f.kind, geomCount: String(f.count) }, () => {
+          const pos = [];
+          for (const k of f.tris) for (let c = 0; c < 3; c++) { const v = e.indices[k * 3 + c]; pos.push(e.positions[v * 3], e.positions[v * 3 + 1], e.positions[v * 3 + 2]); }
+          const pts = []; for (let i = 0; i < pos.length; i += 3) pts.push([pos[i], pos[i + 1], pos[i + 2]]);
+          paint(meshOverlay(pos), pts);
+        })));
+      }
+      surfBox.append(ul);
+    }
+    if (r.free.length) {
+      const ul = el('ul', { className: 'pc-geom-faults' });
+      for (const f of r.free.slice(0, 100)) ul.append(el('li', {}, t('app.geom.surf.free', { name: f.name, len: f3(f.length) }) + ' ', button(t('app.geom.show'), { geomFreeEdge: '' }, () => paint(lineOverlay(pairsOf(f.where), 0xff3a1f), f.where))));
+      surfBox.append(ul);
+      if (r.free.length > 100) surfBox.append(el('p', { className: 'pc-muted' }, t('app.geom.surf.more', { n: r.free.length - 100 })));
+    }
+  };
+
   const size = el('input', { type: 'number', className: 'field-cc', min: '0.0001', step: '0.001', value: String(minSize), dataset: { geomMin: '' } });
-  size.addEventListener('change', () => { const v = Number(size.value); if (Number.isFinite(v) && v > 0) { minSize = v; paintOff(); run(); } else size.value = String(minSize); });
+  size.addEventListener('change', () => { const v = Number(size.value); if (Number.isFinite(v) && v > 0) { minSize = v; paintOff(); run(); runSurfaces(); } else size.value = String(minSize); });
 
   const imports = part.features.filter((f) => f.type === 'import' && (f.report || f.healExact));
   const opened = imports.length ? el('div', { dataset: { geomOpened: '' } }, el('h3', { className: 'pc-h' }, t('app.geom.opened')),
@@ -250,13 +383,18 @@ export async function openCheckGeometry({ ST, settings, persistSettings, status,
   tick.addEventListener('change', () => { settings.checkAfterRebuild = tick.checked; persistSettings(); ST.problemsSync?.(); });
   const after = el('label', { className: 'pc-check' }, tick, t('app.geom.after'));
 
+  const tickS = el('input', { type: 'checkbox', checked: settings.checkSurfacesToo === true, dataset: { geomAfterSurfaces: '' } });
+  tickS.addEventListener('change', () => { settings.checkSurfacesToo = tickS.checked; persistSettings(); ST.problemsSync?.(); });
+  const afterSurfaces = surfBox ? el('label', { className: 'pc-check' }, tickS, t('app.geom.surf.after')) : null;
+
   const body = el('div', { className: 'pc-geom', dataset: { geomPanel: '' } },
     el('p', { className: 'pc-muted' }, t('app.geom.intro')),
     el('label', {}, t('app.geom.min') + ' ', size),
-    list, opened, after,
+    list, ...[surfBox, opened, after, afterSurfaces].filter(Boolean),
     el('p', { className: 'pc-muted' }, t('app.geom.limit', { n: QUICK_MAX_TRIS })));
   status(t('app.geom.checking'), true);
   run();
+  runSurfaces();
   status(t('app.geom.done'));
   await ask({ title: t('app.geom.title'), body, wide: true, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   token++; paintOff();

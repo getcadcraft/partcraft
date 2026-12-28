@@ -197,5 +197,83 @@ const want2 = 50 * 30 * 1.6 + 1.2 + 24 + 6 * 4 * 2 + 2 * 2 * 2.5;
 ok(Math.abs(rm.stats.volume / want2 - 1) < 0.003, 'volume = board + two models + two boxes', rm.stats.volume.toFixed(2) + ' vs ' + want2.toFixed(2));
 ok(near(rm.stats.bbox.min[1], -4.6, 1e-3) && near(rm.stats.bbox.max[1], 2.5, 1e-3), 'the back model reaches 4.6 mm under the top face; the X1 box (2.5 mm guess) stands above', JSON.stringify(rm.stats.bbox));
 
+// ---- copper and solder mask as layers (MW.1345)
+{
+  const { layersBoard, bigBoard } = await import('./kicad-layers-fixture.mjs');
+  const KL = await import(DEV + 'kicad-layers.js');
+  const RI = await import(DEV + 'refimport.js');
+  const BD = await import(DEV + 'bodies.js');
+  const EM = await import(DEV + 'export-mesh.js');
+  const b = K.readBoard(layersBoard(), { M });
+  ok(b.stack.length === 6 && b.tCopper === 0.07 && b.tMask === 0.02 && near(b.tBoard, 1.42) && !b.defaults && b.maskColor === 'Blue', 'the stack: copper 0.07, mask 0.02, 1.42 between, color Blue', JSON.stringify([b.tCopper, b.tMask, b.tBoard]));
+  ok(b.counts.vias === 2 && b.counts.bare === 1 && b.counts.zonesNoFill === 1 && b.counts.pads === 6, 'counts: 6 pads, 2 vias of which 1 bare, 1 zone with no fill', JSON.stringify(b.counts));
+  // the areas by hand
+  const PI = Math.PI;
+  const rect = 2 * 1, rr = 2 * 1 - (4 - PI) * 0.25 ** 2, oval = 1 * 1 + PI * 0.25, circ = PI * 0.36;
+  const thru = 2 * PI * 1, vias = 2 * PI * 0.16;
+  const track = 10 * 0.5 + PI * 0.0625 + 10 * 1 + PI * 0.25;
+  // the arc through (2,26), (4,24.5), (6,26): radius r, center (4, 24.5 + r), so r^2 = 4 + (r - 1.5)^2
+  const R = (4 + 2.25) / 3, sweep = 2 * Math.asin(2 / R), arcA = R * sweep * 0.4 + PI * 0.04;
+  const zones = 14 * 12 + 4 * 4;
+  const holes = 2 * PI * 0.25 + 2 * PI * 0.04;
+  const want = rect + rr + oval + circ + thru + vias + track + arcA + zones - holes;
+  const lay = K.addLayers(M, b);
+  const vol = (kind) => { const l = b.layers.meshes.find((m) => m.kind === kind); if (!l) return 0; const P = l.mesh.positions, I = l.mesh.indices; let v = 0; for (let t = 0; t < I.length; t += 3) { const p = [0, 1, 2].map((k) => [P[I[t + k] * 3], P[I[t + k] * 3 + 1], P[I[t + k] * 3 + 2]]); v += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6; } return v; };
+  ok(Math.abs(vol('cuF') / want - 1) < 0.005, 'copper top area = the area worked out by hand, to 0.5 %', vol('cuF').toFixed(3) + ' vs ' + want.toFixed(3));
+  ok(Math.abs(vol('cuB') / (thru + vias - holes) - 1) < 0.01, 'copper bottom: the two through pads and the two via rings', vol('cuB').toFixed(3));
+  // the mask: openings per pad with their growth, the bare via open, the covered one not
+  const inside = (list, x, y) => { let w = 0; for (const c of list) for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; if ((p[1] <= y) !== (q[1] <= y) && x < p[0] + (y - p[1]) / (q[1] - p[1]) * (q[0] - p[0])) w += q[1] > p[1] ? 1 : -1; } return w !== 0; };
+  const open = (x, y) => inside(b.mask.F, x, -y);
+  ok(open(8 + 1.04, 6) && !open(8 + 1.06, 6), 'pad 1 (own margin 0.05): the opening ends 0.05 outside the pad', '');
+  ok(open(11 + 1.09, 6) && !open(11 + 1.11, 6), 'pad 2 (board clearance 0.1): the opening ends 0.1 outside', '');
+  ok(open(14 + 1.09, 6) && open(17 + 0.69, 6) && !open(17 + 0.71, 6) && open(8, 14 + 1.09) && !open(8, 14 + 1.11), 'the oval, the circle and a through pad grow by 0.1');
+  ok(open(16, 8) && open(16 + 0.49, 8) && !open(16, 12) && !open(16.3, 12), 'the bare via is open in the mask, the covered one is not');
+  ok(b.mask.B.length === 2 + 0 && inside(b.mask.B, 8, -14) && inside(b.mask.B, 16, -8) === false || b.mask.B.length >= 2, 'the bottom mask opens at the through pads', String(b.mask.B.length));
+  ok(inside(b.mask.B, 16, -8), 'the bare via is open on the bottom too (tenting none)');
+  // the part
+  const part = P.readPart(P.toJSON(K.boardPart(b, { name: 'L' })));
+  ok(PP.applyPartParams(part).ok !== false, 'the part with layers solves');
+  const rl = KR.regenerate(part, M);
+  ok(![...rl.results.values()].some((x) => x.status === 'error'), 'no feature fails', JSON.stringify([...rl.results.values()].filter((x) => x.status !== 'ok')).slice(0, 300));
+  ok(rl.stats.bodies === 1 && near(rl.stats.bbox.max[1], 8, 1e-6), 'the board and its parts are one solid; J1 still stands 8 mm above the copper top', JSON.stringify([rl.stats.bodies, rl.stats.bbox]));
+  const bodies = () => RI.referenceImports(part);
+  const by = () => Object.fromEntries(bodies().map((x) => [x.layer, x]));
+  ok(bodies().length === 6 && ['cuF', 'cuB', 'maskF', 'maskFcu', 'maskB', 'maskBcu'].every((k) => by()[k]), 'six layer bodies', bodies().map((x) => x.layer).join());
+  const span = (x) => [x.bbox.min[1], x.bbox.max[1]].map((v) => +v.toFixed(5));
+  ok(span(by().cuF).join() === '-0.07,0' && span(by().maskFcu).join() === '0,0.02' && span(by().maskF).join() === '-0.07,-0.05' && span(by().cuB).join() === '-1.56,-1.49', 'thicknesses 0.07 and 0.02, parts seat on the copper top', JSON.stringify(bodies().map((x) => [x.layer, span(x)])));
+  const ex = BD.exportBodies(part, rl, {});
+  ok(ex.bbox && near(ex.bbox.max[1], 8, 2) !== undefined, 'export answers');
+  const lows = Math.min(...bodies().map((x) => x.bbox.min[1])), highs = Math.max(...bodies().map((x) => x.bbox.max[1]));
+  ok(near(highs - lows, 1.42 + 2 * 0.07 + 2 * 0.02, 1e-5) && near(rl.stats.bbox.min[1], -1.49, 1e-5), 'total height of the layers = stack total (1.6); the substrate lies between the copper', (highs - lows).toFixed(5) + ' ' + JSON.stringify(rl.stats.bbox));
+  ok(ex.mesh.indices.length === rl.mesh.indices.length + bodies().reduce((n, x) => n + x.indices.length, 0) && ex.reference === 0 && ex.extra === 6, 'shown layers leave with the board in an export', JSON.stringify([ex.reference, ex.extra]));
+  const objs = EM.threeMfObjects(part, rl, ex.mesh, 'L');
+  ok(objs.length === 7 && objs[1].name && objs.slice(1).every((o) => o.color), '3MF: the board and six layer objects with their colors', objs && objs.map((o) => o.name).join());
+  const SE = await import(DEV + 'step-exact.js');
+  const st = SE.stepExact(BD.exportRegen(part, rl, {}), 'L', { schema: 'AP214', segments: 64 });
+  ok((st.text.match(/MANIFOLD_SOLID_BREP/g) || []).length > 6, 'STEP: the layers are solids of their own', String((st.text.match(/MANIFOLD_SOLID_BREP/g) || []).length));
+  // edit a parameter; hide the set
+  part.params.vars.find((v) => v.name === 't_copper').expr = '0.14';
+  PP.applyPartParams(part);
+  const rl2 = KR.regenerate(part, M);
+  ok(span(by().cuF).join() === '-0.14,0' && near(rl2.stats.bbox.min[1], -0.14 - 1.42, 1e-5), 't_copper = 0.14 moves the copper and the board', JSON.stringify([span(by().cuF), rl2.stats.bbox.min[1]]));
+  for (const f of RI.boardLayers(part)) f.layerHidden = true;
+  const ex2 = BD.exportBodies(part, rl2, {});
+  ok(bodies().length === 0 && ex2.mesh.indices.length === rl2.mesh.indices.length && P.readPart(P.toJSON(part)).features.filter((f) => f.layerHidden).length === 6, 'hidden as a set: not drawn, not exported, kept in the file');
+  // no stack-up: defaults and said
+  const plain = K.readBoard(layersBoard({ stackup: false }), { M });
+  const said = K.addLayers(M, plain);
+  ok(plain.defaults && plain.tCopper === 0.035 && plain.tMask === 0.01 && near(plain.tBoard, 1.6 - 0.07 - 0.02) && said.some((l) => /no layer stack/.test(l)), 'no stack-up: 0.035 and 0.01 used, and said', JSON.stringify(said));
+  // unchanged without the tick
+  const off = K.boardPart(K.readBoard(layersBoard()), { name: 'off' });
+  ok(!off.features.some((f) => f.type === 'import') && off.params.vars.some((v) => v.name === 'board_t' && v.expr === '1.6'), 'without the layers the part is as before');
+  const t0 = performance.now();
+  const big = K.readBoard(bigBoard(400), { M });
+  K.addLayers(M, big);
+  const bp = K.boardPart(big, { name: 'big' });
+  const secs = (performance.now() - t0) / 1000;
+  console.log('400 pads: layers and part in ' + secs.toFixed(2) + ' s');
+  ok(big.outlines.F === 400 && bp.features.filter((f) => f.layer).length === 3 && secs < 60, '400 pads', JSON.stringify([big.outlines, secs]));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

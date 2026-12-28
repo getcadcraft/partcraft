@@ -76,14 +76,51 @@ function diff(o, m) {
 }
 info(`readNc1 reads ${both} of 18 fixtures; the engine reads all 18. readNc1 refuses: ${onlyEngine.join('; ')}`);
 
-// the saw-length form "length,saw length" on one line (49 production files write it): readNc1 gives NaN for the length, the engine reads it
+// the saw-length form "length,saw length" on one line (49 production files write it): both readers give the length
 {
   const lines = fs.readFileSync(path.join(FX, 'holes_all.nc1'), 'latin1').split('\r\n');
   const i = lines.findIndex((l) => l.trim() === '400.00');
   lines[i] = '     400.00,380.00';
   const txt = lines.join('\r\n');
   const mine = toReadNc1(nc.read(new TextEncoder().encode(txt)).model);
-  ok(Number.isNaN(readNc1(txt).header.length) && mine.header.length === 400, 'saw-length line: readNc1 length is NaN, the engine reads 400 (engine is right)');
+  const own = readNc1(txt).header;
+  ok(own.length === 400 && own.sawLength === 380 && mine.header.length === 400, 'saw-length line: readNc1 reads length 400 and saw length 380, the engine reads length 400', JSON.stringify([own.length, own.sawLength, mine.header.length]));
+}
+
+// ---- 2a. doubtful and broken files (s-3087): nothing is dropped without a word
+{
+  const HDR = ['ST', '  ORD', '  DRW', '  1', '  B1', '  S355', '  1', '  IPE300', '  I', '  4000.00', '  300.00', '  150.00', '  10.70', '  7.10', '  15.00', '  42.20', '  1.16',
+    '  0.00000', '  0.00000', '  0.00000', '  0.00000', '  -', '  -', '  -', '  -'];
+  const HOLE = '  v 500.00 150.00 22.00 0.00';
+  const file = (body = ['BO', HOLE], head = HDR, end = ['EN']) => [...head, ...body, ...end].join('\r\n') + '\r\n';
+  const read = (s) => nc.read(new TextEncoder().encode(s));
+  const open = (s) => { try { const r = read(s), d = toDetail(r, 'x.nc1'); return { d, m: d.members[0], keys: d.notes.map((n) => n.key.replace('steel.', '')), notes: d.notes }; } catch (e) { return { err: e.key || e.message, keys: [] }; } };
+  const base = open(file());
+  const J = JSON.stringify;
+  const same = (s) => { const o = open(s); return J(o.d) === J(base.d); };
+  ok(base.m?.holes.length === 1 && !base.keys.length && !read(file()).issues, 'the base file: one hole, nothing to say', J(base));
+  ok(same('\ufeff' + file()), 'a byte-order mark is read past');
+  ok(same(file().replace(/\r\n/g, '\r')), 'CR line ends');
+  ok(same(file(['BO', HOLE], HDR.map((l) => l.trimStart()))), 'a header with no leading spaces');
+  for (const [i, v] of [[1, 'PL'], [2, 'AB 12'], [8, 'I']]) { const h = [...HDR]; h[i] = v; const o = open(file(['BO', HOLE], h)); ok(o.m?.length === 4000 && o.m.holes.length === 1 && !o.keys.length, 'unindented text field ' + J(v), J(o)); }
+  for (const row of ['  v 500,00 150,00 22,00 0,00', '  v 500.00 150.00 abc 22.00 0.00', '  v 1.5e3 150.00 22.00 0.00', '  V 500.00 150.00 22.00 0.00', '  v nan 150.00 22.00 0.00', '  v 500.00 150.00 22.00l']) {
+    const o = open(file(['BO', row]));
+    ok(o.m?.holes.length === 0 && o.notes.length === 1 && o.keys[0] === 'note.row' && o.notes[0].vars.line === row.trim(), 'a skipped row is named: ' + row.trim(), J(o));
+  }
+  { const o = open(file(['BO extra words', HOLE])); ok(o.m?.holes.length === 1 && !o.keys.length, 'words after BO: the hole is kept', J(o)); }
+  { const o = open(file(['BO', ...Array(14).fill('  v x')])); ok(o.keys.filter((k) => k === 'note.row').length === 10 && o.notes.find((n) => n.key === 'steel.note.rows-more')?.vars.n === 4, 'many skipped rows: ten named, the rest counted', J(o.keys)); }
+  { const o = open(file(['BO', HOLE], HDR, [])); ok(o.m?.holes.length === 1 && o.keys.join() === 'note.no-en', 'no EN: a note', J(o)); }
+  { const o = open(file() + 'garbage\r\n'); ok(o.keys.join() === 'note.after-en', 'lines after EN: a note', J(o)); }
+  for (const tail of ['0.00l', '0.00l 60.00']) { const o = open(file(['BO', '  v 500.00 150.00 22.00 ' + tail])); ok(o.m?.holes.length === 1 && o.keys.join() === 'note.slot-run', 'a slot flag with no run is said (' + tail + ')', J(o)); }
+  { const o = open(file().replace('4000.00', '4000,50')); ok(o.m?.length === 4000 && o.keys.join() === 'note.saw', 'decimal comma length: a note', J(o)); }
+  for (const v of ['', '1e999', '0x10', 'abc']) ok(open(file().replace('4000.00', v)).err === 'steel.err.length', 'length ' + J(v) + ' is refused');
+  { const o = open(['ST', '  A', '  B', '  1', '  M', '  S', '  1', '  PL', '  B', '  100.00', 'BO', '  v 10.00 10.00 5.00 0.00', 'EN'].join('\r\n')); ok(o.err === 'steel.err.plate-size', 'a short plate header is refused, not opened as PL0x0', J(o)); }
+  const quick = (s) => { const t0 = performance.now(); try { read(s); } catch (e) { /* timing only */ } return performance.now() - t0; };
+  const long = quick(file(['BO', '  v ' + '1'.repeat(200000) + '! 5 10 0'], HDR.map((l) => l.trimStart()))), gap = quick(file(['BO extra' + ' '.repeat(200000) + 'words', '  v 500.00' + ' '.repeat(200000) + '150 22 0']));
+  ok(long < 2000 && gap < 2000, 'a long number and long runs of spaces read in linear time', Math.round(long) + ' / ' + Math.round(gap) + ' ms');
+  const msgs = JSON.parse(fs.readFileSync(path.join(here, '../../addons/steel-files/lang/en.json'), 'utf8'));
+  ok(['no-en', 'row', 'rows-more', 'after-en', 'slot-run', 'length', 'saw', 'unread'].every((k) => msgs['steel.note.' + k]) && !!msgs['steel.err.plate-size'], 'every new note has its words');
+  ok(names.every((n) => !reads.get(n).issues), 'none of the 18 fixtures has anything new to say');
 }
 
 // ---- 2b. DetailCraft: the model the app builds

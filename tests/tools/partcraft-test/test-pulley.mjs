@@ -103,6 +103,31 @@ console.log('== refusals');
   bad({ collar: 'one', collarD: 12 }, /hub covers|too small/, 'collar under the hub');
   bad({ collar: 'one', centre: 'bearing' }, /at least 24\.4/, 'collar too small for the seat');
 }
+console.log('== MW.1219 the shaft hole turned');
+{
+  const G = await import(DEV + 'gear-math.js');
+  for (const [n, props] of [['D', { shaft: 'd' }], ['hex', { shaft: 'hex' }], ['spline', { shaft: 'spline' }], ['D with set screw', { shaft: 'd', setScrew: 'typed', setD: 3, setH: 4, hubOd: 20, hubLen: 8 }]]) {
+    const a = mk(props), b = mk({ ...props, boreTurn: 40 });
+    const ra = K.regenerate(a.part, M), rb = K.regenerate(b.part, M);
+    ok([...rb.results.values()].every((x) => x.status === 'ok') && near(ra.stats.volume, rb.stats.volume, Math.abs(ra.stats.volume) * 2e-4), `${n}: turned 40, builds, same volume ${rb.stats.volume.toFixed(3)} / ${ra.stats.volume.toFixed(3)}`);
+    // every vertex of the turned solid near the axis is one of the plain solid's turned 40 degrees (the hole and the set screw go together)
+    const near0 = (m) => { const out = []; for (let i = 0; i < m.positions.length; i += 3) if (Math.hypot(m.positions[i], m.positions[i + 2]) < 4.5 && n !== 'D with set screw') out.push([m.positions[i], m.positions[i + 1], m.positions[i + 2]]); return out; };
+    const c = Math.cos(40 * Math.PI / 180), s = Math.sin(40 * Math.PI / 180), B = near0(rb.mesh);
+    ok(near0(ra.mesh).every((v) => { const x = v[2], y = v[0], X = x * c - y * s, Y = x * s + y * c; return B.some((w) => Math.hypot(w[2] - X, w[0] - Y, w[1] - v[1]) < 1e-3); }), `${n}: the hole is the plain one turned 40 degrees about the axis`);
+  }
+  const S = { shaft: 'd', setScrew: 'typed', setD: 3, setH: 4, hubOd: 20, hubLen: 8 };
+  const holeDir = (props) => { const s = mk(props), r = K.regenerate(s.part, M); const P0 = r.mesh.positions; let X = 0, Z = 0, k = 0; for (let i = 0; i < P0.length; i += 3) { const rr = Math.hypot(P0[i], P0[i + 2]); if (rr > 8.5 && rr < 10.01 && P0[i + 1] > 11 && P0[i + 1] < 17) { const d = Math.abs(rr - 10); if (d < 0.3 && Math.abs(P0[i + 1] - 14) <= 1.6) { X += P0[i + 2]; Z += P0[i]; k++; } } } return k ? Math.atan2(Z, X) * 180 / Math.PI : NaN; };
+  const d0 = holeDir(S), d1 = holeDir({ ...S, boreTurn: 40 });
+  ok(Number.isFinite(d0) && near(((d1 - d0) % 360 + 360) % 360, 40, 1), `the set screw hole turns with the flat: ${d0.toFixed(2)} -> ${d1.toFixed(2)} degrees`);
+  const t = mk({ shaft: 'd', boreTurn: -25 }), j = JSON.parse(P.toJSON(t.part));
+  ok(j.version === 159 && j.features[0].boreTurn === -25 && P.readPart(JSON.stringify(j)).features[0].boreTurn === -25, 'a turned pulley: version 159, kept on open (negative too)');
+  const plain = P.toJSON(mk({ shaft: 'd' }).part);
+  ok(P.toJSON(mk({ shaft: 'd', boreTurn: 0 }).part) === plain && !plain.includes('boreTurn') && !P.toJSON(mk({ shaft: 'round', boreTurn: 25 }).part).includes('boreTurn'), 'no turn or a round hole: nothing written');
+  const big = mk({ shaft: 'd', boreTurn: 400 }), rb = K.regenerate(big.part, M);
+  ok([...rb.results.values()].some((x) => x.status === 'error' && /360/.test(x.message)), 'outside -360 to 360 refused in words');
+  ok(H.pulleyShows({ centre: 'bore', shaft: 'd' }, 'boreTurn') && !H.pulleyShows({ centre: 'bore', shaft: 'round' }, 'boreTurn') && !H.pulleyShows({ centre: 'bearing', shaft: 'd' }, 'boreTurn'), 'Properties: only on a D, hex or splined hole');
+}
+
 console.log('== MW.35 toothed pulley for a timing belt');
 {
   const PD = 20 * 2 / Math.PI;

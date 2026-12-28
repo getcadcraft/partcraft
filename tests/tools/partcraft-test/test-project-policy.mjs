@@ -59,5 +59,10 @@ ok(w === 'ndd.pol.diff.sizeunits|mm|in', 'diffWords units: ' + w);
 ok(PP.diffWords({ key: 'material', want: { name: 'PETG' }, has: null }, { t, unit }) === 'ndd.pol.diff.material|none|PETG', 'diffWords material');
 ok(PP.diffWords({ key: 'printClearance', want: 0.3, has: 0.1 }, { t, unit }) === 'ndd.pol.diff.printclearance|0.1 mm|0.3 mm', 'diffWords clearance');
 ok(PP.diffWords({ key: 'grid', want: true, has: false, local: true }, { t, unit }) === 'ndd.pol.diff.grid|off|on', 'diffWords grid');
+// MW.1605: the welding symbol standard of a design
+ok(PP.readPolicy(PP.policyText({ mode: 'required', defaults: { v: 1, weldStandard: 'aws' } })).defaults.weldStandard === 'aws', 'a policy carries the welding symbol standard');
+const wd = PP.differs(PP.diff({ weldStandard: 'iso' }, { v: 1, weldStandard: 'aws' }, env));
+ok(keys(wd) === 'weldStandard' && /ISO.*AWS/.test(PP.diffWords(wd[0], { t, unit })), 'a design that differs is named: ' + PP.diffWords(wd[0], { t, unit }));
+ok(PP.differs(PP.diff({ weldStandard: 'aws' }, { v: 1, weldStandard: 'aws' }, env)).length === 0 && PP.differs(PP.diff({}, { v: 1 }, env)).length === 0, 'no difference when it follows or the policy holds none');
 console.log(`project-policy: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

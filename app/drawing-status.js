@@ -84,7 +84,8 @@ export const ACROSS_ANGLE = 30;
  * values: { field key: the title block's own value }; margin: the border inset; top: height taken at the top right (revisions);
  * avoid: boxes [x0, y0, x1, y1] the corner box steps left past.
  */
-export function composeStamp(drawing, { w: W, h: H, margin, values = {}, top = 0, avoid = [] }) {
+export function composeStamp(drawing, { w: W, h: H, margin, frame = null, values = {}, top = 0, avoid = [] }) {
+  const F = frame || { l: margin, r: margin, t: margin, b: margin };   // MW.1253: the border's margins
   const set = drawing?.statusStamp, status = drawing?.status;
   const word = statusWord(status);
   if (!set?.on || !word) return null;
@@ -98,7 +99,7 @@ export function composeStamp(drawing, { w: W, h: H, margin, values = {}, top = 0
     const k = 0.28;   // the second line's size against the status word's
     const bw = Math.max(width(main, 1, true), width(sub, k, true)), bh = sub ? 1.25 : 0.75;   // the block, for a size of 1
     const a = ACROSS_ANGLE * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-    const S = ACROSS_SHARE[size] * Math.min((W - 2 * margin) / (bw * c + bh * s), (H - 2 * margin) / (bw * s + bh * c));
+    const S = ACROSS_SHARE[size] * Math.min((W - F.l - F.r) / (bw * c + bh * s), (H - F.t - F.b) / (bw * s + bh * c));
     // v: up from the middle of the block, square to the writing
     const at = (v, sz, text) => ({ x: W / 2 - v * S * s, y: H / 2 + v * S * c, size: sz, text, anchor: 'middle', rot: ACROSS_ANGLE, bold: true });
     const texts = sub ? [at(-0.1, S, main), at(-0.55, S * k, sub)] : [at(-0.36, S, main)];
@@ -106,13 +107,13 @@ export function composeStamp(drawing, { w: W, h: H, margin, values = {}, top = 0
   }
 
   const S = CORNER_SIZE[size], k = Math.max(2.5, S * 0.45), pad = S * 0.45;
-  const bw = Math.min(W - 2 * margin - 6, Math.max(width(main, S, true), width(sub, k, false)) + 2 * pad);
+  const bw = Math.min(W - F.l - F.r - 6, Math.max(width(main, S, true), width(sub, k, false)) + 2 * pad);
   const bh = pad * 2 + S * 0.72 + (sub ? k + S * 0.35 : 0);
-  const right = W - margin - 3, y1 = H - margin - 3 - top, y0 = y1 - bh;
+  const right = W - F.r - 3, y1 = H - F.t - 3 - top, y0 = y1 - bh;
   const hit = (x) => avoid.find((b) => b[0] < x + bw && b[2] > x && b[1] < y1 && b[3] > y0);
   let x = right - bw;
   for (let q = hit(x), n = 0; q && n < 60; q = hit(x), n++) x = q[0] - bw - 2;
-  if (x < margin + 3 || hit(x)) x = right - bw;   // no clear place along the top: the corner itself
+  if (x < F.l + 3 || hit(x)) x = right - bw;   // no clear place along the top: the corner itself
   const cx = x + bw / 2;
   const texts = [{ x: cx, y: y1 - pad - S * 0.72, size: S, text: main, anchor: 'middle', bold: true }];
   if (sub) texts.push({ x: cx, y: y0 + pad, size: k, text: sub, anchor: 'middle' });

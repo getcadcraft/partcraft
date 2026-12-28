@@ -3,7 +3,7 @@ title: Send a drawing to a laser
 summary: Choose what each layer does (cut, score, engrave, fill, picture), preview the head's moves, save laser G-code (GRBL, Marlin, Smoothieware or plain M3 / M5), or send it from the browser after framing the job.
 section: tasks
 order: 60
-keywords: variable text, serial number, name tags, rating plates, CSV, list, copies, grid, date, time, svg, outline, stencil, stencil bridges, top view, silhouette, letter, kerf offset, press fit, tabs, holding tabs, offset fill, halftone, newsprint, screen, lines per inch, burn order, cut order, drag layers, copy settings, paste settings, cut check, rule set, cutting shop, smallest hole, bridge, slot, open outline, double line, kerf, bed photo, camera, offcut, place the job, offset, turn, lead-in, lead-out, pierce, overcut, perforation, start point, cut direction, laser, laser cutter, laser engraver, GRBL, G-code, engrave, fill, dither, picture engraving, score, cut, Web Serial, Linux, frame the job, power, speed, passes
+keywords: variable text, serial number, name tags, rating plates, CSV, list, copies, grid, date, time, svg, outline, stencil, stencil bridges, top view, silhouette, letter, kerf offset, press fit, tabs, holding tabs, offset fill, halftone, newsprint, screen, lines per inch, burn order, cut order, drag layers, copy settings, paste settings, cut check, rule set, start from, typical values, bent part, sheet metal, STEP, flat pattern, K-factor, bend radius, flange, hole to bend line, cutting shop, smallest hole, bridge, slot, open outline, double line, check files, several files, burned through, STEP plate, kerf, bed photo, camera, offcut, place the job, offset, turn, lead-in, lead-out, pierce, overcut, perforation, start point, cut direction, laser, laser cutter, laser engraver, GRBL, G-code, engrave, fill, dither, picture engraving, score, cut, Web Serial, Linux, frame the job, power, speed, passes
 ---
 
 The {{ui:Laser}} panel turns the layers of a drawing into a program for a laser that runs GRBL (most hobby and small-shop diode and CO2 controllers). In PartCraft, choose {{ui:Export}} › {{ui:Laser program…}}, then {{ui:Add outlines from a DXF…}}: the outlines and holes come in on the layer CUT. The flat patterns of sheet metal parts come in too, with their bend lines on the layer BEND (see [Sheet metal](topic:sheet-metal)). The settings are saved in the part or assembly file.
@@ -23,7 +23,7 @@ In PartCraft, if your laser's own program takes SVG or DXF, save the outline its
 
 | What to save | What goes in the file |
 |---|---|
-| A sketch | Its lines, arcs, circles, splines, ellipses and text outlines. Construction lines are left out |
+| A sketch | Its lines, arcs, circles, splines, ellipses, text outlines and [single-line text](topic:sketch-text#single-line-text-for-engraving) strokes. Construction lines are left out |
 | The picked face | Its outline and holes. A flat face of the same plane standing inside a hole (the middle of a letter cut right through) comes too |
 | Top view of the part | The silhouette seen from above (down onto the Top plane) and what goes right through. Steps, bosses and blind pockets are not drawn |
 
@@ -100,7 +100,7 @@ A new sheet and no numbers? Press {{ui:Test grid…}} under the layers. The pane
 
 - **Power and speed**: rows step the power, columns step the speed (or the number of passes). Each square is cut, scored or filled, and the numbers beside the rows and columns are burnt as strokes at the label power and speed (they start at the lowest of your ranges). Look at the grid, pick the square that worked, then type its row and column in {{ui:Save a square as my setting}} to keep it under My settings.
 - **Line spacing**: filled squares at one power and speed, from your closest to your widest spacing. Pick the widest that still fills evenly.
-- **Kerf**: a strip with slots of stepped widths around a nominal width, and a strip of tabs of the nominal width, both numbered. Cut both, find the slot a tab fits snugly: the cut width is about (nominal − that slot's width) ÷ 2 for those settings. The strip only measures the kerf; type the number into a cut layer to have its paths offset (below).
+- **Kerf**: a strip with slots of stepped widths around a nominal width, and a strip of tabs of the nominal width, both numbered. Cut both, find the slot a tab fits snugly: the cut width is about (nominal − that slot's width) ÷ 2 for those settings. Slot 1 is the narrowest and the middle slot is the nominal width. To set the kerf without working it out, type the number of the slot that fits in {{ui:Slot that fits}}, choose the cut in {{ui:Cut to set}} (the drawing's layers set to Cut) and press {{ui:Apply}}: the kerf, (nominal − that slot's width) ÷ 2, goes into that cut's {{ui:Kerf (mm)}} and its paths are offset (below). The middle slot and wider ones give no kerf and are refused, as is a number that is no slot and a kerf over 2 mm. If the cut has one of {{ui:My settings}} in use (the one last applied or saved there, else one with the same power, speed and passes), a box offers to save the kerf into that setting too; that changes it for every drawing, and Undo does not change it back. Applying, saving or sending the grid keeps its nominal width, step and slot count with the drawing, so later (also after saving and reopening it) you can open {{ui:Test grid…}}, pick {{ui:Kerf}} and type the slot without filling in the grid again. Not tried: a real burn.
 - **Focus**: numbered parallel lines at one power and speed. The head pauses before each line (`M0`): move it by hand to a new height, resume on the controller, and the thinnest, sharpest line shows the best focus. On a machine with a Z axis the grid can step the height by itself instead (see [A machine with a Z axis](topic:laser-cutting#a-machine-with-a-z-axis)).
 
 Not tried yet: a real machine and the CadCraft Studio windows.
@@ -162,7 +162,7 @@ Not tried yet: a real machine, leads on open paths, the CadCraft Studio windows 
 
 The beam burns away a thin strip, so a 40 mm square cut on its outline comes out smaller, and a hole larger. Under a **Cut** layer, type that width in {{ui:Kerf (mm)}} (0 is off, 2 at most; the kerf test grid tells you the number). Closed paths are then cut half of it into the waste. {{ui:Kerf side}} is {{ui:By nesting}} at first: an outline moves outward, a hole inward, an island inside a hole outward again. {{ui:Outside}}, {{ui:Inside}} and {{ui:Not offset}} overrule that for the whole layer.
 
-Outer corners are rounded by half the kerf, as the beam itself would. The preview shows the drawn outline dashed beside the path that is cut, starts and leads act on the cut path, and {{ui:My settings}} keep the kerf with the cut. A hole too small for the kerf is not cut, and an open path is cut as drawn; the panel says both. **Cut check** measures the drawing, not the offset paths.
+Outer corners are rounded by half the kerf, as the beam itself would. The preview shows the drawn outline dashed beside the path that is cut, starts and leads act on the cut path, and {{ui:My settings}} keep the kerf with the cut. A hole too small for the kerf is not cut, and an open path is cut as drawn; the panel says both. **Cut check** measures the drawing, not the offset paths (its own {{ui:Kerf (mm)}} is below).
 
 ## Tabs: parts that stay in the sheet
 
@@ -254,12 +254,20 @@ Set the work zero at the bed's X0 Y0 corner and press {{ui:Frame the job}}: the 
 
 ## Check a job against a shop's limits
 
-Before you send a bracket to a cutting shop, type the shop's limits once and let {{ui:Cut check}} look for the places that break them. Copy the numbers from the guide of the shop you use: the app ships no rules and fetches none. Cut check is in the lab build.
+Before you send a bracket to a cutting shop, type the shop's limits once and let {{ui:Cut check}} look for the places that break them. Copy the numbers from the guide of the shop you use, or start from a set of typical values (below) and edit it. Nothing is fetched. Cut check is in the lab build.
 
 1. Set the layers that are cut to {{ui:Cut}}. Only those layers are checked.
 2. Under {{ui:Cut check}} press {{ui:New rule set}}, give it a name (the material and thickness is a good one) and type the {{ui:Sheet thickness (mm)}}.
 3. Type the limits you want checked: {{ui:Smallest hole}}, {{ui:Narrowest slot}}, {{ui:Narrowest bridge}}, {{ui:Smallest part}}, {{ui:Sheet width}}, {{ui:Sheet height}} and {{ui:Smallest corner radius}}. Each is in millimeters, or tick {{ui:× thickness}} to type it as a multiple of the sheet thickness. A blank limit is not checked.
 4. Press {{ui:Check}}. Press a line of the list to see the place close up in the panel, marked in red. {{ui:Save CSV}} saves the list.
+
+### Start from typical values
+
+Under {{ui:Start from}} pick a process and material (laser, waterjet, plasma or punching; mild steel, stainless steel, aluminum, and for laser and waterjet also acrylic or plywood), pick a {{ui:Thickness (mm)}} and press {{ui:Add rule set}}. The new set has a kerf, a sheet size and limits for holes, slots, bridges and parts, most of them written as multiples of the thickness.
+
+**Typical** means a general workshop rule of thumb. It is not a standard and not any shop's or machine maker's figure. Edit every number to match the machine and the guide of the shop that will cut the job. {{ui:Save to file…}} keeps your shop's set in a small file that {{ui:Load from file…}} reads here, in the other app or on another computer, and gives the same findings.
+
+There are also bending sets for mild steel, stainless steel and aluminum: inside radius 1 × thickness (stainless 1.5), shortest flange 4 × thickness plus the bend radius, hole and cutout to bend line 2 × thickness (stainless 2.5) plus the bend radius. These factors are the ones {{ui:Check sheet metal}} starts with. A bending set only holds bend rules; type cutting limits into it too if you want both checked at once.
 
 ### Try it
 
@@ -282,9 +290,53 @@ A closed outline counts as a hole or a slot when it lies inside another cut outl
 | Middle falls out | A cut-out with another cut inside it, as in a letter O: the middle drops unless something holds it. |
 | Cuts nested deep | For information: outlines four deep or more. |
 
-The sizes are of the lines as drawn: kerf is not added or taken away. A narrow neck inside one outer outline, and an open line close to another cut, are not measured. A list stops at 200 of each kind and says how many more there are. Rule sets are kept in this browser, not in your file; {{ui:Save to file…}} and {{ui:Load from file…}} move one to another computer. The list is cleared when the job or a limit changes. Not tried: jobs above 20,000 outlines and the Studio windows.
+With {{ui:Kerf (mm)}} blank, the sizes are of the lines as drawn. A narrow neck inside one outer outline, and an open line close to another cut, are not measured. A list stops at 200 of each kind and says how many more there are. Rule sets are kept in this browser, not in your file; {{ui:Save to file…}} and {{ui:Load from file…}} move one to another computer. The list is cleared when the job or a limit changes. Not tried: jobs above 20,000 outlines and the Studio windows.
+
+### The width the beam takes: Kerf
+
+A rule set has a {{ui:Kerf (mm)}} beside the thickness (blank = none, at most 20). With it, a drawn line is where the middle of the beam goes, so each size is counted as it comes off the machine. For a plate with a hole 3 across, a slot 2 wide and two cut-outs 0.8 apart, with a kerf of 0.2:
+
+| Drawn | Comes off as | Limit | Listed |
+|---|---|---|---|
+| Hole 3 across | 3.2 | {{ui:Smallest hole}} 3.1 | no |
+| Slot 2 wide | 2.2 | {{ui:Narrowest slot}} 2.1 | no |
+| Cut-outs 0.8 apart | 0.6 of material | {{ui:Narrowest bridge}} 0.7 | yes, value 0.6 |
+| A part 10 across | 9.8 | {{ui:Smallest part}} 10 | yes, value 9.8 |
+
+Two cuts no further apart than the kerf are listed as **Burned through** (value: the distance drawn, limit: the kerf), even when no bridge limit is typed. The sheet size and corner radii are not changed by the kerf. Between two layers, half of each layer's kerf counts. A layer whose cut operation has its own kerf and side ([Kerf: parts that come out to size](topic:laser-cutting#kerf-parts-that-come-out-to-size)) is measured as drawn, never with both, and a line under the list names it. The kerf is saved in the rule file; an earlier version loads such a file and leaves the kerf out.
+
+### Check files
+
+{{ui:Check files…}} takes several DXF and STEP files and checks each against the rule set chosen. Each is read on its own: the open part and drawing are not changed, nothing is added to the job and there is no undo step. A progress line shows the file in hand, and {{ui:Stop}} stops after it. The list shows each file, what it is and the number of findings; press one for its findings and a small picture of the outline with the place marked. {{ui:Save CSV}} under that list writes one file for all of them.
+
+Every outline in a DXF counts as cut. A DXF is read as closed outlines, as for {{ui:Add outlines from a DXF…}}: open lines are left out and named under the file. A STEP file is checked when its body is a **flat plate of one thickness**: two flat faces, parallel and the same size, the largest of the body, with every other face square to them. Round holes are measured as round. Each body of a file gets its own line. Limits written as a multiple of the thickness use the file's thickness, and when the rule set has its own and they differ, a line says both. A block with a pocket, a countersink or a rounded edge is not a flat plate. A bent part is checked as under [Bent part files](topic:laser-cutting#bent-part-files). For a part you are still designing, {{ui:Check sheet metal}} on the Sheet metal menu checks it in place and can fix some findings.
+
+### Bent part files
+
+{{ui:Check files…}} also reads a STEP file of a bent sheet metal part: one sheet of even thickness whose faces are flat or round. Choose a rule set first; a {{ui:Bending}} set under {{ui:Start from}} is a quick way to begin. The check finds the thickness, each bend with its inside radius and angle, the flanges, and lays the part flat with the rule set's {{ui:K-factor (0 to 0.5)}} (blank = 0.44). The cutting limits are checked on that flat pattern, and these bend rules on top, each with its own line of help in the panel:
+
+| Rule | What is measured |
+|---|---|
+| {{ui:Smallest inside radius}} | The inside radius of each bend. |
+| {{ui:Shortest flange}} | The straight leg past a flange's one bend, from where the curve ends to the far edge. |
+| {{ui:Hole to bend line}} | From the edge of a round hole to the nearest bend line, the middle of the bend laid flat (as Check sheet metal measures). |
+| {{ui:Cutout to bend line}} | The same for cutouts that are not round. |
+| {{ui:Bend to bend}} | Between the bend lines of two parallel bends with one flat between them. |
+| {{ui:Bend to edge}} | From a bend line to the nearest outline edge running beside it, notches included. |
+| {{ui:Longest bend}} | The length of the bend line. |
+| {{ui:Largest flat width}}, {{ui:Largest flat height}} | The box round the flat pattern, either way round. |
+
+Each limit is in millimeters or a multiple of the thickness, and the flange and hole limits can add the bend's radius ({{ui:+ bend radius}}). Press a bent file to see the flat pattern with its bend lines dash-dotted, and the folded part from one corner; press a finding and both views mark the place. A part that is not one even thickness (a stepped or tapered block) says so, and a part with faces that are neither flat nor round (a countersink, a freeform surface) is not read. A fold with no inside radius is not read either.
+
+**Try it.** In the Design workspace, make a 40 × 30 base flange 2 mm thick with a 1 mm inside radius and a 4 mm hole whose edge is 3 mm from one long side; add a 15 mm edge flange on that side; and use the {{ui:Export}} menu to save it as STEP. Open {{ui:Laser}} from the same menu, start from {{ui:Bending}}, mild steel, 2 mm, and press {{ui:Check files…}} to check the file: one 90° bend; the radius (1, limit 2) and the hole (about 4.5 from the bend line, limit 5) are listed, and the flange passes.
+
+Limits: STEP files written by other programs, hems, jogs, flanges on curved edges, large parts with many bends and touch screens are not tried. Boxes whose flanges meet at a corner are not checked for overlap in the flat pattern. Louvers and dimples are not read. The place is shown in the panel, not in the 3D view.
+
+No shop's guide comes with the app: the starting sets are typical values only.
 
 ## Text that changes from piece to piece
+
+A [Single line](topic:sketch-text#single-line-text-for-engraving) text in the sketch is listed with the lines: cut or engrave it along its strokes. A layer set to Fill or Offset fill cannot fill an open line and says so.
 
 For name tags, rating plates and numbered parts, the same job can be burned many times with a different text on each piece. The section is {{ui:Variable text and copies}} in the Laser panel.
 

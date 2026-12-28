@@ -93,7 +93,7 @@ try {
   await page.click('.pc-tools [data-features-menu] summary');
   const items = await page.$$eval('.pc-tools [data-features-menu] [data-cmd]', (b) => b.map((x) => x.textContent.trim()));
   ok(items.includes('Resize hole or boss'), 'Features > More lists Resize hole or boss');
-  await page.click('.pc-tools [data-features-menu] summary');
+  await pc(() => document.querySelector('.pc-tools [data-features-menu] summary').click());   // the open list can cover its own button
 
   // 1. the STEP plate
   await openStep('plate.step');
@@ -116,7 +116,8 @@ try {
   ok(/Diameter/.test(props) && /Move along X/.test(props) && /Move along Z/.test(props) && /8 mm before, 10 mm after/.test(props), 'Properties: Diameter, Move along X and Z, and the read-out');
   await shot('mw811-1-diameter');
   await page.keyboard.press('m'); await page.waitForTimeout(300);
-  await clickFace(wall.name);
+  const panel = (v) => pc((v) => { const p = document.querySelector('[data-measure]'); if (p) p.style.visibility = v; }, v);
+  await panel('hidden'); await clickFace(wall.name); await panel('');   // the Measure panel can lie over the hole
   const measured = ((await page.textContent('[data-measure]').catch(() => '')) || '').replace(/\s+/g, ' ');
   ok(/[Dd]iameter ?10(\.0+)? ?mm|⌀ ?10(\.0+)?\b/.test(measured), 'Measure reads diameter 10: ' + measured.slice(0, 160));
   await shot('mw811-2-measure');

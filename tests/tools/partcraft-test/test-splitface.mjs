@@ -3,7 +3,7 @@
 /**
  * test-splitface.mjs — MW.820: the Split face feature (splitface.js, splitface-mesh.js) on the mesh kernel, in Node with manifold-3d.
  * A 60 x 40 x 10 box: the top cut by the middle plane, a slanted sketch line, a two-line chain and a flat face; the refusals; a later
- * cut, a sketch on a half, Move face and Offset face on a half, a changed width, suppress, save and open.
+ * cut, a sketch on a half, Move face and Offset face on a half, a changed width, suppress, save and open; faces on two and three separate solids (MW.1415).
  *   node tools/partcraft-test/test-splitface.mjs [--verbose]
  */
 import fs from 'node:fs';
@@ -173,6 +173,79 @@ section('7. A sketch on a half through the ref the page builds (by name)');
   ok(on.plane.face === 'named' && r.results.get(on.id).status === 'ok' && near(r.frames.get(on.id)?.o?.[1], half.at[1], 1e-6), 'the sketch sits on the new half: ' + why(r));
   const saved = build(P.readPart(JSON.stringify(part)));
   ok(saved.results.get(on.id).status === 'ok', 'and after save and open: ' + why(saved));
+}
+
+section('8. Faces on several solids of the part (MW.1415)');
+{
+  const BS = await import(DEV + 'body-shells.js');
+  /** Separate 20 x 20 blocks, one extrude each, on the Top plane at these x starts; 10 high. */
+  const blocks = (xs) => {
+    const part = P.newPart('Blocks');
+    const ex = xs.map((x0) => {
+      const sk = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' } });
+      const c = [[x0, -10], [x0 + 20, -10], [x0 + 20, 10], [x0, 10]].map(([x, y]) => S.addPoint(sk.sketch, x, y));
+      c.forEach((p, i) => S.addLine(sk.sketch, p, c[(i + 1) % 4]));
+      return P.addFeature(part, 'extrude', { sketch: sk.id, depth: 10 });
+    });
+    return { part, ex, r: build(part) };
+  };
+  const info = (r, sf) => r.results.get(sf.id).info?.splitFace;
+  const vols = (part, r) => BS.listBodies(part, r).map((b) => +b.volume.toFixed(3));
+
+  const { part, ex, r: r0 } = blocks([-30, 10]);
+  ok(near(r0.stats.volume, 8000) && r0.stats.bodies === 2, 'two separate blocks: ' + r0.stats.volume + ', ' + r0.stats.bodies);
+  const sf = P.addFeature(part, 'splitface', { faces: ex.map((e) => refOf(r0, `${e.id}.end`)), tool: { kind: 'base', name: 'front' } });
+  let r = build(part);
+  ok(okAll(r) && tops(r).length === 4 && tops(r).every((f) => near(f.area, 200)) && closed(r.mesh), 'four halves of 200: ' + why(r) + ' ' + tops(r).map((f) => f.name + ' ' + f.area));
+  ok(vols(part, r).join() === '4000,4000', 'each block keeps its volume: ' + vols(part, r));
+  let si = info(r, sf);
+  ok(si.solids === 2 && si.faces.map((x) => x.solid).join() === '1,2', 'the faces are on solids 1 and 2: ' + JSON.stringify(si.faces.map((x) => x.solid)));
+  const listed = BS.listBodies(part, r);
+  ok(si.faces.every((x, i) => listed[x.solid - 1].id === ex[i].id), 'numbered as the body list numbers them: ' + listed.map((b) => b.name));
+  const names = () => tops(r).map((f) => f.name).sort().join();
+  const n1 = names();
+  r = build(part); ok(names() === n1, 'names stable over a second rebuild');
+  r = build(P.readPart(JSON.stringify(part)));
+  ok(okAll(r) && names() === n1 && info(r, sf).faces.length === 2, 'save and open: ' + why(r) + ' ' + names());
+  ex[0].depth = 14; r = build(part);
+  ok(okAll(r) && names() === n1 && vols(part, r).join() === '5600,4000', 'the first block higher: same names, ' + vols(part, r));
+  ex[0].depth = 10;
+
+  // a sketched line at x = -20 runs across the first block's top and misses the second's
+  const line = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' } });
+  S.addLine(line.sketch, S.addPoint(line.sketch, -20, -5), S.addPoint(line.sketch, -20, 5));
+  sf.tool = { kind: 'sketch' }; sf.sketch = line.id;
+  part.features.splice(part.features.indexOf(sf), 1); part.features.push(sf);
+  r = build(part);
+  const msg = r.results.get(sf.id).message || '';
+  ok(msg.includes(`does not cross ${part.features.find((x) => x.id === ex[1].id).name} end face on Solid 2`), 'the missed face and its solid are named: ' + msg);
+  ok(tops(r).length === 2 && near(r.stats.volume, 8000), 'the part is as before: ' + tops(r).length);
+
+  // one picked face on each of three solids
+  const three = blocks([-50, -10, 30]);
+  const s3 = P.addFeature(three.part, 'splitface', { faces: three.ex.map((e) => refOf(three.r, `${e.id}.end`)), tool: { kind: 'base', name: 'front' } });
+  r = build(three.part); si = info(r, s3);
+  ok(okAll(r) && tops(r).length === 6 && si.solids === 3 && si.faces.map((x) => x.solid).join() === '1,2,3' && vols(three.part, r).join() === '4000,4000,4000', 'three solids: ' + why(r) + ' ' + JSON.stringify(si?.faces.map((x) => x.solid)) + ' ' + vols(three.part, r));
+  // picked in another order: the numbers belong to the solids, not to the order of picking
+  s3.faces.reverse(); r = build(three.part);
+  ok(info(r, s3).faces.map((x) => x.solid).join() === '3,2,1', 'picked back to front: ' + info(r, s3).faces.map((x) => x.solid));
+
+  // one sketch with two rectangles: two faces of one name, one on each solid
+  const q = P.newPart('One sketch');
+  const sk = P.addFeature(q, 'sketch', { plane: { kind: 'base', name: 'top' } });
+  for (const x0 of [-30, 10]) { const c = [[x0, -10], [x0 + 20, -10], [x0 + 20, 10], [x0, 10]].map(([x, y]) => S.addPoint(sk.sketch, x, y)); c.forEach((p, i) => S.addLine(sk.sketch, p, c[(i + 1) % 4])); }
+  P.addFeature(q, 'extrude', { sketch: sk.id, depth: 10 });
+  let z = build(q);
+  const s2 = P.addFeature(q, 'splitface', { faces: tops(z).map((f) => B.faceRef(f)), tool: { kind: 'base', name: 'front' } });
+  z = build(q);
+  ok(okAll(z) && tops(z).length === 4 && info(z, s2).faces.map((x) => x.solid).sort().join() === '1,2', 'two faces of one name: ' + why(z) + ' ' + JSON.stringify(info(z, s2)));
+
+  // one solid: numbered 1, the message has no solid
+  const one = box(); const o = split(one.part, one.r, `${one.b.id}.end`, { tool: { kind: 'base', name: 'top' } });
+  const m1 = build(one.part).results.get(o.id).message || '';
+  ok(/does not cross .+ end face\./.test(m1) && !/Solid/.test(m1), 'one solid: ' + m1);
+  o.tool = { kind: 'base', name: 'right' }; const i1 = info(build(one.part), o);
+  ok(i1.solids === 1 && i1.faces[0].solid === 1, 'and it is solid 1');
 }
 
 console.log(`\n${pass} passed, ${fail} failed (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

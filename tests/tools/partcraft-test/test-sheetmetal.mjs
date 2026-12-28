@@ -383,6 +383,7 @@ export async function runOwnBendTests({ ok, section }) {
 
 export async function runSheetMetalTests({ ok, section, oc, skip = (m) => console.log('  skip ' + m) }) {
   await runOwnBendTests({ ok, section });
+  await runFlatCutFileTests({ ok, section });
   await runSlitTests({ ok, section, oc });
   await runSegmentTests({ ok, section });
   await runProfileTests({ ok, section, oc });
@@ -700,8 +701,31 @@ print(json.dumps({'errors': len(au.errors), 'lines': lines, 'circles': circ, 'be
     m = withSketch(-30, -30, 250, 100);
     cc = m.x.status === 'ok' ? circles(U.flatFromRegen(m.part, m.r)) : [];
     ok(m.x.status === 'ok' && cc.length === m.x.info.cells && cc.every((c) => c.c[0] >= 8.5 - 1e-4 && c.c[0] <= 191.5 + 1e-4 && c.c[1] >= 8.5 - 1e-4), `an outline past free edges keeps the margin from the sheet's edges (${m.x.status === 'ok' ? cc.length : m.x.message})`);
-    m = withSketch(40, 80, 120, 130);
-    ok(m.x.status === 'error' && /reaches into a bend: holes across a bend are not built/.test(m.x.message) && near(m.r.stats.volume, vol, 1e-9), `across the bend line: refused ("${m.x.message}"), the part as it was`);
+    // ORS4.30: an outline that runs past the bend line is read on the sheet unrolled: the holes wrap round the bend and on up the flange
+    {
+      const around = (c) => { const xs = c.map((p) => p[0]), ys = c.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2]; };
+      const area = (l) => Math.abs(l.reduce((a, p, i) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+      m = withSketch(40, 80, 120, 150);
+      ok(m.x.status === 'ok' && m.x.info.across > 0 && m.x.info.bends === 1, `an outline across the bend line builds: ${m.x.status === 'ok' ? `${m.x.info.cells} holes, ${m.x.info.across} on the bend or the flange` : m.x.message}`);
+      const fl = U.flatFromRegen(m.part, m.r), hole = CG.facetArea(f, m.part.resolution);
+      const blank = 200 * (160 + BA), named = circles(fl).length, cut = blank - fl.area;
+      ok(near(cut, named * PI * 6.25 + (m.x.info.cells - named) * hole, 0.004 * m.x.info.cells * hole), `every hole is in the flat whole: ${cut.toFixed(2)} mm² cut for ${m.x.info.cells} holes of ${hole.toFixed(3)} (${named} true circles)`);
+      const ys = circles(fl).map((c) => c.c[1]), pts = fl.segs.flatMap((s) => (s.type === 'line' ? [s.a, s.b] : s.pts || [])).filter((p) => p[0] > 30 && p[0] < 130 && p[1] > 90 && p[1] < 160);
+      ok(Math.max(...pts.map((p) => p[1])) > 120 + BA + 10 && Math.max(...pts.map((p) => p[1])) <= 144 + 1e-3 && Math.max(...ys) < 120, `holes reach ${Math.max(...pts.map((p) => p[1])).toFixed(3)} up the blank (outline 150 less the margin 6 = 144)`);
+      const whole = vol - m.r.stats.volume;
+      ok(near(whole, m.x.info.cells * hole * 1.5, 0.03 * m.x.info.cells * hole * 1.5), `removed volume ${whole.toFixed(1)} mm³ ≈ holes × area × 1.5 (${(m.x.info.cells * hole * 1.5).toFixed(1)})`);
+      // a hole centred on the bend: its outline in the flat is the same circle, seen point by point
+      const one = guard();
+      const sk1 = S.newSketch(); S.addRect(sk1, [95, 120 + BA / 2 - 5], [105, 120 + BA / 2 + 5]);
+      const s1 = P.addFeature(one.part, 'sketch', { plane: { kind: 'face', feature: one.base.id, face: 'end' }, sketch: sk1 });
+      const p1 = perf(one.part, null, { sketch: s1.id, faces: [], size: 8, pitch: 20, margin: 0 });
+      const r1 = build(one.part), x1 = r1.results.get(p1.id);
+      const f1 = x1.status === 'ok' ? U.flatFromRegen(one.part, r1) : null;
+      const near5 = f1 ? f1.segs.flatMap((s) => (s.type === 'line' ? [s.a, s.b] : s.pts || [])).filter((p) => Math.abs(p[0] - 100) < 7 && Math.abs(p[1] - (120 + BA / 2)) < 7) : [];
+      const radii = near5.map((p) => Math.hypot(p[0] - 100, p[1] - (120 + BA / 2)));
+      ok(x1.status === 'ok' && x1.info.cells === 1 && radii.length > 20 && Math.max(...radii) < 4.03 && Math.min(...radii) > 3.9, `one 8 mm hole on the middle of the bend unrolls to a circle of radius 4 (${x1.status === 'ok' ? `${radii.length} points, ${Math.min(...radii).toFixed(3)}…${Math.max(...radii).toFixed(3)}` : x1.message})`);
+      ok(x1.status === 'ok' && r1.stats.volume < vol - 0.9 * PI * 16 * 1.5 && r1.stats.volume > vol - 1.1 * PI * 16 * 1.5, 'and takes one hole of metal out of the bend');
+    }
 
     // through the sheet only: a U channel's other leg is not drilled
     {
@@ -908,6 +932,28 @@ export async function runBendOrderTests({ ok, section, M }) {
   ok(!('bendOrder' in P.readPart(JSON.stringify(junk)).features.find((f) => f.type === 'sheetbase')), 'an empty order is not kept');
   delete base.bendOrder;
   K.clearCheckpoints();
+}
+
+/** 0.16 MW.1523: the reader keeps a round Convert's and a Cut on the flat's fields, and such a file is versioned. */
+export async function runFlatCutFileTests({ ok, section }) {
+  const P = await import(DEV + 'part.js');
+  const S = await import(DEV + 'sheetmetal.js');
+  section('sheet metal: cut on the flat in the file');
+  const K2 = await import(DEV + 'sketch.js');
+  const base = (part) => { const sk = K2.newSketch(); K2.addCircle(sk, [0, 0], 10); const sf = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk }); return { name: P.addFeature(part, 'extrude', { sketch: sf.id, op: 'add', depth: 5 }).id + '.start', at: [0, 0, 0] }; };
+  const part = P.newPart('File');
+  P.addFeature(part, 'sheetconvert', { face: base(part), r: 2, k: 0.44, round: true, rip: [1, 2, 3], gap: 2 });
+  P.addFeature(part, 'sheetflatcut', { sketch: null, piece: 'f3:0' });
+  const text = P.toJSON(part), back = P.readPart(text);
+  const c = back.features.find((f) => f.type === 'sheetconvert'), k = back.features.find((f) => f.type === 'sheetflatcut');
+  ok(c.round === true && c.gap === 2 && String(c.rip) === '1,2,3' && k.piece === 'f3:0' && k.sketch === null, 'round, rip, gap, piece and sketch are read back');
+  ok(S.usesSheetFlatCut(part) && JSON.parse(text).version === P.fileVersion(part) && P.fileVersion(part) >= 213, 'the file is versioned');
+  const plain = P.newPart('Plain');
+  P.addFeature(plain, 'sheetconvert', { face: base(plain), r: 2, k: 0.44 });
+  ok(!S.usesSheetFlatCut(plain) && P.fileVersion(plain) < 213, 'a flat convert alone is not');
+  let why = '';
+  try { P.readPart({ ...JSON.parse(text), features: JSON.parse(text).features.map((x) => (x.type === 'sheetflatcut' ? { ...x, piece: 7 } : x)) }); } catch (e) { why = e.message; }
+  ok(!!why, 'a damaged piece is refused: ' + why);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

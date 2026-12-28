@@ -12,6 +12,8 @@
  *   cap    a hole (through, blind, counterbore, countersink, any mix of round walls and their floors), a boss or a pocket:
  *          the faces of the feature are removed and the loop where they met the flat face around them is filled flat.
  *          The loop must lie in the plane of the face(s) around it. The cap triangles join that face (its run and face id).
+ *   corner (picked faces only, 0.16 MW.1329) a rib between a floor and a wall: the rim lies on two flat faces that meet, and
+ *          each part of it is filled flat in its own face's plane.
  *   blend  a fillet (cylinder) or chamfer (flat band) between two flat faces, straight, ending on flat faces: the face is
  *          removed and the two neighbours are extended to meet at the sharp edge; the ends meet the end faces in the corner
  *          of the three planes. Convex and concave alike.
@@ -24,6 +26,9 @@
  *   defeature(src, opts) → { positions, indices, runOf, fidOf, removed: [{ kind, faces: [name], at }], refused: [{ faces, why, vars }], changed }
  *     src  = { positions, indices, triFace (a face index per triangle, −1 = none), faces (meshfaces.js records), runOf?, fidOf? }
  *     opts = { picks: [face index], find: bool, kinds: { holes, bosses, fillets, chamfers }, limit: mm }
+ *            or { grow: [face index] } → { grown: [{ set: [face index] } | { why }] } (nothing is removed)
+ *            or { blend: [face index] } → { blends: [{ kind, size, backA, backB, c1, c2, sides, … } | { why }] } (nothing is removed)
+ *     feet (in the result) = [{ n: outward normal, tris: [[p, p, p]] }] the flat patches that closed the gaps
  */
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -215,13 +220,20 @@ export function defeature(src, opts = {}) {
   totalVol = Math.abs(totalVol);
 
   // ---------------------------------------------------------------- plan: cap (a hole, boss or pocket)
-  function planCap(set) {
+  function planCap(set, corners = false) {
     const lp = loopsOf(set);
     if (lp.why) return { why: lp.why };
     if (!lp.loops.length) return { why: 'rim_open' };
     const caps = [];
     for (const loop of lp.loops) {
       if (loop.verts.length < 3) return { why: 'rim_open' };
+      const flat = flatCap(loop);
+      if (flat.cap) { caps.push(flat.cap); continue; }
+      const two = corners ? cornerCaps(loop) : null;
+      if (!two) return { why: flat.why };
+      caps.push(...two);
+    }
+    function flatCap(loop) {
       const m = newell(loop.verts), ml = len(m);
       if (!(ml > 1e-12)) return { why: 'rim_open' };
       const mh = mul(m, 1 / ml), p0 = pt(loop.verts[0]);
@@ -234,7 +246,7 @@ export function defeature(src, opts = {}) {
         if (same === null) same = t2;
       }
       if (dot(faces[faceOf[same]].n, mh) < 0) return { why: 'rim_flat' };
-      caps.push({ loop, m: mh, nbr: same });
+      return { cap: { loop, m: mh, nbr: same } };
     }
     for (let i = 0; i < caps.length; i++) for (let j = i + 1; j < caps.length; j++) {
       if (Math.abs(dot(caps[i].m, caps[j].m)) > 1 - 1e-6 && Math.abs(dot(sub(pt(caps[i].loop.verts[0]), pt(caps[j].loop.verts[0])), caps[i].m)) <= tol * 4
@@ -252,7 +264,35 @@ export function defeature(src, opts = {}) {
     let sgn = 0;
     for (const c of caps) { const p0 = pt(c.loop.verts[0]); for (const fi of set) sgn += Math.sign(dot(sub(faces[fi].at || p0, p0), c.m)) * (faces[fi].area || 1); }
     const round = [...set].some((fi) => ['cylinder', 'cone', 'sphere'].includes(faces[fi].type));
-    return { kind: sgn <= 0 ? (round ? 'hole' : 'pocket') : 'boss', remove: setTris, tris, dv };
+    const feet = caps.map((c) => ({ n: c.m, tris: earClip(c.loop.verts, c.m).map((x) => x.map((i) => pt(c.loop.verts[i]))) }));   // 0.16 MW.1329: where the feature stands
+    return { kind: sgn <= 0 ? (round ? 'hole' : 'pocket') : 'boss', remove: setTris, tris, dv, feet };
+  }
+
+  // ---------------------------------------------------------------- plan: corner (a picked rib: its rim lies on two flat faces that meet)
+  /** One loop split at the two places where it passes from one plane to the other → [{ verts, m, nbr }] or null. */
+  function cornerCaps(loop) {
+    const n = loop.verts.length, planes = [], of = [];
+    for (const t2 of loop.nbr) {
+      const g = faces[faceOf[t2]];
+      if (g.type !== 'plane' || !g.n) return null;
+      let i = planes.findIndex((q) => dot(q.n, g.n) > 1 - 1e-6 && Math.abs(dot(sub(g.o, q.o), q.n)) <= tol * 4);
+      if (i < 0) { if (planes.length === 2) return null; i = planes.length; planes.push({ n: g.n, o: g.o, nbr: t2 }); }
+      of.push(i);
+    }
+    if (planes.length !== 2 || len(cross(planes[0].n, planes[1].n)) < 0.05) return null;
+    const starts = of.map((_, i) => i).filter((i) => of[i] !== of[(i + n - 1) % n]);
+    if (starts.length !== 2) return null;
+    const out = [];
+    for (let k = 0; k < 2; k++) {
+      const a = starts[k], b = starts[1 - k], q = planes[of[a]];
+      const verts = [];
+      for (let i = a; ; i = (i + 1) % n) { verts.push(loop.verts[i]); if (i === b) break; }
+      if (verts.length < 3 || verts.some((v) => Math.abs(dot(sub(pt(v), q.o), q.n)) > tol * 4)) return null;
+      const m = newell(verts), ml = len(m);
+      if (!(ml > 1e-12) || dot(q.n, m) <= 0) return null;
+      out.push({ loop: { verts }, m: mul(m, 1 / ml), nbr: q.nbr });
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- plan: blend (a fillet or chamfer between two flat faces)
@@ -309,7 +349,7 @@ export function defeature(src, opts = {}) {
   }
 
   // ---------------------------------------------------------------- apply
-  const removedOut = [], refusedOut = [];
+  const removedOut = [], refusedOut = [], feetOut = [];
   const touched = new Set();   // faces already used by a plan
   function applyCap(plan) {
     for (const t of plan.remove) killTri(t);
@@ -432,18 +472,50 @@ export function defeature(src, opts = {}) {
 
   // ---------------------------------------------------------------- what to remove: picks, then what is found by size
   const planOf = (set, fromPick) => {
-    let p = planCap(set);
+    let p = planCap(set, fromPick);
     if (!p.kind && set.size === 1) {
       const fi = [...set][0];
       if ((faces[fi].type === 'cylinder' && isBlendCyl(fi)) || faces[fi].type === 'plane') { const b = planBlend(fi); if (b.kind || !p.why || p.why === 'rim_flat') p = b.kind ? b : (b.why && faces[fi].type === 'cylinder' ? b : p); }
     }
-    void fromPick;
     return p;
   };
   const record = (set, plan, ok) => {
     if (ok) removedOut.push({ kind: plan.kind, faces: namesOf(set), at: meanAt(set), ...(plan.size !== undefined ? { size: +plan.size.toFixed(6) } : {}) });
     else refusedOut.push({ faces: namesOf(set), at: meanAt(set), why: plan.why });
   };
+  // 0.16 MW.1329: the whole feature one face belongs to: that face alone, else the smallest joined group of faces no larger than
+  // some size that Defeature can remove (the same sizes and the same plans as the search below)
+  const growOne = (fi) => {
+    if (!(fi >= 0 && fi < nF) || !removable(fi)) return { why: 'not_removable' };
+    const first = planOf(new Set([fi]), true);
+    if (first.kind && (!first.blend || faces[fi].type === 'cylinder')) return { set: [fi] };
+    const s0 = sizeOf(fi), limits = [];
+    for (let i = 0; i < nF; i++) if (removable(i) && sizeOf(i) < Infinity && sizeOf(i) >= s0 * (1 - 1e-6)) limits.push(sizeOf(i));
+    limits.sort((a, b) => a - b);
+    let last = 1;
+    for (const lim of limits) {
+      const comp = new Set([fi]), st = [fi];
+      while (st.length) { const x = st.pop(); for (const y of adj[x]) if (!comp.has(y) && removable(y) && sizeOf(y) <= lim * (1 + 1e-6)) { comp.add(y); st.push(y); } }
+      if (comp.size === last) continue;
+      last = comp.size;
+      if (comp.size > 400) break;
+      const p = planOf(comp, true);
+      if (p.kind && !p.blend) return { set: [...comp] };
+    }
+    return first.kind ? { set: [fi] } : { why: first.why };
+  };
+  if (opts.grow) return { grown: opts.grow.map(growOne) };
+  // 0.16 MW.1353: what one face is as a blend, and where its sharp edge would be (nothing is removed): Replace a round asks first
+  const probeBlend = (fi) => {
+    if (!(fi >= 0 && fi < nF) || !removable(fi) || !(faces[fi].type === 'plane' || isBlendCyl(fi))) return { why: 'blend_shape' };
+    const p = planBlend(fi);
+    if (!p.kind) return { why: p.why };
+    const { A, B, c1, c2, ld } = p.blend;
+    const back = (g) => g.verts.reduce((s, v) => s + len(cross(sub(pt(v), c1), ld)), 0) / g.verts.length;
+    return { kind: p.kind, size: p.size, backA: back(A), backB: back(B), c1, c2, sides: [faces[A.face].name, faces[B.face].name],
+      n: faces[fi].n || null, nA: faces[A.face].n, nB: faces[B.face].n, width: p.kind === 'chamfer' ? p.size : 0, widthA: minWidth(A.face), widthB: minWidth(B.face) };
+  };
+  if (opts.blend) return { blends: opts.blend.map(probeBlend) };
   // the sets: picked faces in connected groups; found islands (small faces joined by shared edges)
   const sets = [];
   const pickSet = new Set(picks.filter((fi) => fi >= 0 && fi < nF));
@@ -495,7 +567,7 @@ export function defeature(src, opts = {}) {
         record(set, bad, false);
         continue;
       }
-    } else applyCap(plan);
+    } else { applyCap(plan); feetOut.push(...plan.feet); }
     changed = true;
     record(set, plan, true);
   }
@@ -513,5 +585,5 @@ export function defeature(src, opts = {}) {
       indices[i * 3 + k] = newId[v];
     }
   });
-  return { positions: Float32Array.from(pos), indices, runOf: Uint32Array.from(outTris.map((t) => run[t])), fidOf: Uint32Array.from(outTris.map((t) => fid[t])), removed: removedOut, refused: refusedOut, changed };
+  return { positions: Float32Array.from(pos), indices, runOf: Uint32Array.from(outTris.map((t) => run[t])), fidOf: Uint32Array.from(outTris.map((t) => fid[t])), removed: removedOut, refused: refusedOut, changed, feet: feetOut };
 }

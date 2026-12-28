@@ -15,7 +15,7 @@ export async function run(h) {
   const DEFAULT = ARGS.includes('--default-kernel');
   await pc((on) => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}) }; if (on) p.on['exact-solids'] = true; else delete p.on['exact-solids']; localStorage.setItem(k, JSON.stringify(p)); }, !DEFAULT);
   await h.open();
-  if (!DEFAULT) { await page.waitForFunction(() => window.ccExactSolids, null, { timeout: 60000 }); await page.waitForTimeout(1500); }
+  if (!DEFAULT) { await page.waitForFunction(() => window.ccExactSolids, null, { timeout: 60000 }); await page.waitForTimeout(1500); await pc(() => window.partcraft.exactReady()); await built(); await page.waitForTimeout(3000); }
   const vol = () => pc(() => window.partcraft.regen.stats?.volume ?? null);
   const results = () => pc(() => [...window.partcraft.regen.results].filter(([, r]) => r.status !== 'ok').map(([k, r]) => k + ': ' + r.status + ' ' + (r.message || '')).join('; '));
   const menu = async (cmd) => { await page.click('[data-features-menu] > summary'); await page.click(`[data-features-menu] [data-cmd="${cmd}"]`); await built(); };
@@ -99,7 +99,7 @@ export async function run(h) {
   console.log('\n== save and reopen');
   const saved = await pc(() => window.partcraft.P.toJSON(window.partcraft.part));
   await h.open();
-  await page.waitForFunction(() => window.ccExactSolids, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.ccExactSolids, null, { timeout: 60000 }); await page.waitForTimeout(1500); await pc(() => window.partcraft.exactReady()); await built(); await page.waitForTimeout(3000);
   await openText(saved, 'Rounded.partcraft.json');
   ok((await results()) === '' && nearRel(await vol(), v1, 1e-9), `reopened: rebuilt the same (${await vol()})`);
   console.log('\n== a chain that crosses itself');

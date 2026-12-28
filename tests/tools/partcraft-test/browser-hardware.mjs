@@ -7,7 +7,8 @@
  * (overhang, strain read-out 1.125 %, with catch a second piece, the slot); hinge 60 x 25 x 3, 5 knuckles, pin 3, clearance 0.3 printed in place
  * (print check 2 shells, smallest gap) and with a separate pin (3 shells); a parameter, Ctrl+Z, suppress, Save (version 8), open again; STL holds every piece.
  * MW.187: cable clip, magnet pocket on a clicked face with its wall read-out and ring, honeycomb panel, open box, reload and edit from the history.
- *   PC_EXACT=0 node tools/partcraft-test/browser-hardware.mjs [--state <file>] [--out <dir>]
+ * MW.1552: the six-sided magnet pocket (--hex runs it alone).
+ *   PC_EXACT=0 node tools/partcraft-test/browser-hardware.mjs [--hex] [--state <file>] [--out <dir>]
  */
 /**
  * browser-hardware.mjs — 0.13 MW.30 on the page as it ships: https://getcadcraft.com/lab/partcraft (headless Chromium, the mesh kernel).
@@ -183,8 +184,84 @@ async function keepPlacing() {
   ok(!(await run()).panel && (await run()).n.length === before, 'Keep placing off: the Hole button does what it did before: ' + (await statusLine()));
 }
 
+// MW.1552 the six-sided magnet pocket, through the menu, a real click on the face and Properties. Alone: browser-hardware.mjs --hex
+async function hexPockets() {
+  console.log('\n== MW.1552 six-sided magnet pocket');
+  await newPart(); await settle();
+  const block = await pc(async () => {
+    const P = await import('/assets/apps/partcraft/dev/part.js'), S = await import('/assets/apps/partcraft/dev/sketch.js');
+    const part = P.newPart('Block'); const s = S.newSketch(); S.addRect(s, [-20, -20], [20, 20]);
+    const sk = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: s });
+    P.addFeature(part, 'extrude', { sketch: sk.id, depth: 10 });
+    return P.toJSON(part);
+  });
+  await pc((t) => window.partcraft.openText(t, 'block.partcraft.json'), block); await settle();
+  await pc(() => window.partcraft.view.fit()); await page.waitForTimeout(400);
+  const [px, py] = await toPage([4, 10, 3]);
+  await page.mouse.click(px, py); await page.waitForTimeout(250);
+  await cmd('hardware-magnetpocket');
+  const Mg = await idAt(-1);
+  const volume = () => pc(() => window.partcraft.regen.stats.volume);
+  const cut = async () => 16000 - (await volume());
+  const ringOf = () => pc(() => { const o = window.partcraft.view.overlays.get('pocket-ring'); return o ? { sides: o.userData.ring.sides || 0, r: o.userData.ring.r } : null; });
+  await setField(Mg, 'magnetH', 2); await setField(Mg, 'wellH', 0);
+  const round = await cut(), roundText = await pc(() => import('/assets/apps/partcraft/dev/part.js').then((P) => P.toJSON(window.partcraft.part)));
+  ok((await feat(Mg)).pocketShape === undefined && near(round, Math.PI / 4 * 6.1 ** 2 * 2, 0.2) && !/pocketShape/.test(roundText), `Round to start: ${round.toFixed(3)} removed, no new key in the file`);
+  const shape = page.locator('[data-props] select[data-pocket-shape]');
+  await shape.selectOption('hex'); await settle();
+  const want = Math.sqrt(3) / 2 * 6.1 ** 2 * 2, hex = await cut();
+  ok((await feat(Mg)).pocketShape === 'hex' && Math.abs(hex / want - 1) < 0.005 && (await bad()).length === 0, `Hexagon: ${hex.toFixed(4)} removed vs ${want.toFixed(4)}`);
+  ok(/The magnet sits on the flats; the corners stay free for glue\./.test(await panelText()) && /6\.1 mm across the flats \(7\.04\d* mm across the corners\), 2 mm deep/.test(await panelText()), 'the panel says the line under the choice and the sizes: ' + await notes());
+  const floor = async () => { const v = await verts(), m = new Map(); for (let i = 0; i < v.length; i += 3) if (Math.abs(v[i + 1] - 8) < 1e-3) m.set(v[i].toFixed(4) + ',' + v[i + 2].toFixed(4), [v[i], v[i + 2]]); return [...m.values()]; };
+  const centre = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+  const angles = (p) => { const [cx, cz] = centre(p); return p.map(([x, z]) => ((Math.atan2(z - cz, x - cx) * 180 / Math.PI) % 60 + 60) % 60).map((a) => (a > 59.9 ? a - 60 : a)); };
+  let p = await floor(); const [cx, cz] = centre(p);
+  const rad = p.map(([x, z]) => Math.hypot(x - cx, z - cz));
+  ok(p.length === 6 && rad.every((r) => near(2 * r * Math.cos(Math.PI / 6), 6.1, 0.01)), `six corners, ${(2 * rad[0] * Math.cos(Math.PI / 6)).toFixed(4)} mm across the flats`);
+  const ring = await ringOf();
+  ok(ring && ring.sides === 6 && near(ring.r, 6.1 / Math.sqrt(3), 1e-6), 'the ring on the face is six-sided, at the corner radius ' + JSON.stringify(ring));
+  await pc(() => { window.partcraft.view.view('top'); window.partcraft.view.fit(); }); await shot('mw1552-1-hex');
+  const before = angles(p);
+  await setField(Mg, 'pocketTurn', 30);
+  p = await floor(); const after = angles(p);
+  ok((await feat(Mg)).pocketTurn === 30 && near((after[0] - before[0] + 60) % 60, 30, 0.01) && near(await cut(), hex, 1e-3), `Turn 30: corners at ${after[0].toFixed(2)} deg (were ${before[0].toFixed(2)})`);
+  await shot('mw1552-2-turned');
+  await setField(Mg, 'cover', 0.8);
+  const cov = await shellsAndGap();
+  ok(cov.shells === 2 && near(await cut(), want, 0.01) && /pause the print when the pocket is 2\.8 mm below/.test(await panelText()), `Covered 0.8: a closed cavity (${cov.shells} shells) and the pause note`);
+  await setField(Mg, 'cover', 0); await setField(Mg, 'pocketTurn', 0);
+  ok((await feat(Mg)).pocketTurn === undefined, 'Turn 0 writes nothing');
+  await page.click('[data-props] input[type="checkbox"] >> nth=0').catch(() => {});
+  const corners = page.locator('[data-props] label', { hasText: /corners/i }).locator('input[type="checkbox"]').first();
+  if (!(await feat(Mg)).corners) { await corners.check(); await settle(); }
+  if ((await feat(Mg)).reverse) { await page.locator('[data-props] label', { hasText: /Reverse/ }).locator('input').uncheck(); await settle(); }
+  await setField(Mg, 'cornerU', 4.6); await setField(Mg, 'cornerV', 4.6);
+  let f = await feat(Mg);
+  const state = () => pc(() => { const e = document.querySelector('[data-props] [data-pocket-state]'); return e ? { state: e.dataset.pocketState, beside: +e.dataset.pocketBeside, text: e.textContent } : null; });
+  let st = await state();
+  ok(f.corners === true && near(await cut(), 4 * want, 4 * want * 0.005) && (await bad()).length === 0, `four corners: four hexagons, ${(await cut()).toFixed(2)} removed vs ${(4 * want).toFixed(2)}`);
+  ok(st && st.state === 'thin' && near(st.beside, 4.6 - 6.1 / Math.sqrt(3), 2e-3), `corner inside the wall setting though the flat is not: ${st?.text}`);
+  await pc(() => { window.partcraft.view.view('top'); window.partcraft.view.fit(); }); await shot('mw1552-3-four');
+  await shape.selectOption('round'); await settle(); st = await state(); f = await feat(Mg);
+  ok(f.pocketShape === undefined && f.pocketTurn === undefined && st.state === 'ok', 'Round again: no shape key, enough wall: ' + st.text);
+  await page.keyboard.press('Control+z'); await settle();
+  await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await settle();
+  await pc(async (t) => window.partcraft.openText(t, 'r.partcraft.json'), roundText); await settle();
+  ok(near(await cut(), round, 1e-9), 'the round file opens as before, the same volume to 1e-9');
+  await page.locator('.pc-tree').getByText('Hardware1').first().click(); await settle();
+  const Mr = await idAt(-1);
+  await page.locator('[data-props] select[data-pocket-shape]').selectOption('hex'); await settle();
+  await setField(Mr, 'wellH', 0.6); await setField(Mr, 'wellD', 6.5);
+  const why = await bad();
+  ok(why.length === 1 && /must fit inside the hexagon: keep it narrower than 6\.1 mm/.test(why[0]), 'a glue well wider than the flats is refused in words: ' + why.join());
+  await setField(Mr, 'wellD', 0);
+  const saved = await pc(() => import('/assets/apps/partcraft/dev/part.js').then((P) => P.toJSON(window.partcraft.part))), v1 = await volume();
+  await newPart(); await settle(); await pc((t) => window.partcraft.openText(t, 'h.partcraft.json'), saved); await settle();
+  ok(near(await volume(), v1, 1e-6) && JSON.parse(saved).version >= 218 && (await bad()).length === 0, `saved (version ${JSON.parse(saved).version}) and opened: the same`);
+}
+
 try {
-  if (process.argv.includes('--keep')) await keepPlacing(); else {
+  if (process.argv.includes('--hex')) await hexPockets(); else if (process.argv.includes('--keep')) await keepPlacing(); else {
   console.log('\n== MW.30 printed hardware');
   ok(await pc(() => !window.partcraft.useExact), 'the page runs the default (mesh) kernel');
   await newPart(); await settle();

@@ -140,5 +140,41 @@ const edited2 = CV.compose(canon.replace('"FRONT"', '"BACK"'), merged);
 ok(/# the main word\n  text t1 "BACK"/.test(edited2), 'and by its line when the words change (the key is the id)');
 ok(CV.statements('part "x"\n  resolution 64\n  # text is not written here: old\n  # linked patterns are not written here: old\n').list[0].rows.every((r) => !r.before.length) && !CV.statements('part "x"\n  # text is not written here: old\n').tail.length, 'the two old generated comments are never taken for a note');
 
+// ---- 0.16 MW.1555: a text's own color
+const colored = SC.scriptToPart(s1.replace('[angle 15;', '[color D93A3A; angle 15;')).part;
+ok(colored.features[0].sketch.texts[0].color === '#d93a3a' && !('color' in colored.features[0].sketch.texts[1]), 'a script gives one text a color');
+const cs1 = SC.partToScript(colored).text;
+ok(/^  text t1 .*color d93a3a/m.test(cs1) && SC.scriptToPart(cs1).part.features[0].sketch.texts[0].color === '#d93a3a' && ST.staleTexts(SC.scriptToPart(cs1).part).length === 0, 'it is written and read again, the letters stay');
+let cerr = null;
+try { SC.scriptToPart(s1.replace('[angle 15;', '[color red; angle 15;')); } catch (e) { cerr = e; }
+ok(cerr && /d93a3a/.test(cerr.message), 'a bad color in a script is refused with the form to write', cerr?.message);
+
+// ---- 0.16 MW.1620: a text along a curve, and along a chain with upright and fit, round trips (it came back straight before)
+for (const [how, path_] of [['one curve', { curve: 'l1', start: 'middle', side: -1, across: 'below', offset: 1.5 }], ['a chain', { curves: ['l1', 'l4'], start: 'start', side: 1, across: 'above', offset: 0, upright: true, fit: true }]]) {
+  const TX = await import(DEV + 'sketch-text.js');
+  const p = SC.scriptToPart(BODY.replace('  line l2 p3 p4\n', '  line l2 p3 p4\n  line l4 p2 p3\n').replace('  TEXT', '  text t1 "AB" sans 6 1, 2')).part;
+  const sk = p.features[0].sketch, rec = sk.texts[0];
+  rec.loops = [SQUARE.slice(), SQUARE.map((v, i) => (i % 2 ? v : v + 5))];
+  rec.glyphs = [[0, 4, 1, 0], [5, 9, 1, 0]];
+  rec.path = { ...path_ };
+  const { layoutRecord } = await import(DEV + 'sketch-text-path.js');
+  layoutRecord(sk, rec);
+  const s = SC.partToScript(p, { exact: true }).text;
+  ok(s.includes(`path ${(path_.curves || [path_.curve]).join(' ')} at ${path_.start} side ${path_.side} across ${path_.across} offset ${path_.offset}${path_.upright ? ' upright fit' : ''}]`) && /^  #@loops t1 @ 0 4 1 0 5 9 1 0$/m.test(s), how + ': the path and the letter places are written', s.split('\n').filter((l) => /t1/.test(l)));
+  const back = SC.scriptToPart(s).part, got = back.features[0].sketch.texts[0];
+  ok(JSON.stringify(got.path) === JSON.stringify(rec.path) && ST.staleTexts(back).length === 0, how + ': read back with no font needed', got.path);
+  ok(got.placed?.length === 2 && JSON.stringify(TX.textLoops(got)) === JSON.stringify(TX.textLoops(rec)), how + ': the same picture', [got.placed, rec.placed]);
+  const hand = SC.scriptToPart(s.split('\n').filter((l) => !/#@loops/.test(l)).join('\n')).part;
+  ok(ST.staleTexts(hand).length === 1, how + ': typed by hand, the letters are made on open');
+  await ST.bakeStale(hand, { resolveText: async () => ({ font: 1 }), bake: (r) => { r.loops = rec.loops.map((l) => l.slice()); r.glyphs = rec.glyphs.map((g) => g.slice()); } });
+  ok(JSON.stringify(hand.features[0].sketch.texts[0].placed) === JSON.stringify(rec.placed), how + ': and set along the path at once');
+  const shownT = CV.compose(SC.partToScript(p, { comment: false }).text, p);
+  ok(!/#@loops/.test(shownT) && SC.scriptToPart(CV.withLoops(shownT, SC.partToScript(p, { comment: false }).text).text).part.features[0].sketch.texts[0].placed?.length === 2, how + ': the Code view keeps the path');
+  let e1 = null; try { SC.scriptToPart(s.replace('path l1', 'path zz9')); } catch (e) { e1 = e; }
+  ok(e1?.errors?.[0]?.line && /zz9/.test(e1.message), how + ': an unknown curve is refused with its line', e1?.message);
+  let e2 = null; try { SC.scriptToPart(s.replace('at ' + path_.start, 'at top')); } catch (e) { e2 = e; }
+  ok(!!e2 && /path/.test(e2.message), how + ': bad settings are refused', e2?.message);
+}
+
 console.log(`script text: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

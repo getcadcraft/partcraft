@@ -174,6 +174,23 @@ section('a sphere of 40 mm: text AB raised 0.6, then cut, then changed');
   ok(rel(rw.stats.volume, r0.stats.volume, 1e-12), 'nothing changed');
 }
 
+section('MW.1510: a sphere and a torus cut off at their edges');
+for (const [kind, shape] of [['sphere', { kind: 'sphere', diameter: 40 }], ['torus', { kind: 'torus', diameter: 60, diameter2: 12 }]]) {
+  const part = P.newPart('Cut'); P.addFeature(part, 'shape', shape);
+  const whole = rm(part), box = (r) => { const p = r.mesh.positions; let lo = Infinity, hi = -Infinity; for (let i = 1; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); } return [lo, hi]; };
+  const [lo, hi] = box(whole);
+  // the part above a level plane is taken off, a little over the middle of the face
+  const top = (lo + hi) / 2 + (hi - lo) * 0.1;
+  P.addFeature(part, 'extrude', { sketch: rectSketch(part, [-50, top], [50, hi + 5]).f.id, op: 'cut', end: 'mid', depth: 100 });
+  const r0 = rm(part), face = r0.faces.filter((f) => f.type === kind).sort((a, b) => b.area - a.area)[0];
+  ok(!!face, kind + ': the face is there after the cut');
+  const sk = rectSketch(part, [kind === 'torus' ? 30 : -4, top - 6], [kind === 'torus' ? 38 : 4, top + 6]).f;
+  const em = P.addFeature(part, 'emboss', { sketch: sk.id, faces: [B.faceRef(face)], mode: 'cut', depth: 0.4, method: 'wrap', way: 'ring', trim: false, centre: true });
+  const full = addedBy(part, em, r0); em.trim = true;
+  const o = addedBy(part, em, r0);
+  ok(good(o.r) && o.r.stats.bodies === 1 && o.info.kept > 0.1 && o.info.kept < 0.95 && o.added < 0, `${kind}: cut off at the flat top: kept ${o.info?.kept?.toFixed(3)}, ${o.added?.toFixed(3)} mm3 (untrimmed ${full.added?.toFixed(3)}) ${o.res.message || ''}`);
+}
+
 section('a torus (ring 60, tube 12): along the ring, cut 0.4; and round the tube');
 {
   const part = P.newPart('Ring'); P.addFeature(part, 'shape', { kind: 'torus', diameter: 60, diameter2: 12 });

@@ -42,7 +42,7 @@ export const FORMATS = [
   engine('nx', 'NX part'),
   engine('alibre', 'Alibre part'),
   row('iges', 'IGES', ['.igs', '.iges'], 'bodies', 'partial', '', 'iges'),
-  row('usd', 'OpenUSD', ['.usd', '.usda', '.usdc', '.usdz'], 'bodies', 'partial', '', 'usd'),
+  row('usd', 'OpenUSD', ['.usd', '.usda', '.usdc', '.usdz'], 'bodies', 'partial', 'triangles', 'usd'),   // MW.1695: written as .usda, .usdc, .usdz
   row('sat', 'ACIS / ShapeManager', ['.sat', '.sab', '.smt', '.smb'], 'bodies', 'early', '', 'sat'),
   row('parasolid', 'Parasolid transmit', ['.x_t', '.x_b', '.xmt_txt', '.xmt_bin'], 'bodies', 'early', '', 'parasolid'),
   row('ironcad', 'IronCAD', ['.ics'], 'bodies', 'early', '', 'ironcad'),

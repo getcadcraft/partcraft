@@ -28,7 +28,7 @@ export function mountFavorites({ ctx, el, btn, status, ask, download, drawingOf,
     const root = svg('svg', { class: 'pc-fav-pic', width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
     if (F.SYMBOL_KINDS.includes(f.kind)) {
       const q = F.toItem(f, { id: 'g1', view: 'front', at: [0, 0], off: [0, 0] });
-      const g = annotationGeometry(q, [0, 0]);
+      const g = annotationGeometry(q, [0, 0], { weld: ctx.part?.weldStandard });   // MW.1605: as this design draws it
       const b = g.box || [-5, -5, 5, 5];
       const k = Math.min((W - 4) / Math.max(b[2] - b[0], 1), (H - 4) / Math.max(b[3] - b[1], 1), 3);
       const ox = W / 2 - k * (b[0] + b[2]) / 2, oy = H / 2 + k * (b[1] + b[3]) / 2;   // sheet y runs up, the picture's runs down

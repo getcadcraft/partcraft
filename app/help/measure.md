@@ -3,7 +3,7 @@ title: Measure distances, angles and mass
 summary: Click two things in the view for the minimum distance, angle and ΔX ΔY ΔZ; measure from any spot on a face; read an edge's length, a hole's diameter, a face's area and boundary lengths, an arc in a section cut or a point's coordinates, in metric and inches; get volume, mass, center of mass and inertia of a part or an assembly; in the lab, slice a part at a height for the outlines and area of the cut.
 section: tasks
 order: 125
-keywords: spot on a face, boundary length, outline length, hole perimeter, both units, metric and inches, arc in a section, section arc, point across, angle to axis, angle to x, above plate, below plate, height over the plate, how high is an edge, height of a body, above the plate, below the plate, slice, slice at a height, cross section, cross-sectional area, section area, area of a cut, outline of a cut, perimeter, heights table, sliceAt, slice_at, measure, distance, minimum distance, angle, length, radius, diameter, area, coordinates, delta, inspect, mass properties, mass, weight, center of mass, centre of mass, inertia, moment of inertia, density, material, inches, fractions, feet and inches, imperial, units, total length, several edges, add up edges, make parameter, keep a measurement, measured parameter, stop measuring
+keywords: quick measure, edge length, length of an edge, length label, spot on a face, boundary length, outline length, hole perimeter, both units, metric and inches, arc in a section, section arc, point across, angle to axis, angle to x, above plate, below plate, height over the plate, how high is an edge, height of a body, above the plate, below the plate, slice, slice at a height, cross section, cross-sectional area, section area, area of a cut, outline of a cut, perimeter, heights table, sliceAt, slice_at, measure, distance, minimum distance, angle, length, radius, diameter, area, coordinates, delta, inspect, mass properties, mass, weight, center of mass, centre of mass, inertia, moment of inertia, density, material, inches, fractions, feet and inches, imperial, units, total length, several edges, add up edges, make parameter, keep a measurement, measured parameter, stop measuring
 ---
 
 **Measure** works on the model in every workspace (Design, Form, Simulation, Generative, Manufacture) and in an assembly. It is in the **View** group's {{ui:Views}} menu, or press {{key:M}}. A card opens over the top left of the view.
@@ -19,9 +19,9 @@ In the lab. {{ui:Units}} in the card chooses millimeters, decimal inches, fracti
 Click a vertex, an edge or a face. The card shows:
 
 - **A point** (a vertex, an edge midpoint or a circle center): its X, Y, Z.
-- **A spot on a face**: click anywhere on a face away from those points. The card shows the spot's X, Y, Z and the face it lies on: flat, cylinder, cone and so on, and its area; a flat face's normal; a cylinder's radius and diameter (a hole's size). Areas are of the facets the mesh kernel builds.
+- **A spot on a face**: click anywhere on a face away from those points. The card shows the spot's X, Y, Z and the face it lies on: flat, cylinder, cone and so on, and its area; a flat face's normal; a cylinder's radius and diameter (a hole's size, with the sign Ø). Areas are of the facets the mesh kernel builds.
 - **A flat face's boundaries** (in the lab): {{ui:Outer boundary}} is the length round the outside and {{ui:Inner boundary 1}}, {{ui:Inner boundary 2}} and so on the length round each hole, shortest first. With Exact Solids they are the exact lengths of the edges. Without it a curved boundary is measured round its facets and marked approximate.
-- **An edge**: straight, circle or curve, and its length; for a circle also the radius, the diameter and the center; for a straight edge the angles to the X, Y and Z axes.
+- **An edge**: straight, circle or curve, and its length; for a circle also the radius, the diameter (written with the sign, Ø 12 mm) and the center; for a straight edge the angles to the X, Y and Z axes.
 - **Height over the plate** (in the lab): the plate is the floor the part stands on, the plane where Y is 0 (Y is up). A point that is not on it also shows {{ui:Above plate}} or {{ui:Below plate}}. An edge or the whole body shows the same row for its lowest point; see [Height of a selected edge or body](topic:measure#height-of-a-selected-edge-or-body).
 - **The whole body**: hold {{key:Shift}} and click the part. You get its volume, area, mass and inertia (see below).
 
@@ -35,7 +35,26 @@ In the lab. Outside Measure, a selected edge or body has a small label that says
 - **A body:** turn on the selection filter for {{ui:Bodies}} only and click the body, or choose it from the list that {{key:Shift+L}} opens. An imported reference body and a part placed in an assembly show the label too.
 - A curved edge is as low as the lowest of the points it is drawn with.
 
+## Quick measure: the length of a selected edge
+
+In the lab. With Quick measure on, a selected edge has a label beside it with its length. It is off until you switch it on, in any of three places, which always show the same state:
+
+- the box {{ui:Quick measure: show the length of a selected edge}} on the Measure card;
+- {{ui:Quick measure}} in the {{ui:View}} group's {{ui:Views}} menu;
+- the command search ({{key:Ctrl+K}}): type "quick measure" or "edge length". You can also give the command a key in the keys list of Settings.
+
+What a label shows:
+
+- **A straight edge or a free curve:** its length, the true length along the curve.
+- **A full circle** (the rim of a hole): the length round it and the diameter, for example 31.42 mm · Ø10 mm.
+- **An arc** (the end of a fillet): its length and radius, for example 4.71 mm · R3 mm.
+- **Several edges** (pick them with {{key:Shift}}+click): one label each and a total by the last one, for example 3 edges, 148.2 mm. Above 20 edges only the total is shown.
+
+The labels follow the view as you turn it, in the part's unit (millimeters to two places unless the part keeps its own number of places). Their text can be selected and copied. They go when the selection goes or Quick measure is switched off. While the Measure card is open they label the edges picked there. A selected face or body shows no length, nothing is shown while a sketch is edited, and pictures saved from the view do not include them. The label of the height over the plate stays as it is. The choice is remembered in this browser.
+
 ## Measure between two things
+
+**The line to the pointer** (0.16, in the lab). After a first pick that is a point (a corner, midpoint, center or a spot on a face), a line follows the pointer with its length beside it, snapping as the second pick does. Roll the mouse wheel to set the length in steps: each notch moves the end along the line to the next round multiple of the length step ({{key:Shift}} ten times, {{key:Ctrl}} a tenth) and the view does not zoom. Click or press {{key:Enter}} to take that end as a free point; it is listed like any other pick. Move the pointer more than a little and the line follows it again. {{key:Esc}} drops the line.
 
 Click a second item. The card adds:
 
@@ -44,7 +63,30 @@ Click a second item. The card adds:
 - **Minimum distance** and the two closest points, drawn in the view with a line between them.
 - **ΔX, ΔY, ΔZ** from the first closest point to the second.
 - **Angle** between two flat faces (between their normals, 0–180°), between two straight edges or axes (0–90°), or between an edge and a face.
-- **Gap between the planes** for two parallel flat faces, **Center to center** for two circles or holes, **Axis to axis** for two parallel holes or cylinders.
+- **Gap between the planes** for two parallel flat faces, **Center to center** for two circles or holes, **Axis to axis** for two parallel holes or cylinders. In the lab, two cylinder faces whose axes cross or pass each other (two bores on crossing shafts) give **Axis to axis** too: the shortest distance between the two axes.
+
+## Nearest, center and farthest between round things
+
+In the lab. Pick two round things whose axes are parallel: two hole walls, their rim circles, a pin and a hole, two cylinders side by side, or arcs of a section cut. The card shows one large figure and the choice {{ui:Main distance}}, and lists three rows:
+
+- **Nearest:** the least distance between the two circles. Two holes of 10 whose centers are 40 apart are 30 apart. When one circle lies inside the other it is the gap between them; when they cross it is 0.
+- **Center to center:** between the two centers or axes (40 in the example). {{ui:Axis to axis}} shows the same figure for two walls.
+- **Farthest:** from the outer side of one to the outer side of the other, along the line through the two centers (50 in the example). It is not the largest distance between any two points of the two faces.
+
+All three are worked out square to the axes, so a difference in height along the axes is not counted. When you picked two rims, {{ui:Minimum distance}} is still there; when you clicked two walls, the row {{ui:Between the picked spots}} gives the distance between the two places you clicked, which can be more than {{ui:Nearest}}. {{ui:Main distance}} chooses which of the three is the large figure and the line in the view. It starts on {{ui:Nearest}} and stays on your last choice. {{ui:Make parameter}} keeps the one that is shown.
+
+Axes that are not parallel give the nearest distance only, with a note; two cylinder walls also list {{ui:Axis to axis}}, the shortest distance between their axes. So does a curved wall of an imported mesh, which has no axis.
+
+## Points against a body
+
+In the lab. Press {{ui:Points against a body}} on the Measure card to see how far points lie inside or outside a solid.
+
+1. Choose the body in {{ui:Body}}, or click it. With one body it is chosen already.
+2. Add points: click a corner, an edge middle, a circle center, a sketch point or any spot on a face; choose a sketch in {{ui:Add the points of a sketch}}; or type x, y and z under {{ui:Type a point}}.
+3. Read the table. Each row has the point, its distance to the body's surface, where it is, and the nearest point on the body. A distance with a minus sign is inside the material, with a plus sign outside, and 0 lies on the surface. A point in a hole that goes through a part is outside.
+4. Point at a row to see the short line from the point to the body. {{ui:Copy}} puts the table on the clipboard; {{ui:Save as CSV}} saves it as a file with plain signed numbers.
+
+A point keeps the coordinates it had when you added it: it does not move with the sketch or the corner it came from. The distances are worked out again after a rebuild. A body that is not closed (a surface, or a mesh with holes) is refused, because it has no inside. Up to 5,000 points at a time. On curved faces the distances are measured to the facets the body is drawn with, and the table says approximate.
 
 ## Keep a measurement as a parameter
 
@@ -68,7 +110,7 @@ After every rebuild PartCraft measures it again. When the part changes so that t
 
 ## Arcs in a section cut
 
-In the lab. Turn on [Section view](topic:section-view) ({{key:X}}), then Measure, and click an arc or circle of the outline where the part is cut. The card gives the radius, the diameter, the center, the {{ui:Point across}} (the point of the circle straight across the center from your click) and the clicked spot. The arc, its center and the line across are drawn. It works on a ring with a slit, where no whole circle is left. Where a cut arc lies on a cylinder of an Exact Solids part with its axis square to the cut, the figures are that cylinder's own; otherwise the arc is fitted to the facets and the card says so. Moving or closing the section drops the arcs picked on it.
+In the lab. Turn on [Section view](topic:section-view) ({{key:X}}), then Measure, and click an arc or circle of the outline where the part is cut. The card gives the radius, the diameter (with the sign Ø), the center, the {{ui:Point across}} (the point of the circle straight across the center from your click) and the clicked spot. The arc, its center and the line across are drawn. It works on a ring with a slit, where no whole circle is left. Where a cut arc lies on a cylinder of an Exact Solids part with its axis square to the cut, the figures are that cylinder's own; otherwise the arc is fitted to the facets and the card says so. Moving or closing the section drops the arcs picked on it.
 
 ## Example: spots and boundary lengths
 
@@ -136,7 +178,9 @@ In a script, `sliceAt(part(), 10)` gives the same figures for the Top plane: `s.
 
 ## Measuring by an assistant
 
-An assistant you have connected can take the same measurements in a part, by the names of faces and edges: see [Use PartCraft with an AI assistant](topic:use-with-ai-assistants).
+An assistant you have connected can take the same measurements in a part, by the names of faces and edges, and can test a list of points against a body: see [Use PartCraft with an AI assistant](topic:use-with-ai-assistants).
+
+In the lab. To list volume, area, mass and size for every configuration or history step of a part file, use the command line: [Measure every configuration and step](topic:scripts-and-cli#measure-every-configuration-and-step).
 
 ## Compare two shapes
 
@@ -152,4 +196,5 @@ To leave a remark on a face, an edge or a corner instead of reading a number, se
 - {{ui:Above plate}} and {{ui:Below plate}} show for a picked point, edge or whole body, not for a flat or curved face or an arc of a section cut picked by itself. Only lengths are written in both unit systems; areas, volumes and angles are not doubled.
 - A ring with a slit can be built from facets even with Exact Solids on; its section arcs are then fitted and marked as such.
 - Boundary lengths are for flat faces; the card lists the first 40 inner boundaries.
+- {{ui:Nearest}}, {{ui:Center}} and {{ui:Farthest}} need two round things with parallel axes. In an assembly, {{ui:Points against a body}} takes one placed part as the body, and sketch points are not offered there.
 - Measure is closed when you open a sketch or the drawing sheet, or switch workspace.

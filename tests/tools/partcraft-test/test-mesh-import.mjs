@@ -115,7 +115,9 @@ export async function runMeshImportTests({ ok, section, M = null }) {
       '3mf: a component used twice (one stretched ×2 and moved), the build transform, inches kept as the file unit, the support object left out and said');
   }
   // trimesh as a second writer (its 3MF is deflated)
-  if (fs.existsSync(PY)) {
+  const haveTrimesh = fs.existsSync(PY) && spawnSync(PY, ['-c', 'import trimesh']).status === 0;
+  if (!haveTrimesh) console.log('  (skipped: trimesh is not installed here)');
+  if (haveTrimesh) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-mesh-'));
     try {
       fs.writeFileSync(path.join(dir, 'in.stl'), files.stl);
@@ -314,6 +316,137 @@ print(m.is_watertight, m.volume)`, dir], { encoding: 'utf8' });
     sph.delete();
   }
   K.clearCheckpoints();
+  await runColourTests({ ok, section, MI, X, u8, enc });
+}
+
+// ---- 0.16 MW.1540: the standard 3MF colors -------------------------------------------------------------------------------
+async function runColourTests({ ok, section, MI, X, u8, enc }) {
+  section('3MF colors (MW.1540)');
+  const V = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]];
+  const T = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];   // 6,7 = the side x = 10
+  const mesh = (tris, attr = () => '', verts = V) => `<mesh><vertices>${verts.map((v) => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('')}</vertices><triangles>${tris.map((t, i) => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"${attr(i)}/>`).join('')}</triangles></mesh>`;
+  const BASE = `<basematerials id="1"><base name="a>b" displaycolor="#FF0000FF"/><base displaycolor='#00ff00' name="g"/><base name="bad" displaycolor="red"/></basematerials>`;
+  const GROUP = `<q:colorgroup id="2"><q:color color="#0000FF80"/><q:color color="#FFFF00"/></q:colorgroup><q:texture2dgroup id="3" texid="9"><q:tex2coord u="0" v="0"/></q:texture2dgroup><q:compositematerials id="4" matid="1" matindices="0 1"><q:composite values="0.5 0.5"/></q:compositematerials>`;
+  const file = (resources, build = '<item objectid="10"/>') => u8(X.zipStored([{ name: '3D/3dmodel.model', data: enc(`<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:q="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources>${resources}</resources><build>${build}</build></model>`) }]));
+  const obj = (id, props, m) => `<object id="${id}" type="model"${props}>${m}</object>`;
+  const perTri = (r) => [...r.colours.t].map((c) => (c < 0 ? null : r.colours.p[c]));
+  const note = (r, k) => r.notes.find((n) => n.key === k)?.vars;
+  // a red object, two triangles of one side blue (a color group under another prefix, eight hex digits)
+  const cube = await MI.read3mf(file(BASE + GROUP + obj(10, ' pid="1" pindex="0"', mesh(T, (i) => (i === 6 || i === 7 ? ' pid="2" p1="0"' : '')))));
+  ok(cube.colours.p.length === 2 && perTri(cube).every((c, i) => c === (i === 6 || i === 7 ? '#0000ff' : '#ff0000')) && note(cube, 'mesh.note.3mf_colours').n === 2 && note(cube, 'mesh.note.3mf_colours').tris === 12, 'base material on the object, color group on two triangles: 2 colors');
+  const p1 = await MI.read3mf(file(BASE + GROUP + obj(10, ' pid="1" pindex="0"', mesh(T, (i) => (i === 0 ? ' p1="1"' : i === 1 ? ' pid="2" p1="1" p2="0" p3="1"' : i === 2 ? ' pid="2" p1="9"' : i === 3 ? ' pid="3" p1="0"' : i === 4 ? ' pid="4" p1="0"' : i === 5 ? ' pid="77" p1="0"' : i === 8 ? ' p1="2"' : i === 9 ? ' p1="-1"' : '')))));
+  const c = perTri(p1);
+  ok(c[0] === '#00ff00' && c[1] === '#ffff00' && c[2] === null && c[3] === null && c[4] === null && c[5] === null && c[8] === null && c[9] === null && c[10] === '#ff0000', 'p1 without pid uses the object\'s list; p1 differs from p2: p1; out of range, texture, mixed, unknown: no color');
+  ok(note(p1, 'mesh.note.3mf_across')?.n === 1 && note(p1, 'mesh.note.3mf_textures')?.n === 1 && note(p1, 'mesh.note.3mf_mixed')?.n === 1 && note(p1, 'mesh.note.3mf_bad_colour')?.n === 4, 'each thing left out is counted and named');
+  const tex = await MI.read3mf(file(GROUP + obj(10, ' pid="3" pindex="0"', mesh(T))));
+  ok(!tex.colours && note(tex, 'mesh.note.3mf_textures')?.n === 12 && tex.indices.length === 36, 'only a texture: the shape, no colors, the note');
+  // a component placed twice gives its colors twice
+  const twice = await MI.read3mf(file(BASE + obj(5, ' pid="1" pindex="1"', mesh(T)) + obj(10, '', '<components><component objectid="5"/><component objectid="5" transform="1 0 0 0 1 0 0 0 1 20 0 0"/></components>')));
+  ok(twice.colours.t.length === 24 && perTri(twice).every((x) => x === '#00ff00'), 'a component used twice: its colors twice');
+  // no colors: exactly what was returned before this row (no new key, no new note)
+  const plain = await MI.read3mf(file(obj(10, '', mesh(T))));
+  const unused = await MI.read3mf(file(BASE + GROUP + obj(10, '', mesh(T))));
+  ok(Object.keys(plain).join() === 'positions,indices,unit,objects,notes' && !plain.notes.length && Object.keys(unused).join() === Object.keys(plain).join() && !unused.notes.length, 'no colors: nothing new returned or said');
+  ok(!('from' in MI.repairMesh(plain)), 'no colors: the repair tracks nothing');
+  // duplicate triangle and a hole: the repair changes the count and the colors stay where they were (by centroid)
+  const holed = [T[6], ...T.filter((_, i) => i !== 2)];   // triangle 6 twice, triangle 2 (half the top) missing
+  const want = (cx) => (Math.abs(cx - 10) < 1e-9 ? '#0000ff' : '#ff0000');
+  const hr = await MI.read3mf(file(BASE + GROUP + obj(10, ' pid="1" pindex="0"', mesh(holed, (i) => (holed[i] === T[6] || holed[i] === T[7] ? ' pid="2" p1="0"' : '')))));
+  const fx = MI.repairMesh(hr), runs = MI.meshColourRuns(hr.colours, fx);
+  ok(fx.report.duplicates === 1 && fx.report.holesFilled === 1 && fx.report.closed && runs.solids[0].tris === fx.indices.length / 3, 'the repair dropped a doubled triangle and filled the hole');
+  const each = [];
+  for (let i = 0; i < runs.fcol.r.length; i += 2) for (let k = 0; k < runs.fcol.r[i]; k++) each.push(runs.fcol.r[i + 1] < 0 ? null : runs.fcol.p[runs.fcol.r[i + 1]]);
+  let wrong = 0, none = 0;
+  each.forEach((col, t) => {
+    const cx = [0, 1, 2].reduce((s, k) => s + fx.positions[fx.indices[t * 3 + k] * 3], 0) / 3;
+    if (col === null) none++; else if (col !== want(cx)) wrong++;
+  });
+  ok(each.length === 12 && wrong === 0 && none === 1, `colors sit on the right triangles (${wrong} wrong, ${none} filled without color)`);
+  const styles = MI.readImportStyles({ solids: runs.solids, fcol: runs.fcol }, each.length);
+  ok(styles.fcol && styles.fcol.r.join() === runs.fcol.r.join(), 'a saved part reads the same runs back');
+  // the part: built with its color runs, then written and read back, one object with a color per triangle
+  {
+    const DEV = new URL('../../public_html/assets/apps/partcraft/dev/', import.meta.url);
+    const K = await import(new URL('kernel.js', DEV)), P = await import(new URL('part.js', DEV)), EM = await import(new URL('export-mesh.js', DEV));
+    const { default: Module } = await import(new URL('../../../vendor/manifold-3d/current/manifold.js', DEV));
+    const M = await Module(); M.setup();
+    const fixed = MI.repairMesh(cube), st = MI.meshColourRuns(cube.colours, fixed), part = P.newPart('Cube');
+    P.addFeature(part, 'import', { file: 'cube.3mf', mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: fixed.report, ...st });
+    const regen = K.regenerate(part, M), objs = EM.threeMfObjects(part, regen, regen.mesh, 'Cube');
+    const back = await MI.read3mf(u8(X.threeMf(regen.mesh, 'Cube', { objects: objs })));
+    const side = (r, t) => [0, 1, 2].every((k) => Math.abs(r.positions[r.indices[t * 3 + k] * 3] - 10) < 1e-6);
+    ok(objs?.length === 1 && objs[0].color === '#ff0000' && objs[0].triColors.length === 12, 'export: one object, its color the most used one, a color per triangle');
+    ok(back.colours.p.length === 2 && back.colours.t.length === 12 && perTri(back).every((x, t) => x === (side(back, t) ? '#0000ff' : '#ff0000')), 'export and read again: red body, blue side');
+    K.clearCheckpoints();
+  }
+  // 0.16 MW.1761: see-through. Three objects, red half, green solid, blue a quarter
+  {
+    const DEV = new URL('../../public_html/assets/apps/partcraft/dev/', import.meta.url);
+    const K = await import(new URL('kernel.js', DEV)), P = await import(new URL('part.js', DEV)), EM = await import(new URL('export-mesh.js', DEV));
+    const SB = await import(new URL('step-batch.js', DEV)), B = await import(new URL('bodies.js', DEV)), PO = await import(new URL('print-objects.js', DEV));
+    const { default: Module } = await import(new URL('../../../vendor/manifold-3d/current/manifold.js', DEV));
+    const M = await Module(); M.setup();
+    const at = (x) => V.map(([a, b, c]) => [a + x, b, c]);
+    const bases = '<basematerials id="1"><base name="r" displaycolor="#FF000080"/><base name="g" displaycolor="#00FF00FF"/><base name="b" displaycolor="#0000FF40"/><base name="c" displaycolor="#FF000000"/></basematerials>';
+    const three = await MI.read3mf(file(bases + [0, 1, 2].map((i) => obj(10 + i, ` pid="1" pindex="${i}"`, mesh(T, () => '', at(i * 20)))).join(''), [0, 1, 2].map((i) => `<item objectid="${10 + i}"/>`).join('')));
+    ok(three.see.map((s) => s.tris).join() === '12,12,12' && three.see.map((s) => s.alpha).join() === '0.5,1,0.25', 'the alpha of each object is read: ' + three.see.map((s) => s.alpha));
+    ok(note(three, 'mesh.note.3mf_see')?.n === 2, 'two see-through objects are named');
+    const opened = (read) => {
+      const fixed0 = MI.repairMesh(read), see = MI.meshSeeThrough(read.see, fixed0), fixed = see.fixed;
+      let st = MI.meshColourRuns(read.colours, fixed);
+      if (see.sizes) st = { solids: see.sizes.map((tris) => ({ name: '', tris })), fcol: st.fcol };
+      const part = P.newPart('Glass'), made = P.addFeature(part, 'import', { file: 'g.3mf', mesh: MI.encodeMesh(fixed), units: 'mm', up: 'z', op: 'add', report: fixed.report, ...st });
+      const nt = fixed.indices.length / 3;
+      SB.keepOpacity(part, made, (see.sizes || [nt]).map((n, k) => ({ alpha: see.alphas[k], indices: { length: n * 3 } })), nt);
+      return { part, made, regen: K.regenerate(part, M) };
+    };
+    const g = opened(three), ids = g.regen.bodies.map((b) => b.id);
+    ok(ids.length === 3 && g.part.bodyInfo[ids[0]]?.opacity === 0.5 && !g.part.bodyInfo[ids[1]]?.opacity && g.part.bodyInfo[ids[2]]?.opacity === 0.25, 'three bodies, the first and third see-through: ' + JSON.stringify(g.part.bodyInfo));
+    const out = (part, regen) => u8(X.threeMf(regen.mesh, 'Glass', { objects: PO.autoEntries(EM.threeMfBodies(part, regen, regen.mesh, 'Glass'), part.printObjects, 'Glass') }));
+    const bytes = out(g.part, g.regen), text = new TextDecoder().decode(bytes);
+    ok(['#FF000080', '#00FF00FF', '#0000FF40'].every((c) => text.includes(`displaycolor="${c}"`)), 'saved with the alphas: ' + [...text.matchAll(/displaycolor="([^"]+)"/g)].map((m) => m[1]));
+    const back = await MI.read3mf(bytes);
+    ok(back.see.map((s) => s.alpha).join() === '0.5,1,0.25', 'read back: the same alphas');
+    K.clearCheckpoints();
+    // the same color solid and see-through stays two materials
+    const two = await MI.read3mf(file('<basematerials id="1"><base name="r" displaycolor="#FF0000FF"/><base name="rr" displaycolor="#FF000080"/></basematerials>' + [0, 1].map((i) => obj(10 + i, ` pid="1" pindex="${i}"`, mesh(T, () => '', at(i * 20)))).join(''), '<item objectid="10"/><item objectid="11"/>'));
+    const w = opened(two), wt = new TextDecoder().decode(out(w.part, w.regen));
+    ok(wt.includes('displaycolor="#FF0000FF"') && wt.includes('displaycolor="#FF000080"'), 'one color, two alphas: two materials');
+    K.clearCheckpoints();
+    // one alpha for the whole file: the whole part; alpha 0 comes in at the floor
+    const same = await MI.read3mf(file(bases + obj(10, ' pid="1" pindex="3"', mesh(T))));
+    const s = MI.meshSeeThrough(same.see, MI.repairMesh(same));
+    ok(same.see[0].alpha === 0.1 && note(same, 'mesh.note.3mf_see_floor')?.n === 1 && s.sizes === null, 'fully clear: 10%, and said');
+    const o = opened(same);
+    ok(o.part.bodyInfo[B.WHOLE_PART]?.opacity === 0.1, 'one alpha: the whole part');
+    K.clearCheckpoints();
+    // alphas differing inside one object: the one over most of the area, and said
+    const faced = await MI.read3mf(file(bases + obj(10, ' pid="1" pindex="1"', mesh(T, (i) => (i < 2 ? ' pid="1" p1="0"' : '')))));
+    ok(!faced.see && note(faced, 'mesh.note.3mf_see_faces')?.n === 1, 'per-face see-through: not kept, and said');
+    // a hole the repair fills stays with its object
+    const holed = await MI.read3mf(file(bases + obj(10, ' pid="1" pindex="0"', mesh(T.filter((_, i) => i !== 2))) + obj(11, ' pid="1" pindex="1"', mesh(T, () => '', at(20))), '<item objectid="10"/><item objectid="11"/>'));
+    const hs = MI.meshSeeThrough(holed.see, MI.repairMesh(holed));
+    ok(hs.sizes.join() === '12,12' && hs.alphas.join() === '0.5,1', 'ranges sum to the mesh after a hole was filled: ' + hs.sizes);
+    ok(!('see' in cube), 'an opaque file: nothing new');
+  }
+  // more colors than a part keeps: the most used stay
+  const t = Int32Array.from([0, 1, 1, 2, 2, 2, -1]);
+  const pk = MI.packColours(['#000001', '#000002', '#000003'], t, 2);
+  ok(pk.p.join() === '#000003' && [...t].join() === '-1,-1,-1,0,0,0,-1' && pk.dropped === 2, 'over the limit: the most used are kept, the rest become none');
+  // a crafted file: thousands of unclosed tags, read in one pass
+  const t0 = performance.now();
+  await MI.read3mf(file('<basematerials id="1">' + '<base name="'.repeat(20000) + obj(10, '', mesh(T))));
+  ok(performance.now() - t0 < 5000, 'unclosed tags: no runaway');
+
+  section('a 250,000 triangle mesh, the whole walk (MW.1534; one and two million: test-mesh-import-big.mjs, on the workstation)');
+  {
+    const { runBigCase } = await import('./test-mesh-import-big.mjs');
+    const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
+    const M = await Module(); M.setup();
+    const t1 = performance.now();
+    const row = await runBigCase(250000, { ok, M });
+    ok(row.tris_out > 200000, `the whole 250,000 walk in ${((performance.now() - t1) / 1000).toFixed(1)} s`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -4,7 +4,7 @@
  * The record lives in PartCraft's settings (localStorage partcraft.settings, key `newDesignDefaults`), so profiles and their
  * exported files carry it. Nothing in the part file changes. Keys this version does not know are ignored.
  *
- *   { v: 1, sizeUnits?, measureUnits?, material?, printClearance?, sketchGrid?, grid, autoRel, offerDefine, sketchMarks, dimDraw }
+ *   { v: 1, sizeUnits?, measureUnits?, material?, printClearance?, sketchGrid?, weldStandard?, grid, autoRel, offerDefine, sketchMarks, dimDraw }
  *   (sizeUnits, measureUnits, material, printClearance absent = millimeters / none; sketchGrid { step (mm), every }, a grid
  *   spacing of one's own, absent = the spacing follows the zoom)
  *
@@ -17,6 +17,7 @@
  */
 import { readUnits } from './drawing-units.js';
 import { readGrid } from './sketch-grid.js';
+import { readWeldStandard } from './gdt.js';
 
 export const TICKS = ['autoRel', 'offerDefine', 'sketchMarks', 'dimDraw'];
 const MAX_GAP = 2;               // mm per side: threads.js PRINT_CLEARANCE_MAX
@@ -45,12 +46,14 @@ export function clean(raw) {
   if (typeof gap === 'number' && Number.isFinite(gap) && gap >= 0 && gap <= MAX_GAP) out.printClearance = gap;
   const spacing = readGrid(raw.sketchGrid);
   if (spacing) out.sketchGrid = spacing;
+  const weld = readWeldStandard(raw.weldStandard);   // MW.1605
+  if (weld) out.weldStandard = weld;
   for (const k of ['grid', ...TICKS]) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   return out;
 }
 
 export function take(part, { grid = false, settings = {} } = {}) {
-  const raw = { v: 1, sizeUnits: part.sizeUnits, measureUnits: part.measureUnits, material: part.material, printClearance: part.printClearance, sketchGrid: part.sketchGrid, grid: !!grid };
+  const raw = { v: 1, sizeUnits: part.sizeUnits, measureUnits: part.measureUnits, material: part.material, printClearance: part.printClearance, sketchGrid: part.sketchGrid, weldStandard: part.weldStandard, grid: !!grid };
   for (const k of TICKS) raw[k] = settings[k];
   return clean(raw);
 }
@@ -63,5 +66,6 @@ export function applyPart(part, rec, readMaterial) {
   if (r.material) { try { part.material = readMaterial(r.material); } catch { /* a damaged card: no material */ } }
   if (r.printClearance !== undefined) part.printClearance = r.printClearance;
   if (r.sketchGrid) part.sketchGrid = r.sketchGrid;
+  if (r.weldStandard) part.weldStandard = r.weldStandard;   // MW.1605: none saved leaves the design's
   return part;
 }

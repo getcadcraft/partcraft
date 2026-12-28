@@ -327,6 +327,20 @@ export async function runScriptGrammarTests({ ok, section, log = () => {} }) {
     ok(validate(schema, { statements: [{ kind: 'kernel', name: 'exact' }] }).length === 0 && /^kernel exact$/m.test(G.scriptFromJson({ statements: [{ kind: 'kernel', name: 'exact' }, { kind: 'part', name: 'K' }] })), 'the schema and its writer have the kernel statement');
   }
 
+  section('script: rib and web read back, join off written only when off (MW.1602)');
+  {
+    const part = P.newPart('W');
+    const sk = S.newSketch(); S.addLine(sk, [0, 0], [10, 0]);
+    const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+    const rib = P.addFeature(part, 'rib', { sketch: s1.id, t: 2 });
+    const web = P.addFeature(part, 'web', { sketch: s1.id, t: 3, side: 'mid', join: true });
+    const trip = () => SC.scriptToPart(SC.partToScript(part).text).part;
+    let back = trip();
+    ok(!/join/.test(SC.partToScript(part).text.split(/^rib /m)[1].split(/^web /m)[0]) && back.features[1].sketch === s1.id && back.features[2].sketch === s1.id && !('join' in back.features[1]) && back.features[2].join === true, 'a rib and a web read back with their sketch: ' + SC.partToScript(part).text.replace(/\n/g, ' | '));
+    rib.join = false; web.join = false; back = trip();
+    ok(back.features[1].join === false && back.features[2].join === false, 'join off survives the script');
+  }
+
   // 0.15 MW.435: the bracket on the "Coming from other code CAD" page is run from the page itself, so the page cannot drift
   section('script grammar: the part script on the code CAD page builds the bracket');
   {

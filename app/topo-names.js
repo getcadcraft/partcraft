@@ -14,7 +14,7 @@
 const KINDS = { line: 'L', circle: 'C', arc: 'A', point: 'P', spline: 'S', ellipse: 'E', conic: 'Q', text: 'T' };
 
 /** sketch entity id → the label shown for it, and (in .also) every other word it may be called: its letter and place, each name it was given. */
-function curveLabels(sk) {
+export function curveLabels(sk) {
   const out = new Map(), count = {}, given = new Map();
   out.also = new Map();
   const taken = new Set();

@@ -5,7 +5,7 @@
  * the contract's calls: primitive, boolean, feature, measure, tessellate, faces, edges, exportSolid, importSolid, dispose), never
  * through SMLib's own API, against closed-form volumes derived here.
  *
- *   node tools/kernel-smlib/test.mjs [case …] [--json] [--list]      (groups: handover, roundtrip, contract, phase3)
+ *   node tools/kernel-smlib/test.mjs [case …] [--json] [--list]      (groups: handover, roundtrip, contract, phase3, sides)
  *   SMLIB_MODULE=<smlib.mjs>   which build (default: public_html/assets/vendor/smlib/current, the copy that ships)
  *
  * One case at a time, each timed (wall clock of building the part; measuring and the checks are timed apart). For every part:
@@ -61,6 +61,7 @@ const has = (s, list) => { const n = new Set(names(s)); return list.filter((x) =
 
 // ------------------------------------------------------------------------------------------------ the cases
 
+const QUARTER = { kind: 'nurbs', degree: 2, knots: [0, 0, 0, 1, 1, 1], cps: [[10, 0, 0], [10, 10, 0], [0, 10, 0]], w: [1, Math.SQRT1_2, 1] };
 const CASES = [
   // --- the Boolean parts (brief: 1e-9)
   { name: 'plate', line: 1e-9, expect: PLATE, note: '100 × 60 × 10 box − 4 through holes d8',
@@ -93,6 +94,9 @@ const CASES = [
   { name: 'chamfer-1', line: 1e-8, expect: 125000 - 50 * 12.5, note: 'one edge, chamfer 5 (5 back on each face)',
     make: () => feat('chamfer', box(0, 0, 0, 50, 50, 50, 'b'), { edges: [{ at: [25, 0, 0] }], distance: 5, name: 'c' }), genus: 0,
     names: ['b.xmin', 'b.xmax', 'b.ymin', 'b.ymax', 'b.zmin', 'b.zmax', 'c.chamfer:b.ymin|b.zmin'], faces: 7 },
+  // MW.1623: the three edges of one corner in one call: the kernel puts a flat triangle at the corner
+  { name: 'chamfer-corner', line: 1e-8, expect: 125000 - 1.5 * 25 * 50 + (2 / 3) * 125, note: 'three edges of one corner, chamfer 5: a flat corner face',
+    make: () => feat('chamfer', box(0, 0, 0, 50, 50, 50, 'b'), { edges: [{ faces: ['b.ymin', 'b.zmin'] }, { faces: ['b.xmin', 'b.zmin'] }, { faces: ['b.xmin', 'b.ymin'] }], distance: 5, name: 'c' }), genus: 0, faces: 10 },
   { name: 'fillet-top4', line: 1e-8, expect: 125000 - 4 * 50 * 25 * ROUND + 4 * 125 * MITRE, note: 'the four top edges r5 in one call, the upright edges sharp (mitred corners)',
     make: () => feat('fillet', box(0, 0, 0, 50, 50, 50, 'b'), { edges: TOP4, radius: 5, name: 'r' }), genus: 0, method: 'approximate',
     names: ['b.zmax', 'r.fillet:b.ymin|b.zmax', 'r.fillet:b.xmax|b.zmax', 'r.fillet:b.ymax|b.zmax', 'r.fillet:b.xmin|b.zmax'], faces: 10 },
@@ -160,6 +164,12 @@ const CASES = [
   { name: 'sweep-free', extra: true, line: 1e-9, expect: PI * 9 * 30, note: 'a circle r3 along a free (spline) curve that happens to be straight, 30 long',
     make: () => feat('sweep', null, { name: 'rod', profile: [CV.circle([0, 0, 0], [0, 0, 1], 3)], path: [{ kind: 'nurbs', degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 1], cps: [[0, 0, 0], [0, 0, 10], [0, 0, 20], [0, 0, 30]] }] }), genus: 0,
     names: ['rod.start', 'rod.end'], faces: 3, kinds: { cylinder: 1, plane: 2 } },
+  // SMLib's free-curve sweep turns the profile about the start of its FIRST curve, so it must be told which (curves.sweepProfiles):
+  // a quarter circle R10 as a spline, the profile started off the path (volume was area × a longer path, past the path's end)
+  { name: 'sweep-spline-pipe', line: 1e-6, expect: PI * 5 * PI, note: 'a circle r1, started outside the bend, along a spline quarter circle R10',
+    make: () => feat('sweep', null, { name: 'rod', profile: [CV.arc([10, 0, 0], [1, 0, 0], [0, 0, 1], 1, 0, 2 * PI)], path: [QUARTER] }), genus: 0, names: ['rod.start', 'rod.end'], faces: 3 },
+  { name: 'sweep-spline-tube', line: 1e-6, expect: PI * 3 * 5 * PI, note: 'a hollow pipe r2 / r1 there: the path starts in the hole of the profile',
+    make: () => feat('sweep', null, { name: 'tube', profile: [CV.arc([10, 0, 0], [1, 0, 0], [0, 0, 1], 2, 0, 2 * PI), CV.arc([10, 0, 0], [1, 0, 0], [0, 0, 1], 1, 0, 2 * PI)], path: [QUARTER] }), genus: 1, names: ['tube.start', 'tube.end'], faces: 4 },
   // the curved primitives against their closed forms: what the kernel's own integral holds on them (see `accuracy` in the JSON rows)
   { name: 'sphere', extra: true, line: 1e-7, expect: 4 / 3 * PI * 1000, note: 'a sphere r10', make: () => keep(E.primitive('sphere', { center: [0, 0, 0], radius: 10, name: 's' }, { measure: false })), genus: 0, names: ['s.surface'], faces: 1 },
   { name: 'torus', extra: true, line: 1e-7, expect: 2 * PI * PI * 20 * 25, note: 'a torus R20 r5', make: () => keep(E.primitive('torus', { center: [0, 0, 0], axis: [0, 0, 1], major: 20, minor: 5, name: 't' }, { measure: false })), genus: 1, names: ['t.surface'], faces: 1 },
@@ -294,6 +304,10 @@ const HANDOVER = [
     kinds: { plane: 6, cylinder: 4 }, expect: PLATE, then: 'fillet' },
   { name: 'drilled-ball', make: () => drilled(S.sphere(N.doc.newDoc(), { center: [0, 0, 0], radius: 20, name: 'ball' }), { base: [0, 0, -30], axis: [0, 0, 1], radius: 5, height: 60, name: 'drill' }), kinds: { sphere: 1, cylinder: 1 } },
   { name: 'slant-hole', make: () => drilled(S.box(N.doc.newDoc(), { corner: [0, 0, 0], size: [60, 60, 20], name: 'blk' }), { base: [20, 30, -10], axis: [0.3, 0, 1], radius: 6, height: 60, name: 'drill' }), kinds: { plane: 6, cylinder: 1 }, edgeKinds: { ellipse: 2 } },
+  // a boss half proud of a wall: two creases where a ruling meets the plane, on a face that does not go all round. With the module's
+  // default seam such a ruling lay ON the seam and arrived in 96 pieces (importSolid asks for clear seams on a krn.nurbs solid)
+  { name: 'lug', make: () => { const b = S.box(N.doc.newDoc(), { corner: [-20, -10, 0], size: [40, 20, 10], name: 'blk' }), c = S.cylinder(b.doc, { base: [0, -10, 0], axis: [0, 0, 1], radius: 5, height: 10, name: 'lug' }); return S.boolean(null, c.doc, b.id, c.id, 'union'); },
+    kinds: { plane: 7, cylinder: 1 }, edgeKinds: { line: 16, circle: 2 }, expect: 8000 + PI * 125 },
 ];
 
 function runHandover(c) {
@@ -577,7 +591,8 @@ const SHAPES = [
   { name: 'torus-slab', from: 'nurbs', make: () => boolN(boolN(torusN(), boxN([-40, -40, 2], [80, 80, 20], 'a'), 'subtract'), boxN([-40, -40, -22], [80, 80, 20], 'b'), 'subtract'), to: 'exact', back: 'exact' },
   { name: 'ball-two-caps-skew', from: 'smlib', note: 'two caps off about different axes (cc-nurbs\'s own Boolean refuses to make it: seam)', make: () => bool(bool(ballS(), box(-20, -20, 6, 40, 40, 20, 'a'), 'subtract'), box(7, -20, -20, 20, 40, 40, 'b'), 'subtract'), refuse: 'seam' },
   { name: 'ball-two-caps-meeting', from: 'smlib', note: 'two caps whose cuts meet', make: () => bool(bool(ballS(), box(-20, -20, 4, 40, 40, 20, 'a'), 'subtract'), box(4, -20, -20, 20, 40, 40, 'b'), 'subtract'), refuse: 'seam' },
-  { name: 'torus-half', from: 'smlib', note: 'cut through its axis: two tube circles', make: () => bool(torusS(), box(0, -40, -40, 40, 80, 80, 'cut'), 'intersect'), refuse: 'arc' },
+  // (crosses since cc-nurbs lays a torus face bounded by two tube circles out round the tube, 2026-12-26; refused with 'arc' before)
+  { name: 'torus-half', from: 'smlib', note: 'cut through its axis: two tube circles', make: () => bool(torusS(), box(0, -40, -40, 40, 80, 80, 'cut'), 'intersect'), to: 'exact', back: 'exact' },
   { name: 'torus-drilled', from: 'smlib', note: 'a d4 hole through the tube: 2 spline edges on the torus', make: () => bool(torusS(), cyl(20, 0, -20, 2, 40, null, 'drill'), 'subtract'), refuse: 'measure' },
   { name: 'ball-drilled-smlib', from: 'smlib', note: 'SMLib\'s own off-axis hole: 2 spline edges on the sphere', make: () => bool(ballS(), cyl(3, 2, -20, 3, 40, null, 'drill'), 'subtract'), to: 'approximate', back: 'approximate' },
 ];
@@ -654,7 +669,7 @@ async function contractChecks() {
   E.dispose(c.solid);
   ok('a disposed handle → krn.err.handle', code(() => E.measure(c.solid)) === 'krn.err.handle' && code(() => E.dispose(c.solid)) === 'krn.err.handle');
   ok('unknown primitive → krn.err.unsupported primitives.<kind>', code(() => E.primitive('wedge', {})) === 'krn.err.unsupported:primitives.wedge');
-  ok('unknown feature → krn.err.unsupported features.<name>', code(() => E.feature('draft', b.solid, {})) === 'krn.err.unsupported:features.draft');
+  ok('unknown feature → krn.err.unsupported features.<name>', code(() => E.feature('thread', b.solid, {})) === 'krn.err.unsupported:features.thread');
   ok('toStep / fromStep → krn.err.unsupported (not built here)', code(() => E.toStep([b.solid])) === 'krn.err.unsupported:stepWrite' && code(() => E.fromStep('')) === 'krn.err.unsupported:stepRead' && E.caps.stepWrite === 'none' && E.caps.stepRead === 'none');
   ok('bad arguments → krn.err.args', code(() => E.primitive('box', { corner: [0, 0, 0], size: [1, -1, 1] })) === 'krn.err.args' && code(() => E.boolean(b.solid, b.solid, 'union')) === 'krn.err.args' && code(() => E.boolean(b.solid, d.solid, 'xor')) === 'krn.err.args' && code(() => E.feature('fillet', b.solid, { edges: ['nope|nope'], radius: 1 })) === 'krn.err.args');
   ok('the kernel\'s own failure → krn.err.failed with its cause', (() => { try { E.feature('fillet', b.solid, { edges: ['b.xmin|b.ymin'], radius: 500 }); return false; } catch (e) { return e.code === 'krn.err.failed' && e.vars.cause === 'fillet_failed' && e.vars.vars.status > 1000; } })());
@@ -662,6 +677,25 @@ async function contractChecks() {
   const approx = E.boolean(u[0], u[1], 'union', { measure: false });
   ok('a result holding spline geometry says method approximate, why, tol', approx.method === 'approximate' && approx.why === 'spline_geometry' && approx.tol > 0 && approx.splineEdges === 4, JSON.stringify({ ...approx, solid: 0 }));
   ok('opts.require exact refuses it: krn.err.not_exact', code(() => E.boolean(u[0], u[1], 'union', { require: 'exact' })) === 'krn.err.not_exact:spline_geometry');
+  // a union SMLib answers with one of its operands and an open body (two dies crossing at a circle of equal curvature) is refused
+  {
+    const coeffs = (c) => { const ch = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return r; }, n = c.length - 1, q = c.map(() => 0);
+      c.forEach((v, k) => { for (let j = 0; j <= k; j++) q[j] += v * ch(k, j) * 2 ** j * (-1) ** (k - j); });
+      return q.map((_, i) => q.slice(0, i + 1).reduce((t, v, k) => t + v * ch(i, k) / ch(n, k), 0)); };
+    const die = (sg, name) => { const r = coeffs([4, 1, 0, 0, 0, -0.2]), z = coeffs([2, 0, 0, sg * 2 / 3, 0, 0]), cps = r.map((v, i) => [v, 0, z[i]]), p0 = cps[0], p1 = cps[5], ln = (from, to) => ({ kind: 'line', a: from, b: to });
+      return E.feature('revolve', null, { name, profile: [{ kind: 'nurbs', degree: 5, knots: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], cps }, ln(p1, [p1[0], 0, 0]), ln([p1[0], 0, 0], [p0[0], 0, 0]), ln([p0[0], 0, 0], p0)], base: [0, 0, 0], axis: [0, 0, 1], angle: 2 * Math.PI }); };
+    const x = die(-1, 'minus'), y = die(1, 'plus'), n0 = E.live().handles;
+    const got = code(() => E.boolean(x.solid, y.solid, 'union'));
+    ok('a union the kernel answers with an open body is refused (bool_open), no handle left', code(() => E.boolean(y.solid, x.solid, 'union', { measure: false })) !== 'no error' && got === 'krn.err.failed' && E.live().handles === n0, got);
+  }
+  // a sweep SMLib built off its path (a trefoil: its approximation leaves the tube by 0.3 mm) is refused, never handed over
+  {
+    const c = N.formula.curveFromFormulas({ x: '40*cos(2*t)/(5-3*sin(3*t))', y: '40*sin(2*t)/(5-3*sin(3*t))', z: '30*cos(3*t)/(5-3*sin(3*t))', t0: '0', t1: '2*pi' }).curve;
+    const [t0] = N.curve.domain(c), p = N.curve.point(c, t0), t = N.curve.tangent(c, t0), l = Math.hypot(...t), n0 = E.live().handles;
+    let got = 'made';
+    try { E.feature('sweep', null, { profile: [CV.circle(p, t.map((v) => v / l), 1)], path: [{ kind: 'nurbs', degree: c.deg, knots: c.knots, cps: c.cvs }] }, { measure: false }); } catch (e) { got = e.code + ':' + (e.vars && e.vars.cause); }
+    ok('a free-curve sweep that left its path is refused (sweep_inexact), no handle left', got === 'krn.err.failed:sweep_inexact' && E.live().handles === n0, got);
+  }
   const rows = E.faces(d.solid).faces, er = E.edges(d.solid).edges;
   ok('face rows: unique names, type, area, at, the class\'s numbers', new Set(rows.map((f) => f.name)).size === rows.length && rows.every((f) => typeof f.area === 'number' && f.at.length === 3) && rows.filter((f) => f.type === 'plane').every((f) => f.n && f.o) && rows.filter((f) => f.type === 'cylinder').every((f) => f.axis && f.r === 3), JSON.stringify(rows.map((f) => f.name)));
   ok('plane rows carry the OUTWARD normal', rows.filter((f) => f.type === 'plane').every((f) => { const n = { 'b.xmin': [-1, 0, 0], 'b.xmax': [1, 0, 0], 'b.ymin': [0, -1, 0], 'b.ymax': [0, 1, 0], 'b.zmin': [0, 0, -1], 'b.zmax': [0, 0, 1] }[f.name]; return n && Math.hypot(f.n[0] - n[0], f.n[1] - n[1], f.n[2] - n[2]) < 1e-12; }));
@@ -742,6 +776,100 @@ async function healChecks() {
   return out;
 }
 
+// ------------------------------------------------------------------------------------------------ MW.1443: offset, sides only
+
+/** The level section z = h of a solid's mesh: the points where triangle edges cross it. */
+function section(solid, h) {
+  const m = E.tessellate(solid, { tol: 2e-4, angle: 0.02 }).mesh, P = m.positions, out = [];
+  for (let t = 0; t < m.indices.length; t += 3) for (let k = 0; k < 3; k++) {
+    const a = m.indices[t + k] * 3, b = m.indices[t + ((k + 1) % 3)] * 3, za = P[a + 2] - h, zb = P[b + 2] - h;
+    if (za * zb < 0) { const u = za / (za - zb); out.push([P[a] + (P[b] - P[a]) * u, P[a + 1] + (P[b + 1] - P[a + 1]) * u]); }
+  }
+  return out;
+}
+const extent = (pts) => [0, 1].map((k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k])));
+const lows = (pts) => [0, 1].map((k) => Math.min(...pts.map((p) => p[k])));
+function sidesChecks() {
+  const out = [], check = (name, pass, detail = '') => out.push({ name: 'sides: ' + name, pass: !!pass, detail: String(detail) });
+  const sides = (s, distance, axis = [0, 0, 1]) => keep(E.feature('offset', s, { distance, sides: { axis } }, { measure: false }));
+  const vol = (s) => E.measure(s).volume;
+  const near = (a, b, tol) => Math.abs(a - b) <= tol;
+  const refused = (s, distance) => { try { E.feature('offset', s, { distance, sides: { axis: [0, 0, 1] } }); return 'made'; } catch (e) { return (e.vars && e.vars.cause) || e.code; } };
+  const run = (name, fn) => { try { fn(); } catch (e) { check(name, false, (e.vars && JSON.stringify(e.vars)) || e.stack || e); } };
+  run('block', () => {
+    const b = box(0, 0, 0, 20, 30, 10, 'b');
+    for (const [d, w, l] of [[0.2, 20.4, 30.4], [-0.2, 19.6, 29.6]]) {
+      const r = sides(b, d), x = extent(section(r, 5));
+      check('block 20 x 30 x 10, ' + d, near(x[0], w, 1e-9) && near(x[1], l, 1e-9) && near(vol(r), w * l * 10, 1e-7), x + ' ' + vol(r));
+    }
+    check('a shrink past the middle is refused', refused(b, -11) === 'offset_sides_turned', refused(b, -11));
+  });
+  run('cylinder', () => { const r = sides(cyl(0, 0, 0, 5, 20, null, 'c'), 0.15); check('cylinder r5 h20 along Z, +0.15: r5.15 h20', near(vol(r), PI * 5.15 ** 2 * 20, 1e-7), vol(r)); });
+  run('lying cylinder', () => {
+    const c = cyl(0, 0, 0, 5, 20, [1, 0, 0], 'c'), r = sides(c, 0.15), mid = extent(section(r, 1e-7));
+    check('lying cylinder, mid height: 0.3 wider and longer', near(mid[0], 20.3, 2e-3) && near(mid[1], 10.3, 2e-3), mid);
+    // where the top and bottom lines were: the body ends at the same height, to d² / 2r (the rule moves a point along its normal,
+    // so a point just beside the line rises by that much)
+    const P = E.tessellate(r, { tol: 2e-4, angle: 0.02 }).mesh.positions;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 2; i < P.length; i += 3) { lo = Math.min(lo, P[i]); hi = Math.max(hi, P[i]); }
+    check('lying cylinder: the top and bottom lines have not moved (within 0.003)', near(hi, 5, 0.003) && near(lo, -5, 0.003), lo + ' ' + hi);
+    for (const h of [3, -3]) {
+      // the section of the rule's own curve at this height: (r + d cos t)(cos t, sin t)
+      let t = Math.asin(h / 5);
+      for (let k = 0; k < 40; k++) t -= ((5 + 0.15 * Math.cos(t)) * Math.sin(t) - h) / (5 * Math.cos(t) + 0.15 * Math.cos(2 * t));
+      const want = 2 * (5 + 0.15 * Math.cos(t)) * Math.cos(t), w = extent(section(r, h))[1];
+      check('lying cylinder, section at ' + h + ': ' + want.toFixed(4) + ' wide (source ' + (2 * Math.sqrt(25 - h * h)).toFixed(4) + ')', near(w, want, 4e-3), w);
+    }
+  });
+  run('drafted', () => {
+    const t = Math.tan(5 * PI / 180), at = (x, z) => [x, 0, z];
+    const pts = [at(0, 0), at(20, 0), at(20 - 10 * t, 10), at(0, 10)];
+    const s = keep(E.feature('extrude', null, { name: 'wedge', profile: CV.polyline(pts), direction: [0, 1, 0], distance: 30 }, { measure: false }));
+    const r = sides(s, 0.2), bad = [];
+    for (const h of [0.5, 2.5, 5, 7.5, 9.5]) { const x = extent(section(r, h)); if (!near(x[0], 20 - h * t + 0.4, 1e-6) || !near(x[1], 30.4, 1e-6)) bad.push(h + ': ' + x); }
+    check('a 5 degree drafted wall: every level section offset by 0.2', !bad.length, bad.join('; '));
+  });
+  run('hole', () => {
+    const r = sides(bool(box(0, 0, 0, 20, 30, 10, 'b'), cyl(10, 15, -5, 4, 20, null, 'h'), 'subtract'), 0.2);
+    check('a block with an upright hole, +0.2: the hole is 0.4 smaller across', near(vol(r), 20.4 * 30.4 * 10 - PI * 3.8 ** 2 * 10, 1e-7), vol(r));
+  });
+  run('fillet', () => {
+    const f = keep(E.feature('fillet', box(0, 0, 0, 20, 30, 10, 'b'), { edges: [{ faces: ['b.ymin', 'b.zmax'] }], radius: 2 }, { measure: false }));
+    for (const d of [0.2, -0.2]) {
+      const r = sides(f, d), bad = [];
+      for (const h of [8.1, 8.5, 9, 9.5, 9.95]) {
+        const y0 = 2 - Math.sqrt(4 - (h - 8) ** 2), pts = section(r, h), lo = lows(pts), x = extent(pts);
+        if (!near(lo[1], y0 - d, 2e-3) || !near(x[0], 20 + 2 * d, 2e-3) || !near(x[1], 30 - y0 + 2 * d, 2e-3)) bad.push(h + ': ' + lo[1] + ' want ' + (y0 - d));
+      }
+      check('2 mm fillet under the top, ' + d + ': five level sections offset, top face at its height', !bad.length && section(r, 9.999).length && !section(r, 10.001).length, bad.join('; '));
+    }
+  });
+  run('round corner', () => {
+    const f = keep(E.feature('fillet', box(0, 0, 0, 20, 30, 10, 'b'), { edges: [{ faces: ['b.ymin', 'b.zmax'] }, { faces: ['b.xmax', 'b.zmax'] }, { faces: ['b.ymin', 'b.xmax'] }], radius: 2 }, { measure: false }));
+    const r = sides(f, 0.2), lo = lows(section(r, 9)), x = extent(section(r, 9));
+    check('a round corner (sphere), +0.2: offset, face count kept', E.faces(r).faces.length === E.faces(f).faces.length && near(lo[1], 2 - Math.sqrt(3) - 0.2, 2e-3) && near(x[0], 20.4 - (2 - Math.sqrt(3)), 2e-3), lo + ' ' + x);
+    check('a round corner shrunk, where its two rounds would cross: refused', refused(f, -0.2) === 'offset_sides_cuts', refused(f, -0.2));
+  });
+  run('ring rounds', () => {
+    const boss = bool(box(0, 0, 0, 20, 30, 10, 'b'), cyl(10, 15, 10, 4, 5, null, 'boss'), 'union');
+    const f = keep(E.feature('fillet', boss, { edges: [{ faces: ['b.zmax', 'boss.side'] }, { faces: ['boss.side', 'boss.end'] }], radius: 1 }, { measure: false }));
+    const r = sides(f, 0.2);
+    check('ring rounds round a boss (torus faces), +0.2', near(extent(section(r, 13))[0], 8.4, 2e-3) && near(extent(section(r, 14.5))[0], 2 * (3 + Math.sqrt(1 - 0.25) + 0.2), 2e-3), extent(section(r, 13)) + ' ' + extent(section(r, 14.5)));
+  });
+  run('dome and tilted pin', () => {
+    const dome = bool(cyl(0, 0, 0, 5, 8, null, 'c'), keep(E.primitive('sphere', { center: [0, 0, 8], radius: 5, name: 's' }, { measure: false })), 'union');
+    const r = E.feature('offset', dome, { distance: 0.2, sides: { axis: [0, 0, 1] } }); keep(r);
+    check('a dome on a post (fitted face), +0.2', near(extent(section(r.solid, 4))[0], 10.4, 2e-3) && r.sides.fitDev <= 0.002, extent(section(r.solid, 4)) + ' fit ' + r.sides.fitDev);
+    const tp = bool(box(0, 0, 0, 20, 20, 5, 'bb'), cyl(10, 10, 3, 3, 8, [0.3, 0, 1], 'tp'), 'union');
+    const q = E.feature('offset', tp, { distance: 0.2, sides: { axis: [0, 0, 1] } }); keep(q);
+    const a = extent(section(tp, 8)), b = extent(section(q.solid, 8));
+    check('a tilted pin (fitted face), +0.2: its level section 0.4 wider', near(b[0] - a[0], 0.4, 4e-3) && near(b[1] - a[1], 0.4, 4e-3) && q.sides.fitDev <= 0.002, a + ' -> ' + b + ' fit ' + q.sides.fitDev);
+  });
+  cleanup({ problems: [] });
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ run
 
 if (args.includes('--list')) { for (const c of CASES) console.log(c.name.padEnd(20) + c.note); process.exit(0); }
@@ -800,6 +928,12 @@ if (!want.length || want.includes('contract')) {
   if (!E.loaded) await E.ready();
   contract = await contractChecks();
   for (const c of contract) { if (asJson) console.log(JSON.stringify({ case: 'contract:' + c.name, pass: c.pass, detail: c.detail })); else console.log((c.pass ? 'pass  ' : 'FAIL  ') + 'contract: ' + c.name + (c.detail ? '\n        ' + c.detail : '')); }
+}
+if (!want.length || want.includes('sides')) {
+  if (!E.loaded) await E.ready();
+  const sr = sidesChecks();
+  for (const c of sr) { if (asJson) console.log(JSON.stringify({ case: c.name, pass: c.pass, detail: c.detail })); else console.log((c.pass ? 'pass  ' : 'FAIL  ') + c.name + (c.pass ? '' : '  ' + c.detail)); }
+  contract = contract.concat(sr);
 }
 if (!want.length || want.includes('heal')) {
   if (!E.loaded) await E.ready();

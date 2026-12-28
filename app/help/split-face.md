@@ -3,10 +3,10 @@ title: Split face: cut one flat face into two faces
 summary: Divide a flat face in two with a plane, the plane of another face, or a sketched line. The solid and its volume stay the same, and each half can be picked, colored, sketched on and used by later steps.
 section: tasks
 order: 71
-keywords: split face, divide a face, parting line, two colors on one face, paint half a face, imprint line, break a face, cut a face, split a surface, sketch on half a face, separate faces
+keywords: split face, several solids, split faces on two bodies, divide a face, parting line, two colors on one face, paint half a face, imprint line, break a face, cut a face, split a surface, sketch on half a face, separate faces
 ---
 
-**Split face** is a step in the history. You pick one or more flat faces and say what cuts them. Each picked face becomes two faces with their own names. The solid does not change: it is still one body with the same volume, and its other faces stay as they are.
+**Split face** is a step in the history. You pick one or more flat faces and say what cuts them. Each picked face becomes two faces with their own names. The solids do not change: each one keeps its volume, the part has as many bodies as before, and the other faces stay as they are.
 
 Use it to color part of a face, to give a later step a smaller face to work on, or to mark where one area ends and the next begins.
 
@@ -24,6 +24,17 @@ Use it to color part of a face, to give a later step a smaller face to work on, 
 2. Click the face and choose {{ui:Split face}}. Then choose the sketch under **Cut with**.
 
 The line is carried straight onto the face. A single line is carried on both ways, so it does not have to reach the edges. A chain of lines cuts along its corners; only its first and last lines are carried on.
+
+## Faces on several solids
+
+One step can cut faces on several separate solids of a part, for example two blocks that do not touch. Pick the faces you want on each of them; the one cutter is used for all.
+
+1. In a part with two separate blocks, start {{ui:Split face}} and click the top of each block.
+2. Under **Cut with** choose a plane that crosses both.
+
+Each top becomes two faces, and Properties list them under **Solid 1** and **Solid 2**, each with its two areas. The solids are numbered in the order the part counts them. With faces on one solid only, there are no headings.
+
+The cutter must cross every picked face. If it misses one, the step fails and the message names that face and its solid, and the part stays as it was before the step.
 
 ## Settings
 

@@ -10,7 +10,7 @@
  *       dmin, dmax                  the diameters (mm) of the holes or shafts it accepts
  *       thread?                     a tapped hole of this nominal size (mm) is accepted too, whatever its drawn diameter
  *       joint, angle, offset }      the joint made when it snaps
- *   part.stdPart { family, size, length?, thread?: 'modelled', clearance? }   a standard part made by the fastener stack or with
+ *   part.stdPart { family, size, length?, thread?: 'modelled', clearance?, printed screw: threads, head, drive, bit, play?, typed sizes }   a standard part made by the fastener stack or with
  *                 a modeled thread (0.14 MW.217; so a later stack does not count it). The geometry is in the features, so an
  *                 older PartCraft that drops the two thread keys opens the same solid (no version bump).
  */
@@ -34,7 +34,14 @@ export function readMate(raw, readPlane, ids) {
   return out;
 }
 
+/** 0.16 MW.1577: a printed screw's thread family, head, drive, bit, play and typed sizes (an older PartCraft drops them). */
+function screwChoice(raw) {
+  const out = {};
+  for (const [k, re] of [['threads', /^[a-z]{1,10}$/], ['head', /^[a-z]{1,10}$/], ['drive', /^[a-z]{1,10}$/], ['bit', /^[A-Za-z0-9./]{1,12}$/]]) if (typeof raw[k] === 'string' && re.test(raw[k])) out[k] = raw[k];
+  for (const k of ['play', 's', 'k', 'dk', 'hk', 'sw', 'sd']) if (num(raw[k], 1e-3, 1000)) out[k] = raw[k];
+  return out;
+}
 export function readStdPart(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.family !== 'string' || !/^[a-z0-9-]{1,30}$/.test(raw.family) || typeof raw.size !== 'string' || raw.size.length > 30) return null;
-  return { family: raw.family, size: raw.size, ...(num(raw.length, 1e-3, 1e5) ? { length: raw.length } : {}), ...(raw.thread === 'modelled' && num(raw.clearance, 0, 5) ? { thread: 'modelled', clearance: raw.clearance } : {}), ...(cleanCheck(raw.check) ? { check: cleanCheck(raw.check) } : {}) };   // 0.14 MW.569: class, condition, share (absent = 8.8, dry; no version change: an older PartCraft drops it)
+  return { family: raw.family, size: raw.size, ...(num(raw.length, 1e-3, 1e5) ? { length: raw.length } : {}), ...screwChoice(raw), ...(raw.thread === 'modelled' && num(raw.clearance, 0, 5) ? { thread: 'modelled', clearance: raw.clearance } : {}), ...(cleanCheck(raw.check) ? { check: cleanCheck(raw.check) } : {}) };   // 0.14 MW.569: class, condition, share (absent = 8.8, dry; no version change: an older PartCraft drops it)
 }

@@ -123,6 +123,13 @@ const faceOf = (res, name) => res.faces.filter((x) => x.name === name);
   const w = run('fillet', { r: 2, by: 'width', w: 3 });
   ok(w.s.status === 'ok' && near(w.s.radii[0].r, 3 / Math.SQRT2, 1e-9) && faceted(w.removed, filletVol(5, 3 / Math.SQRT2, 1)), `width 3: radius ${w.s.radii?.[0]?.r}, removed ${w.removed.toFixed(3)}`);
 }
+{ // MW.1525: a Tangent section on a rim, weight 1.5: keeps to the faces longer, so less comes off than the circular round takes
+  const take = (inputs) => { const b = block(40, 40, 10, [[0, 0, 5]]); const a = apply(b.part, 'fillet', rims(build(b.part), 5, 10), inputs); return { ...a, face: faceOf(a.res, a.f.id + '.blend:0')[0]?.type }; };
+  const c = take({ r: 2 }), one = take({ r: 2, section: 'tangent', weight: 1 }), more = take({ r: 2, section: 'tangent', weight: 1.5 });
+  ok(more.s.status === 'ok' && more.face === 'other' && near(one.removed, c.removed, 0.01 * c.removed) && more.removed < 0.7 * c.removed && more.removed > 0,
+    `rim, Tangent: weight 1 takes ${one.removed.toFixed(3)} (circular ${c.removed.toFixed(3)}), weight 1.5 ${more.removed.toFixed(3)} mm³ ${more.s.message || ''}`);
+}
+
 { // refusals
   const say = (part, type, edges, inputs, re, label) => {
     const a = apply(part, type, edges, inputs);

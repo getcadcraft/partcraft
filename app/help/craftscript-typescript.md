@@ -1,9 +1,9 @@
 ---
 title: Scripts in TypeScript
-summary: Write part scripts in TypeScript: checked before they run, profiles whose types say whether they are closed and flat, the script tools by name with their arguments shown as you type, the partcraft.d.ts file for your own editor, and one bracket written in all four script languages.
+summary: Write part scripts in TypeScript: checked before they run, profiles whose types say whether they are closed and flat, changing the steps of a part, the script tools by name with their arguments shown as you type, the partcraft.d.ts file for your own editor, and one bracket written in all four script languages.
 section: reference
 order: 63
-keywords: TypeScript, typescript, ts, .ts, types, type check, profile is open, profile is not flat, draw, lineTo, close, revolve, cut, partcraft.d.ts, declaration file, extrude, bracket, JavaScript, script, language, typed, interface, generics, four languages
+keywords: TypeScript, typescript, ts, .ts, types, type check, profile is open, profile is not flat, draw, lineTo, close, revolve, cut, partcraft.d.ts, declaration file, extrude, bracket, JavaScript, script, language, typed, interface, generics, four languages, change steps, edit history from a script, suppress, rename step, move step, remove step, set parameter, rollback
 ---
 
 TypeScript is a language of the [Script workspace](topic:craftscript). Choose **TypeScript** in the language box above the editor (a `.ts` file opens in TypeScript by itself). It uses the same built-in tools and the same variables as CraftScript, Lua and Python.
@@ -145,9 +145,12 @@ Run on an empty part from the Script workspace, this adds a sketch, the extrude 
 | `part.hole({ on, face, at, diameter, … })` | a sketch of points on that face and a hole. `at` is `[x, y]` or a list of points. Also `depth` (otherwise it goes through), `kind` (`'simple'`, `'cbore'`, `'csink'`, `'tapped'` …), `cboreD`, `cboreDepth`, `screw`, `fit`, `name`. Use `plane` instead of `on` and `face` for a hole from a base plane. |
 | `part.pattern(step, options)` | a linear pattern (`count`, and `step: [20, 0]` in x, y, z millimeters along ONE axis, or `dir` and `spacing`) or `kind: 'circular'` (`count`, `axis`, `angle`). |
 | `part.mirror(steps, { plane })` | a mirror of one step or a list of them. |
-| `part.fillet({ where, radius })`, `part.chamfer({ where, distance })` | rounds or bevels the edges a rule picks. |
+| `part.fillet({ where, radius })`, `part.chamfer({ where, distance })` | rounds or bevels the edges a rule picks. A chamfer also takes `corner: 'flat'` or `corner: 'mitred'` for the point where three or more of those edges meet. |
 | `part.shell({ where, thickness })` | a shell, with the faces a rule picks removed. |
+| `part.rib({ sketch, t, side, flip, join, draft, draftAt, name })` | a rib from an open chain (Exact Solids). `side` is `'mid'`, `'front'` or `'back'`; `join: false` keeps the wall as a body of its own. |
+| `part.web({ sketch, t, side, join, draft, draftAt, name })` | a web from a sketch's curves. `side` is `'mid'`, `'left'`, `'right'` or `'both'`; `join: false` keeps each wall as a body of its own. |
 | `part.add(kind, inputs, options)` | any other kind of step in the history, with its inputs as the panel takes them. |
+| `part.add('deform', { kind: 'bend', …, bodies: ['Plate', 'Letters'] })` | wraps the named bodies round one axis together, each staying a body ([Wrap several bodies together](topic:deform#wrap-several-bodies-together)). |
 
 A call returns a step. Pass it to the call that builds on it: `part.extrude(s, …)`, `part.pattern(h, …)`.
 
@@ -157,10 +160,66 @@ If a step is refused (a fillet of radius 300, a hole that falls off the plate), 
 
 What this does not do:
 
-- It is TypeScript only, and only the {{ui:Script}} workspace adds the steps. A script in a Script step of the history, on the command line or in an add-on adds nothing and prints one line saying so.
-- The script cannot read what it built in the same run: the part is built after the script ends. Read a part that is already built with `part()` before the script runs.
+- It is TypeScript only. The {{ui:Script}} workspace adds the steps, and so does `partcraft run` on the command line, which saves them to a file ([Scripts and the command line](topic:scripts-and-cli#build-a-part-from-a-typescript-script)). A script in a Script step of the history or in an add-on adds and changes nothing, and prints one line saying so.
+- The script cannot read the solid it built in the same run: the part is built after the script ends. `part.steps()` and `part.params()` read the history as the script has changed it; read a part that is already built with `part()` before the script runs.
 - At most 200 steps a run. Each step is built as it is added, so a long list takes as long as that many edits.
 - Nothing is added when the script fails: the run applies all of its steps or none.
+
+## Say what must be true
+
+A script can state checks on the part it leaves behind. They are measured after its steps are built, in the {{ui:Script}} workspace (each check is printed in the console) and in an assistant's `program_run` ([Use with AI assistants](topic:use-with-ai-assistants)). One failed check takes the whole run back. Lengths are millimeters, volumes mm³, and the axes are the model's (y is up).
+
+| Call | What must be true |
+| --- | --- |
+| `part.expect.bodies(n)` | the part has exactly `n` bodies |
+| `part.expect.volume(min, max, bodyName?)` | the volume of the part, or of that body, is in the range |
+| `part.expect.size('x', min, max, bodyName?)` | the box size along `'x'`, `'y'` or `'z'` is in the range |
+| `part.expect.noFailedStep()` | no step of the history fails to build |
+| `part.expect.parameter(name, min, max)` | the parameter's value is in the range |
+
+```
+const s = part.sketch('top').rect(0, 0, 60, 40);
+part.extrude(s, 10, { name: 'Block' });
+part.expect.bodies(1);
+part.expect.volume(23999, 24001);
+```
+
+## Change the steps that are there
+
+A script can read the part it runs on and change its history, not only add to it.
+
+```
+const s = part.sketch('top', { name: 'Base' }).rect(0, 0, 60, 40);
+part.extrude(s, 20, { name: 'Block' });
+const hs = part.sketch('top', { name: 'HoleSketch' }).circle(10, 10, 3, { name: 'h' }).dim('diameter', ['h'], 6);
+part.extrude(hs, 20, { op: 'cut', reverse: true, name: 'Hole' });
+
+part.step('Block', 'extrude').set({ depth: 30 });
+part.step('HoleSketch').sketch((x) => { x.dim('D1', 8); });
+part.step('Hole').rename('Bore').suppress();
+part.params.add('width', 60);
+part.param('width').set('50 + 30');
+```
+
+Paste it into the editor on an empty part and press {{key:F5}}. It makes the block and its hole, then deepens the block to 30 mm, widens the hole to 8 mm, renames the hole step to Bore and switches it off, and adds a parameter. (`reverse: true` sends the cut up into the block.) In the history, click Bore and switch it on to see the hole. One {{ui:Undo}} takes the whole run back. These calls change no setting of PartCraft.
+
+| Call | What it does |
+| --- | --- |
+| `part.steps()` | the steps in history order, each with `id`, `name`, `kind` and `suppressed` |
+| `part.step(name)` | one step by its name or id; it fails with the line and the names that are there. `part.step(name, 'extrude')` also checks the kind and types `set` for it |
+| `step.set(inputs, { equations })` | changes the inputs named (the ones the step's own panel has); a wrong name or type is an error before the script runs |
+| `step.sketch(s => …)` | changes a sketch: draw more, `s.remove(name)`, `s.dim(name, value)` (the dimension's label such as `'D1'`, or the name of the one thing it measures) |
+| `step.rename(name)`, `step.suppress(on)` | renames it, turns it off or on |
+| `step.moveBefore(other)`, `step.moveAfter(other)` | reorders; a step cannot come before one it needs |
+| `step.remove({ cascade })` | deletes it. Without `cascade: true` a step that others need is refused with their names |
+| `part.params()`, `part.param(name).set(value)` | reads the parameters (millimeters) and sets one by a number or an expression |
+| `part.params.add(name, value, { unit, min, max })` | adds a parameter; also `rename`, `remove` and `link(number, expression)` |
+| `part.rollback(step)`, `part.rollback('end')` | moves the rollback bar |
+
+Steps added earlier in the same script take the same calls. One run is all or nothing: the changes are one undo step, and if any
+call is refused nothing of the run is kept and the console says the line, the step and why. Each change is checked as it is made,
+so a change that leaves a step failing is refused even if a later line would have mended it. If the part is changed while a long
+script runs, the run is refused. A run changes at most 200 things.
 
 ## What a TypeScript script sees
 

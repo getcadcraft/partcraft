@@ -12,6 +12,10 @@
  *   hd.dragging         true while a drag runs; hd.h, hd.anchor, hd.box, hd.group = the first handle's
  *   hd.cancel()         Esc during a drag: the old value comes back
  *
+ * The mouse wheel while a handle is held (MW.1229): each notch adds one small step (Shift ten times, Ctrl a tenth; handle-math.js wheelStep)
+ * on top of where the pointer is, so moving the pointer afterwards keeps the steps. The view does not zoom. Hooks: wheelSteps() → { lengthStep,
+ * angleStep } from the settings, onPress(h) and onRelease(h) around a press that has not become a drag.
+ *
  * The pointer: hovering the handle turns the orbit off (so a press grabs it instead of turning the view) and shows a grab
  * cursor; a press on it becomes a drag after 4 px (a plain click still picks what is under it), and the drag's moves and
  * release are taken before the view's own listeners (capture phase), so no pick or orbit happens. The value box: type a number (or "=expression") and Enter — onType hands it to the feature's main box.
@@ -19,6 +23,7 @@
 import { THREE } from './view3d.js';
 import * as HM from './handle-math.js';
 import { dragScript } from './script-feature.js';
+import { ringAngle, ringDrag } from './copy-faces-ui.js';   // 0.16 MW.1583
 
 const tv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -36,9 +41,13 @@ export class FeatureHandles {
     c.addEventListener('pointerdown', (e) => this.down(e), { capture: true });
     c.addEventListener('pointerup', (e) => this.up(e), { capture: true });
     c.addEventListener('pointercancel', () => { if (this.drag) this.cancel(); }, { capture: true });
+    // MW.1229: taken on the window, before the view's zoom and trackpad listeners; only while a handle is pressed or dragged
+    window.addEventListener('wheel', (e) => this.wheel(e), { capture: true, passive: false });
+    window.addEventListener('pointerup', (e) => { if (e.target !== c && this.press) { this.press = null; this.view.controls.enabled = !this.hover; } }, { capture: true });
   }
 
   get dragging() { return !!this.drag; }
+  get held() { return !!(this.press || this.drag); }
   get h() { return this.items[0]?.h || null; }
   get anchor() { return this.items[0]?.anchor || null; }
   get box() { return this.boxAt(0).el; }
@@ -51,9 +60,10 @@ export class FeatureHandles {
       Object.assign(el, { type: 'text', className: 'pc-input pc-handle-val', hidden: true, inputMode: 'decimal', autocomplete: 'off', spellcheck: false });
       el.dataset.handleBox = '';
       el.addEventListener('focus', () => el.select());
+      el.addEventListener('input', () => { if (this.drag && this.drag.box === el) this.drag.typed = true; });   // MW.1229: typed wins over pointer and wheel
       el.addEventListener('keydown', (e) => {
         e.stopPropagation();
-        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const v = el.value.trim(); el.blur(); if (slot.h && v && v !== slot.shown) this.hooks.onType(slot.h, v); }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const v = el.value.trim(); if (this.drag && this.drag.box === el) this.cancel(); el.blur(); if (slot.h && v && v !== slot.shown) this.hooks.onType(slot.h, v); }
         else if (e.key === 'Escape') { e.preventDefault(); el.value = slot.shown; el.blur(); }
       });
       el.addEventListener('blur', () => { if (slot.h && !this.drag) el.value = slot.shown; });
@@ -74,13 +84,14 @@ export class FeatureHandles {
     return Math.max(2, (Number.isFinite(ext) ? ext : 100) * 0.07);
   }
 
-  unit(h) { if (h.kind === 'script') return ''; return h.kind === 'extrude' || h.kind === 'offset' ? ' mm' : h.kind === 'size' ? h.unit : '°'; }
+  unit(h) { if (h.kind === 'script') return ''; return h.kind === 'extrude' || h.kind === 'offset' || h.kind === 'copy' ? ' mm' : h.kind === 'size' ? h.unit : '°'; }
 
-  label(h) { if (h.kind === 'script') return this.hooks.t('scriptfeat.handle.label', { name: h.key }); return this.hooks.t(h.label ? h.label : h.kind === 'extrude' ? 'app.handle.depth_label' : h.kind === 'draft' ? 'app.handle.draft_label' : 'app.handle.angle_label', h.labelVars); }
+  label(h) { if (h.labelText) return h.labelText; if (h.kind === 'script') return this.hooks.t('scriptfeat.handle.label', { name: h.key }); return this.hooks.t(h.label ? h.label : h.kind === 'extrude' ? 'app.handle.depth_label' : h.kind === 'draft' ? 'app.handle.draft_label' : 'app.handle.angle_label', h.labelVars); }
 
   /** One arrow: its meshes, its invisible grip and where its box goes. */
   build(h) {
-    const k = this.size(), col = this.view.colors.pick, g = new THREE.Group();
+    if (h.kind === 'copyturn') return this.buildRing(h);
+    const k = this.size(), col = h.grey ? 0x8a8a8a : this.view.colors.pick, g = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: 0.95 });
     const tip = HM.handleTip(h), straight = h.kind !== 'revolve';
     let along, anchor;
@@ -117,6 +128,18 @@ export class FeatureHandles {
     return { group: g, anchor, tip: tv(tip) };
   }
 
+  /** 0.16 MW.1583: the full ring a copy is turned with. */
+  buildRing(h) {
+    const k = this.size(), R = k * 2.4, g = new THREE.Group(), n = tv(h.axisDir);
+    const mat = new THREE.MeshBasicMaterial({ color: this.view.colors.pick, depthTest: false, transparent: true, opacity: 0.8 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, k * 0.05, 8, 72), mat), grip = new THREE.Mesh(new THREE.TorusGeometry(R, k * 0.3, 6, 36), new THREE.MeshBasicMaterial({ visible: false }));
+    for (const m of [ring, grip]) { m.position.copy(tv(h.base)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); g.add(m); }
+    g.renderOrder = 10;
+    g.userData.copyRing = { base: [...h.base], axis: [...h.axisDir], radius: R };
+    const side = tv(h.axisDir).cross(Math.abs(h.axisDir[1]) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
+    return { group: g, anchor: tv(h.base).add(side.multiplyScalar(-R)), tip: tv(h.base) };
+  }
+
   show(x) {
     let list = !x ? [] : Array.isArray(x) ? x : [x];
     // a value the kernel refuses has no handle: the dragged one stays until the drag ends
@@ -127,6 +150,7 @@ export class FeatureHandles {
       slot.shown = this.hooks.fmt(h.value) + this.unit(h);
       if (document.activeElement !== slot.el) slot.el.value = slot.shown;
       slot.el.dataset.handleBox = h.key;
+      slot.el.dataset.numpadUnits = h.kind === 'script' ? '' : h.kind === 'extrude' || h.kind === 'offset' || h.kind === 'copy' ? 'mm in' : h.kind === 'size' ? h.unit.trim() : '°';   // the number pad's unit keys
       slot.tag.textContent = h.tag || '';
       slot.el.setAttribute('aria-label', this.label(h));
       slot.el.title = this.label(h) + '. ' + this.hooks.t('app.handle.box_title');
@@ -169,7 +193,7 @@ export class FeatureHandles {
     const ray = this.view.ray(e.clientX, e.clientY);
     let best = null, near = Infinity;
     for (const it of this.items) {
-      if (it.h.kind === 'way') continue;   // shows a direction: nothing to drag
+      if (it.h.kind === 'way' || it.h.grey) continue;   // shows a direction: nothing to drag (MW.1583 grey: typed only)
       const x = ray.intersectObject(it.group, true)[0];
       if (x && x.distance < near) { near = x.distance; best = it; }
     }
@@ -186,6 +210,7 @@ export class FeatureHandles {
   /** Where the pointer's ray is along a straight handle's axis. */
   param(h, e) {
     const ray = this.view.ray(e.clientX, e.clientY).ray;
+    if (h.kind === 'copyturn') return ringAngle(h, ray.origin.toArray(), ray.direction.toArray());
     return h.kind === 'revolve' ? 0 : HM.axisParam(h.base, h.dir, ray.origin.toArray(), ray.direction.toArray());
   }
 
@@ -193,51 +218,87 @@ export class FeatureHandles {
     // a press on the handle becomes a drag once the pointer moves 4 px; a plain click stays a click (it picks what is under it)
     if (this.press && !this.drag) {
       if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) <= 4) return;
-      const p = this.press;
-      this.press = null;
-      this.view.canvas.setPointerCapture?.(p.id);
-      this.drag = { h: p.h, v0: p.h.value, v: p.h.value, t0: p.t0, box: p.box };
-      this.view.canvas.style.cursor = 'grabbing';
-      this.hooks.onDragStart(p.h);
+      this.begin();
     }
     if (this.drag) {
       e.stopImmediatePropagation();
       const h = this.drag.h;
       let v;
+      if (this.drag.typed) return;
       if (h.kind === 'revolve') {
         const ray = this.view.ray(e.clientX, e.clientY).ray;
-        v = HM.dragRevolve(h, this.drag.v0, ray.origin.toArray(), ray.direction.toArray(), this.drag.v);
+        v = HM.dragRevolve(h, this.drag.v0, ray.origin.toArray(), ray.direction.toArray(), this.drag.p);
       } else {
         const t = this.param(h, e);
         if (t === null) return;
-        if (h.kind === 'extrude') v = HM.dragExtrude(h, this.drag.v0, this.drag.t0, t);
+        if (h.kind === 'copyturn') v = ringDrag(h, this.drag.v0, this.drag.t0, t, e.shiftKey);   // MW.1583
+        else if (h.kind === 'copy') v = HM.dragOffset(e.shiftKey ? { ...h, step: 0.1 } : h, this.drag.v0, this.drag.t0, t);
+        else if (h.kind === 'extrude') v = HM.dragExtrude(h, this.drag.v0, this.drag.t0, t);
         else if (h.kind === 'size') v = HM.dragSize(h, this.drag.v0, this.drag.t0, t);
         else if (h.kind === 'script') v = dragScript(h, this.drag.v0, this.drag.t0, t);   // MW.764: a script's declared handle
         else if (h.kind === 'offset') v = HM.dragOffset(h, this.drag.v0, this.drag.t0, t);   // 0.15 MW.703
         else v = HM.dragDraft(h, this.drag.v0, this.drag.t0, t, this.size() * 1.5, e.shiftKey || e.altKey);   // 0.14 MW.355: 0.5° steps, free with Shift or Alt
       }
-      if (v === this.drag.v) return;
-      this.drag.v = v;
-      this.drag.box.value = this.hooks.fmt(v) + this.unit(h);
-      this.hooks.onDrag(h, v);
+      this.drag.p = v;   // where the pointer alone puts it
+      this.set(HM.applyWheel(h, v, this.drag.wheel));
       return;
     }
     if (e.buttons) return;
     this.setHover(!!this.hit(e));
   }
 
+  /** A press becomes a drag: by 4 px of movement, or by a notch of the wheel. */
+  begin() {
+    const p = this.press;
+    this.press = null;
+    this.view.canvas.setPointerCapture?.(p.id);
+    this.drag = { h: p.h, v0: p.h.value, v: p.h.value, p: p.h.value, t0: p.t0, box: p.box, wheel: 0, acc: p.acc || 0, typed: false };
+    this.view.canvas.style.cursor = 'grabbing';
+    this.hooks.onDragStart(p.h);
+  }
+
+  /** The dragged handle takes the value `v`: its box shows it and the part follows. */
+  set(v) {
+    const d = this.drag;
+    if (v === d.v || (d.h.nonzero && !v)) return;   // MW.1319: a layer spacing is never 0
+    d.v = v;
+    d.box.value = this.hooks.fmt(v) + this.unit(d.h);
+    this.hooks.onDrag(d.h, v);
+  }
+
+  /** MW.1229: a notch of the wheel while a handle is held. */
+  wheel(e) {
+    const held = this.drag || this.press;
+    if (!held) return;
+    e.preventDefault();   // no zoom of the view, and with Ctrl none of the page
+    e.stopImmediatePropagation();
+    if (this.drag?.typed || (document.activeElement === held.box && held.box.value !== this.boxes.find((b) => b.el === held.box)?.shown)) return;
+    const { n, acc } = HM.wheelNotches(held.acc || 0, e);
+    held.acc = acc;
+    if (!n) return;
+    if (!this.drag) { this.press.acc = acc; this.begin(); }
+    const d = this.drag, step = HM.wheelStep(d.h, d.v0, { shift: e.shiftKey, ctrl: e.ctrlKey, ...this.hooks.wheelSteps?.() });
+    const v = HM.applyWheel(d.h, d.p, d.wheel + n * step);
+    d.wheel = Number((v - d.p).toFixed(6));   // nothing is stored past a limit, so turning back answers at once
+    this.set(v);
+  }
+
   down(e) {
     this.press = null;
+    this.swallow = false;
     const it = e.button === 0 ? this.hit(e) : null;
     if (!it) return;
     const t0 = this.param(it.h, e);
     if (t0 === null) return;
     this.view.controls.enabled = false;   // this press may become a drag: the view must not turn (its listener runs after this one)
     this.press = { h: it.h, box: it.box, t0, x: e.clientX, y: e.clientY, id: e.pointerId };
+    this.hooks.onPress?.(it.h);
   }
 
   up(e) {
-    if (this.press) { this.press = null; this.view.controls.enabled = !this.hover; }
+    if (this.press) { const p = this.press; this.press = null; this.view.controls.enabled = !this.hover; this.hooks.onRelease?.(p.h); }
+    // the release of a canceled drag is not a click on the part (a drag made by the wheel alone never moved the pointer)
+    if (this.swallow) { this.swallow = false; e.stopImmediatePropagation(); this.view.controls.enabled = !this.hover; return; }
     if (!this.drag) return;
     e.stopImmediatePropagation();
     const { h, v, v0 } = this.drag;
@@ -250,6 +311,7 @@ export class FeatureHandles {
     if (!this.drag) return false;
     const { h, v0 } = this.drag;
     this.drag = null;
+    this.swallow = true;
     this.view.canvas.style.cursor = '';
     this.hooks.onCancel(h, v0);
     return true;

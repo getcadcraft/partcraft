@@ -62,7 +62,22 @@ export const span = (s, a, b) => { const d = V.sub(b, a), len = V.len(d); return
 /** M4 (column-major) applied to a direction: the linear part only. */
 const dirOf = (M, d) => [M[0] * d[0] + M[4] * d[1] + M[8] * d[2], M[1] * d[0] + M[5] * d[1] + M[9] * d[2], M[2] * d[0] + M[6] * d[1] + M[10] * d[2]];
 
-/** The surfaces of a copied tool: moved by M4 (a rigid motion or a reflection) and renamed with the copy's suffix. */
+/** The sizes of a surface record times k (its points are moved by the matrix in moveSurfs). */
+function scaleSurf(s, k) {
+  const out = { ...s };
+  if (s.type !== 'cone' && typeof s.r === 'number') out.r = s.r * k;
+  for (const key of ['R', 'r0', 'r1', 't0', 't1']) if (typeof s[key] === 'number') out[key] = s[key] * k;
+  if (s.radii) out.radii = s.radii.map((v) => v * k);
+  if (s.pts) out.pts = s.pts.map((p) => p.map((v) => v * k));
+  if (s.within) out.within = { ...out.within, r: s.within.r * k };
+  if (s.span) out.span = { ...out.span, len: s.span.len * k };
+  return out;
+}
+
+/** The surfaces of a copied tool: moved by M4 (a rigid motion, a reflection, or one with a uniform scale) and renamed with the copy's suffix. */
+/** s-3329: per list of surfaces, whether one of them is marked `first` (namedFaces). */
+const FIRSTS = new WeakMap();
+
 export function moveSurfs(surfs, M, suffix) {
   if (!surfs) return null;
   return surfs.map((s0) => {
@@ -72,6 +87,8 @@ export function moveSurfs(surfs, M, suffix) {
     if (s.within) moved.within = { ...s.within, o: V.applyMat(M, s.within.o), d: V.norm(dirOf(M, s.within.d)) };
     if (s.span) moved.span = { ...s.span, a: V.applyMat(M, s.span.a), d: V.norm(dirOf(M, s.span.d)) };
     s = { ...s, ...moved };
+    const k = Math.hypot(...dirOf(M, [1, 0, 0]));   // 0.16 MW.1242: a copy with a size step is scaled: its sizes scale too
+    if (Math.abs(k - 1) > 1e-12) s = scaleSurf(s, k);
     if (s.type === 'plane') return { ...s, name, n: V.norm(dirOf(M, s.n)), o: V.applyMat(M, s.o) };
     if (s.type === 'cylinder' || s.type === 'cone' || s.type === 'torus' || s.type === 'thread' || s.type === 'revolved') return { ...s, name, axis: { o: V.applyMat(M, s.axis.o), d: V.norm(dirOf(M, s.axis.d)) } };
     if (s.type === 'sphere') return { ...s, name, c: V.applyMat(M, s.c) };
@@ -91,6 +108,7 @@ function onSurface(s, P, nt, tol, sag) {
   if (s.within) { const c = V.mul(P.reduce((q, p) => V.add(q, p), [0, 0, 0]), 1 / 3); if (radial(c, s.within)[0] > s.within.r + tol) return false; }
   if (s.span) { const c = V.mul(P.reduce((q, p) => V.add(q, p), [0, 0, 0]), 1 / 3); const u = V.dot(sub(c, s.span.a), s.span.d); if (u < -tol || u > s.span.len + tol) return false; }
   // nt null: a needle triangle (a boolean leaves some with two points in one place) whose normal means nothing: points only
+  if (s.type === 'other') return !!s.hold;   // MW.1508: the curved end of an extrude up to a face takes what no other surface claims
   if (s.type === 'plane') return (!nt || Math.abs(V.dot(nt, s.n)) > 0.9) && P.every((p) => Math.abs(V.dot(sub(p, s.o), s.n)) <= tol);
   if (s.type === 'cylinder') {
     if (nt && Math.abs(V.dot(nt, s.axis.d)) > 0.5) return false;   // a cap: its points can lie on the cylinder too
@@ -134,15 +152,16 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   const keyIndex = new Map();
   const triArea = new Float64Array(nt), triCen = new Float64Array(nt * 3), triN = new Float64Array(nt * 3);
   for (let t = 0; t < nt; t++) {
-    const a = pt(I[t * 3]), b = pt(I[t * 3 + 1]), c = pt(I[t * 3 + 2]);
-    const cr = V.cross(sub(b, a), sub(c, a)), ln = Math.hypot(...cr);
-    triArea[t] = ln / 2;
-    for (let k = 0; k < 3; k++) { triCen[t * 3 + k] = (a[k] + b[k] + c[k]) / 3; triN[t * 3 + k] = ln > 0 ? cr[k] / ln : 0; }
+    // (MW.1534: a triangle on no surface of its tool is left at once: an opened mesh has millions of them)
     const ti = triTool[t];
     const surfs = ti >= 0 ? toolSurfs[ti] : null;
     if (!surfs) continue;
     const hint = triHint ? triHint[t] : -2;
     if (hint === -1) continue;
+    const a = pt(I[t * 3]), b = pt(I[t * 3 + 1]), c = pt(I[t * 3 + 2]);
+    const cr = V.cross(sub(b, a), sub(c, a)), ln = Math.hypot(...cr);
+    triArea[t] = ln / 2;
+    for (let k = 0; k < 3; k++) { triCen[t * 3 + k] = (a[k] + b[k] + c[k]) / 3; triN[t * 3 + k] = ln > 0 ? cr[k] / ln : 0; }
     if (hint >= 0 && hint < surfs.length) {
       const key = ti + ':' + hint;
       let g = keyIndex.get(key);
@@ -155,7 +174,13 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
     let hit = -1;
     // 0.14 MW.144: a tool with thousands of surfaces may say which of them can hold a point (surfs.near)
     const near = surfs.near ? surfs.near([triCen[t * 3], triCen[t * 3 + 1], triCen[t * 3 + 2]], surfs.length) : null;
-    for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'thread', 'revolved', 'extruded']) {
+    // s-3329: a surface marked `first` is asked before the others (the ball at a corner where three rounds meet: beside each
+    // round its triangles lie within a facet's sag of that round's cylinder too, and the cylinder would take a ragged strip of them)
+    // (asked once per list of surfaces whether it has any: a read file's list is thousands long)
+    let firsts = FIRSTS.get(surfs);
+    if (firsts === undefined) { firsts = surfs.some((s) => s.first); FIRSTS.set(surfs, firsts); }
+    if (firsts) hit = near ? near.find((k) => surfs[k].first && onSurface(surfs[k], [a, b, c], n, tol, sag)) ?? -1 : surfs.findIndex((s) => s.first && onSurface(s, [a, b, c], n, tol, sag));
+    if (hit < 0) for (const want of ['plane', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'thread', 'revolved', 'extruded', 'other']) {
       hit = near ? near.find((k) => surfs[k].type === want && onSurface(surfs[k], [a, b, c], n, tol, sag)) ?? -1
         : surfs.findIndex((s) => s.type === want && onSurface(s, [a, b, c], n, tol, sag));
       if (hit >= 0) break;
@@ -167,29 +192,34 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
     surfOf[t] = g;
   }
   // 1b. what is left (needles where two round surfaces meet) joins an edge-neighbour's surface
-  const nbr = (t) => { const out = []; for (let k = 0; k < 3; k++) { const u = I[t * 3 + k], v = I[t * 3 + (k + 1) % 3]; for (const q of edgeTrisOf(u, v)) if (q !== t) out.push(q); } return out; };
-  const edgeTris0 = new Map();
-  const ekey0 = (u, v) => (u < v ? u * 4294967296 + v : v * 4294967296 + u);
-  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const key = ekey0(I[t * 3 + k], I[t * 3 + (k + 1) % 3]); const l = edgeTris0.get(key); if (l) l.push(t); else edgeTris0.set(key, [t]); }
-  const edgeTrisOf = (u, v) => edgeTris0.get(ekey0(u, v)) || [];
-  for (let pass = 0; pass < 4; pass++) {
-    let changed = 0;
-    for (let t = 0; t < nt; t++) {
-      if (surfOf[t] >= 0 || triTool[t] < 0 || (triHint && triHint[t] === -1)) continue;
-      const q = nbr(t).find((x) => surfOf[x] >= 0 && surfKey[surfOf[x]][0] === triTool[t] && !toolSurfs[surfKey[surfOf[x]][0]][surfKey[surfOf[x]][1]].noSpread);
-      if (q !== undefined) { surfOf[t] = surfOf[q]; changed++; }
+  const ekey = (u, v) => (u < v ? u * 4294967296 + v : v * 4294967296 + u);
+  const needy = [];
+  for (let t = 0; t < nt; t++) if (!(surfOf[t] >= 0 || triTool[t] < 0 || (triHint && triHint[t] === -1))) needy.push(t);
+  if (needy.length) {
+    // only the edges of the triangles left over are looked up (a list for every edge of a large mesh costs seconds)
+    const near = new Map();
+    for (const t of needy) for (let k = 0; k < 3; k++) near.set(ekey(I[t * 3 + k], I[t * 3 + (k + 1) % 3]), []);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) near.get(ekey(I[t * 3 + k], I[t * 3 + (k + 1) % 3]))?.push(t);
+    const nbr = (t) => { const out = []; for (let k = 0; k < 3; k++) for (const q of near.get(ekey(I[t * 3 + k], I[t * 3 + (k + 1) % 3]))) if (q !== t) out.push(q); return out; };
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = 0;
+      for (const t of needy) {
+        if (surfOf[t] >= 0) continue;
+        const q = nbr(t).find((x) => surfOf[x] >= 0 && surfKey[surfOf[x]][0] === triTool[t] && !toolSurfs[surfKey[surfOf[x]][0]][surfKey[surfOf[x]][1]].noSpread);
+        if (q !== undefined) { surfOf[t] = surfOf[q]; changed++; }
+      }
+      if (!changed) break;
     }
-    if (!changed) break;
   }
   // 2. connected triangles on one surface → one face (union–find over shared edges)
   const parent = new Int32Array(nt).map((_, i) => i);
   const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
   const edgeTris = new Map();
-  const ekey = (u, v) => (u < v ? u * 4294967296 + v : v * 4294967296 + u);
   const joinOf = surfKey.map(([ti, k]) => toolSurfs[ti][k].join || null);   // 0.15 ORS4.27: surfaces merged by Merge faces read as one
   // 0.15 MW.896: two planes of one name that touch (a bend rebuilt on a wall: the tool's piece of the wall and the wall's own) are one face
   const planeName = surfKey.map(([ti, k]) => { const s = toolSurfs[ti][k]; return s.type === 'plane' && s.name && !s.split ? s.name : null; });
-  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+  // (only triangles on a surface: a face, and an edge between two faces, is made of nothing else)
+  for (let t = 0; t < nt; t++) if (surfOf[t] >= 0) for (let k = 0; k < 3; k++) {
     const u = I[t * 3 + k], v = I[t * 3 + (k + 1) % 3], key = ekey(u, v);
     const l = edgeTris.get(key);
     if (l) l.push(t); else edgeTris.set(key, [t]);
@@ -220,9 +250,13 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   const faceRecs = faces.map((f) => {
     const s = f.s, at = f.area > 0 ? [f.cx / f.area, f.cy / f.area, f.cz / f.area] : [0, 0, 0];
     const rec = { name: s.name || null, type: s.type === 'ellipsoid' || s.type === 'revolved' || s.type === 'extruded' ? 'other' : s.type, area: f.area, at };
+    if (s.type === 'revolved') rec.free = { kind: 'revolved', axis: s.axis, pts: s.pts };   // 0.16 MW.1508: what a link makes the face's exact record from
+    else if (s.type === 'extruded') rec.free = { kind: 'extruded', o: s.o, x: s.x, y: s.y, pts: s.pts };
+    else if (s.type === 'other' && s.free) rec.surf = s.free;
     if (s.split) rec.split = true;   // 0.15 MW.820: one half of a Split face (Move face and Scale face look for it)
     if (s.was?.length) rec.was = [...s.was];   // 0.15 ORS4.27: the names this face took in (Merge faces); references to them find it
-    if (s.type === 'plane') {
+    if (s.group) rec.type = 'other';   // MW.1378: the flats of one face a file named (a curved face read as facets)
+    else if (s.type === 'plane') {
       // the outward normal is the triangles' (a cut's face points back into the tool)
       const sign = V.dot([f.nx, f.ny, f.nz], s.n) < 0 ? -1 : 1;
       rec.n = V.mul(s.n, sign); rec.o = [...s.o];

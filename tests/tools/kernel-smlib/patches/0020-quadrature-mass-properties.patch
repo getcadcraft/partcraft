@@ -1,0 +1,375 @@
+--- a/source/SMLib/inc/SmFace.h	2026-12-24 23:42:28.978756850 +0000
++++ b/source/SMLib/inc/SmFace.h	2026-12-26 04:25:46.752587938 +0000
+@@ -68,6 +68,15 @@
+ // Independent groups for SmFace::ComputePreciseProperties; combine with |.
+ // Second moments include squared-coordinate integrals, products, and inertia
+ // about axes through the supplied origin. They do not request first moments.
++// Modified by CadCraft (2026-12-26): ComputePreciseProperties tries Gauss-Legendre quadrature before its Runge-Kutta
++// passes (SmFace.cpp, sQuadFace). FALSE keeps to the Runge-Kutta passes alone (to hold the two against each other).
++SM_EXPORT void      SmFaceSetQuadratureProperties(SmBoolean bOn);
++SM_EXPORT SmBoolean SmFaceGetQuadratureProperties();
++// the agreement asked of an interval's two sums (default 1e-11 of the interval's size; 0 sets the default again)
++SM_EXPORT void      SmFaceSetQuadratureAgreement(double dEps);
++// faces the quadrature settled and faces left to the Runge-Kutta passes since the last reset
++SM_EXPORT void      SmFaceQuadratureCounts(ULONG & rlSettled, ULONG & rlLeft, SmBoolean bReset);
++
+ enum SmPrecisePropertyFlags
+ {
+   SM_PPF_AREA                 = 0x01,
+--- a/source/SMLib/src/SmFace.cpp	2026-12-26 01:23:26.523327345 +0000
++++ b/source/SMLib/src/SmFace.cpp	2026-12-26 04:25:46.748587962 +0000
+@@ -6169,6 +6169,326 @@
+ 
+ } // end SmODEAreaIFEO::Evaluate
+ 
++// Modified by CadCraft (2026-12-26): the same two nested integrals by Gauss-Kronrod quadrature (below), tried before the
++// Runge-Kutta passes of ComputePreciseProperties. The integrand is a smooth (rational) function between the knots of the
++// surface and of the trim curve, where a 15-point rule converges far faster than the adaptive Runge-Kutta steps do; an
++// interval is accepted only where its 15-point Kronrod sum and the 7-point Gauss sum inside it agree to 1e-11 of the
++// interval's size, and is halved otherwise. Where that does not settle (or the face has a thickness), the Runge-Kutta passes
++// run as before. The inner integral runs along whichever parameter of the surface has fewer knot spans across the face (a long
++// helical face is integrated across, not along).
++static SmBoolean g_bSmFaceQuadratureProperties = TRUE;
++void SmFaceSetQuadratureProperties(SmBoolean bOn) { g_bSmFaceQuadratureProperties = bOn; }
++SmBoolean SmFaceGetQuadratureProperties() { return g_bSmFaceQuadratureProperties; }
++// the agreement asked of an interval's two sums, relative to the interval's size (1e-11; a test asks tighter to see nothing moves)
++static double g_dSmFaceQuadratureAgreement = 1e-11;
++void SmFaceSetQuadratureAgreement(double dEps) { g_dSmFaceQuadratureAgreement = dEps > 0.0 ? dEps : 1e-11; }
++// how many faces the quadrature settled and how many were left to the Runge-Kutta passes, since the last reset
++static ULONG g_alSmFaceQuadratureCount[2] = { 0, 0 };
++void SmFaceQuadratureCounts(ULONG & rlSettled, ULONG & rlLeft, SmBoolean bReset)
++{ rlSettled = g_alSmFaceQuadratureCount[0]; rlLeft = g_alSmFaceQuadratureCount[1]; if (bReset) { g_alSmFaceQuadratureCount[0] = g_alSmFaceQuadratureCount[1] = 0; } }
++
++#define SM_QUAD_MAXC 32
++// the 15-point Kronrod rule on [-1, 1] and the 7-point Gauss rule on its odd nodes (QUADPACK's qk15): nodes 0..6 and the
++// middle; each node but the middle stands for itself and its mirror image
++static const double g_adQuadXK[8] = { 0.991455371120812639206854697526329, 0.949107912342758524526189684047851,
++    0.864864423359769072789712788640926, 0.741531185599394439863864773280788, 0.586087235467691130294144838258730,
++    0.405845151377397166906606412076961, 0.207784955007898467600689403773245, 0.0 };
++static const double g_adQuadWK[8] = { 0.022935322010529224963732008058970, 0.063092092629978553290700663189204,
++    0.104790010322250183839876322541518, 0.140653259715525918745189590510238, 0.169004726639267902826583426598550,
++    0.190350578064785409913256402421014, 0.204432940075298892414161999234649, 0.209482141084727828012999174891714 };
++static const double g_adQuadWG[4] = { 0.129484966168869693270611432679082, 0.279705391489276667901467771423780,
++    0.381830050505118944950369775488975, 0.417959183673469387755102040816327 };
++
++struct SmQuadCtx
++{
++    const SmSurface * m_pSurface;
++    const SmBSplineCurve * m_pUV;
++    SmPoint3d m_vOrigin;
++    const SmPrecisePropertyLayout * m_pLayout;
++    ULONG  m_lN;                       // components, held in [1..m_lN] as the layout numbers them
++    double m_adScale[SM_QUAD_MAXC];    // a length to the power each component carries beyond the area
++    SmBoolean m_bInnerU;               // the inner integral runs along u (else along v)
++    double m_dBase;                    // where the inner integral starts
++    const SmTArray<double> * m_pInnerKnots;   // ascending knots of the surface along the inner parameter
++    double m_dEps;                     // agreement asked of an interval and its halves, relative
++    double m_dFloorInner, m_dFloorOuter;   // the least an interval's size counts as (an interval of nothing holds only rounding)
++    long   m_lEvals, m_lBudget;
++};
++
++// what ComputePreciseProperties integrates, at one point of the surface (a face of no thickness)
++static SmStatus sQuadDensity(SmQuadCtx & rC, double dU, double dV, double * adOut)
++{
++    SmVector3d sPV[2][2];
++    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) sPV[i][j].Set(0, 0, 0);
++    SER(rC.m_pSurface->EvaluateSimple(SmPoint2d(dU, dV), 1, 1, TRUE, TRUE, TRUE, sPV[0]));
++    rC.m_lEvals++;
++    const SmPrecisePropertyLayout & L = *rC.m_pLayout;
++    for (ULONG k = 0; k <= rC.m_lN; k++) adOut[k] = 0.0;
++    const SmVector3d sP(sPV[0][0].x - rC.m_vOrigin.x, sPV[0][0].y - rC.m_vOrigin.y, sPV[0][0].z - rC.m_vOrigin.z);
++    const SmVector3d sNorm = sPV[1][0] * sPV[0][1];
++    const double dA = sNorm.Length();
++    adOut[1] = dA;
++    if (L.m_lArea) adOut[L.m_lArea] = dA;
++    ULONG lI = L.m_aMoments[0];
++    if (lI) { adOut[lI] = sP.x * dA; adOut[lI+1] = sP.y * dA; adOut[lI+2] = sP.z * dA; }
++    lI = L.m_aMoments[1];
++    if (lI) {
++        adOut[lI]   = sP.x * sP.x * dA; adOut[lI+1] = sP.y * sP.y * dA; adOut[lI+2] = sP.z * sP.z * dA;
++        adOut[lI+3] = sP.y * sP.z * dA; adOut[lI+4] = sP.z * sP.x * dA; adOut[lI+5] = sP.x * sP.y * dA;
++        adOut[lI+6] = (sP.y * sP.y + sP.z * sP.z) * dA; adOut[lI+7] = (sP.x * sP.x + sP.z * sP.z) * dA; adOut[lI+8] = (sP.x * sP.x + sP.y * sP.y) * dA;
++    }
++    if (!L.m_lVolume && !L.m_aMoments[4] && !L.m_aMoments[5]) return SM_SUCCESS;
++    // area times height times the unit normal's z: the normal's own z times the height (no division where the normal vanishes)
++    const double dVol = sP.z * sNorm.z;
++    if (L.m_lVolume) adOut[L.m_lVolume] = dVol;
++    lI = L.m_aMoments[4];
++    if (lI) { adOut[lI] = sP.x * dVol; adOut[lI+1] = sP.y * dVol; adOut[lI+2] = sP.z * dVol / 2.0; }
++    lI = L.m_aMoments[5];
++    if (lI) {
++        adOut[lI]   = sP.x * sP.x * dVol; adOut[lI+1] = sP.y * sP.y * dVol; adOut[lI+2] = sP.z * sP.z / 3.0 * dVol;
++        adOut[lI+3] = sP.y * sP.z * dVol / 2.0; adOut[lI+4] = sP.z * sP.x * dVol / 2.0; adOut[lI+5] = sP.x * sP.y * dVol;
++        adOut[lI+6] = (sP.y * sP.y + sP.z * sP.z / 3.0) * dVol; adOut[lI+7] = (sP.x * sP.x + sP.z * sP.z / 3.0) * dVol; adOut[lI+8] = (sP.x * sP.x + sP.y * sP.y) * dVol;
++    }
++    return SM_SUCCESS;
++}
++
++// the two rules over [dA, dB] for the integrand rEval(parameter, values): the Kronrod sums in adK, and whether the Gauss sums
++// agree with them (rbAgree) to dEps of the interval's size (the Kronrod sum of the area density's magnitude, dFloor at least)
++template <class TEval>
++static SmStatus sQuadRule(const SmQuadCtx & rC, TEval & rEval, double dA, double dB, double dFloor, double dEps, double * adK, SmBoolean & rbAgree)
++{
++    double adF[SM_QUAD_MAXC], adG[SM_QUAD_MAXC];
++    const double dMid = 0.5 * (dA + dB), dHalf = 0.5 * (dB - dA);
++    for (ULONG k = 0; k <= rC.m_lN; k++) adK[k] = adG[k] = 0.0;
++    double dAbs = 0.0;
++    for (int i = 0; i < 15; i++) {
++        const int j = i < 7 ? i : i == 7 ? 7 : 14 - i;
++        const double dX = i < 7 ? -g_adQuadXK[j] : g_adQuadXK[j];
++        SER(rEval(dMid + dHalf * dX, adF));
++        const double dWK = dHalf * g_adQuadWK[j], dWG = (j & 1) ? dHalf * g_adQuadWG[j / 2] : 0.0;
++        for (ULONG k = 1; k <= rC.m_lN; k++) { adK[k] += dWK * adF[k]; adG[k] += dWG * adF[k]; }
++        dAbs += smos_Fabs(dWK * adF[1]);
++    }
++    dAbs = smos_Max(dAbs, dFloor);
++    rbAgree = TRUE;
++    for (ULONG k = 1; k <= rC.m_lN; k++)
++        if (!(smos_Fabs(adK[k] - adG[k]) <= dEps * dAbs * rC.m_adScale[k])) { rbAgree = FALSE; break; }
++    return SM_SUCCESS;
++}
++// the integral over [dA, dB] added to adSum: the rule where its two sums agree, else each half the same way
++template <class TEval>
++static SmStatus sQuadAdapt(SmQuadCtx & rC, TEval & rEval, double dA, double dB, double dFloor, int iDepth, double * adSum)
++{
++    if (rC.m_lEvals > rC.m_lBudget) return SM_ERR;
++    double adK[SM_QUAD_MAXC];
++    SmBoolean bAgree = FALSE;
++    SER(sQuadRule(rC, rEval, dA, dB, dFloor, rC.m_dEps, adK, bAgree));
++    if (bAgree) {
++        for (ULONG k = 1; k <= rC.m_lN; k++) adSum[k] += adK[k];
++        return SM_SUCCESS;
++    }
++    if (iDepth >= 30) return SM_ERR;
++    const double dMid = 0.5 * (dA + dB);
++    SER(sQuadAdapt(rC, rEval, dA, dMid, dFloor, iDepth + 1, adSum));
++    return sQuadAdapt(rC, rEval, dMid, dB, dFloor, iDepth + 1, adSum);
++}
++struct SmQuadInnerEval
++{
++    SmQuadCtx & m_rC; double m_dC;
++    SmQuadInnerEval(SmQuadCtx & rC, double dC) : m_rC(rC), m_dC(dC) {}
++    SmStatus operator()(double dT, double * adOut) { return m_rC.m_bInnerU ? sQuadDensity(m_rC, dT, m_dC, adOut) : sQuadDensity(m_rC, m_dC, dT, adOut); }
++};
++// the inner integral from the base to dTo at the fixed other parameter dC, knot span by knot span
++static SmStatus sQuadInner(SmQuadCtx & rC, double dC, double dTo, double * adOut)
++{
++    for (ULONG k = 0; k <= rC.m_lN; k++) adOut[k] = 0.0;
++    const double dLo = smos_Min(rC.m_dBase, dTo), dHi = smos_Max(rC.m_dBase, dTo);
++    if (!(dHi > dLo)) return SM_SUCCESS;
++    const double dSign = dTo >= rC.m_dBase ? 1.0 : -1.0;
++    const SmTArray<double> & rK = *rC.m_pInnerKnots;
++    const double dNear = 1e-12 * (1.0 + smos_Fabs(dLo) + smos_Fabs(dHi));
++    double adSum[SM_QUAD_MAXC];
++    for (ULONG k = 0; k <= rC.m_lN; k++) adSum[k] = 0.0;
++    SmQuadInnerEval sEval(rC, dC);
++    double dFrom = dLo;
++    for (ULONG i = 0; i <= rK.GetSize(); i++) {
++        const SmBoolean bLast = i == rK.GetSize();
++        const double dEnd = bLast ? dHi : rK[i];
++        if (!bLast && !(dEnd > dFrom + dNear && dEnd < dHi - dNear)) continue;
++        SER(sQuadAdapt(rC, sEval, dFrom, dEnd, rC.m_dFloorInner, 0, adSum));
++        dFrom = dEnd;
++    }
++    for (ULONG k = 1; k <= rC.m_lN; k++) adOut[k] = dSign * adSum[k];
++    return SM_SUCCESS;
++}
++// the outer integrand at the trim curve's parameter dT
++static SmStatus sQuadOuterAt(SmQuadCtx & rC, double dT, double * adOut)
++{
++    SmPoint3d sPV[2];
++    SER(rC.m_pUV->Evaluate(dT, 1, TRUE, sPV));
++    const double dRate = rC.m_bInnerU ? sPV[1].y : -sPV[1].x;
++    for (ULONG k = 0; k <= rC.m_lN; k++) adOut[k] = 0.0;
++    if (!(smos_Fabs(dRate) > SM_EFF_ZERO)) return SM_SUCCESS;
++    double adIn[SM_QUAD_MAXC];
++    if (rC.m_bInnerU) { SER(sQuadInner(rC, sPV[0].y, sPV[0].x, adIn)); } else { SER(sQuadInner(rC, sPV[0].x, sPV[0].y, adIn)); }
++    for (ULONG k = 1; k <= rC.m_lN; k++) adOut[k] = dRate * adIn[k];
++    return SM_SUCCESS;
++}
++struct SmQuadOuterEval
++{
++    SmQuadCtx & m_rC;
++    SmQuadOuterEval(SmQuadCtx & rC) : m_rC(rC) {}
++    SmStatus operator()(double dT, double * adOut) { return sQuadOuterAt(m_rC, dT, adOut); }
++};
++// adds to rBreaks (ascending parameters of the trim curve) where the curve crosses a knot line of the surface, for a surface
++// of any number of knots (the samples of a span are looked up in the knot vectors)
++static SmStatus sQuadKnotCrossings(const SmTArray<double> & rU, const SmTArray<double> & rV, const SmBSplineCurve & crUV, SmTArray<double> & rBreaks)
++{
++    if ((rU.GetSize() < 3 && rV.GetSize() < 3) || rBreaks.GetSize() < 2) return SM_SUCCESS;
++    SmTArray<double> sOut;
++    const ULONG lSamples = 16;
++    for (ULONG iSpan = 0; iSpan + 1 < rBreaks.GetSize(); iSpan++) {
++        const double dA = rBreaks[iSpan], dB = rBreaks[iSpan+1];
++        sOut.Add(dA);
++        SmTArray<double> sHit;
++        SmPoint3d sPrev;
++        for (ULONG iS = 0; iS <= lSamples; iS++) {
++            const double dT = iS == lSamples ? dB : dA + (dB - dA) * (double)iS / (double)lSamples;
++            SmPoint3d sP;
++            SER(crUV.EvaluatePoint(dT, sP));
++            if (iS > 0) {
++                const double dT0 = dA + (dB - dA) * (double)(iS - 1) / (double)lSamples;
++                for (int iDir = 0; iDir < 2; iDir++) {
++                    const SmTArray<double> & rK = iDir == 0 ? rU : rV;
++                    const double d0 = iDir == 0 ? sPrev.x : sPrev.y, d1 = iDir == 0 ? sP.x : sP.y;
++                    const double dLo = smos_Min(d0, d1), dHi = smos_Max(d0, d1);
++                    // interior knots strictly between the two samples
++                    ULONG lA = 1, lB = rK.GetSize() > 0 ? rK.GetSize() - 1 : 0;
++                    while (lA < lB) { const ULONG m = (lA + lB) / 2; if (rK[m] <= dLo) lA = m + 1; else lB = m; }
++                    for (ULONG iK = lA; iK + 1 < rK.GetSize() && rK[iK] < dHi; iK++) {
++                        const double dKnot = rK[iK];
++                        if (!(dKnot - dLo > SM_EFF_ZERO_SQRT * (1.0 + smos_Fabs(dKnot)) && dHi - dKnot > SM_EFF_ZERO_SQRT * (1.0 + smos_Fabs(dKnot)))) continue;
++                        double dL = dT0, dH = dT;
++                        const SmBoolean bRising = d1 > d0;
++                        for (int it = 0; it < 60; it++) {
++                            const double dM = 0.5 * (dL + dH);
++                            SmPoint3d sQ;
++                            SER(crUV.EvaluatePoint(dM, sQ));
++                            if (((iDir == 0 ? sQ.x : sQ.y) < dKnot) == (bRising == TRUE)) dL = dM; else dH = dM;
++                        }
++                        sHit.Add(0.5 * (dL + dH));
++                    }
++                }
++            }
++            sPrev = sP;
++        }
++        double dLast = dA;
++        const double dGap = (dB - dA) * 1e-9;
++        for (;;) {
++            double dNext = dB;
++            for (ULONG h = 0; h < sHit.GetSize(); h++) if (sHit[h] > dLast + dGap && sHit[h] < dNext) dNext = sHit[h];
++            if (!(dNext < dB - dGap)) break;
++            sOut.Add(dNext);
++            dLast = dNext;
++        }
++    }
++    sOut.Add(rBreaks[rBreaks.GetSize()-1]);
++    rBreaks.ReSet();
++    rBreaks.Append(sOut);
++    return SM_SUCCESS;
++}
++// every trim curve of a face of no thickness: adY (sized lN + 1) takes the sums in [1..lN]. SM_SUCCESS only when every
++// interval settled.
++static SmStatus sQuadFace(const SmSurface & crSurface, const SmTArray<ULONG> & crLoops, const SmTArray<SmBSplineCurve*> & crCurves, const SmExtent2d & crUVDomain,
++    const SmPoint3d & crOrigin, const SmExtent3d & crFaceBox, const SmPrecisePropertyLayout & crLayout, double * adY)
++{
++    SmQuadCtx sC;
++    sC.m_pSurface = &crSurface; sC.m_pUV = NULL; sC.m_vOrigin = crOrigin; sC.m_pLayout = &crLayout;
++    sC.m_lN = crLayout.m_lNumComponents;
++    if (sC.m_lN + 1 > SM_QUAD_MAXC) return SM_ERR;
++    // the farthest the face lies from the origin of computation
++    double dFar = 0.0;
++    for (int i = 0; i < 8; i++) {
++        const SmPoint3d sLo = crFaceBox.GetMin(), sHi = crFaceBox.GetMax();
++        const SmVector3d sD((i & 1 ? sHi.x : sLo.x) - crOrigin.x, (i & 2 ? sHi.y : sLo.y) - crOrigin.y, (i & 4 ? sHi.z : sLo.z) - crOrigin.z);
++        dFar = smos_Max(dFar, sD.Length());
++    }
++    if (!(dFar > 0.0)) return SM_ERR;
++    for (ULONG k = 0; k < SM_QUAD_MAXC; k++) sC.m_adScale[k] = 1.0;
++    if (crLayout.m_lVolume) sC.m_adScale[crLayout.m_lVolume] = dFar;
++    const ULONG aPowers[8] = { 1, 2, 2, 2, 2, 3, 3, 3 };
++    for (ULONG kk = 0; kk < 8; kk++) {
++        if (!crLayout.m_aMoments[kk]) continue;
++        for (ULONG cc = 0; cc < 3; cc++) sC.m_adScale[crLayout.m_aMoments[kk] + cc] = smos_Pow(dFar, (double)aPowers[kk]);
++    }
++    SmTArray<double> sU, sV;
++    SER(crSurface.GetKnots(SM_SP_U, sU));
++    SER(crSurface.GetKnots(SM_SP_V, sV));
++    // knot spans across the face, each way
++    const SmPoint2d sMin = crUVDomain.GetMin(), sMax = crUVDomain.GetMax();
++    ULONG lAcrossU = 0, lAcrossV = 0;
++    for (ULONG i = 1; i + 1 < sU.GetSize(); i++) if (sU[i] > sMin.x && sU[i] < sMax.x) lAcrossU++;
++    for (ULONG i = 1; i + 1 < sV.GetSize(); i++) if (sV[i] > sMin.y && sV[i] < sMax.y) lAcrossV++;
++    sC.m_bInnerU = lAcrossU < lAcrossV ? TRUE : FALSE;
++    // a loop that does not close in the parameter plane runs once round a closed surface with no seam edge to bring it back:
++    // the inner integral must then run along the other parameter (its start line is then crossed by no loop)
++    {
++        SmBoolean bWindsU = FALSE, bWindsV = FALSE;
++        ULONG lAt = 0;
++        for (ULONG i = 0; i < crLoops.GetSize(); i++) {
++            double dU = 0.0, dV = 0.0;
++            for (ULONG k = 0; k < crLoops[i] && lAt < crCurves.GetSize(); k++, lAt++) {
++                const SmExtent1d sI = crCurves[lAt]->GetNaturalInterval();
++                SmPoint3d sA, sB;
++                SER(crCurves[lAt]->EvaluatePoint(sI.GetMin(), sA));
++                SER(crCurves[lAt]->EvaluatePoint(sI.GetMax(), sB));
++                dU += sB.x - sA.x; dV += sB.y - sA.y;
++            }
++            if (smos_Fabs(dU) > 1e-6 * (1.0 + sMax.x - sMin.x)) bWindsU = TRUE;
++            if (smos_Fabs(dV) > 1e-6 * (1.0 + sMax.y - sMin.y)) bWindsV = TRUE;
++        }
++        if (bWindsU && bWindsV) return SM_ERR;
++        if (bWindsU) sC.m_bInnerU = FALSE;
++        if (bWindsV) sC.m_bInnerU = TRUE;
++    }
++    sC.m_dBase = sC.m_bInnerU ? sMin.x : sMin.y;
++    sC.m_pInnerKnots = sC.m_bInnerU ? &sU : &sV;
++    sC.m_dEps = g_dSmFaceQuadratureAgreement;
++    sC.m_lEvals = 0; sC.m_lBudget = 40000000;
++    // the area of the surface over the face's whole parameter box, by one rule each way: what a thousandth of counts as
++    // nothing to an interval (a trim curve along the line the inner integral starts from carries only rounding)
++    {
++        double dBox = 0.0, adF[SM_QUAD_MAXC];
++        const double dMU = 0.5 * (sMin.x + sMax.x), dHU = 0.5 * (sMax.x - sMin.x), dMV = 0.5 * (sMin.y + sMax.y), dHV = 0.5 * (sMax.y - sMin.y);
++        if (!(dHU > 0.0 && dHV > 0.0)) return SM_ERR;
++        for (int i = 0; i < 15; i++) for (int j = 0; j < 15; j++) {
++            const int a = i < 8 ? i : 14 - i, b = j < 8 ? j : 14 - j;
++            SER(sQuadDensity(sC, dMU + dHU * (i < 7 ? -g_adQuadXK[a] : g_adQuadXK[a]), dMV + dHV * (j < 7 ? -g_adQuadXK[b] : g_adQuadXK[b]), adF));
++            dBox += dHU * g_adQuadWK[a] * dHV * g_adQuadWK[b] * adF[1];
++        }
++        if (!(dBox > 0.0) || !(dBox < SM_BIG_DOUBLE)) return SM_ERR;
++        sC.m_dFloorOuter = 1e-3 * dBox;
++        sC.m_dFloorInner = 1e-3 * dBox / (2.0 * (sC.m_bInnerU ? dHV : dHU));
++    }
++    for (ULONG k = 0; k <= sC.m_lN; k++) adY[k] = 0.0;
++    SmQuadOuterEval sOuter(sC);
++    for (ULONG c = 0; c < crCurves.GetSize(); c++) {
++        const SmBSplineCurve * pBSC = crCurves[c];
++        sC.m_pUV = pBSC;
++        SmExtent1d sIvl = pBSC->GetNaturalInterval();
++        SmTArray<double> sKnots;
++        SER(pBSC->GetKnots(sKnots, NULL, &sIvl));
++        SER(sQuadKnotCrossings(sU, sV, *pBSC, sKnots));
++        for (ULONG iSpan = 0; iSpan + 1 < sKnots.GetSize(); iSpan++) {
++            const double dA = sKnots[iSpan], dB = sKnots[iSpan+1];
++            if (!(dB > dA)) continue;
++            SER(sQuadAdapt(sC, sOuter, dA, dB, sC.m_dFloorOuter, 0, adY));
++        }
++    }
++    for (ULONG k = 1; k <= sC.m_lN; k++) if (!(adY[k] == adY[k]) || smos_Fabs(adY[k]) > SM_BIG_DOUBLE) return SM_ERR;
++    return SM_SUCCESS;
++}
++
+ /*******************************************************************//**
+ PURPOSE: Compute the precise properties of a face using
+      numerical integration techniques.
+@@ -6270,6 +6590,27 @@
+         dSign = -1.0;
+     }
+ 
++    // Modified by CadCraft (2026-12-26): Gauss-Legendre quadrature first (sQuadFace, above); the Runge-Kutta passes below
++    // run only where it does not settle, and for a face with a thickness.
++    if (g_bSmFaceQuadratureProperties && dFaceThickness < SM_EFF_ZERO && GetSurface() != NULL) {
++        double adQuad[SM_QUAD_MAXC];
++        if (sQuadFace(*GetSurface(), sLoops, sUVCurves2, GetUVDomain(), crOriginOfComputation, sFaceBox, sLayout, adQuad) == SM_SUCCESS) {
++            if (sLayout.m_lArea) dTotalArea = adQuad[sLayout.m_lArea];
++            if (sLayout.m_lVolume) dTotalVolume = adQuad[sLayout.m_lVolume] * dSign;
++            for (ULONG kk=0; kk<8; ++kk) {
++                if (!sLayout.m_aMoments[kk]) continue;
++                const ULONG lIndex = sLayout.m_aMoments[kk];
++                const double dMomentSign = kk < 4 ? 1.0 : dSign;
++                rDeltaMoments[kk].Set(adQuad[lIndex] * dMomentSign, adQuad[lIndex+1] * dMomentSign, adQuad[lIndex+2] * dMomentSign);
++            }
++            rdDeltaArea = dTotalArea;
++            rdDeltaVolume = dTotalVolume;
++            g_alSmFaceQuadratureCount[0]++;
++            return SM_SUCCESS;
++        }
++        g_alSmFaceQuadratureCount[1]++;
++    }
++
+     ULONG lEdgeIndex = 0;
+     for (ULONG i=0; i<sLoops.GetSize(); i++) {
+         for (ULONG k=0; k<sLoops[i]; k++) {

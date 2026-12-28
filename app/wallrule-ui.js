@@ -14,7 +14,7 @@ export function wallRuleBlock(ctx) {
   const part = ctx.part;
   const rows = FIELDS.flatMap(([key]) => {
     const now = part.wallRule?.[key];
-    const input = el('input', { type: 'text', className: 'pc-input', inputMode: 'decimal', value: now === undefined ? '' : String(now), placeholder: key === 'ribShare' ? String(WR.DEFAULT_SHARE) : '', dataset: { wallRule: key } });
+    const input = el('input', { type: 'text', className: 'pc-input', id: 'pc-wr-' + key.toLowerCase(), inputMode: 'decimal', value: now === undefined ? '' : String(now), placeholder: key === 'ribShare' ? String(WR.DEFAULT_SHARE) : '', dataset: { wallRule: key } });
     input.addEventListener('change', () => {
       const raw = input.value.trim(), v = raw === '' ? null : WR.typed(raw);
       if (v !== null && !Number.isFinite(v)) { ctx.status(t('wallrule.err.number'), true); input.value = now === undefined ? '' : String(now); return; }

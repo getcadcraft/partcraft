@@ -233,6 +233,13 @@ export async function runPart13SketchTests({ ok, section, M = null }) {
     const out2 = E.transform(sk, [l.id], { move: [0, 5] });
     ok(out2.dropped === 1, 'moving a line held onto a circle drops that one relation (it would pull it back)');
     ok(throws(() => E.transform(sk, [], { move: [1, 0] })) !== null && throws(() => E.transform(sk, [c.id], { scale: 0 })) !== null, 'nothing selected or a scale of 0: refused in words');
+    {   // MW.1758: a copy counts the relations to outside geometry it leaves behind
+      const kept = sk.constraints.length;
+      const l2 = S.addLine(sk, [0, 80], [20, 85]).id;
+      S.addConstraint(sk, 'parallel', [l.id, l2]);
+      const out4 = E.transform(sk, [l2], { move: [0, 9], copy: true });
+      ok(out4.outside === 1 && out4.dropped === 0 && sk.constraints.length === kept + 1, 'a copy reports the relations to outside geometry it left out');
+    }
   }
   section('ORS4.23: split, divide, chain, open ends, tie ends');
   {
@@ -619,6 +626,62 @@ export async function runPart13SketchTests({ ok, section, M = null }) {
       S.addConstraint(z, 'midpoint', [za.id, zb.id]);
       const rz = solve(z);
       ok(z.entities.every((e) => e.type !== 'point' || (Number.isFinite(e.x) && Number.isFinite(e.y))) && !!rz, 'a zero-length line and a near-zero arc: no division by zero');
+    }
+  }
+
+  section('MW.1554: Horizontal and Vertical on three or more points or several lines');
+  {
+    const AL = await import(DEV + 'sketch-align.js');
+    const { analyze } = await import(DEV + 'solver.js');
+    const five = () => { const sk = S.newSketch(); return { sk, ids: [[3, 7], [20, 1], [35, 18], [50, -4], [64, 11]].map((p) => S.addPoint(sk, ...p)) }; };
+    for (const [type, k] of [['horizontal', 1], ['vertical', 0]]) {
+      const { sk, ids } = five(), was = S.pointXY(sk, ids[2]).slice(), dof = analyze(sk).dof;
+      const pick = [ids[2], ids[0], ids[4], ids[1], ids[3]];
+      ok(AL.alignMany(sk, pick) === 'P' && !S.applicable(sk, pick).includes(type), type + ': five points are the many form');
+      const r = AL.addAlign(sk, type, pick);
+      ok(r.added.length === 4 && r.added.every((c) => c.type === type && c.refs[0] === ids[2]), type + ': four ordinary relations, each tied to the first picked');
+      ok(ids.every((id) => near(S.pointXY(sk, id)[k], was[k])) && near(S.pointXY(sk, ids[2])[1 - k], was[1 - k]), type + ': all come to the first picked, which stays');
+      const sol = clean(sk);
+      ok(sol && dof - sol.dof === 4, type + ': the freedoms fall by n - 1, nothing redundant');
+      ok(AL.alignPlan(sk, type, ids).length === 0 && AL.addAlign(sk, type, ids).added.length === 0, type + ': asked again it adds nothing');
+    }
+    {
+      const sk = S.newSketch(), ls = [S.addLine(sk, [0, 0], [10, 3]), S.addLine(sk, [0, 8], [9, 14]), S.addLine(sk, [20, 0], [31, -5])].map((l) => l.id);
+      const r = AL.addAlign(sk, 'horizontal', ls);
+      ok(r.added.length === 3 && ls.every((id) => { const l = S.byId(sk, id); return near(S.pointXY(sk, l.p1)[1], S.pointXY(sk, l.p2)[1]); }) && clean(sk), 'three lines at angles are all level, one relation each');
+      const { sk: s2, ids } = five(), l = S.addLine(s2, [0, 40], [10, 41]);
+      ok(AL.alignMany(s2, [ids[0], ids[1], l.id]) === null && AL.alignMany(s2, [l.id]) === null && AL.alignMany(s2, ids.slice(0, 2)) === null, 'a mix, one line or two points are not the many form');
+    }
+    {
+      const { sk, ids } = five();
+      S.addConstraint(sk, 'vdistance', [ids[1], ids[2]], 10);
+      clean(sk);
+      const before = JSON.stringify(sk), said = throws(() => AL.addAlign(sk, 'horizontal', ids));
+      ok(said && said.startsWith('app.sketch.align_refused') || (said && said.includes('Horizontal')), 'points held 10 apart in height: refused in words (' + said + ')');
+      ok(JSON.stringify(sk) === before, 'and the sketch is unchanged');
+    }
+    {
+      const { sk, ids } = five();
+      S.addConstraint(sk, 'horizontal', [ids[3], ids[1]]);
+      clean(sk);
+      const r = AL.addAlign(sk, 'horizontal', ids);
+      ok(r.added.length === 3 && clean(sk) && ids.every((id) => near(S.pointXY(sk, id)[1], S.pointXY(sk, ids[0])[1])), 'two already level: only the missing three, not over defined');
+    }
+    {   // a relation another one already says (two points fixed at the same height) is left out without a word
+      const sk = S.newSketch(), ids = [[0, 0], [10, 0], [20, 5]].map((p) => S.addPoint(sk, ...p));
+      S.addConstraint(sk, 'fix', [ids[0]]); S.addConstraint(sk, 'fix', [ids[1]]);
+      const r = AL.addAlign(sk, 'horizontal', ids);
+      ok(r.added.length === 1 && near(S.pointXY(sk, ids[2])[1], 0) && clean(sk), 'two fixed level points: one relation, the third comes to them');
+    }
+    {
+      const sk = S.newSketch(), ids = [[0, 4], [10, 9], [20, 5]].map((p) => S.addPoint(sk, ...p));
+      S.addConstraint(sk, 'fix', [ids[2]]);
+      AL.addAlign(sk, 'horizontal', ids);
+      ok(ids.every((id) => near(S.pointXY(sk, id)[1], 5)) && clean(sk), 'a fixed point that is not the first holds: the others (first too) come to it');
+    }
+    {
+      const E = await import(DEV + 'feature-edit.js');
+      ok(typeof E === 'object', 'feature-edit loads with the list form');
     }
   }
 }

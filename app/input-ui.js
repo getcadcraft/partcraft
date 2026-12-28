@@ -8,6 +8,7 @@ import { t } from './i18n.js';
 import { active as commaRule } from './decimal-comma.js';   // MW.1746
 import * as WS from './workspaces.js';
 import * as P from './part.js';
+import { createFineTurn, cleanStep } from './fine-turn.js';   // MW.1692
 
 export function mountInput(ctx) {
   const { ST, $, ui, touch, editor, status, showMarks, endPick, startSketch, exitSketch, show3DSketches, deleteSelected, paramsUI, DUI, BUI, SH, renderProps, syncPlanes, renderAll, updateTools, run, undoRedo, editAct, highlightAsm, asmStartJoint, asmDelete, drawingTool, composeShow, leaveDrawing, deleteNote, commitDrawing, savePart, host, wsCall, viewKey, drawingNudge, printDrawing } = ctx;
@@ -58,6 +59,17 @@ export function mountInput(ctx) {
     }
   });
 
+  // MW.1692: the fine turn: an exact angle whatever the turn speed; a held view (MW.1249) refuses it as it does the mouse
+  const fine = createFineTurn({
+    step: () => cleanStep(ST.view?.prefs.fineStep),
+    turn(dir, deg) {
+      const v = ST.view;
+      if (!v || ST.mode === 'drawing' || ST.asmDraw?.active || v.sketchFrame || v.turnRefused()) return false;
+      v.orbitBy(dir === 'left' ? deg : dir === 'right' ? -deg : 0, dir === 'up' ? deg : dir === 'down' ? -deg : 0);
+      return true;
+    },
+  });
+  ST.fineTurn = fine;
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     const tgt = e.target;
@@ -99,6 +111,10 @@ export function mountInput(ctx) {
     // 0.14 MW.160: Alt+1 … Alt+4 go to the first four saved views (by the key's place, so a Mac's Option+1 works too)
     const saved = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit([1-4])$/.exec(e.code || '');
     if (saved && ST.mode !== 'sketch' && ST.mode !== 'drawing') { e.preventDefault(); run('view-saved-' + saved[1]); return; }
+    // MW.1692: Alt+Shift+arrow turns the view a degree; in the 3D view Alt+Up / Alt+Down do too (Alt+Left / Right stay Roll; the feature list keeps its Alt+Up / Down)
+    const turnView = ST.mode !== 'drawing' && !ST.asmDraw?.active && (ST.mode !== 'sketch' || !!ST.skKeep?.kept);
+    if (turnView && e.altKey && !e.ctrlKey && !e.metaKey && e.key.startsWith('Arrow') && !tgt?.closest?.('.pc-tree')
+      && (e.shiftKey || (tgt === ui.gl && (e.key === 'ArrowUp' || e.key === 'ArrowDown')))) { e.preventDefault(); fine.start(e.key.slice(5).toLowerCase(), e); return; }
     // MW.664: Home goes to the home view; Alt+Left / Alt+Right roll the view (preventDefault keeps the browser from going Back)
     const look = !e.ctrlKey && !e.metaKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active;
     if (look && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !tgt?.closest?.('.pc-tree')) { e.preventDefault(); run(e.key === 'ArrowLeft' ? 'view-roll-left' : 'view-roll-right'); return; }
@@ -108,6 +124,7 @@ export function mountInput(ctx) {
     if (ST.motion?.active && ST.motion.keydown(e)) { e.preventDefault(); return; }
     if (ST.asmClear?.active && ST.asmClear.keydown(e)) { e.preventDefault(); return; }
     if (ST.asmNear?.active && ST.asmNear.keydown(e)) { e.preventDefault(); return; }   // 0.16 MW.1196
+    if (ST.clashView?.active && ST.clashView.keydown(e)) { e.preventDefault(); return; }   // MW.1266: Isolate, then the chosen overlap
     if (ST.contactStudy?.active && ST.contactStudy.keydown(e)) { e.preventDefault(); return; }
     if (ST.measure?.active && ST.measure.keydown(e)) { e.preventDefault(); return; }
     if (ST.spots?.picking && ST.spots.keydown(e)) { e.preventDefault(); return; }   // 0.14 MW.270
@@ -122,11 +139,12 @@ export function mountInput(ctx) {
       if (wsCall('keydown', e, host) === true) { e.preventDefault(); return; }
       if (e.key === 'Delete' || e.key === 'Backspace' || (k === 's' && !e.altKey && !e.shiftKey)) return;   // Design's keys
     }
+    if (k === 'm' && !e.altKey && !e.shiftKey && ST.mode === 'model' && ST.ws === WS.DESIGN && !ST.asmDraw?.active && !ST.measure?.active && ST.sel?.kind === 'feature' && P.featureById(ST.part, ST.sel.id)?.type === 'sketch') { e.preventDefault(); if (!ST.skPlace?.active) run('sketch-place'); return; }   // MW.1584: M moves the selected sketch
     if (k === 'm' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active) { e.preventDefault(); run('view-measure'); return; }
     if (k === 'x' && !e.altKey && !e.shiftKey && ST.mode !== 'sketch' && ST.mode !== 'drawing' && !ST.asmDraw?.active) { e.preventDefault(); run('view-section'); return; }
     if (ST.mode === 'drawing' || ST.asmDraw?.active) {   // ORS4.14: an assembly drawing takes the sheet's keys
       if (viewKey(e)) { e.preventDefault(); return; }   // ORS4.12: the selected view (arrows move it, Delete, Escape)
-      if (e.key === 'Escape') { e.preventDefault(); if (ST.drawingState.tool) drawingTool(ST.drawingState.tool); else if (ST.drawingState.sel) { ST.drawingState.sel = null; composeShow(); renderProps(); } else leaveDrawing(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (ST.drawingState.tool) drawingTool(ST.drawingState.tool); else if (ST.drawingState.sel) { ST.drawingState.sel = null; ST.drawingState.also = []; composeShow(); renderProps(); } else leaveDrawing(); return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && ST.drawingState.sel) { e.preventDefault(); deleteNote(); return; }
       if (ST.drawingState.sel && !e.shiftKey && e.key.startsWith('Arrow')) {
         e.preventDefault();
@@ -144,13 +162,20 @@ export function mountInput(ctx) {
       return;
     }
     if (ST.mode === 'sketch') {
+      if (ST.skView?.key(e)) { e.preventDefault(); return; }   // MW.1594: Shift+W Preview, Shift+P Presentation
       if (editor.key(e)) { e.preventDefault(); updateTools(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); exitSketch({ offer: true }); return; }
+      if (ST.skKeep?.kept && e.key.startsWith('Arrow') && (e.target === ui.sk || e.target === ui.gl || e.target === document.body)) {   // MW.1429: the view kept, the arrows turn it (Shift: move)
+        e.preventDefault();
+        const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, dy = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        if (e.shiftKey) ST.view.panBy(-dx * 0.1, -dy * 0.1); else ST.view.orbitBy(-dx * 15, dy * 15);
+        return;
+      }
+      if (e.key === 'Escape') { e.preventDefault(); if (ST.skView?.escape()) return; exitSketch({ offer: true }); return; }
       if (k === 'f' && !e.shiftKey) { e.preventDefault(); editor.fit(); }
       return;
     }
     if (ST.mode === 'assembly') {
-      if (e.key === 'Escape') { if (ST.jointPick) { const again = ST.jointPick.repick; ST.jointPick = null; highlightAsm(); renderAll(); status(t(again ? 'mw181.pick_left' : 'app.joint.cancelled')); } else if (ST.asmSel) { ST.asmSel = null; renderAll(); highlightAsm(); } return; }
+      if (e.key === 'Escape') { if (ST.jointPick) { const again = ST.jointPick.repick; ST.jointPick = null; highlightAsm(); renderAll(); status(t(again ? 'mw181.pick_left' : 'app.joint.cancelled')); } else if (ST.asmSel) { ST.asmSel = null; renderAll(); highlightAsm(); } else if (ST.view.held) ST.viewHold.release(); return; }
       if (e.key === 'Delete' || (e.key === 'Backspace' && ST.asmSel)) { e.preventDefault(); asmDelete(); return; }
       if (k === 'f' && !e.altKey) { e.preventDefault(); ST.view.fit(); return; }
       if (e.key === 'Enter' && ST.jointPick?.center && ST.center.enter()) { e.preventDefault(); return; }   // 0.14 MW.395: one face is enough
@@ -159,11 +184,15 @@ export function mountInput(ctx) {
     if (e.key === 'Escape') {
       if (BUI.endStep()) return;   // 0.14 MW.175: stepping through bodies puts the display back
       if (ST.handles?.cancel() || ST.rimHandles?.cancel()) return;   // a handle being dragged goes back (0.6 PU.2)
+      if (ST.pathPick?.cancel()) return;   // MW.1571
       if (DUI.cancel()) { show3DSketches(); return; }
       if (SH.cancel()) return;
       if (BUI.cancel()) return;
+      if (ST.escStop?.()) { e.preventDefault(); return; }   // 0.16 MW.1349: a bare Esc during a long build presses Stop
       if (ST.pendingSketch) { ST.pendingSketch = false; status(''); syncPlanes(); updateTools(); return; }
+      if (ST.mode === 'model' && ST.isolate?.off()) return;   // MW.1274: Esc leaves Isolate first
       if (ST.pick || ST.sel || ST.multi.length) { ST.pick = null; ST.sel = null; ST.multi = []; showMarks(); ST.view.setHighlight(null); ST.view.setPlaneState(null, null); renderAll(); }
+      else if (ST.view.held) ST.viewHold.release();   // 0.16 MW.1249: Esc lets the view go only when nothing else took it
       return;
     }
     if (e.key === 'Delete' || (e.key === 'Backspace' && ST.sel)) { e.preventDefault(); deleteSelected(); return; }

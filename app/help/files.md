@@ -55,6 +55,21 @@ Most browsers have a setting to ask where to save each download. Turn it on if y
 
 More about where downloads go and how to keep files safe: [Where your files go](common:your-files).
 
+A project folder chosen in Documents can also carry a project file that names its designs and STEP files; adding files through it never replaces one. See [The project file](topic:documents-walkthrough#the-project-file).
+
+## The checksum in a saved file (lab build)
+
+Every part (`.partcraft.json`) and assembly (`.partcraft-asm.json`) file saved here carries one line with a checksum of its own content (SHA-256). It tells whether the file is still exactly as it was written: whole, and not changed.
+
+The line is the first one after the opening `{`: `"checksum": "sha256:…",`. Older versions of PartCraft ignore it. {{ui:Save}}, {{ui:Save for 0.10}}, assembly saves and a file checked in to the vault all add it.
+
+- When you open a file whose line does not fit its content, a message says that it was changed or cut short after it was saved. The file opens as it is.
+- A file without the line (saved by an older version or by another program) opens without a message.
+- The line is renewed at every save, so a file you edit here and save again is whole again.
+- The sum is over the bytes of the file. A tool that rewrites the file, also one that only changes the line ends (CR LF and LF), makes it read as changed.
+- It finds accidents: a broken download, a cut copy, a stray edit. It does not say who saved the file, and anyone who changes a file can write a new line.
+- To check files without opening them, use `cadcraft verify` from the CadCraft command-line package for shells: it prints match, changed, no checksum or not readable for each file.
+
 ## Attach files to a design
 
 A part or an assembly can carry other files with it: a lesson worksheet, a data sheet, a picture, a PDF. The list is under {{ui:Attachments}} in the Properties panel when nothing is selected. Attached files are new in 0.15 and are in the lab.
@@ -79,9 +94,10 @@ The {{ui:Export}} menu writes other formats. Each is a download, named after the
 | Menu item | File | What is in it |
 |---|---|---|
 | {{ui:STL, for 3D printing}} | `<name>.stl` | Binary STL of the solid's triangles, millimeters, **Z up** |
-| {{ui:3MF, for 3D printing}} | `<name>.3mf` | 3MF with the solid as one object, millimeters, **Z up** |
+| {{ui:3MF, for 3D printing}} | `<name>.3mf` | 3MF with the solid, millimeters, **Z up**; with several bodies, the objects are [as you choose](topic:print-3d#one-object-in-several-colors) |
 | {{ui:STEP AP242 (exact solid)}} | `<name>.step` | One exact solid, in [the part's unit](topic:part-units#step-files-follow-the-unit), Z up: round faces as true cylinders, cones, spheres and tori. The STEP to use for other CAD and CAM programs |
 | {{ui:STEP AP214 (exact solid)}} | `<name>.step` | The same exact solid in the older AP214 schema |
+| The same, with an assembly open | `<name>.step` | Asks **As an assembly** (part names, sub-assemblies, copies and colors kept) or **As one part**: [An assembly as STEP](topic:export-files#an-assembly-as-step) |
 | {{ui:STEP (faceted, mesh kernel)}} | `<name>.step` | A solid made of flat faces from the mesh: **round surfaces are many small flat facets**. In the part's unit, in PartCraft's own axes (Y up). For a program that refuses the exact file |
 | {{ui:DXF of the sketch or flat face}} | `<name> - <sketch>.dxf` or `<name> - face.dxf` | DXF R12. A sketch: lines, arcs, circles and points in the sketch's own coordinates, on layers PROFILE, CONSTRUCTION and POINTS. A picked flat face: its outlines as closed polylines (round edges as their facets) |
 | {{ui:Drawing (PDF): views, section, detail, GD&T}} | `<name> - drawing.pdf` | The A3 drawing sheet: three views, isometric, section and detail if set, overall sizes, GD&T symbols, title block |

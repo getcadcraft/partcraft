@@ -6,9 +6,11 @@
  *   sh.saveFile()     the views as `<part> - views.pcviews.json`
  *   sh.loadFile()     pick a views file; its views are added
  *   sh.copyFrom()     lists the other open parts that have saved views (same browser, other tabs) and copies from the one chosen
+ *   sh.showAll(id)    0.16 MW.1385: every other open part shows this view (its own of that name, else the same camera
+ *                     direction, fitted). Only the name and the camera are sent; nothing is written in any document.
  *
  * Other tabs are reached through a BroadcastChannel (same origin only; nothing leaves the browser). A tab answers "who has views?"
- * with the views of its own document, nothing else. Adding is one undo step; hidden things come along only when the views were
+ * with the views of its own document, nothing else. To "show" it answers 'shown', 'camera' or 'busy'. Adding is one undo step; hidden things come along only when the views were
  * made in this very document (named-views.js docPrint), otherwise cameras and the base planes flag only, and the status line says so.
  */
 import * as NV from './named-views.js';
@@ -19,7 +21,7 @@ import { t } from './i18n.js';
 export const CHANNEL = 'partcraft-saved-views', EXT = '.pcviews.json', FILE_MAX = 2 * 1024 * 1024;
 
 export function mountViewShare(ctx) {
-  const { ST, doc, status, edit, ask, el, fileBase, notInDesign } = ctx;
+  const { ST, doc, status, edit, ask, el, fileBase, notInDesign, receive } = ctx;
   const inAsm = () => ST.mode === 'assembly';
   const me = Math.random().toString(36).slice(2);
   let bc = null;
@@ -31,7 +33,13 @@ export function mountViewShare(ctx) {
   };
   if (bc) bc.onmessage = (e) => {
     const m = e.data;
-    if (!m || typeof m !== 'object' || m.type !== 'ask' || m.from === me) return;
+    if (!m || typeof m !== 'object' || m.from === me) return;
+    if (m.type === 'show') {   // 0.16 MW.1385
+      const name = typeof m.name === 'string' ? NV.cleanName(m.name) : '';
+      if (name && typeof m.from === 'string' && NV.goodCam(m.cam)) receive(name, m.cam, (answer) => bc.postMessage({ type: 'shown', to: m.from, seq: m.seq, answer }));
+      return;
+    }
+    if (m.type !== 'ask') return;
     const o = offer();
     if (o) bc.postMessage({ type: 'offer', to: m.from, ...o });
   };
@@ -110,5 +118,26 @@ export function mountViewShare(ctx) {
     if (!r.ok) { status(t(r.why, { name: o.name }), true); return; }
     add(r, o.name || t('namedviews.copy.unnamed'));
   }
-  return { saveFile, loadFile, copyFrom, add, readText, others };
+  /** 0.16 MW.1385: show this view in every other open part, and say how they took it. */
+  let seq = 0;
+  async function showAll(id, wait = 500) {
+    const view = NV.findView(doc(), id);
+    if (!view) return;
+    const answers = [], mine = ++seq;
+    if (bc) {
+      await new Promise((resolve) => {
+        const on = (e) => { const m = e.data; if (m && m.type === 'shown' && m.to === me && m.seq === mine) answers.push(m.answer); };
+        bc.addEventListener('message', on);
+        bc.postMessage({ type: 'show', from: me, seq: mine, name: view.name, cam: view.cam });
+        setTimeout(() => { bc.removeEventListener('message', on); resolve(); }, wait);
+      });
+    }
+    const n = NV.countAnswers(answers), words = [];
+    if (n.own) words.push(t('namedviews.show.own', { n: n.own }));
+    if (n.camera) words.push(t('namedviews.show.camera', { n: n.camera }));
+    if (n.busy) words.push(t('namedviews.show.busy', { n: n.busy }));
+    status(words.length ? t('namedviews.show.done', { name: view.name, list: words.join(', ') }) : t('namedviews.show.none'), !words.length);
+    return n;
+  }
+  return { saveFile, loadFile, copyFrom, add, readText, others, showAll };
 }

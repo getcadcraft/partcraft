@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * named-views-panel.js — the Views panel (0.16 MW.1132): a section in the left panel, opened from View › Views, with a row per saved
- * view: a small picture (or its number), the name, and Go, Rename, Update, Move up, Move down, Delete. It draws from the same list
+ * view: a small picture (or its number), the name, and Go, Rename, Update, Move up, Move down, Delete, Show in every open part (0.16 MW.1385). It draws from the same list
  * as the menu (named-views-ui.js calls sync() whenever the menu's list is drawn). Keys on a row: arrows move, Enter goes, F2
  * renames, Delete asks first. The pictures live in memory only (never in the file).
  */
@@ -42,7 +42,8 @@ export function mountViewsPanel(ctx) {
         btn('arrow-repeat', t('namedviews.update'), 'update', () => actions.update(v.id), !on),
         btn('arrow-up', t('namedviews.up'), 'up', () => actions.move(v.id, -1), i === 0),
         btn('arrow-down', t('namedviews.down'), 'down', () => actions.move(v.id, 1), i === views.length - 1),
-        btn('trash', t('namedviews.delete'), 'delete', () => confirmDelete(v)));
+        btn('trash', t('namedviews.delete'), 'delete', () => confirmDelete(v)),
+        btn('window-stack', t('namedviews.show'), 'show-all', () => actions.showAll(v.id)));   // MW.1385: last, so the others stay where they were
       row.addEventListener('dblclick', () => actions.go(v.id));
       row.addEventListener('click', () => row.focus());
       row.addEventListener('keydown', (e) => {

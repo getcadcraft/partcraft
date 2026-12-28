@@ -15,6 +15,7 @@ The thin bar at the very top belongs to the CadCraft site, not to PartCraft itse
 - **Paper** is dark lines on a light sheet. **Model** is light lines on a dark background. Sketch colors follow the theme.
 - {{ui:Settings}} (the gear, or {{key:Mod+,}}) has a {{ui:PartCraft}} tab: which mouse button turns the view, mouse wheel or trackpad, and relations while sketching. See [PartCraft settings](topic:settings).
 - The screen-mode button, or {{key:Ctrl+Shift+F}}, cycles through normal, full screen, and full screen with the bars hidden. With the bars hidden, move the pointer to the top edge (or tap there) to bring them back. {{key:Esc}} returns to normal. This key is {{key:Ctrl+Shift+F}} on a Mac too, not ⌘.
+- With a sketch open there are two more looks: Preview ({{key:Shift+W}}) hides every bar and panel while you keep drawing, and Presentation ({{key:Shift+P}}) shows only the sketch's lines and fills. See [Preview and Presentation](topic:sketch-basics#preview-and-presentation).
 
 ## The toolbar
 
@@ -112,7 +113,7 @@ The panel on the right shows whatever is selected, and its heading names it:
 - On the drawing sheet: the section and detail settings, or the selected GD&T symbol.
 - In an assembly: the assembly, the selected part, or the selected joint.
 
-Every number box takes effect when you press {{key:Enter}} or {{key:Tab}}, or click away. The part rebuilds at once; there is no OK button. Use {{key:Mod+Z}} to go back.
+Every number box takes effect when you press {{key:Enter}} or {{key:Tab}}, or click away. The part rebuilds at once, with no OK to press. (The {{ui:OK}} at the foot of some features' Properties only closes them; see [Start the same tool again](topic:edit-history#start-the-same-tool-again).) Use {{key:Mod+Z}} to go back.
 
 ## The status bar (bottom)
 
@@ -120,6 +121,19 @@ Every number box takes effect when you press {{key:Enter}} or {{key:Tab}}, or cl
 - In the middle, messages: what to do next, and why something was refused. Read it when nothing seems to happen.
 - Near the right, the kernel chip: always "Mesh kernel" in this version. Hover it for what that means. See [The mesh kernel](topic:solid-kernels).
 - On the right, a chip: "Rebuilding…" while the part rebuilds, then "Rebuilt in … ms" when all is well, or "1 feature failing". In an assembly it says "Placed in … ms" or counts joint problems.
+- Before the kernel chip, the usage meter: two thin bars. See [The usage meter](topic:workspace#the-usage-meter).
+
+### The usage meter
+
+The upper bar shows how full the undo history is, the lower one how full the browser's storage for this site is. Green is under 60 percent, yellow up to 85, red above that. Point at the meter (or move to it with {{key:Tab}}) for the figures.
+
+- **Undo history** counts the steps against the most kept, and their size against the most they may take, and shows the fuller of the two. When it is full the oldest steps are dropped.
+- **Sizes are marked "about".** A step holds the pieces of the part it changed; they are counted at two bytes a character, and text shared between steps may be counted twice.
+- **Browser storage** is what the browser says for the whole site: every app here together, not this part alone and not the file you save. Where a browser does not report it, the meter says so. It is asked at most every 30 seconds, and after a save.
+- **Click the meter** (or press {{key:Enter}}) for the undo steps, newest first, each with its size; the three biggest are marked. Click a step to go back to it: the newer ones stay in the list greyed, and a click on one of them redoes up to it. {{ui:Clear undo history}} throws the steps away after asking; the part does not change.
+- When a bar turns red, the status line says once what to do.
+
+The list is also in the command search and the Views menu as {{ui:Undo history sizes}}. To hide the meter, untick {{ui:Show the usage meter in the status bar}} in Settings; nothing is measured then. On a narrow window the chip shows the two bars alone.
 
 See also [Start a manual in Illustrate](topic:illustrate): the workspace that makes assembly manuals from your parts and assemblies.
 

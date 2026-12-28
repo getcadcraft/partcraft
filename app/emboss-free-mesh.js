@@ -44,15 +44,24 @@ export function freeTool(env) {
     const a = l[j], b = l[(j + 1) % l.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(chord, (w + h) / 600)));
     for (let k = 0; k < n; k++) rim.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
   }
-  if (rim.some(([u, v]) => !map.on(u, v))) fail(t('emboss.err.free_off', { face: ref.name }));
+  const hint = env.turned ? ' ' + t('emboss.err.turn_hint') : '';   // MW.1510: a turned wall can be cut off at its edges: say so
+  if (rim.some(([u, v]) => !map.on(u, v))) fail(t(env.turned ? 'emboss.err.turn_off' : 'emboss.err.free_off', { face: ref.name }));
   const stretch = mapStretch(map, rim, Math.max(chord, S.edge / 2));
-  if (stretch.folded) fail(t('emboss.err.free_fold', { face: ref.name }));
-  if (mapOverlaps(map, rim, Math.max(chord, (w + h) / 600))) fail(t('emboss.err.free_fold', { face: ref.name }));
-  if (stretch.pct > FREE_STRETCH_LIMIT) fail(t('emboss.err.free_stretch', { face: ref.name, stretch: String(+stretch.pct.toFixed(1)) }));
+  if (stretch.folded) fail(t('emboss.err.free_fold', { face: ref.name }) + hint);
+  if (mapOverlaps(map, rim, Math.max(chord, (w + h) / 600))) fail(t('emboss.err.free_fold', { face: ref.name }) + hint);
+  if (stretch.pct > FREE_STRETCH_LIMIT) fail(t('emboss.err.free_stretch', { face: ref.name, stretch: String(+stretch.pct.toFixed(1)) }) + hint);
+  const { m, oid, surfs } = carried(env, m0, map.at, zlo, zhi);
+  return { m, oid, faceHint: surfs.length, op: raised ? 'add' : 'cut', surfs,
+    info: { face: ref.name, method: 'free', area, expected: null, stretch: +stretch.pct.toFixed(2), width: w, height: h, picked, at: spot.p.map((x) => +x.toFixed(6)), facets: m.numTri() } };
+}
+
+/** The flat slab m0 carried onto a face by at(u, v, h), with its named faces (the top or floor, the walls, the buried side). */
+export function carried(env, m0, at0, zlo, zhi) {
+  const { f, ref, i, fail, raised, M, T } = env;
   // carry every corner onto the face; each triangle says which named face it is on (manifold's faceID): 0 the top (or floor), 1 a wall, 2 the buried side
   const g = m0.getMesh(), np = g.numProp, nv = g.vertProperties.length / np, pos = new Float32Array(nv * 3), Z = new Float64Array(nv);
   for (let v = 0; v < nv; v++) {
-    const q = map.at(g.vertProperties[v * np], g.vertProperties[v * np + 1], g.vertProperties[v * np + 2]);
+    const q = at0(g.vertProperties[v * np], g.vertProperties[v * np + 1], g.vertProperties[v * np + 2]);
     if (!q) fail(t('emboss.err.free_off', { face: ref.name }));
     pos.set(q, v * 3); Z[v] = g.vertProperties[v * np + 2];
   }
@@ -67,6 +76,5 @@ export function freeTool(env) {
   if (m.isEmpty() || m.status() !== 'NoError' || !(m.volume() > 0)) fail(t('emboss.err.not_solid'));
   const nm = `${f.id}.${raised ? 'top' : 'floor'}:${i}`;
   const surfs = [MF.other(nm), MF.other(`${f.id}.wall:${i}`), MF.other(`${f.id}.base:${i}`)];   // i18n-ignore: mesh face-group identifiers, not shown
-  return { m, oid, faceHint: surfs.length, op: raised ? 'add' : 'cut', surfs,
-    info: { face: ref.name, method: 'free', area, expected: null, stretch: +stretch.pct.toFixed(2), width: w, height: h, picked, at: spot.p.map((x) => +x.toFixed(6)), facets: m.numTri() } };
+  return { m, oid, surfs };
 }

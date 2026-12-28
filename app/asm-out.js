@@ -44,3 +44,33 @@ export function readTable(raw, instIds, jointIds, { maxRows = 500, maxCols = 400
   if (!rows.length && !cols.length) return null;
   return { cols, rows, use: typeof raw.use === 'string' && rid.has(raw.use) ? raw.use : null };
 }
+
+/**
+ * MW.1479: the saved view an export of this assembly holds: `id` (an export asked for that view), else asm.exportSavedView
+ * (the choice Parts in the Export menu); null = every part, and also when the chosen view is gone.
+ */
+export const asmExportView = (asm, id = undefined) => (asm.savedViews || []).find((v) => v.id === (id === undefined ? asm.exportSavedView : id)) || null;
+/**
+ * MW.1479: THE one answer to "which placed copies does this export hold": every writer of an assembly asks here. All (no view) =
+ * the assembly itself, unchanged. A saved view = the copies that view does not hide (a hidden sub-assembly is its copies, all
+ * hidden), whatever the screen shows now; the part definitions and joints are those of the copies that are left. The assembly is
+ * never changed.
+ */
+export function exportCopies(asm, id = undefined) {
+  const view = asmExportView(asm, id);
+  if (!view) return asm;
+  const gone = new Set(view.hide.bodies);
+  const instances = asm.instances.filter((i) => !gone.has(i.id)).map((i) => { if (!i.hidden) return i; const { hidden, ...rest } = i; return rest; });
+  const ids = new Set(instances.map((i) => i.id)), used = new Set(instances.map((i) => i.part));
+  const out = { ...asm, instances, parts: Object.fromEntries(Object.entries(asm.parts).filter(([pid]) => used.has(pid))) };
+  if (asm.joints) out.joints = asm.joints.filter((j) => ids.has(j.a.inst) && ids.has(j.b.inst));
+  if (asm.couplings) { const js = new Set(out.joints.map((j) => j.id)); out.couplings = asm.couplings.filter((c) => Object.values(c).every((x) => !(typeof x === 'string' && /^j\d+$/.test(x)) || js.has(x))); }
+  return out;
+}
+/** MW.1479: a saved view asked for by id or name (an assistant's export). Unknown: an error that names the views there are. */
+export function findExportView(doc, ref) {
+  const views = doc?.savedViews || [], want = String(ref).trim().toLowerCase();
+  const hit = views.find((v) => v.id === ref) || views.find((v) => v.name.toLowerCase() === want);
+  if (hit) return hit;
+  throw new Error('There is no saved view "' + ref + '". ' + (views.length ? 'The saved views are: ' + views.map((v) => '"' + v.name + '" (' + v.id + ')').join(', ') + '.' : 'No view is saved.'));   // i18n-ignore: read by the assistant
+}

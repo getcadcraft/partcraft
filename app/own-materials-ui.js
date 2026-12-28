@@ -11,6 +11,8 @@ import { t } from './i18n.js';
 import { MATERIALS } from './materials.js';
 import * as OM from './own-materials.js';
 import * as SG from './steel-grades.js';   // FX.1032
+import { openBendTest } from './bend-test-ui.js';   // 0.16 MW.1636
+import { bendWords } from './bend-test-words.js';
 import { getHost } from "./host.js";
 
 const NUM_ROWS = [['density', 'kg/m³'], ['E', 'MPa'], ['E2', 'MPa'], ['nu', ''], ['yield', 'MPa'], ['tensile', 'MPa'], ['k', 'W/(m·K)'], ['cp', 'J/(kg·K)'], ['alpha', '1/K']];
@@ -130,6 +132,17 @@ export function restoreFolder() {
   return restoring;
 }
 
+/** 0.16 MW.1273: the mark on a material whose card has changed, with Update and Keep; null when the copy is current. `key` names it in the page. */
+export function cardMark(material, key, apply) {
+  const card = OM.newerCard(material);
+  if (!card) return null;
+  const b = (label, title, data, next) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title, dataset: data, onclick: () => apply(next) }, label);
+  return el('span', { className: 'pc-actions', dataset: { cardChanged: key } },
+    el('span', { className: 'pc-note', role: 'status' }, t('matcard.changed')),
+    b(t('matcard.update'), t('matcard.update_title'), { cardUpdate: key }, OM.updatedMaterial(material, card)),
+    b(t('matcard.keep'), t('matcard.keep_title'), { cardKeep: key }, OM.keptMaterial(material, card)));
+}
+
 export function openMyMaterials({ root = document.body, download, onSaved = () => {}, status = () => {}, ask = null } = {}) {
   return new Promise((done) => {
     let cards = OM.loadCards(), cur = null, was = null;   // cur: the card in the form ({} for a new one); was: its name in the list
@@ -184,6 +197,8 @@ export function openMyMaterials({ root = document.body, download, onSaved = () =
       const redraw = () => { try { drawCurve(cv, OM.parseCurve(F.curve.value)); cv.dataset.points = String(OM.parseCurve(F.curve.value).length); } catch { drawCurve(cv, null); cv.dataset.points = '0'; } };
       F.curve.addEventListener('input', redraw); redraw();
       form.append(el('p', { className: 'pc-props-sub' }, t('mat.own.curve.title')), el('p', { className: 'pc-note' }, t('mat.own.curve.note')), F.curve, row(t('mat.own.source'), F.src_curve), cv);
+      // 0.16 MW.1636: the bend test of this card (a card not saved yet has nothing to write the stiffness to)
+      form.append(el('div', { className: 'pc-actions' }, btn(bendWords('bendtest.open_from_material'), bendTest, { mymBendTest: '1' })));
     }
     const val = (k) => { const s = F[k].value.trim().replace(',', '.'); return s === '' ? undefined : Number(s); };
     function fromForm() {
@@ -311,6 +326,23 @@ export function openMyMaterials({ root = document.body, download, onSaved = () =
         say(ok ? t('mat.own.saved', { name: c.name }) : t('mat.own.not_kept'), !ok);
       }
       await onSaved(c, old, before);
+    }
+    /** 0.16 MW.1636: the test is checked on the saved card; "Save to my material" puts the stiffness in the form and saves as Save does. */
+    async function bendTest() {
+      const card = was === null ? null : cardsOf(from).find((x) => OM.sameName(x.name, was));
+      if (!card) { say(bendWords('bendtest.save_first'), true); return; }
+      const lib = from ? OM.shelfLib(from) : null;
+      await openBendTest({
+        root, ask, status, material: { name: card.name, lib, card },
+        save: async (next) => {
+          const key = next.E2 !== undefined && next.use === 'across' ? 'E2' : 'E';
+          if (!F[key]) return false;
+          F[key].value = String(next[key]); F['src_' + key].value = next.src?.[key] || '';
+          await save();
+          const kept = cardsOf(from).find((x) => was && OM.sameName(x.name, was));
+          return !!kept && kept[key] === next[key];
+        },
+      });
     }
     async function remove() {
       if (!was) return;

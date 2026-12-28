@@ -45,10 +45,14 @@ Values follow the model: make the plate thicker and its thickness dimension chan
 
 Select a view and press {{ui:Add annotations}}. Dimensions and series whose annotation plane faces that view come in too: a size as a drawing dimension, a series as a drawing ordinate series with the same origin. Others are counted in the status line as not shown in this view, as are those whose faces have no drawing reference. A distance between two flat faces becomes a dimension between two corners of the model. A symbol made earlier from the same annotation is not made again. After that the dimension on the sheet is the sheet's own.
 
+## Fit class, basic and reference
+
+Double click a size dimension to open its box. **Fit class** takes an ISO 286 class such as `H7` (a capital letter is a hole) or `g6` (a shaft), written after the figure. **Basic** draws a box round a theoretically exact size, and **Reference** puts the figure in brackets. A basic or reference size takes no tolerance or fit class. A distance can also run from a flat face to a round face, which stands for its axis. The marks go to the drawing with the dimension, and into STEP AP242: see [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part#in-an-exported-step-file-016-in-the-lab).
+
 ## Files
 
 They are saved in the part file in the same extra key as other annotations; an older version of PartCraft opens the part without them. **Save as script** leaves them out.
 
 ## Not built
 
-Dimensions written into STEP as product information, and angle and chamfer dimensions on the part. See [Dimension a plate from one corner with ordinate dimensions](topic:ordinate-dimensions) for the drawing.
+Angle and chamfer dimensions on the part. See [Dimension a plate from one corner with ordinate dimensions](topic:ordinate-dimensions) for the drawing.

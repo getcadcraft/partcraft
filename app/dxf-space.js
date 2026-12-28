@@ -14,12 +14,18 @@
  * What becomes a curve: LINE (two points), LWPOLYLINE and POLYLINE, 2D and 3D (straights; bulges as arcs in the polyline's own
  * plane), ARC, CIRCLE, ELLIPSE (exact), SPLINE (the same degree, knots, control points and weights; a knot vector that is not
  * clamped is clamped by knot insertion, which does not change the shape; fit points only: a cubic through them), block copies
+ *   importSketch3d(model, { unit, layers, join, hold }) -> { sketch, report }   (MW.1509) the same file as a 3D sketch (sketch3d.js):
+ *     lines, arcs and circles stay what they are, ellipses and splines become splines, ends within `join` share one point.
+ *
  * moved, turned, scaled and tilted. Curves of one layer whose ends meet within the join distance, where exactly two meet, become
  * one curve. POINT and everything that is not a curve is left out and counted by type.
  */
 import * as C from './nurbs/curve.js';
 import { interpolate } from './nurbs/fit.js';
 import { knotProblem } from './nurbs/basis.js';
+import * as S3 from './sketch3d.js';
+import { sketchSplines } from './dxf-space-fit.js';
+import { sketchLines } from './dxf-space-lines.js';
 import { describeDxf, modelSpace, layerInfo, unitByKey, bulgeArc, MAX_ENTITIES } from './dxf-sketch.js';
 
 /** Curves one import may add (the Surfaces list shows and draws each one), and control points in all of them together. */
@@ -124,6 +130,22 @@ function splineCurve(e, note) {
   return interpolate(fit, Math.min(3, fit.length - 1));
 }
 
+/** The straights and arcs of a polyline with bulges, in its plane: { t: 'line', a, b } | { t: 'arc', c, r, a0, a1 } (CCW). */
+function flatSegments(vs, closed, z) {
+  const n = vs.length, P = vs.map((v) => [v.x, v.y, z]), out = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = P[i], b = P[(i + 1) % n];
+    if (dist(a, b) <= 1e-9) continue;
+    const arc = bulgeArc(a, b, vs[i].bulge || 0);
+    if (!arc) { out.push({ t: 'line', a, b }); continue; }
+    const a0 = Math.atan2(arc.s[1] - arc.c[1], arc.s[0] - arc.c[0]);
+    let a1 = Math.atan2(arc.e[1] - arc.c[1], arc.e[0] - arc.c[0]);
+    if (a1 <= a0) a1 += TAU;
+    out.push({ t: 'arc', c: [arc.c[0], arc.c[1], z], r: arc.r, a0, a1 });
+  }
+  return out;
+}
+
 /** Walk model space (block copies followed) into pieces [{ layer, kind, curve }] in DXF units. */
 function collect(model, want, note, skip) {
   const blocks = new Map(model.blocks.map((b) => [b.name, b]));
@@ -147,7 +169,7 @@ function collect(model, want, note, skip) {
         walk(b.entities, compose(T, compose(planeOfExtrusion(e.extrusion), compose(R, back))), depth + 1, layer);
         continue;
       }
-      let curve = null, M = T, kind = null;
+      let curve = null, M = T, kind = null, segs = null;   // segs: what a 3D sketch keeps as it is (lines and arcs)
       try {
         switch (type) {
           case 'LINE': kind = 'line'; curve = straight([xyz(e.start), xyz(e.end)]); break;
@@ -157,10 +179,12 @@ function collect(model, want, note, skip) {
             if (type === 'ARC') { a0 = e.startAngle; a1 = e.endAngle; while (a1 <= a0) a1 += TAU; }
             kind = type === 'ARC' ? 'arc' : 'circle';
             if (e.radius > 0) curve = C.arc(c, [1, 0, 0], [0, 1, 0], e.radius, a0, a1);
+            if (e.radius > 0) segs = [type === 'CIRCLE' || a1 - a0 >= TAU - 1e-9 ? { t: 'circle', c, r: e.radius } : { t: 'arc', c, r: e.radius, a0, a1 }];
             M = compose(T, planeOfExtrusion(e.extrusion)); break;
           }
           case 'LWPOLYLINE': case 'POLYLINE_2D':
             kind = 'polyline'; curve = flatPolyline(e.vertices, !!e.closed, e.elevation || 0);
+            if (curve && curve.deg > 1) segs = flatSegments(e.vertices, !!e.closed, e.elevation || 0);
             M = compose(T, planeOfExtrusion(e.extrusion)); break;
           case 'POLYLINE_3D': {
             // a spline-fitted polyline also lists its frame points (flag 16): they are not on it
@@ -183,7 +207,7 @@ function collect(model, want, note, skip) {
         }
       } catch { curve = null; }
       if (!curve) { skip(type); continue; }
-      out.push({ layer, kind, curve: move(M, curve) });
+      out.push({ layer, kind, curve: move(M, curve), segs, M });
     }
   };
   if (ms) walk(ms.entities.filter((e) => e.space !== 'paper'), IDT, 0, null);
@@ -205,6 +229,15 @@ export function fileHeights(model) {
   for (const e of modelSpace(model)?.entities || []) if (e.type === 'POINT' && e.space !== 'paper') take(e.position?.z || 0);
   if (min > max) return { varies: false, min: 0, max: 0 };
   return { varies: max - min > 1e-9 * Math.max(1, Math.abs(min), Math.abs(max)), min, max };
+}
+
+/** MW.1693: the first `max` curves of the file in mm, as they were read and not joined: what the picture shows when there are too many to add. */
+export function firstCurves(model, { unit = 'auto', layers = null } = {}, max = MAX_SPACE_CURVES) {
+  const info = describeDxf(model), lay = layerInfo(model), chosen = layers ? new Set(layers) : null;
+  const want = (name) => (chosen ? chosen.has(name) : !(lay.get(name) && (lay.get(name).off || lay.get(name).frozen)));
+  const mm = (unit !== 'auto' && unitByKey(unit)) || info.unit.mm || 1;
+  const scale = { x: [mm, 0, 0], y: [0, mm, 0], z: [0, 0, mm], o: [0, 0, 0] };
+  return collect(model, want, () => {}, () => {}).slice(0, max).map((q) => ({ curve: move(scale, q.curve) }));
 }
 
 // ---------------------------------------------------------------- join runs
@@ -323,4 +356,136 @@ export function importCurves(model, { unit = 'auto', layers = null, join = 0.01 
   report.total = curves.length;
   report.points = curves.reduce((n, c) => n + c.curve.cvs.length, 0);
   return { curves, report };
+}
+
+// ---------------------------------------------------------------- as a 3D sketch (MW.1509)
+
+export const FIT_TOL = 0.01;   // mm: an ellipse or a spline that is not already a sketch spline is fitted within this
+
+/** An arc or a circle of the file, moved to mm; null when the block copy it sits in bends it out of round. */
+function roundPiece(seg, M) {
+  const x = lin(M, [1, 0, 0]), y = lin(M, [0, 1, 0]), lx = Math.hypot(...x), ly = Math.hypot(...y);
+  if (!(lx > 0) || Math.abs(lx - ly) > 1e-9 * lx || Math.abs(x[0] * y[0] + x[1] * y[1] + x[2] * y[2]) > 1e-9 * lx * ly) return null;
+  const c = apply(M, seg.c), r = seg.r * lx, n = unit3(cross(x, y));
+  if (seg.t === 'circle') return { t: 'circle', c, r, n };
+  const at = (a) => apply(M, [seg.c[0] + seg.r * Math.cos(a), seg.c[1] + seg.r * Math.sin(a), seg.c[2]]);
+  return { t: 'arc', c, r, n, a: at(seg.a0), b: at(seg.a1), sweep: seg.a1 - seg.a0 };
+}
+
+/** Make an arc exact for end points that were moved by the join: the center goes to the bisector, the normal square to both. */
+function reseat(c, n, a, b) {
+  const chord = unit3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2);
+  const d = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const v = [0, 1, 2].map((k) => c[k] - mid[k]), along = d(v, chord), off = v.map((x, k) => x - along * chord[k]), l = Math.hypot(...off);
+  const u = l > 1e-9 ? off.map((x) => x / l) : null;
+  let m = n.map((x, k) => x - d(n, chord) * chord[k]);
+  if (u) { const q = d(m, u); m = m.map((x, k) => x - q * u[k]); }
+  return { c: off.map((x, k) => mid[k] + x), n: unit3(m) || n };
+}
+
+export function importSketch3d(model, { unit = 'auto', layers = null, join = 0.01, hold = false } = {}) {
+  const notes = [], skipped = {};
+  const info = describeDxf(model);
+  const lay = layerInfo(model);
+  const chosen = layers ? new Set(layers) : null;
+  const want = (name) => (chosen ? chosen.has(name) : !(lay.get(name) && (lay.get(name).off || lay.get(name).frozen)));
+  const note = (key, vars = {}) => { const n = notes.find((x) => x.key === key); if (n) n.vars.n = (n.vars.n || 1) + 1; else notes.push({ key, vars: { n: 1, ...vars } }); };
+  const skip = (type) => { skipped[type] = (skipped[type] || 0) + 1; };
+  if (!chosen) { const off = info.layers.filter((l) => l.hidden); const n = off.reduce((s, l) => s + l.count, 0); if (n) notes.push({ key: 'dxf.sk.hidden_layers', vars: { n, layers: off.length } }); }
+  let mm, from;
+  if (unit !== 'auto' && unitByKey(unit)) { mm = unitByKey(unit); from = 'override'; }
+  else if (info.unit.mm) { mm = info.unit.mm; from = 'file'; }
+  else { mm = 1; from = 'default'; notes.push({ key: 'dxf.sk.no_unit', vars: {} }); }
+  const tol = Math.max(1e-7, Number(join) || 0);
+  const scale = { x: [mm, 0, 0], y: [0, mm, 0], z: [0, 0, mm], o: [0, 0, 0] };
+
+  // every entity as lines, arcs, circles and curves to be splines, in mm
+  const lines = [], round = [], curves = [];
+  for (const q of collect(model, want, note, skip)) {
+    const M = compose(scale, q.M);
+    if (q.segs) {
+      const made = q.segs.map((g) => (g.t === 'line' ? { t: 'line', a: apply(M, g.a), b: apply(M, g.b) } : roundPiece(g, M)));
+      if (made.every(Boolean)) { for (const g of made) (g.t === 'line' ? lines : round).push({ ...g, kind: q.kind }); continue; }
+      curves.push({ curve: move(scale, q.curve), kind: q.kind });
+      continue;
+    }
+    const c = move(scale, q.curve);
+    if (c.deg === 1 && !c.w) for (let i = 0; i + 1 < c.cvs.length; i++) lines.push({ t: 'line', a: c.cvs[i], b: c.cvs[i + 1], kind: q.kind });
+    else curves.push({ curve: c, kind: q.kind });
+  }
+
+  const report = { unit: { key: info.unit.key && from === 'file' ? info.unit.key : unit !== 'auto' ? unit : 'mm', mm, from, code: info.unit.code },
+    made: { line: 0, arc: 0, circle: 0, spline: 0 }, skipped, notes, joined: 0, fitted: null, points: 0, heights: null, over: null, free: null, version: info.version };
+  const max = S3.LIMITS;
+  const over = (vars) => { report.over = { key: 'dxf.s3.too_many', vars: { max: max.points, splines: max.splines, ...vars } }; return { sketch: null, report }; };
+  // before any fitting or joining: a file far over the limit is refused at once
+  if (lines.length > max.lines || round.length > max.points || curves.length > max.splines) { report.over = { key: 'dxf.s3.too_many_pieces', vars: { lines: lines.length, arcs: round.length, curves: curves.length, max: max.lines, splines: max.splines } }; return { sketch: null, report }; }
+
+  let fit = { curves: 0, pieces: 0, tol: FIT_TOL, dev: 0 };
+  const splines = [];
+  for (const q of curves) {
+    let got = null;
+    try { got = sketchSplines(q.curve, FIT_TOL); } catch { got = null; }
+    if (!got) { skip(q.kind.toUpperCase()); continue; }
+    for (const part of got.parts) splines.push(part.cvs);
+    if (!got.exact) { fit.curves++; fit.pieces += got.parts.length; fit.dev = Math.max(fit.dev, got.dev); }
+    if (splines.length > max.splines) { report.over = { key: 'dxf.s3.too_many_pieces', vars: { lines: lines.length, arcs: round.length, curves: splines.length, max: max.lines, splines: max.splines } }; return { sketch: null, report }; }
+  }
+  if (fit.curves) report.fitted = fit;
+
+  const sk = S3.newSketch3d(), cell = new Map();
+  let ends = 0, shared = 0;
+  const key = (c) => c[0] + ',' + c[1] + ',' + c[2];
+  /** The point at an end: the one already within the join distance, else a new one. */
+  const node = (p) => {
+    const c = p.map((v) => Math.floor(v / tol));
+    ends++;
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      for (const n of cell.get(key([c[0] + x, c[1] + y, c[2] + z])) || []) if (dist(n.p, p) <= tol) { shared++; return n; }
+    }
+    const n = { p: p.slice(0, 3), id: null };
+    if (!cell.has(key(c))) cell.set(key(c), []);
+    cell.get(key(c)).push(n);
+    return n;
+  };
+  // a node becomes a point only when a piece really uses it
+  const own = (p) => { sk.points.push({ id: 'P' + (sk.points.length + 1), x: p[0], y: p[1], z: p[2] }); return 'P' + sk.points.length; };
+  const at = (n) => n.id || (n.id = own(n.p));
+  const list = (k) => (sk[k] ||= []);
+  // arcs and curves first: a shared point lands exactly on their ends, the straights follow
+  for (const g of round) {
+    if (g.t === 'circle') { if (g.r > tol) list('circles').push({ id: 'O' + (list('circles').length + 1), c: own(g.c), r: g.r, n: g.n }); else note('dxf.sk.short_line'); continue; }
+    const a = node(g.a), b = node(g.b);
+    if (a === b) {   // the ends meet: all the way round is a circle, a sliver is nothing
+      if (g.sweep > Math.PI) list('circles').push({ id: 'O' + (list('circles').length + 1), c: own(g.c), r: g.r, n: g.n }); else note('dxf.sk.short_line');
+      continue;
+    }
+    const s = reseat(g.c, g.n, a.p, b.p), ai = at(a), bi = at(b);
+    list('arcs').push({ id: 'A' + (list('arcs').length + 1), c: own(s.c), a: ai, b: bi, n: s.n });
+  }
+  for (const cvs of splines) {
+    const a = node(cvs[0]), b = node(cvs[cvs.length - 1]);
+    if (a === b || cvs.length < 3) { note('dxf.sk.short_line'); continue; }
+    const ids = [at(a), ...cvs.slice(1, -1).map(own), at(b)];
+    list('splines').push({ id: 'S' + (list('splines').length + 1), pts: ids, degree: ids.length === 3 ? 2 : 3 });
+  }
+  for (const g of lines) {
+    const a = node(g.a), b = node(g.b);
+    if (a === b) { note('dxf.sk.short_line'); continue; }
+    sk.lines.push({ id: 'L' + (sk.lines.length + 1), a: at(a), b: at(b) });
+  }
+  for (const k of ['arcs', 'circles', 'splines']) if (sk[k] && !sk[k].length) delete sk[k];
+  report.made = { line: sk.lines.length, arc: sk.arcs?.length || 0, circle: sk.circles?.length || 0, spline: sk.splines?.length || 0 };
+  report.joined = shared;
+  report.points = sk.points.length;
+  if (sk.points.length > max.points || sk.lines.length > max.lines) return over({ points: sk.points.length, lines: sk.lines.length });
+  if (hold) for (const p of sk.points) sk.constraints.push({ id: 'C' + (sk.constraints.length + 1), type: 'fixed', refs: [p.id], at: [p.x, p.y, p.z] });
+  let lo = Infinity, hi = -Infinity;
+  const take = (z) => { if (z < lo) lo = z; if (z > hi) hi = z; };
+  // MW.1693: the heights of the curves themselves (an arc can rise above its ends, a spline stays under its control points),
+  // from the same points the picture draws, so the two say the same
+  for (const line of sketchLines(sk)) for (const p of line.pts) take(p[2]);
+  if (lo <= hi) report.heights = { min: lo, max: hi };
+  report.total = report.made.line + report.made.arc + report.made.circle + report.made.spline;
+  return { sketch: sk, report };
 }

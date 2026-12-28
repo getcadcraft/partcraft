@@ -31,10 +31,10 @@ export function jpegOf({ width, height, rgba }) {
 export function shadeProvider({ mesh, faceColors, faceKey, bodyHex }) {
   const made = new Map();
   let colorsFor = null, colorKey = '';
-  const colors = (m) => {
+  const colors = (m, hide) => {
     const key = JSON.stringify([bodyHex?.() || '', faceKey?.() || '']);   // cheap: the list of colored faces as typed, not the per-triangle list
     if (colorsFor === m && colorKey === key) return { list: colors.list, key };
-    const own = faceColors?.() || null, body = rgb(bodyHex?.()) || [200, 206, 214];
+    const own = faceColors?.(hide) || null, body = rgb(bodyHex?.()) || [200, 206, 214];
     const nt = m.indices.length / 3, list = new Array(nt), styles = (m.styles || []).map((x) => rgb(x?.colour));
     for (let t = 0; t < nt; t++) {
       const s = m.triStyle ? m.triStyle[t] : -1;
@@ -43,11 +43,11 @@ export function shadeProvider({ mesh, faceColors, faceKey, bodyHex }) {
     colorsFor = m; colorKey = key; colors.list = list;
     return { list, key };
   };
-  return (id, { basis, s }) => {
-    const m = mesh();
+  return (id, { basis, s, hide = null }) => {
+    const m = mesh(hide);   // MW.1580: the part without what this view leaves out
     if (!m?.indices?.length || !basis || !(s > 0)) return null;
-    const c = colors(m);
-    const stamp = JSON.stringify([...basis.right, ...basis.up, ...basis.dir].map(r6).concat([r6(s), c.key, m.indices.length]));
+    const c = colors(m, hide);
+    const stamp = JSON.stringify([...basis.right, ...basis.up, ...basis.dir].map(r6).concat([r6(s), c.key, m.indices.length, hide?.size ? [...hide].sort() : 0]));
     const had = made.get(id);
     if (had?.stamp === stamp) return had;
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;

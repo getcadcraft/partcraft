@@ -3,7 +3,7 @@
 // lane: browser
 /**
  * browser-selfilter.mjs: MW.10 on the page as it ships (https://getcadcraft.com/lab/partcraft, headless Chromium): the selection filter
- * (faces, edges, points, bodies, sketch items). Real mouse moves and clicks over a box; what the hover overlay is and what a click picks
+ * (faces, edges, points, bodies, sketch items, and MW.1541's Relations inside a sketch). Real mouse moves and clicks over a box; what the hover overlay is and what a click picks
  * are read back from the page for every filter; the key (Shift+F), the menu, the "on" look, a sketch, reference planes, a pick slot that
  * must stand aside, and (Exact Solids on) two separate bodies. First on the mesh kernel, then Exact Solids.
  *   PC_EXACT=0 node tools/partcraft-test/browser-selfilter.mjs [--state <file>] [--out <dir>]
@@ -141,7 +141,7 @@ async function suite(label, P, S, exact) {
   console.log(`\n== ${label}: the menu, two kinds at once`);
   await page.keyboard.press('Shift+Alt+F');
   await page.click('[data-sf-button]');
-  ok(await page.locator('[data-sf-menu]').isVisible() && await page.locator('[data-sf-menu] input[type=checkbox]').count() === 5, L('the menu opens with five check boxes'));
+  ok(await page.locator('[data-sf-menu]').isVisible() && await page.locator('[data-sf-menu] input[type=checkbox]').count() === 6, L('the menu opens with six check boxes'));
   await page.check('[data-sf-menu] [data-sf="faces"]'); await page.check('[data-sf-menu] [data-sf="edges"]');
   ok((await active()).join() === 'faces,edges' && /Select: Faces, Edges only/.test(await page.textContent('[data-sf-text]')), L('Faces and Edges both on: "' + (await page.textContent('[data-sf-text]')) + '"'));
   await shot(`selfilter-${label}-7-menu`);
@@ -218,6 +218,114 @@ async function suite(label, P, S, exact) {
   return numbers;
 }
 
+/** MW.1541: Relations in a sketch: a box takes only the relation marks and dimension labels. */
+async function relations(label, P, S) {
+  const L = (s) => `[${label}] ${s}`;
+  console.log(`\n== ${label}: Relations in a sketch`);
+  await page.keyboard.press('Shift+Alt+F');
+  const part = P.newPart('Rel');
+  P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: S.newSketch() });
+  await pc(([t]) => window.partcraft.openText(t, 'MW1541.partcraft.json'), [P.toJSON(part)]);
+  await built();
+  const sid = await pc(() => window.partcraft.part.features.find((f) => f.type === 'sketch').id);
+  await pc((id) => window.partcraft.editSketch(id, true), sid);
+  await page.waitForFunction(() => window.partcraft.mode === 'sketch');
+  await page.waitForTimeout(500);
+  const cv = await page.locator('canvas[data-sketch-canvas]').boundingBox();
+  // a rectangle with the rectangle tool, two dimensions on two of its sides
+  await page.keyboard.press('r');
+  await page.mouse.click(cv.x + cv.width * 0.3, cv.y + cv.height * 0.35); await page.waitForTimeout(200);
+  await page.mouse.click(cv.x + cv.width * 0.65, cv.y + cv.height * 0.65); await page.waitForTimeout(300);
+  await page.keyboard.press('Escape'); await page.keyboard.press('s');
+  const sk = () => pc(() => { const k = window.partcraft.editor.sk; return { lines: k.entities.filter((e) => e.type === 'line').map((e) => e.id), points: k.entities.filter((e) => e.type === 'point').map((e) => e.id), cons: k.constraints.map((c) => ({ id: c.id, type: c.type })) }; });
+  const lines = (await sk()).lines;
+  ok(lines.length === 4, L(`the rectangle tool drew four lines (${lines.length})`));
+  await pc((ids) => { const e = window.partcraft.editor; e.addRelation('distance', [ids[0]]); e.addRelation('distance', [ids[1]]); e.sel.clear(); e.draw(); }, lines);
+  await page.waitForTimeout(400);
+  const before = await sk();
+  const dims = before.cons.filter((c) => c.type === 'distance').length;
+  ok(dims === 2 && before.cons.length > 2, L(`two dimensions and ${before.cons.length - dims} relations (${before.cons.map((c) => c.type).join(', ')})`));
+  await pc(() => window.partcraft.editor.fit()); await page.waitForTimeout(400);
+  await page.mouse.move(cv.x + cv.width / 2, cv.y + cv.height / 2); await page.mouse.wheel(0, 240); await page.waitForTimeout(400);   // smaller: every mark well inside the box
+  const marks = () => pc(() => { const e = window.partcraft.editor; e.draw(); return { glyphs: e.glyphBoxes.map((b) => b.id), dims: e.dimBoxes.map((b) => b.id) }; });
+  const boxAll = async (shift = false) => {
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.move(cv.x + cv.width * 0.03, cv.y + cv.height * 0.07); await page.mouse.down(); await page.mouse.move(cv.x + cv.width * 0.97, cv.y + cv.height * 0.86, { steps: 8 }); await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+    await page.waitForTimeout(400);
+  };
+  const selected = () => pc(() => [...window.partcraft.editor.sel]);
+  const kinds = async () => { const s = await selected(), k = await sk(); return { lines: s.filter((i) => k.lines.includes(i)).length, points: s.filter((i) => k.points.includes(i)).length, cons: s.filter((i) => k.cons.some((c) => c.id === i)).length, total: s.length }; };
+  const panel = () => pc(() => document.querySelector('.pc-right')?.innerText || '');
+  const usual = (await marks()).glyphs.length;
+
+  // (f) Shift+F reaches Relations
+  await page.locator('canvas[data-sketch-canvas]').focus().catch(() => {});
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+F');
+  ok((await active()).join() === 'relations' && /Select: Relations only/.test(await page.textContent('[data-sf-text]')), L('Shift+F six times: Relations'));
+  ok(/only Relations can be picked/.test(await h.statusText()), L('the status line names it: "' + (await h.statusText()).trim() + '"'));
+  const all = await marks();
+  ok(all.glyphs.length + all.dims.length === before.cons.length && all.glyphs.length > usual, L(`every mark is drawn: ${all.glyphs.length} marks + ${all.dims.length} labels of ${before.cons.length} (usually ${usual} marks)`));
+
+  // (a) a box over everything
+  await boxAll();
+  let k = await kinds();
+  ok(k.cons === before.cons.length && k.total === k.cons, L(`box: all ${k.cons} relations and dimensions, no line and no point (${JSON.stringify(k)})`));
+  ok((await panel()).includes(`Selected relations (${before.cons.length})`), L(`the panel counts them: Selected relations (${before.cons.length})`));
+  await shot(`selfilter-${label}-10-relations`);
+  await boxAll(true);
+  ok((await kinds()).total === before.cons.length, L('Shift+box keeps what was picked'));
+  await pc(() => window.partcraft.editor.sel.clear());
+  const oneGlyph = all.glyphs[0];
+  await pc((id) => window.partcraft.editor.sel.add(id), oneGlyph);
+  await boxAll(true);
+  ok((await kinds()).total === before.cons.length, L('Shift+box adds to the selection'));
+  const lineMid = await pc((id) => { const e = window.partcraft.editor; const l = e.sk.entities.find((x) => x.id === id); const a = e.sk.entities.find((x) => x.id === l.p1), b = e.sk.entities.find((x) => x.id === l.p2); return e.toScreen([a.x + (b.x - a.x) * 0.25, a.y + (b.y - a.y) * 0.25]); }, lines[2]);
+  ok(await pc((xy) => { const h = window.partcraft.editor.hitAt(xy[0], xy[1]); return !h || h.kind === 'constraint'; }, lineMid), L('a click does not take a line'));
+
+  // (b) Delete and one Undo
+  await page.keyboard.press('Delete'); await page.waitForTimeout(600);
+  let now = await sk();
+  ok(now.lines.length === 4 && now.cons.length === 0, L(`Delete: four lines remain (${now.lines.length}), relation count ${now.cons.length}`));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(800);
+  now = await sk();
+  ok(now.cons.length === before.cons.length && now.lines.length === 4, L(`one Undo returns all ${now.cons.length}`));
+
+  // (c) all kinds again
+  await page.keyboard.press('Shift+Alt+F'); await pc(() => window.partcraft.editor.sel.clear());
+  ok((await marks()).glyphs.length === usual, L('filter off: the marks are as before'));
+  await boxAll(); k = await kinds();
+  ok(k.lines === 4 && k.cons === 0, L(`filter off, the same box: four lines, no relation (${JSON.stringify(k)})`));
+  await setF(['faces', 'edges', 'points', 'bodies', 'sketch', 'relations']); await pc(() => window.partcraft.editor.sel.clear());
+  await boxAll(); k = await kinds();
+  ok(k.lines === 4 && k.cons === 0, L(`every kind ticked: the same, no relation (${JSON.stringify(k)})`));
+
+  // (d) Edges and Relations
+  await setF(['edges', 'relations']); await pc(() => window.partcraft.editor.sel.clear());
+  const drawn = await marks();
+  await boxAll(); k = await kinds();
+  ok(k.lines === 4 && k.points === 0 && k.cons === drawn.glyphs.length + drawn.dims.length && k.cons > 0, L(`Edges + Relations: lines and relations, no points (${JSON.stringify(k)})`));
+
+  // (e) Hide relations on
+  await page.keyboard.press('Shift+Alt+F'); await pc(() => { const e = window.partcraft.editor; e.sel.clear(); e.hideGlyphs = true; e.draw(); });
+  ok((await marks()).glyphs.length === 0, L('Hide relations: no marks'));
+  await setF(['relations']);
+  ok((await marks()).glyphs.length + dims === before.cons.length, L('Relations only shows them all anyway'));
+  await boxAll(); k = await kinds();
+  ok(k.cons === before.cons.length && k.total === k.cons, L(`and the box takes them (${JSON.stringify(k)})`));
+  await pc(() => window.partcraft.editor.sel.clear());
+  await page.keyboard.press('Shift+Alt+F');
+  ok((await marks()).glyphs.length === 0, L('they hide again after'));
+  await pc(() => { window.partcraft.editor.hideGlyphs = false; });
+
+  // outside a sketch
+  await pc(() => window.partcraft.exitSketch());
+  await page.waitForFunction(() => window.partcraft.mode === 'model');
+  await setF(['relations']);
+  ok(/picked inside an open sketch/.test(await h.statusText()), L('in the part view the status line explains: "' + (await h.statusText()).trim() + '"'));
+  await page.keyboard.press('Shift+Alt+F');
+}
+
 /** Two boxes that do not touch (4000 and 6000 mm³): the Bodies filter lights, picks and names one at a time; Edges and Points work beside it. */
 async function bodies(label, P, S) {
   const L = (s) => `[${label}] ${s}`;
@@ -261,6 +369,7 @@ try {
   const S = await import('../../public_html/assets/apps/partcraft/dev/sketch.js');
   ok(await pc(() => !(window.ccExactSolids && window.ccExactSolids.on)), 'mesh kernel run: Exact Solids is off');
   await suite('mesh', P, S, false);
+  await relations('mesh', P, S);
   await bodies('mesh', P, S);
   ok(h.problems.filter((p) => !/status of 429/.test(p)).length === 0, 'no console errors on the mesh kernel (the Library\'s 429 lines excused)' + (h.problems.length ? ': ' + h.problems.length + ' line(s), ' + h.problems.filter((p) => !/status of 429/.test(p)).join(' | ') : ''));
 

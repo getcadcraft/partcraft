@@ -276,8 +276,8 @@ export function createFasten(ctx) {
     if (!hit?.inst) return false;
     const r = await ctx.buildPart(part);
     if (!r.mesh) return false;
-    const owner = ST.asm, json = P.toJSON(part);
-    const pid = Object.keys(asm().parts).find((k) => P.toJSON(P.readPart(asm().parts[k].part)) === json) || null;
+    const owner = ST.asm, same = (p) => P.toJSON({ ...p, workedSeconds: undefined }), json = same(part);   // MW.1760
+    const pid = Object.keys(asm().parts).find((k) => same(P.readPart(asm().parts[k].part)) === json) || null;
     const put = (a) => {
       const inst = A.insertPart(a, pid ? null : part, { pid, place: V.translation(hit.worldPoint) });
       return inst;

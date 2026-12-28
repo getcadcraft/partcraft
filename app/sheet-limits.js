@@ -20,7 +20,10 @@ export function cleanSheetCheck(j) {
   const s = j.stock;
   const stock = s && factor(s.w, 0.01, 1e6) && factor(s.h, 0.01, 1e6) ? { w: s.w, h: s.h } : null;
   const use = Number.isInteger(j.use) && j.use >= 0 && j.use < rows.length ? j.use : 0;
-  return { rows, use, stock };
+  return { rows, use, stock, ...(factor(j.stretch, 0, 1000) ? { stretch: j.stretch } : {}) };
 }
+/** 0.16 MW.1430: the most an unrolled contour roll may stretch or shrink before Check lists it, percent. */
+export const STRETCH_LIMIT = 5;
+export const stretchLimit = (limits) => limits.stretch ?? STRETCH_LIMIT;
 export const limitsOf = (part) => part?.sheetCheck || defaultLimits();
 export const rowOf = (limits) => limits.rows[limits.use] || limits.rows[0];

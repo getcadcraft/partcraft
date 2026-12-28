@@ -143,10 +143,6 @@ section('Refusals');
   const sz = P.addFeature(pc, 'scaleface', { faces: [B.faceRef(sph)], factor: 0.5 }); const rz = build(pc).results.get(sz.id);
   ok(rz.status === 'error' && /flat/.test(rz.message), 'a face of a sphere refused: ' + rz.message);
   void s;
-  // a cylinder side
-  const pq = P.newPart('Cyl2'); const c = shape(pq, 'cylinder', { diameter: 20, height: 10 }); const rq = build(pq);
-  const cz = P.addFeature(pq, 'scaleface', { faces: [refOf(rq, `${c.id}.side`)], factor: 0.5 });
-  ok(build(pq).results.get(cz.id).status === 'error', 'a cylinder wall refused');
   // a fold: a huge growth of the top on a short, narrow-walled part leaves the walls through the base
   const pf = P.newPart('Fold'); const f1 = shape(pf, 'box', { length: 40, width: 40, height: 5 }); const rf = build(pf);
   const fz = P.addFeature(pf, 'scaleface', { faces: [refOf(rf, `${f1.id}.end`)], factor: 0.0001 });
@@ -205,6 +201,132 @@ section('Save, open; script round trip; damaged files');
   void sf;
 }
 
+section('MW.1331: round walls, rims and tube ends');
+{
+  const MI = await import(DEV + 'meshimport.js'), SR = await import(DEV + 'step/read.js');
+  const ngon = (n) => n / (2 * Math.PI) * Math.sin(2 * Math.PI / n);   // the facets' area over the circle's
+  const hole = (d = 10) => {
+    const part = P.newPart('Plate'); const pl = shape(part, 'box', { length: 60, width: 40, height: 10 });
+    const h = shape(part, 'cylinder', { diameter: d, height: 10, op: 'cut', reverse: true });
+    const r = build(part);
+    return { part, pl, h, r, side: refOf(r, `${h.id}.side`), n: part.resolution || 64 };
+  };
+  const step = (part, props) => { const sf = P.addFeature(part, 'scaleface', props); const r = build(part); return { sf, r, res: r.results.get(sf.id), face: (n) => faceByName(r, n) }; };
+  const pct = (got, want, m) => ok(near(got, want, want * 0.001), `${m}: ${got.toFixed(2)} vs ${want.toFixed(2)}`);
+  // (a) the hole 10 -> 15
+  {
+    const { part, h, side, n, r: r0 } = hole(); const c = ngon(n);
+    pct(r0.stats.volume, 24000 - Math.PI * 25 * 10 * c, 'the plate with the hole');
+    const a = step(part, { faces: [side], factor: 1.5 });
+    ok(okAll(a.r), '(a) builds ' + (a.res.message || ''));
+    pct(a.r.stats.volume, 24000 - Math.PI * 56.25 * 10 * c, '(a) hole 15');
+    const w = a.face(`${h.id}.side`);
+    ok(w && w.type === 'cylinder' && near(w.r, 7.5, 1e-4) && closed(a.r.mesh), '(a) still a cylinder of radius 7.5, the same name');
+    a.sf.suppressed = true; const q = build(part); ok(near(q.stats.volume, r0.stats.volume, 1e-6), 'suppressed: as before'); a.sf.suppressed = false;
+    const back = P.readPart(P.toJSON(part)); pct(build(back).stats.volume, a.r.stats.volume, 'saved and opened');
+    const sk = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: `${a.r && part.features[0].id}`, face: 'end' } });
+    ok(build(part).results.get(sk.id).status === 'ok', 'a later sketch on the end face finds it');
+    part.features.pop();
+    // (b) the top rim only, 2: a cone 20 -> 10
+    a.sf.factor = 2; a.sf.end = 'hi'; const b = build(part);
+    ok(okAll(b), '(b) builds ' + (b.results.get(a.sf.id).message || ''));
+    pct(b.stats.volume, 24000 - Math.PI * 10 / 3 * (100 + 50 + 25) * c, '(b) cone 20 to 10');
+    const wb = faceByName(b, `${h.id}.side`);
+    ok(wb && wb.type === 'cone' && near(wb.surf.k, 0.5, 1e-4) && closed(b.mesh), '(b) the wall is a cone, slope 0.5: ' + wb?.type);
+    ok(b.results.get(a.sf.id).info.scaled.round.kind === 'hole', 'it knows a hole');
+    ok(P.fileVersion(part) === P.VERSION || P.fileVersion(part) >= 174, 'the file version says one rim is new: ' + P.fileVersion(part));
+    // the other end by name, and the cone scaled back to equal ends is a cylinder again
+    const c2 = step(part, { faces: [refOf(b, `${h.id}.side`)], factor: 0.5, end: 'hi' });
+    ok(okAll(c2.r), 'the cone takes a second step ' + (c2.res.message || ''));
+    ok(c2.face(`${h.id}.side`)?.type === 'cylinder', 'equal ends again: a cylinder ' + c2.r.faces.map((f) => f.name + ':' + f.type).join(' ') + ' ' + JSON.stringify(c2.res.info.scaled.surfaces));
+    pct(c2.r.stats.volume, 24000 - Math.PI * 25 * 10 * c, 'and the first volume');
+    c2.sf.end = undefined; delete c2.sf.end; c2.sf.factor = 1.2; const c3 = build(part);
+    ok(okAll(c3) && faceByName(c3, `${h.id}.side`).type === 'cone', 'a whole-wall factor keeps a cone a cone ' + (c3.results.get(c2.sf.id).message || ''));
+    const lo = hole(); const l = step(lo.part, { faces: [lo.side], factor: 2, end: 'lo' });
+    ok(okAll(l.r) && near(l.r.stats.volume, b.stats.volume, 1e-3), 'the other rim gives the mirrored cone');
+  }
+  // (c) a boss 20 round, 15 high: across 1.5 and 1
+  {
+    const part = P.newPart('Boss'); shape(part, 'box', { length: 60, width: 40, height: 10 });
+    const bs = shape(part, 'cylinder', { diameter: 20, height: 15, at: [0, 0], plane: { kind: 'face', feature: part.features[0].id, face: 'end' } });
+    let r = build(part); const n = part.resolution || 64, c = ngon(n), base = 24000;
+    pct(r.stats.volume, base + Math.PI * 100 * 15 * c, 'plate and boss');
+    const h6 = shape(part, 'cylinder', { diameter: 6, height: 15, op: 'cut', reverse: true, plane: { kind: 'face', feature: part.features[0].id, face: 'end' } });
+    r = build(part);
+    const a = step(part, { faces: [refOf(r, `${bs.id}.side`)], mode: 'one', factor: 1.5, factor2: 1, dir: 'x' });
+    ok(okAll(a.r), '(c) builds ' + (a.res.message || ''));
+    pct(a.r.stats.volume, base + Math.PI * 15 * 10 * 15 * c - Math.PI * 9 * 15 * c, '(c) oval 30 x 20, hole 6');
+    ok(a.face(`${bs.id}.side`)?.type === 'other' && a.res.info.scaled.round.oval === true, 'the wall is a plain curved face now: ' + a.r.faces.map((f) => f.name + ':' + f.type).join(' '));
+    const hw = a.face(`${h6.id}.side`); ok(hw && hw.type === 'cylinder' && near(hw.r, 3, 1e-6), 'the hole stays 6');
+    ok(near(a.r.stats.bbox?.max?.[1] ?? 25, 25, 1e-4), 'height stays');
+    const SE = await import(DEV + 'step-exact.js'), out = SE.stepExact(a.r, 'oval'), txt = typeof out === 'string' ? out : out.text || new TextDecoder().decode(out.bytes || out.data);
+    const cyl = [...txt.matchAll(/CYLINDRICAL_SURFACE\('',#\d+,([0-9.E+-]+)\)/g)].map((m) => Number(m[1]));
+    ok(cyl.length > 0 && cyl.every((v) => near(v, 3, 1e-6)), 'STEP export: the hole stays a cylinder, the oval wall goes out as facets (cylinder radii: ' + cyl.join() + ')');
+    // refused: the outer passes the inner
+    a.sf.factor = 0.25; a.sf.factor2 = 1; const z = build(part).results.get(a.sf.id);
+    ok(z.status === 'error', '(f) the outer wall past the hole refused: ' + z.message);
+  }
+  // (d) the end ring of a tube
+  {
+    const part = P.newPart('Tube'); const tb = shape(part, 'tube', { diameter: 30, wall: 5, height: 40 });
+    const r0 = build(part), c = ngon(part.resolution || 64), fr = (R, rr, hh) => Math.PI * hh / 3 * (R * R + R * rr + rr * rr);
+    const a = step(part, { faces: [refOf(r0, `${tb.id}.end`)], factor: 0.8 });
+    ok(okAll(a.r), '(d) builds ' + (a.res.message || ''));
+    pct(a.r.stats.volume, (fr(15, 12, 40) - fr(10, 8, 40)) * c, '(d) outer 24, inner 16');
+    ok(a.face(`${tb.id}.side`)?.type === 'cone' && a.face(`${tb.id}.inner`)?.type === 'cone', 'both walls are cones');
+    a.sf.inner = 1.1; const q = build(part);
+    ok(okAll(q), 'an inner factor of its own ' + (q.results.get(a.sf.id).message || ''));
+    pct(q.stats.volume, (fr(15, 12, 40) - fr(10, 11, 40)) * c, 'outer 24, inner 22 at that end');
+    const rt = P.readPart(P.toJSON(part)); ok(rt.features.at(-1).inner === 1.1, 'the inner factor is saved');
+    a.sf.factor = 1; a.sf.inner = 1.5; const zz = build(part).results.get(a.sf.id);
+    ok(zz.status === 'error' && /inner/i.test(zz.message), '(f) inner past outer refused: ' + zz.message);
+    const bx = box(); const sb = step(bx.part, { faces: [refOf(bx.r, `${bx.b.id}.end`)], factor: 0.8, inner: 0.5 });
+    ok(sb.res.status === 'error' && /ring/.test(sb.res.message), 'an inner factor on a face that is no ring refused: ' + sb.res.message);
+  }
+  // (e) an opened STEP solid with a hole: (a) on it
+  {
+    const read = MI.meshFromStep(SR.readStep(new Uint8Array(fs.readFileSync(path.join(REPO, 'fixtures/step', 'plate.step')))));
+    const part = P.newPart('Step'); P.addFeature(part, 'import', { mesh: MI.encodeMesh(MI.repairMesh(read)), units: 'mm', up: 'z', op: 'add', name: 'plate.step' });
+    const r0 = build(part), w = r0.faces.find((f) => f.type === 'cylinder' && near(f.r, 4, 1e-6));
+    const a = step(part, { faces: [B.faceRef(w)], factor: 1.5 });
+    ok(okAll(a.r), '(e) builds on the imported solid ' + (a.res.message || ''));
+    pct(a.r.stats.volume, r0.stats.volume - Math.PI * (36 - 16) * 10 * ngon(64), '(e) one hole 8 to 12');
+    ok(a.face(w.name)?.type === 'cylinder' && near(a.face(w.name).r, 6, 1e-6), 'still a cylinder, radius 6');
+  }
+  // (f) more refusals
+  {
+    const { part, side } = hole();
+    const bad = (props) => { const q = JSON.parse(JSON.stringify(part)); const s2 = P.addFeature(q, 'scaleface', props); return build(q).results.get(s2.id); };
+    let z = bad({ faces: [side], factor: 0 }); ok(z.status === 'error' && /above zero/.test(z.message), 'zero: ' + z.message);
+    z = bad({ faces: [side], factor: -1 }); ok(z.status === 'error', 'negative');
+    z = bad({ faces: [side], factor: 5 }); ok(z.status === 'error' && /edge|cut/.test(z.message), 'a hole grown past the plate: ' + z.message);
+    z = bad({ faces: [side], mode: 'one', factor: 2, dir: 'y' }); ok(z.status === 'error' && /axis/.test(z.message), 'a direction along the axis: ' + z.message);
+    const p2 = P.newPart('Fil'); const bx = shape(p2, 'box', { length: 40, width: 40, height: 20 }); let r = build(p2);
+    const e = r.edges.find((x) => x.type === 'line' && Math.abs(x.b[1] - x.a[1]) > 19);
+    P.addFeature(p2, 'fillet', { edges: [B.edgeRef(e)], radius: 5 }); r = build(p2);
+    const cyl = r.faces.find((f) => f.type === 'cylinder');
+    if (cyl) { const s3 = P.addFeature(p2, 'scaleface', { faces: [B.faceRef(cyl)], factor: 1.2 }); const z3 = build(p2).results.get(s3.id); ok(z3.status === 'error' && /Offset face or Fillet/.test(z3.message), 'a fillet face: ' + z3.message); }
+    else ok(true, 'the default kernel has no fillet: part cylinder checked in the browser');
+    void bx;
+    // a boss hanging half over the plate's side: its wall does not go all the way round
+    const p3 = P.newPart('Half'); shape(p3, 'box', { length: 40, width: 40, height: 10 }); const cy = shape(p3, 'cylinder', { diameter: 10, height: 10, at: [20, 0] });
+    const r3 = build(p3), w3 = r3.faces.find((f) => f.name === `${cy.id}.side`);
+    const s4 = P.addFeature(p3, 'scaleface', { faces: [B.faceRef(w3)], factor: 1.2 }); const z4 = build(p3).results.get(s4.id);
+    ok(z4.status === 'error' && /Offset face or Fillet/.test(z4.message), 'a part cylinder points to Offset face or Fillet: ' + z4.message);
+  }
+  // an edge as the direction
+  {
+    const part = P.newPart('Edge'); shape(part, 'box', { length: 60, width: 40, height: 10 });
+    const bs = shape(part, 'cylinder', { diameter: 10, height: 15, plane: { kind: 'face', feature: part.features[0].id, face: 'end' } });
+    const r = build(part), e = r.edges.find((x) => x.type === 'line' && Math.abs(x.b[0] - x.a[0]) > 59);
+    const a = step(part, { faces: [refOf(r, `${bs.id}.side`)], mode: 'one', factor: 2, dir: { edge: B.edgeRef(e) } });
+    ok(okAll(a.r), 'along a picked edge ' + (a.res.message || ''));
+    pct(a.r.stats.volume, 24000 + Math.PI * 10 * 5 * 15 * ngon(part.resolution || 64), 'oval 20 x 10');
+    const rt = P.readPart(P.toJSON(part)); ok(okAll(build(rt)), 'the edge direction is saved');
+    const sc = SC.partToScript(part), text = typeof sc === 'string' ? sc : sc.text, rd = SC.scriptToPart(text), p3 = rd.part || rd;
+    const g = p3.features.find((x) => x.type === 'scaleface'); ok(!!g?.dir?.edge && near(build(p3).stats.volume, a.r.stats.volume, 1e-3), 'and survives the script');
+  }
+}
 section('Exact Solids: the rule');
 {
   const KB = await import(DEV + 'krn-build.js');

@@ -37,6 +37,26 @@ export function orthoFrame({ up, dir }) {
 /** The view as a camera at `eye` looking at `target` with `up` on the screen sees it (dir points back at the viewer). */
 export const frameFromCamera = ({ eye, target, up }) => orthoFrame({ up, dir: V.sub(eye, target) });
 /**
+ * MW.1272: the drawing views that use saved view `saved` whole (layout[id].saved.follow) take its direction and what it
+ * hides, in place. The drawing keeps its own copy, so a view stays as last drawn when the saved view is deleted.
+ * `ids`: only these views (a follow just ticked). → how many views were changed.
+ */
+export function followSaved(drawing, saved, ids = null) {
+  let n = 0;
+  for (const [k, l] of Object.entries(drawing?.layout || {})) {
+    if (!l.saved || l.saved.id !== saved.id || !l.saved.follow || (ids && !ids.includes(k))) continue;
+    l.saved.hide = { bodies: [...(saved.hide?.bodies || [])] };
+    const v = drawing.views?.find((q) => q.id === k);
+    if (v?.std === 'free') v.frame = frameFromCamera(saved.cam);
+    n++;
+  }
+  return n;
+}
+/** MW.1272: saved view `id` is deleted: the views that used it stay as they are and no longer follow anything. */
+export function forgetSaved(drawing, id) {
+  for (const l of Object.values(drawing?.layout || {})) if (l.saved?.id === id) { l.saved.follow = false; l.saved.gone = true; }
+}
+/**
  * The frame after the part is turned `degrees` about one of the view's own axes ('right' across, 'up', 'dir' the looking
  * direction), by the right-hand rule with the thumb along that axis: the viewer's axes turn the other way.
  */

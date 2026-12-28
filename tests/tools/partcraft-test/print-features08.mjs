@@ -55,6 +55,13 @@ section('Split feature (SU.929 step 5): defaults, reader, run');
   ok(res.ok && res.pieces.length === 2 && res.joints.length === 1 && res.joints[0].connectors.length >= 1, `a 300 mm bar for a 220 mm bed: ${res.pieces.length} pieces, ${res.joints.length} joint, ${res.joints[0]?.connectors.length} connectors`);
   const byPlane = await F.runSplit(MF, boxTris(0, 0, 0, 300, 100, 100), { ...F.PRINT_DEFAULTS.split(), mode: 'planes', planes: [{ n: [1, 0, 0], d: 100 }, { n: [1, 0, 0], d: 200 }], connector: 'none' });
   ok(byPlane.pieces.length === 3 && byPlane.joints.every((j) => j.connectors.length === 0), 'cut at 100 and 200 with no connectors: three pieces');
+  // MW.1228: snap fins keep their fields through the reader (JSON there and back); other connectors carry none of them
+  const kept = { finL: 10, finT: 1.5, finW: 6, finHold: 0.5, finGap: 2, finStrainMax: 3 };
+  const fr = F.cleanPrintFeature('split', JSON.parse(JSON.stringify({ ...F.PRINT_DEFAULTS.split(), ...kept, connector: 'fins' })));
+  ok(fr.connector === 'fins' && Object.entries(kept).every(([k, v]) => fr[k] === v) && !('teethN' in fr), 'snap fins and their six fields come back from the reader');
+  ok(F.cleanPrintFeature('split', { connector: 'fins', finL: 999 }).finL === 8 && !('finL' in F.cleanPrintFeature('split', { ...kept, connector: 'peg' })), 'a bad fin length falls back to 8; a peg split carries no fin fields');
+  const fres = await F.runSplit(MF, boxTris(0, 0, 0, 300, 100, 100), { ...F.PRINT_DEFAULTS.split(), bed: [220, 220, 250], connector: 'fins' });
+  ok(fres.ok && fres.joints[0].connectors.length === 2 && fres.joints[0].connectors[0].kind === 'fins', 'PartCraft\'s copy of the core splits a 300 mm bar with 2 pairs of fins');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

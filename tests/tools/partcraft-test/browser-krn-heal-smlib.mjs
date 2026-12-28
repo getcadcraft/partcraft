@@ -6,7 +6,7 @@
  * browser-krn-heal-smlib.mjs — 0.16 MW.1192 on the page (https://getcadcraft.com/lab/partcraft) with the Exact Solids add-on ON, no OpenCascade oracle:
  * a block with a rounded edge (held by the fillet and shell engine) and a Heal step is built by the exact kernel; the step is repaired by that
  * engine's own call (report: engineRepair smlib, nothing healed on a sound body, the round stays as built: volume of the K.1 part, same faces),
- * the panel says so; saved and opened again. The page fetches the lab build /assets/vendor/smlib/1.0.2-heal/.
+ * the panel says so; saved and opened again. The page fetches the lab build /assets/vendor/smlib/1.0.2-heal8/.
  *   node tools/partcraft-test/browser-krn-heal-smlib.mjs [--state <file>] [--out <dir>]
  */
 import { startHarness, cliArgs } from './browser-harness.mjs';
@@ -33,7 +33,7 @@ try {
   console.log('  info state: ' + JSON.stringify(st));
   console.log('  info smlib requests: ' + smlibReq.join(' '));
   ok(st.krn && !st.fallback, 'the part is built by the exact kernel, no fallback (' + JSON.stringify(st.krn) + ')');
-  ok(smlibReq.some((u) => /1\.0\.2-heal\/smlib\.(mjs|wasm)/.test(u)) && !smlibReq.some((u) => /smlib\/(current|1\.0\.2)\//.test(u)), 'the lab build of the engine was fetched (1.0.2-heal), not current');
+  ok(smlibReq.some((u) => /1\.0\.2-heal8\/smlib\.(mjs|wasm)/.test(u)) && !smlibReq.some((u) => /smlib\/(current|1\.0\.2)\//.test(u)), 'the lab build of the engine was fetched (1.0.2-heal8), not current');
   ok(st.status === 'ok' && Math.abs(st.vol - K.volume) / K.volume < 1e-7, 'the Heal step is ok, the round stays: volume ' + st.vol + ' (expected ' + K.volume + ')');
   ok(st.exact && st.exact.engineRepair === 'smlib' && !st.exact.healed && !st.exact.sewn && st.exact.why == null && st.exact.validAfter === true, 'repaired by the fillet and shell engine itself, nothing needed healing ' + JSON.stringify(st.exact));
   await pc(() => { const f = window.partcraft.part.features.find((x) => x.type === 'heal'); window.partcraft.selectFeature(f.id); }); await page.waitForTimeout(500);

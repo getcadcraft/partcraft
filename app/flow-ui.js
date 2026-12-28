@@ -13,6 +13,8 @@ import { newFlow, flowJob, FLUIDS, fluidOf, openingName, describeOpening, cellEs
 import { streamlines, slice } from './flow.js';
 import { faceRef } from './brep.js';
 import * as U from './sim-ui.js';
+import { reportBlock } from './sim-report-ui.js';   // MW.1763: Save report, Keep, Compare
+import { snapshotOf, studyChanged } from './sim-report.js';
 import { STUDY_KINDS } from './sim-thermal-ui.js';
 import { threadWords } from './pool.js';
 import { exactWhy } from './exact-client.js';
@@ -48,7 +50,7 @@ async function solve(host) {
   const { job, problems } = flowJob(st, host.regen);
   if (!job || problems.length) { host.status(problems[0] || t('study.flow.ui.nothing')); host.renderPanel(); return; }
   job.limit = FLOW_LIMITS.fluidCells;
-  const id = ++F.req, mesh = host.regen.mesh;
+  const id = ++F.req, mesh = host.regen.mesh, solved = snapshotOf(st, host.study('environment') || null);
   F.busy = true; F.prog = { f: 0, phase: 'mesh' }; F.live = []; F.error = null; F.picking = false;
   host.renderPanel();
   host.status(t('study.flow.ui.solving'), true);
@@ -57,7 +59,7 @@ async function solve(host) {
     const tr = [job.mesh.positions.buffer, job.mesh.indices.buffer]; if (job.mesh.triFace) tr.push(job.mesh.triFace.buffer);
     const r = await F.worker.call('flowSolve', job, { transfer: tr, onProgress: (v) => { if (id !== F.req) return; F.prog = v; if (v && v.step) F.live.push([v.step, v.res]); paintProgress(host); } });
     if (id !== F.req) return;
-    F.result = r; F.resultMesh = mesh;
+    F.result = r; F.resultMesh = mesh; F.solved = solved;
     const fl = flowOf(host);
     F.axis = fl.type === 'external' ? planeAxisExternal(r) : thinAxis(r.fields);
     F.at = null; F.look = fl.type === 'internal' ? 'ghost' : 'solid';
@@ -335,6 +337,7 @@ function renderPanel(host, box) {
   }
   box.append(sb);
   if (F.result) renderResults(host, box, K);
+  { const rb = reportBlock(host, K, host.el, () => reportSource(host), fresh(host)); if (rb) box.append(rb); }   // MW.1763
   box.append(el('div', { className: 'pc-block' }, el('p', { className: 'pc-note', dataset: { flowMethod: fl.model || 'laminar' } }, t(fl.model === 'sa' ? 'study.flow.ui.method_turb' : 'study.flow.ui.method_laminar'))));
   markers(host);
   return t('study.flow.ui.panel.title');
@@ -489,6 +492,38 @@ function renderResults(host, box, K) {
   drawResiduals(host, cv, r.history, flowTol.v, r.converged);
   b.append(el('p', { className: 'pc-note' }, t('study.flow.ui.res.note')));
   box.append(b);
+}
+
+// ---------------------------------------------------------------- the report and kept results (MW.1763)
+
+export function reportSource(host) {
+  if (!fresh(host) || !F.solved) return null;
+  const r = F.result;
+  const warnings = regimeWarnings(r).map((w) => w.text);
+  if (!r.converged) warnings.unshift(t('study.flow.ui.res.not_conv', { steps: r.steps.toLocaleString('en-US'), res: r.res.toExponential(1), tol: flowTol.v.toExponential(0) }));
+  if (r.model === 'sa') warnings.push(turbWarning());
+  return { result: r, study: F.solved.study, env: F.solved.env, stale: studyChanged(F.solved, study(host), host.study('environment') || null), coarse: false, warnings, shots: (take, first) => shots(host, take, first) };
+}
+/** The speed on the cut plane with streamlines, then the pressure on the surface; the panel's own view comes back. */
+function shots(host, take, first) {
+  const keep = { show: F.show, plane: F.plane, look: F.look, streams: F.streams };
+  const out = [], inside = F.result.type === 'internal';
+  try {
+    Object.assign(F, { show: 'speed', plane: true, look: inside ? 'ghost' : 'solid', streams: true });
+    plot(host);
+    const v = values('speed');
+    out.push({ canvas: take({ title: v.title, unit: v.unit, lo: v.lo, hi: v.hi }), caption: v.title });
+    if (!first) {
+      Object.assign(F, { plane: false, look: 'pressure', streams: false });
+      plot(host);
+      const title = t('study.flow.ui.res.surface');
+      out.push({ canvas: take({ title, unit: 'Pa', lo: F.result.pmin, hi: F.result.pmax }), caption: title });
+    }
+  } finally {
+    Object.assign(F, keep);
+    plot(host);
+  }
+  return out;
 }
 
 /** The standing, non-dismissable warning on every turbulent study (panel, results). */

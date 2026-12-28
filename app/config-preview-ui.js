@@ -10,6 +10,7 @@
  */
 import * as CP from './config-preview.js';
 import * as CB from './config-build-check.js';
+import { rowPrint, noteTried } from './config-row-print.js';   // MW.1760
 import * as PU from './part-units.js';
 import { massText } from './drawing-mass.js';
 import { t } from './i18n.js';
@@ -32,7 +33,7 @@ function picture(svg, label) {
   return document.importNode(doc, true);
 }
 
-export function previewCard({ el, part, row, regen, build, cache }) {
+export function previewCard({ el, part, row, regen, build, cache, onTried = null }) {
   const key = previewKey(part, row);
   const card = el('div', { className: 'pc-cprev', role: 'region', 'aria-live': 'polite', 'aria-label': t('cprev.region', { name: row.name }), dataset: { configPreview: row.name } });
   const draw = (r) => {
@@ -55,6 +56,8 @@ export function previewCard({ el, part, row, regen, build, cache }) {
   };
   if (cache.has(key)) { draw(cache.get(key)); return card; }
   card.append(el('p', { className: 'pc-muted', dataset: { previewBusy: row.name } }, t('cprev.building')));
-  CP.previewRow(part, row, { build }).then((r) => { cache.set(key, r); if (card.isConnected) draw(r); }, (e) => { if (card.isConnected) draw({ ok: false, message: e?.message || String(e), feature: '' }); });
+  let print = null;
+  try { print = rowPrint(part, row); } catch { /* the mark is a help */ }
+  CP.previewRow(part, row, { build }).then((r) => { cache.set(key, r); if (print) { noteTried(part, row, r, print); onTried?.(); } if (card.isConnected) draw(r); }, (e) => { if (card.isConnected) draw({ ok: false, message: e?.message || String(e), feature: '' }); });
   return card;
 }

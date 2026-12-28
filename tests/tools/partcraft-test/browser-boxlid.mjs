@@ -55,7 +55,7 @@ try {
   await page.click('.pc-tools [data-features-menu] summary');
   const items = await page.$$eval('.pc-tools [data-features-menu] [data-cmd^="boxlid-"]', (b) => b.map((x) => x.textContent.trim()));
   ok(items.join() === 'Box and lid,Lid from opening', 'the Features > More menu lists: ' + items.join(', '));
-  await page.click('.pc-tools [data-features-menu] summary');
+  await page.$eval('.pc-tools [data-features-menu]', (d) => d.removeAttribute('open'));   // the open menu can cover its own button
 
   // 1. Box and lid from typed sizes
   await cmd('boxlid-sizes');
@@ -358,6 +358,87 @@ try {
     const stl = await pc(async () => { const E = await import('/assets/apps/partcraft/dev/export.js'); const m = window.partcraft.regen.mesh, buf = E.stlBinary(m, 'p'); return { n: new DataView(buf.buffer ?? buf).getUint32(80, true), e: m.indices.length / 3 }; });
     ok(check(g) && (await pieces()).length === 2 && (await bad()).length === 0 && stl.n === stl.e, `${name}: saved (file version ${JSON.parse(txt).version}), page reloaded, opened: kept; STL ${stl.n} triangles, box and lid`);
   }
+
+  // ---- 0.16 MW.1569: the printed seal ring, through the page ----
+  console.log('\n== MW.1569 printed seal ring');
+  await newPart(); await settle();
+  await cmd('boxlid-sizes');
+  const R1 = await idAt(0);
+  await pc((id) => window.partcraft.selectFeature(id), R1); await settle();
+  for (const [k, v] of [['width', 60], ['height', 40], ['wall', 5]]) await setField(R1 + '.' + k, v);
+  await page.locator('[data-props] select', { has: page.locator('option[value="cap"]') }).first().selectOption('snap'); await settle();
+  await setField(R1 + '.depth', 8);
+  await page.locator('[data-props]').getByLabel('Seal (groove for an O-ring)', { exact: true }).check(); await settle();
+  const kind = () => page.locator('[data-props] select', { has: page.locator('option[value="ring"]') }).first();
+  const cordRow = () => page.locator(`input[data-param-key="${R1}.cord"]`).count();
+  ok((await cordRow()) === 1 && (await pieces()).length === 2, 'Seal ticked: a cord seal, two pieces, the cord row shown');
+  await kind().selectOption('ring'); await settle();
+  let pr = await pieces(), g = await feat(R1);
+  ok(g.sealKind === 'ring' && g.cord === undefined && pr.length === 3 && (await bad()).length === 0, 'Seal kind Printed ring: three loose pieces (' + pr.length + ') ' + (await bad()).join());
+  const vals = await Promise.all(['grooveW', 'grooveD', 'gasketH', 'gasketPlay'].map((k) => page.locator(`input[data-param-key="${R1}.${k}"]`).inputValue()));
+  ok(vals.join() === '3,2,2.6,0.15' && (await cordRow()) === 0 && (await page.locator(`input[data-param-key="${R1}.fill"]`).count()) === 0, 'start values 3 / 2 / 2.6 / 0.15; the cord, squeeze and fill rows are hidden: ' + vals.join());
+  const facts = page.locator('[data-props] [data-boxlid-ring]');
+  const ft = await facts.textContent();
+  ok((await facts.getAttribute('data-boxlid-ring')) === '2.7,2.6,0.6,0.6' && /squeeze is 0\.6 mm \(23\.08 %/.test(ft), 'the line under the properties: ' + ft);
+  if (pr.length === 3) ok(near(pr[2].hi[1], 2.6, 1e-4) && near(pr[2].lo[1], 0, 1e-4) && near(pr[2].lo[0] - pr[1].hi[0], 10, 1e-3), `ring 2.6 high on the plate, ${(pr[2].lo[0] - pr[1].hi[0]).toFixed(3)} past the lid, ${(pr[2].hi[0] - pr[2].lo[0]).toFixed(3)} x ${(pr[2].hi[2] - pr[2].lo[2]).toFixed(3)} outside`);
+  if (pr.length === 3) ok(near(pr[2].hi[0] - pr[2].lo[0], 80 - 2 * (2.5 - 1.35), 1e-3) && near(pr[2].hi[2] - pr[2].lo[2], 60 - 2 * (2.5 - 1.35), 1e-3), 'its outline is the middle of the rim plus half its width');
+  await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); }); await page.waitForTimeout(500);
+  await shot('mw1569-1-ring');
+  await setField(R1 + '.gasketH', 1.9);
+  const m1 = (await bad()).join();
+  ok(/ring height must be more than the groove depth \(2 mm\)/.test(m1) && /must be more than the groove depth/.test(await page.textContent('[data-props]')), 'ring height 1.9 with depth 2: refused in words, in the panel too: ' + m1);
+  await shot('mw1569-2-refused');
+  await setField(R1 + '.gasketH', 2.6);
+  ok((await bad()).length === 0, 'back to 2.6: builds');
+  await pc(() => document.activeElement?.blur());
+  await page.keyboard.press('Control+z'); await settle();
+  ok((await feat(R1)).gasketH === 1.9, 'Undo brings back 1.9');
+  await page.keyboard.press('Control+y'); await settle();
+  // the ring saved by itself from the panel's own buttons (the body list saves one piece only on an exact build)
+  const saveBtn = (k) => page.locator(`[data-props] [data-boxlid-save-ring="${k}"]`);
+  ok((await saveBtn('stl').count()) === 1 && (await saveBtn('3mf').count()) === 1, 'the panel has Save the ring (STL) and (3MF)');
+  const readStl = (buf) => {
+    const n = buf.readUInt32LE(80), use = new Map(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < n; i++) {
+      const p = [0, 1, 2].map((k) => [0, 1, 2].map((a) => buf.readFloatLE(84 + 50 * i + 12 + 12 * k + 4 * a)));
+      for (const q of p) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], q[a]); hi[a] = Math.max(hi[a], q[a]); }
+      for (let k = 0; k < 3; k++) { const a = p[k].join(), b = p[(k + 1) % 3].join(), key = a < b ? a + '|' + b : b + '|' + a; use.set(key, (use.get(key) || 0) + (a < b ? 1 : -1000)); }
+    }
+    return { n, closed: n > 0 && [...use.values()].every((v) => v === -999), lo, size: hi.map((v, a) => v - lo[a]) };
+  };
+  const ringFile = async (k) => { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), saveBtn(k).click()]); return { name: dl.suggestedFilename(), data: fs.readFileSync(await dl.path()) }; };
+  const alone = await ringFile('stl'), m = readStl(alone.data);
+  ok(m.closed && near(m.size[0], 77.7, 1e-3) && near(m.size[1], 57.7, 1e-3) && near(m.size[2], 2.6, 1e-4) && near(m.lo[2], 0, 1e-4), `the ring alone as STL: ${alone.name}, ${m.n} triangles, closed ${m.closed}, ${m.size.map((v) => v.toFixed(3)).join(' x ')}, z from ${m.lo[2].toFixed(3)}`);
+  const t3 = await ringFile('3mf');
+  ok(t3.data.length > 200 && t3.data.readUInt32LE(0) === 0x04034b50, 'the ring alone as 3MF: ' + t3.name + ', ' + t3.data.length + ' bytes');
+  const ringSaved = await pc(async () => (await import('/assets/apps/partcraft/dev/part.js')).toJSON(window.partcraft.part));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 30000 }); await settle();
+  await pc((t) => window.partcraft.openText(t, 'ring.partcraft.json'), ringSaved); await settle();
+  g = await feat(R1);
+  ok(JSON.parse(ringSaved).version >= 220 && g.sealKind === 'ring' && g.grooveW === undefined && (await pieces()).length === 3 && (await bad()).length === 0, `saved (file version ${JSON.parse(ringSaved).version}), reloaded, opened: kept, three pieces`);
+  await pc((id) => window.partcraft.selectFeature(id), R1); await settle();
+  await kind().selectOption('cord'); await settle();
+  g = await feat(R1);
+  ok(!g.sealKind && (await pieces()).length === 2 && (await cordRow()) === 1, 'back to Cord: two pieces, the cord row again');
+  await kind().selectOption('ring'); await settle();
+  await page.locator('[data-props] select', { has: page.locator('option[value="cap"]') }).first().selectOption('plug'); await settle();
+  ok((await pieces()).length === 3 && (await bad()).length === 0 && /round the plug/.test(await facts.textContent()), 'Plug lid: three pieces; ' + (await facts.textContent()));
+  await shot('mw1569-3-plug');
+  await setField(R1 + '.wall', 2);
+  ok(/plug wall must be at least 2\.6 mm/.test((await bad()).join()), 'plug wall 2: refused in words');
+  const shells = () => pc(async () => (await import('/assets/apps/partcraft/dev/print3d.js')).printCheck(window.partcraft.regen.mesh, {}).shells);
+  await setField(R1 + '.wall', 3);
+  ok((await pieces()).length === 3 && (await shells()) === 3, 'plug wall 3: builds; the print check counts ' + (await shells()) + ' shells');
+  await setField(R1 + '.wall', 2.6);
+  for (const [k, v] of [['length', 60], ['radius', 30], ['wall', 6]]) await setField(R1 + '.' + k, v);
+  await page.locator('[data-props] select', { has: page.locator('option[value="cap"]') }).first().selectOption('screw'); await settle();
+  ok((await pieces()).length === 3 && (await bad()).length === 0 && (await saveBtn('stl').count()) === 1 && (await shells()) === 3, 'Screw-in lid on a round box: three pieces, ' + (await facts.textContent()));
+  await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); }); await page.waitForTimeout(500);
+  await shot('mw1569-4-screw');
+  await page.locator('[data-props] select', { has: page.locator('option[value="cap"]') }).first().selectOption('both'); await settle();
+  await setField(R1 + '.depth', 6);
+  ok((await pieces()).length === 3 && (await bad()).length === 0, 'Both lid on the round box: three pieces ' + (await bad()).join());
 
   const errs = h.problems.filter((x) => !/429/.test(x));
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ' (429 lines from the Library excused)'));

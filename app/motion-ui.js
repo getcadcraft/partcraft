@@ -5,6 +5,7 @@
  *
  *   createMotion(ctx) → { active, picking, start(), stop(), toggle(), pick(hit, ev) → bool, keydown(ev) → bool, refresh(), show(settings), video(settings, videoSettings) }
  *   ctx = { el, btn, stage, status(msg, keep), asm() → the assembly | null, builds() → Map(pid → build), M() → manifold-3d,
+ *           save(settings), changed(), commit(label, fn) (an assembly undo step),
  *           instName(id), download(text, name, type), fileBase() }
  * Choose the joint and the value to drive, from / to, how long and by which law; Add a point follows the middle of a part or a point you
  * click on it; Run. The card shows the clashes and the least clearance along the way and draws position, speed, acceleration, the value
@@ -16,6 +17,7 @@
 import * as A from './assembly.js';
 import * as MO from './motion.js';
 import * as MV from './motion-video.js';   // 0.14 MW.342: Save video
+import * as MS from './motion-studies.js';   // 0.17 ORS4.43: several named studies
 import { studySpec } from './motion-tools.js';   // 0.15 MW.67: the card and the script tools make the same spec
 import { t } from './i18n.js';
 
@@ -33,16 +35,51 @@ export function createMotion(ctx) {
   /** The settings kept in the assembly file (asm.motion) back into the card. */
   function load() {
     const m = ctx.asm()?.motion;
+    st.loaded = JSON.stringify(m || null);
     if (!m) return false;
     Object.assign(st, { joint: m.joint, key: m.key, from: m.from, to: m.to, duration: m.duration, steps: m.steps, law: MO.LAWS[m.law] ? m.law : 'linear', clearance: m.clearance,
       limit: m.limit === null || m.limit === undefined ? '' : String(m.limit), tracks: m.tracks.map((q) => ({ ...q })), stop: !!m.stop, stopSets: !!m.stopSets, stopIgnore: (m.stopIgnore || []).map((p) => [...p]), video: MV.videoSettings(m.video), videoSet: !!m.video });   // ORS4.4
     return true;
   }
   /** The settings into the assembly file (outside undo, like a view setting; the file is marked changed). */
-  const save = () => ctx.save?.({ joint: st.joint, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law, clearance: st.clearance,
+  const save = () => { if (!ctx.asm()) return; ctx.save?.(spec()); st.loaded = JSON.stringify(ctx.asm().motion || null); };
+  const spec = () => ({ joint: st.joint, key: st.key, from: st.from, to: st.to, duration: st.duration, steps: st.steps, law: st.law, clearance: st.clearance,
     limit: st.limit !== '' && Number.isFinite(+st.limit) ? +st.limit : null, tracks: st.tracks.map((q) => ({ inst: q.inst, at: q.at, name: q.name })), ...(st.videoSet ? { video: { ...st.video } } : {}), ...(st.stop || st.stopSets ? { stop: true, ...(st.stopSets ? { stopSets: true } : {}), stopIgnore: st.stopIgnore } : {}) });
+
+  // ---------------------------------------------------------------- 0.17 ORS4.43: several named studies
+  /** The card shows the chosen study again (after another was chosen, or an Undo). */
+  function reload() {
+    pause();
+    if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); }
+    st.result = null; st.error = ''; st.stop = false; st.stopSets = false; st.stopIgnore = []; st.tracks = []; st.videoSet = false;
+    if (!load()) return;
+    st.of = ctx.asm().name;
+    st.tracks = st.tracks.filter((q) => ctx.asm().instances.some((i) => i.id === q.inst));
+    if (!cur() || cur().id !== st.joint) fit();
+  }
+  /** One undo step on the assembly, then the card reads the chosen study. */
+  function studyEdit(label, fn) { ctx.commit(label, fn); reload(); render(); }
+  function studyRow() {
+    const asm = ctx.asm(), list = MS.studyList(asm), at = MS.studyAt(asm);
+    const missing = (s) => (s.joint && !asm.joints.some((j) => j.id === s.joint) ? ' ' + t('ors443.study.no_joint') : '');
+    const word = (s, i) => (s.name || t('ors443.study.n', { n: i + 1 })) + missing(s);
+    const kids = [];
+    if (list.length > 1 || list[0]?.name) {
+      kids.push(labelled(t('ors443.study'), select(list.map((s, i) => [String(i), word(s, i)]), String(at), (v) => { if (MS.chooseStudy(asm, +v)) { ctx.changed?.(); reload(); render(); } }, { dataset: { motStudy: '1' } })));
+      const name = el('input', { type: 'text', className: 'pc-input', value: list[at].name || '', maxLength: MS.STUDY_NAME_MAX, id: id(), dataset: { motStudyName: '1' } });
+      name.addEventListener('change', () => { const v = MS.cleanStudyName(name.value); if (v && v !== list[at].name && !list.some((s, i) => i !== at && s.name === v)) studyEdit(t('ors443.undo.rename'), () => MS.renameStudy(ctx.asm(), v)); else { if (v && v !== list[at].name) ctx.status(t('ors443.study.name_used', { name: v }), true); name.value = list[at].name || ''; } });
+      kids.push(labelled(t('ors443.study.name'), name));
+    }
+    kids.push(btn(t('ors443.study.new'), () => {
+      if (MS.studyList(ctx.asm()).length >= MS.MAX_STUDIES) { ctx.status(t('ors443.study.full', { n: MS.MAX_STUDIES }), true); return; }
+      const from = spec(), n = Math.max(2, MS.studyList(ctx.asm()).length + 1);
+      studyEdit(t('ors443.undo.new'), () => { const a = ctx.asm(); if (!a.motion) MS.saveStudy(a, from); MS.addStudy(a, from, t('ors443.study.n', { n }), t('ors443.study.n', { n: 1 })); });
+    }, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { motStudyNew: '1' }, title: t('ors443.study.new_title') }));
+    if (list.length > 1) kids.push(btn(t('ors443.study.delete'), () => { const n = list[at].name; studyEdit(t('ors443.undo.delete'), () => MS.removeStudy(ctx.asm())); ctx.status(t('ors443.study.deleted', { name: n })); }, 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', { dataset: { motStudyDelete: '1' } }));
+    return el('div', { className: 'pc-stk-row', dataset: { motStudies: String(list.length) } }, ...kids);
+  }
   /** 0.14 MW.262: points followed in another assembly are not this one's. */
-  function own() { const a = ctx.asm(); if (st.of !== a.name) st.tracks = []; st.of = a.name; st.tracks = st.tracks.filter((q) => a.instances.some((i) => i.id === q.inst)); }
+  function own() { const a = ctx.asm(); if (st.of !== a.name) { st.tracks = []; st.loaded = JSON.stringify(a.motion || null); } st.of = a.name; st.tracks = st.tracks.filter((q) => a.instances.some((i) => i.id === q.inst)); }
   function start() { if (!ctx.asm()) { ctx.status(t('motion.needs_asm'), true); return; } own(); st.active = true; st.result = null; st.stop = false; st.stopIgnore = []; if (!load() || !cur() || cur().id !== st.joint) fit(); else { const keep = { from: st.from, to: st.to, key: st.key }; fit(); Object.assign(st, keep); } render(); }
   function stop() { pause(); if (st.videoRun) st.videoRun.cancelled = true; if (st.scrub !== null && st.scrub !== undefined) { st.scrub = null; ctx.unpose?.(); } st.active = false; st.picking = false; card?.remove(); card = null; }
   const toggle = () => (st.active ? stop() : start());
@@ -357,6 +394,7 @@ export function createMotion(ctx) {
     if (!js.length) { kids.push(el('p', { className: 'pc-props-sub' }, t('motion.no_joint'))); card.replaceChildren(...kids); return; }
     const j = cur();
     const dof = A.dofOf(j), deg = A.VALUE_UNIT[st.key] === 'deg';
+    kids.push(studyRow());   // 0.17 ORS4.43
     kids.push(el('div', { className: 'pc-stk-row' },
       labelled(t('motion.joint'), select(js.map((x) => [x.id, x.name || x.id]), j.id, (v) => { st.joint = v; st.key = null; fit(); st.result = null; render(); }, { dataset: { motJoint: '1' } })),
       ...(dof.length > 1 ? [labelled(t('motion.value'), select(dof.map((k) => [k, valueName(k)]), st.key, (v) => { st.key = v; const keep = st.joint; fit(); st.joint = keep; st.result = null; render(); }, { dataset: { motKey: '1' } }))] : [])));
@@ -398,6 +436,6 @@ export function createMotion(ctx) {
 
   return {
     get active() { return st.active; }, get picking() { return st.picking; }, get busy() { return !!st.videoRun; }, get lastVideo() { return st.lastVideo || null; },
-    start, stop, toggle, pick, keydown, show, video, refresh: () => { if (st.active && !st.scrubbing) render(); },
+    start, stop, toggle, pick, keydown, show, video, refresh: () => { if (!st.active || st.scrubbing) return; if (ctx.asm() && st.of === ctx.asm().name && st.loaded !== JSON.stringify(ctx.asm().motion || null)) reload(); render(); },
   };
 }

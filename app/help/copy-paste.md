@@ -3,7 +3,7 @@ title: Copy, paste and duplicate
 summary: Copy sketch geometry, features and assembly parts; paste where you click or in place; duplicate in one step; and what comes along with a copy and what does not.
 section: tasks
 order: 95
-keywords: copy, paste, cut, duplicate, clipboard, paste in place, select all, select none, delete, ctrl c, ctrl v, ctrl d, instance, component, copy sketch, copy feature, copy part
+keywords: copy, paste, cut, duplicate, clipboard, copy to drawing, paste from drawing, dxf, cadcraft, paste in place, select all, select none, delete, ctrl c, ctrl v, ctrl d, instance, component, copy sketch, copy feature, copy part
 ---
 
 The {{ui:Edit}} group in the toolbar holds {{ui:Undo}}, {{ui:Redo}}, {{ui:Copy}}, {{ui:Paste}} and a {{ui:More}} menu with {{ui:Cut}}, {{ui:Copy}}, {{ui:Paste}}, {{ui:Paste in place}}, {{ui:Duplicate}}, {{ui:Delete}}, {{ui:Select all}} and {{ui:Select none}}, each with its key. What they copy depends on where you are: geometry in an open sketch, a feature in the history, or a part in an assembly.
@@ -75,9 +75,21 @@ The new copy is the **same part**: edit one and every copy changes. It appears 2
 
 Pasting a part copied from another assembly brings the part along, the same as {{ui:Insert}} from its file. {{ui:Add copy}} in the Assembly group does the same as {{ui:Duplicate}}, and works with nothing selected (it copies the last part).
 
+## Sketch curves to and from a drawing
+
+**Sketch to drawing.** In a sketch, select and press {{key:Mod+C}}. Besides PartCraft's own copy, the curves go on the computer's clipboard as DXF text in millimeters. In CadCraft (or another program that pastes DXF text) press {{key:Mod+V}} and click where they go: lines, arcs and circles arrive at their real size, and construction curves are on a layer named CONSTRUCTION. Relations and dimensions stay in PartCraft. A drawing set to other units, such as inches, gets the curves rescaled so they keep their real size, and it states the scale. Splines and ellipses arrive as polylines, sketch text as outlines.
+
+If CadCraft still holds a copy of its own from before (after a reload, or copied in another tab), {{key:Mod+V}} pastes that one. Run {{cmd:PASTESPEC}} there and choose the DXF text.
+
+**Drawing to sketch.** In CadCraft, select objects and press {{key:Mod+C}}. In an open PartCraft sketch press {{key:Mod+V}}: the curves follow the pointer, held by their middle, and a click puts them down as one undo step. Lines, arcs, circles and points come as they are; a polyline becomes lines and arcs; splines and ellipses come as splines; blocks come as their curves. Ends that meet are joined into one point. Sizes follow the drawing's units (a drawing with no units set is read as millimeters), and curves on a layer named CONSTRUCTION come in as construction geometry. Text, dimensions, hatches and other things a sketch does not take are left out, and the status bar counts them. DXF text copied from another program pastes the same way.
+
+Whichever is newer is pasted: your own PartCraft copy, or the drawing's. {{ui:Paste in place}} and {{ui:Duplicate}} use PartCraft's own copy only.
+
+The browser may ask to let the page read the clipboard the first time. If it refuses, copy and paste inside PartCraft work as before and the status bar says drawings could not be reached. This was checked in Chrome; other browsers may refuse or ask each time.
+
 ## The clipboard
 
-- It is PartCraft's own clipboard, not the computer's: you cannot paste PartCraft geometry into another program, or text into PartCraft's views.
+- Apart from sketch curves (above), it is PartCraft's own clipboard, not the computer's: features and assembly parts cannot be pasted into another program, or text into PartCraft's views.
 - It is kept in this browser, so another PartCraft tab can paste what you copied. It is read back and checked like an opened file; anything damaged or from another version is refused.
 - A part with a large imported STEP file may be too big for the browser to keep: it then pastes only in this tab.
 - In a number box or the help search, {{key:Mod+C}} and {{key:Mod+V}} copy and paste text as usual.

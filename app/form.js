@@ -11,6 +11,15 @@
  *            | { origin:[x,y,z], normal:[x,y,z], side, ref?: { kind:'ref', feature } } }
  *            (mirror symmetry about any plane; an axis plane without a reference is written the short way; the
  *            long way is version 2 of the cage; side: +1 keeps what the normal points to)
+ *            | { kind:'circular', origin, axis, start, count (2–64), mirror?, ref?: { kind:'ref', feature } }
+ *            (MW.1428, version 3: the cage repeats in `count` sectors round the axis, the first sector starting at
+ *            the unit direction `start`; `mirror` also mirrors each sector about its middle). The whole cage is
+ *            stored; every edit is made on all the images of what is picked, so the sectors stay alike.
+ *
+ *   weights: [[v, w]] (MW.1632, version 4; only the points whose weight is not 1, the key left out when there are
+ *            none; w in [0.1, 10]): a point with a larger weight pulls the smooth sheet toward itself harder than
+ *            its neighbours do. The rules below then run on (w x, w y, w z, w) and divide at the end, so the sheet
+ *            is rational (each patch a rational Bézier). All weights alike give the same shape as none.
  *
  * Subdivision (`subdivide`): Catmull–Clark with the usual boundary/crease rules — boundary edges are
  * infinitely sharp, a vertex on 2 sharp edges takes the crease rule (a + 6v + b)/8, on 3+ (or marked,
@@ -37,11 +46,32 @@
  */
 import * as V from './vec.js';
 import { t } from './i18n.js';
+import { fw } from './form-weight-words.js';   // MW.1632
 import { lerp3 as lerp, mid2 as mid } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 export const FORMAT = 'partcraft-form';
-export const VERSION = 2;   // 2: symmetry about any plane (sym.origin / sym.normal); other cages are still written as 1
-const versionOf = (sym) => (sym && sym.origin ? 2 : 1);
+export const VERSION = 4;   // 4: weights on cage points; 3: circular symmetry (sym.kind 'circular'); 2: symmetry about any plane (sym.origin / sym.normal); other cages are still written as 1
+const isCirc = (sym) => !!sym && sym.kind === 'circular';
+const versionOf = (form) => (form.weights?.length ? 4 : isCirc(form.sym) ? 3 : form.sym && form.sym.origin ? 2 : 1);
+export const MIN_WEIGHT = 0.1;
+export const MAX_WEIGHT = 10;
+const okWeight = (w) => typeof w === 'number' && w >= MIN_WEIGHT && w <= MAX_WEIGHT;
+const weightMap = (f) => new Map(f.weights || []);
+/** The weight of cage point v (1 when it has none). */
+export const weightOf = (form, v) => (form.weights || []).find((x) => x[0] === v)?.[1] ?? 1;
+/** A new point v of f gets weight w (1 is not listed). */
+function giveWeight(f, v, w) { if (w !== 1) (f.weights ||= []).push([v, w]); }
+const meanWeight = (map, ids) => ids.reduce((s, v) => s + (map.get(v) ?? 1), 0) / ids.length;
+/** The list in order with no 1s (the key left out when empty) and the version the cage now needs; returns f. */
+function stamp(f) {
+  if (f.weights) {
+    const list = [...weightMap(f)].filter(([, w]) => w !== 1).sort((a, b) => a[0] - b[0]);
+    if (list.length) f.weights = list; else delete f.weights;
+  }
+  f.version = versionOf(f);
+  return f;
+}
+export const MAX_SECTORS = 64;
 export const SHARP = 10;
 export const MAX_VERTS = 20000;
 export const MAX_FACES = 20000;
@@ -49,22 +79,32 @@ const AXES = { x: 0, y: 1, z: 2 };
 
 export const ek = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
 const keyPair = (k) => k.split(',').map(Number);
-const clone = (form) => ({ format: FORMAT, version: versionOf(form.sym), verts: form.verts.map((p) => [...p]), faces: form.faces.map((f) => [...f]), creases: (form.creases || []).map((c) => [...c]), corners: [...(form.corners || [])], sym: form.sym ? { ...form.sym } : null });
+const clone = (form) => ({ format: FORMAT, version: versionOf(form), verts: form.verts.map((p) => [...p]), faces: form.faces.map((f) => [...f]), creases: (form.creases || []).map((c) => [...c]), corners: [...(form.corners || [])], sym: form.sym ? { ...form.sym } : null, ...(form.weights?.length ? { weights: form.weights.map((c) => [...c]) } : {}) });
 const avg = (pts) => { const s = [0, 0, 0]; for (const p of pts) { s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; } const n = pts.length || 1; return [s[0] / n, s[1] / n, s[2] / n]; };
 const comb = (terms) => { const s = [0, 0, 0]; for (const [w, p] of terms) { s[0] += w * p[0]; s[1] += w * p[1]; s[2] += w * p[2]; } return s; };
+// the same for weighted points (w x, w y, w z, w), MW.1632
+const avg4 = (pts) => { const s = [0, 0, 0, 0]; for (const p of pts) for (let k = 0; k < 4; k++) s[k] += p[k]; const n = pts.length || 1; return [s[0] / n, s[1] / n, s[2] / n, s[3] / n]; };
+const comb4 = (terms) => { const s = [0, 0, 0, 0]; for (const [w, p] of terms) for (let k = 0; k < 4; k++) s[k] += w * p[k]; return s; };
+const lerp4 = (a, b, u) => [0, 1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * u);
+const deh = (h) => [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
 // fail(key, fills): the message comes from the language file (t is looked up here, at module scope: many functions
 // below have a local `t` (the topology), which must never meet a t() call)
-const fail = (key, fills) => { throw new Error(t(key, fills)); };
+const fail = (key, fills) => { throw new Error(fw(key, fills)); };
 
 export function emptyForm() { return { format: FORMAT, version: 1, verts: [], faces: [], creases: [], corners: [], sym: null }; }
 
 // ---------------------------------------------------------------- internal mesh + topology
 
-/** The subdivision mesh of a form: P points, F faces, W crease weights (Infinity = sharp), C corners. */
+/**
+ * The subdivision mesh of a form: P points, F faces, W crease weights (Infinity = sharp), C corners. With point
+ * weights (H true) every point is (w x, w y, w z, w).
+ */
 export function meshOf(form) {
   const W = new Map();
   for (const [a, b, w] of form.creases || []) W.set(ek(a, b), w >= SHARP ? Infinity : w);
-  return { P: form.verts.map((p) => [...p]), F: form.faces.map((f) => [...f]), W, C: new Set(form.corners || []) };
+  const wm = form.weights?.length ? weightMap(form) : null;
+  const P = wm ? form.verts.map((p, v) => { const w = wm.get(v) ?? 1; return [w * p[0], w * p[1], w * p[2], w]; }) : form.verts.map((p) => [...p]);
+  return { P, F: form.faces.map((f) => [...f]), W, C: new Set(form.corners || []), ...(wm ? { H: true } : {}) };
 }
 
 /** Edges (key → { a, b, key, f:[faces], w }), faces per vertex, edge keys per vertex. Boundary edges are sharp. */
@@ -93,18 +133,19 @@ function isCorner(m, t, v, s) { return m.C.has(v) || s.length > 2 || (s.length =
 export function subdivide(m, track = null) {
   const t = topo(m);
   const nV = m.P.length;
-  const fp = m.F.map((f) => avg(f.map((v) => m.P[v])));
+  const mean = m.H ? avg4 : avg, sum = m.H ? comb4 : comb, along = m.H ? lerp4 : lerp;
+  const fp = m.F.map((f) => mean(f.map((v) => m.P[v])));
   const eIdx = new Map();
   const P = m.P.map(() => null);
   const edges = [...t.E.values()];
   edges.forEach((e, i) => {
     eIdx.set(e.key, nV + i);
-    const mid = lerp(m.P[e.a], m.P[e.b], 0.5);
+    const mid = along(m.P[e.a], m.P[e.b], 0.5);
     let p;
     if (e.w >= 1) p = mid;
     else {
-      const sm = avg([m.P[e.a], m.P[e.b], fp[e.f[0]], fp[e.f[1]]]);
-      p = e.w > 0 ? lerp(sm, mid, e.w) : sm;
+      const sm = mean([m.P[e.a], m.P[e.b], fp[e.f[0]], fp[e.f[1]]]);
+      p = e.w > 0 ? along(sm, mid, e.w) : sm;
     }
     P.push(p);
   });
@@ -113,15 +154,15 @@ export function subdivide(m, track = null) {
     const pv = m.P[v];
     const n = t.ve[v].length;
     if (!n) { P[v] = [...pv]; continue; }
-    const Q = avg(t.vf[v].map((fi) => fp[fi]));
-    const R = avg(t.ve[v].map((k) => { const e = t.E.get(k); return lerp(m.P[e.a], m.P[e.b], 0.5); }));
-    const smooth = comb([[1 / n, Q], [2 / n, R], [(n - 3) / n, pv]]);
+    const Q = mean(t.vf[v].map((fi) => fp[fi]));
+    const R = mean(t.ve[v].map((k) => { const e = t.E.get(k); return along(m.P[e.a], m.P[e.b], 0.5); }));
+    const smooth = sum([[1 / n, Q], [2 / n, R], [(n - 3) / n, pv]]);
     const s = sharpAt(t, v);
     const corner = isCorner(m, t, v, s);
     if (s.length < 2 && !corner) { P[v] = smooth; continue; }
-    const sharpP = corner ? [...pv] : comb([[1 / 8, m.P[other(s[0], v)]], [6 / 8, pv], [1 / 8, m.P[other(s[1], v)]]]);
+    const sharpP = corner ? [...pv] : sum([[1 / 8, m.P[other(s[0], v)]], [6 / 8, pv], [1 / 8, m.P[other(s[1], v)]]]);
     const sh = m.C.has(v) ? Infinity : s.reduce((a, e) => a + e.w, 0) / s.length;
-    P[v] = sh >= 1 ? sharpP : lerp(smooth, sharpP, sh);
+    P[v] = sh >= 1 ? sharpP : along(smooth, sharpP, sh);
   }
   const F = [], nt = track ? [] : null;
   m.F.forEach((f, fi) => {
@@ -144,20 +185,23 @@ export function subdivide(m, track = null) {
     const w2 = w === Infinity ? Infinity : w - 1;
     if (w2 > 0) { const mi = eIdx.get(e.key); W.set(ek(e.a, mi), w2); W.set(ek(mi, e.b), w2); }
   }
-  return { P, F, W, C: new Set(m.C), track: nt };
+  return { P, F, W, C: new Set(m.C), track: nt, ...(m.H ? { H: true } : {}) };
 }
 
 /** Exact limit position of vertex v of an all-quad mesh (remaining creases treated as sharp). */
-export function limitPoint(m, t, v) {
+export function limitPoint(m, t, v) { return m.H ? deh(limitMask(m, t, v)) : limitMask(m, t, v); }
+/** The limit mask applied to the mesh's own points (weighted ones stay (w x, w y, w z, w)). */
+function limitMask(m, t, v) {
+  const sum = m.H ? comb4 : comb;
   const s = sharpAt(t, v);
   const pv = m.P[v];
   if (isCorner(m, t, v, s)) return [...pv];
-  if (s.length === 2) return comb([[1 / 6, m.P[other(s[0], v)]], [4 / 6, pv], [1 / 6, m.P[other(s[1], v)]]]);
+  if (s.length === 2) return sum([[1 / 6, m.P[other(s[0], v)]], [4 / 6, pv], [1 / 6, m.P[other(s[1], v)]]]);
   const n = t.ve[v].length;
   const terms = [[n * n, pv]];
   for (const k of t.ve[v]) terms.push([4, m.P[other(t.E.get(k), v)]]);
   for (const fi of t.vf[v]) { const f = m.F[fi]; const p = f.indexOf(v); terms.push([1, m.P[f[(p + 2) % 4]]]); }
-  return comb(terms.map(([w, p]) => [w / (n * (n + 5)), p]));
+  return sum(terms.map(([w, p]) => [w / (n * (n + 5)), p]));
 }
 
 /** Ordered one-ring of an interior vertex of a quad mesh: [{ e, f }] (edge neighbour, face diagonal), or null. */
@@ -185,10 +229,13 @@ export function tangentNormal(m, t, v) {
   const c = Math.cos(2 * Math.PI / n);
   const A = 1 + c + Math.cos(Math.PI / n) * Math.sqrt(2 * (9 + c));
   let t1 = [0, 0, 0], t2 = [0, 0, 0];
+  // weighted: the quotient rule, dS ∝ d(wS) − S dw, taken point by point (the masks are linear)
+  const S = m.H ? deh(limitMask(m, t, v)) : null;
+  const P = S ? (i) => { const h = m.P[i]; return [h[0] - S[0] * h[3], h[1] - S[1] * h[3], h[2] - S[2] * h[3]]; } : (i) => m.P[i];
   r.forEach(({ e, f }, j) => {
     const a = 2 * Math.PI * j / n, b = 2 * Math.PI * (j + 1) / n;
-    t1 = V.add(t1, V.add(V.mul(m.P[e], A * Math.cos(a)), V.mul(m.P[f], Math.cos(a) + Math.cos(b))));
-    t2 = V.add(t2, V.add(V.mul(m.P[e], A * Math.sin(a)), V.mul(m.P[f], Math.sin(a) + Math.sin(b))));
+    t1 = V.add(t1, V.add(V.mul(P(e), A * Math.cos(a)), V.mul(P(f), Math.cos(a) + Math.cos(b))));
+    t2 = V.add(t2, V.add(V.mul(P(e), A * Math.sin(a)), V.mul(P(f), Math.sin(a) + Math.sin(b))));
   });
   const nn = V.cross(t1, t2);
   const l = V.len(nn);
@@ -229,9 +276,14 @@ const MB = [[1 / 6, 4 / 6, 1 / 6, 0], [0, 4 / 6, 2 / 6, 0], [0, 2 / 6, 4 / 6, 0]
 export const bern = (u) => [(1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3];
 export const bernD = (u) => [-3 * (1 - u) ** 2, 3 * (1 - u) ** 2 - 6 * u * (1 - u), 6 * u * (1 - u) - 3 * u * u, 3 * u * u];
 
-/** Point of a bicubic Bézier patch (b[i][j], i along u). */
+/** Point of a bicubic Bézier patch (b[i][j], i along u); control points (w x, w y, w z, w) make it rational. */
 export function evalPatch(b, u, v) {
   const bu = bern(u), bv = bern(v);
+  if (b[0][0].length === 4) {
+    const h = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) h[k] += bu[i] * bv[j] * b[i][j][k];
+    return deh(h);
+  }
   const s = [0, 0, 0];
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const w = bu[i] * bv[j], p = b[i][j]; s[0] += w * p[0]; s[1] += w * p[1]; s[2] += w * p[2]; }
   return s;
@@ -240,9 +292,10 @@ export function evalPatch(b, u, v) {
 export function patchNormal(b, u, v) {
   const bu = bern(u), bv = bern(v), du = bernD(u), dv = bernD(v);
   const su = [0, 0, 0], sv = [0, 0, 0];
+  const S = b[0][0].length === 4 ? evalPatch(b, u, v) : null;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const p = b[i][j];
-    for (let k = 0; k < 3; k++) { su[k] += du[i] * bv[j] * p[k]; sv[k] += bu[i] * dv[j] * p[k]; }
+    for (let k = 0; k < 3; k++) { const q = S ? p[k] - S[k] * p[3] : p[k]; su[k] += du[i] * bv[j] * q; sv[k] += bu[i] * dv[j] * q; }
   }
   return V.norm(V.cross(su, sv));
 }
@@ -255,6 +308,7 @@ function across(m, t, fi, k) {
   if (e.w > 0 || e.f.length < 2) {
     // phantom row: 2·edge − inner (inner = the face's own vertices on the far side)
     const ia = f[(k + 3) % 4], ib = f[(k + 2) % 4];
+    if (m.H) { const out = (p, q) => p.map((x, i) => 2 * x - q[i]); return [out(m.P[a], m.P[ia]), out(m.P[b], m.P[ib])]; }
     return [V.sub(V.mul(m.P[a], 2), m.P[ia]), V.sub(V.mul(m.P[b], 2), m.P[ib])];
   }
   const g = m.F[e.f[0] === fi ? e.f[1] : e.f[0]];
@@ -265,7 +319,10 @@ function across(m, t, fi, k) {
   return [m.P[na], m.P[nb]];
 }
 
-/** Bézier net (4×4, [i][j]) of quad fi, and whether it is exact (all corners regular). */
+/**
+ * Bézier net (4×4, [i][j]) of quad fi, and whether it is exact (all corners regular). On a weighted mesh the
+ * net points are (w x, w y, w z, w).
+ */
 export function quadPatch(m, t, fi, limits = null) {
   const f = m.F[fi];
   if (f.length !== 4) fail('form.err.quad_patch');
@@ -278,7 +335,7 @@ export function quadPatch(m, t, fi, limits = null) {
   const b = [0, 1, 2, 3].map(() => [null, null, null, null]);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     if ((i === 0 || i === 3) && (j === 0 || j === 3)) continue;
-    const s = [0, 0, 0];
+    const s = m.H ? [0, 0, 0, 0] : [0, 0, 0];
     for (let a = 0; a < 4; a++) {
       if (!MB[i][a]) continue;
       for (let c = 0; c < 4; c++) {
@@ -286,11 +343,13 @@ export function quadPatch(m, t, fi, limits = null) {
         if (!w) continue;
         const p = G[a][c];
         s[0] += w * p[0]; s[1] += w * p[1]; s[2] += w * p[2];
+        if (m.H) s[3] += w * p[3];
       }
     }
     b[i][j] = s;
   }
-  const lim = (v) => (limits ? limits[v] : limitPoint(m, t, v));
+  // `limits`: the limit masks' results (homogeneous on a weighted mesh)
+  const lim = (v) => (limits ? limits[v] : limitMask(m, t, v));
   const CORN = [[0, 0, 1, 0, 0, 1], [3, 0, 2, 0, 3, 1], [3, 3, 3, 2, 2, 3], [0, 3, 0, 2, 1, 3]];   // corner, its two edge neighbours
   let exact = true;
   f.forEach((v, k) => {
@@ -302,7 +361,12 @@ export function quadPatch(m, t, fi, limits = null) {
     if (s.length >= 2 || isCorner(m, t, v, s)) return;   // crease/corner: the curves along sharp edges are already exact
     const n = tangentNormal(m, t, v);
     if (!n) return;
-    for (const [i, j] of [[ai, aj], [bi, bj]]) b[i][j] = V.sub(b[i][j], V.mul(n, V.dot(V.sub(b[i][j], b[ci][cj]), n)));
+    const flat = (p, c) => V.sub(p, V.mul(n, V.dot(V.sub(p, c), n)));
+    for (const [i, j] of [[ai, aj], [bi, bj]]) {
+      if (!m.H) { b[i][j] = flat(b[i][j], b[ci][cj]); continue; }
+      const w = b[i][j][3];
+      b[i][j] = [...flat(deh(b[i][j]), deh(b[ci][cj])).map((x) => x * w), w];
+    }
   });
   return { b, exact };
 }
@@ -337,7 +401,7 @@ export function patches(form, { level = null } = {}) {
   const k = conversionLevel(form, level);
   const m = refine(form, k, { track: true });
   const t = topo(m);
-  const limits = m.P.map((_, v) => (t.ve[v].length ? limitPoint(m, t, v) : null));
+  const limits = m.P.map((_, v) => (t.ve[v].length ? limitMask(m, t, v) : null));
   const out = [];
   let exact = 0;
   const irregular = new Set();
@@ -517,9 +581,223 @@ export function fitTo(form, proj, rounds = 400) {
   return f;
 }
 
+/**
+ * As fitTo, for the listed cage vertices only (null = all): their limit points are moved onto proj(point) while every other
+ * vertex stays where it is. proj returns { p, n } (the closest point of the target and its outward normal) or a bare point.
+ * `gap` moves the target off along n; a vertex whose limit point is farther than `maxDist` from its target on the first round is
+ * left alone for good. A symmetric cage pulls the kept half (a picked vertex of the other half stands for its partner), the
+ * mirrored half follows every round and seam vertices stay on the plane. Only `verts` change.
+ * → { form (the one given when nothing moved), moved (vertices that changed), worst (largest distance left), skipped }
+ */
+export function pullTo(form, proj, { verts = null, gap = 0, maxDist = Infinity, rounds = 60, tol = null, at = null, stall = 0 } = {}) {
+  // tol: stop under this distance; at(verts) → (v) → limit point, instead of subdividing each round; stall: give up when
+  // that many rounds take less than a tenth off the worst distance. proj is also told the vertex (interpolate).
+  const f = clone(form);
+  const size = sizeOf(f);
+  const circ = isCirc(f.sym) ? circular(form) : null;
+  const sym = f.sym, pl = sym && !circ ? symPlane(sym) : null, pt = sym && !circ ? partners(form) : null;
+  let ids = (verts || f.verts.map((p, v) => v)).filter((v) => f.verts[v]);
+  if (pt) ids = ids.map((v) => (pt[v] >= 0 && pt[v] !== v && planeDist(pl, form.verts[v]) * sym.side < 0 ? pt[v] : v));
+  if (circ) { const src = circ.sources(ids); ids = ids.map((v) => src[v]); }
+  let active = [...new Set(ids)];
+  const side = new Map();
+  const last = new Map();   // vertex → the triangle proj answered with (form-pull.js takes it as a starting bound)
+  const target = (L, v) => {
+    const r = proj(L, last.get(v), v), p = r.p || r;
+    if (r.tri !== undefined) last.set(v, r.tri);
+    if (!gap) return p;
+    let n = r.n;
+    if (!n) {   // a bare point has no outward side: the side the vertex was on at first is kept for every round
+      const d = V.sub(L, p), was = side.get(v);
+      n = V.len(d) > 1e-9 * size ? V.norm(d) : was || [0, 0, 0];
+      if (was && V.dot(n, was) < 0) n = V.mul(n, -1);
+      if (!was && V.len(n)) side.set(v, n);
+    }
+    return V.add(p, V.mul(n, gap));
+  };
+  const seam = (v) => !!pt && pt[v] === v;
+  let worst = 0, skipped = 0, before = Infinity, over = 1.5;   // over-relaxation: the slowest (finest) wave of the cage settles twice as fast
+  let r = 0, mark = Infinity;
+  for (; ; r++) {
+    let limit;
+    if (at) limit = at(f.verts);
+    else { const m = subdivide(meshOf(f)); const t = topo(m); limit = (v) => limitPoint(m, t, v); }
+    let goal = active.map((v) => { const L = limit(v); const T = target(L, v); return { v, L, T, d: V.len(V.sub(T, L)) }; });
+    if (r === 0) {
+      const far = goal.filter((g) => g.d > maxDist);
+      if (far.length) { skipped = far.length; goal = goal.filter((g) => g.d <= maxDist); active = goal.map((g) => g.v); }
+    }
+    worst = goal.reduce((a, g) => Math.max(a, g.d), 0);
+    if (r >= rounds || worst <= (r ? tol ?? 1e-7 * size : 1e-6 * size)) break;   // 1e-6 before the first step: it already lies on the target
+    if (stall && r % stall === 0) { if (worst > 0.9 * mark) break; mark = worst; }
+    if (worst > before) over = 1;
+    before = worst;
+    let step = 0;
+    for (const { v, L, T } of goal) {
+      let p = V.add(f.verts[v], V.mul(V.sub(T, L), over));
+      if (seam(v)) p = ontoPlane(pl, p);
+      if (circ) p = circ.settle(v, p);
+      step = Math.max(step, V.len(V.sub(p, f.verts[v])));
+      f.verts[v] = p;
+      if (pt && pt[v] >= 0 && pt[v] !== v) f.verts[pt[v]] = mirrorP(sym, p);
+      if (circ) circ.moves.forEach((g, i) => { const w = circ.perm[i][v]; if (w >= 0 && w !== v) f.verts[w] = g.point(p); });
+    }
+    if (step <= 1e-12 * size) break;   // as near as it can come (a seam vertex cannot leave the mirror plane)
+  }
+  let moved = 0;
+  f.verts = f.verts.map((p, v) => { if (V.len(V.sub(p, form.verts[v])) <= 1e-9 * size) return [...form.verts[v]]; moved++; return p; });
+  return { form: moved ? f : form, moved, worst, skipped, rounds: r };
+}
+
+// ---------------------------------------------------------------- interpolate (MW.1791)
+
+/**
+ * The limit point of every cage vertex as a weighted sum of cage points: rows[v] = [[u, coefficient]…] (null for a point
+ * on no face). A limit point depends only on the points of the faces round it, so points that never share a row are probed
+ * together. Half-sharp creases are exact once refined past their weight (ceil of it); after each level only the faces
+ * round the cage points are kept, so a level costs the same however deep.
+ */
+export function limitRows(form) {
+  const n = form.verts.length;
+  const around = form.verts.map(() => new Set());
+  for (const f of form.faces) for (const v of f) for (const u of f) around[v].add(u);
+  const colour = new Int32Array(n).fill(-1);
+  let colours = 0;
+  for (let u = 0; u < n; u++) {
+    const used = new Set();
+    for (const v of around[u]) for (const w of around[v]) if (colour[w] >= 0) used.add(colour[w]);
+    let c = 0;
+    while (used.has(c)) c++;
+    colour[u] = c; colours = Math.max(colours, c + 1);
+  }
+  let levels = 1;
+  for (const [, , w] of form.creases || []) if (w < SHARP) levels = Math.max(levels, Math.ceil(w));
+  const base = meshOf({ ...form, weights: null });
+  const rows = around.map((a) => (a.size ? [...a].map((u) => [u, 0]) : null));
+  for (let c0 = 0; c0 < colours; c0 += 3) {
+    let m = { P: form.verts.map((p, u) => [0, 1, 2].map((j) => (colour[u] === c0 + j ? 1 : 0))), F: base.F, W: base.W, C: base.C };
+    for (let k = 1; k <= levels; k++) { m = subdivide(m); if (k < levels) m = roundOf(m, n); }
+    const t = topo(m);
+    rows.forEach((row, v) => {
+      if (!row) return;
+      const L = limitPoint(m, t, v);
+      for (const e of row) { const j = colour[e[0]] - c0; if (j >= 0 && j < 3) e[1] = L[j]; }
+    });
+  }
+  const wm = form.weights?.length ? weightMap(form) : null;
+  return rows.map((row) => {
+    if (!row) return null;
+    const r = row.filter((e) => e[1] !== 0);
+    if (wm) {   // rational: each point counts by its weight
+      for (const e of r) e[1] *= wm.get(e[0]) ?? 1;
+      const d = r.reduce((a, e) => a + e[1], 0);
+      for (const e of r) e[1] /= d;
+    }
+    return r;
+  });
+}
+/** The faces of a subdivided mesh that touch the first n (cage) vertices, which keep their numbers. */
+function roundOf(m, n) {
+  const F = m.F.filter((f) => f.some((v) => v < n));
+  const map = new Map();
+  for (let v = 0; v < n; v++) map.set(v, v);
+  for (const f of F) for (const v of f) if (!map.has(v)) map.set(v, map.size);
+  const P = new Array(map.size);
+  for (const [v, i] of map) P[i] = m.P[v];
+  const W = new Map();
+  for (const [key, w] of m.W) { const [a, b] = keyPair(key); if (map.has(a) && map.has(b)) W.set(ek(map.get(a), map.get(b)), w); }
+  return { P, F: F.map((f) => f.map((v) => map.get(v))), W, C: m.C };
+}
+const rowPoint = (row, verts) => { const s = [0, 0, 0]; for (const [u, c] of row) { const p = verts[u]; s[0] += c * p[0]; s[1] += c * p[1]; s[2] += c * p[2]; } return s; };
+
+/**
+ * Move cage points (the listed ones; null = all) so that the smooth surface passes through where those points are now.
+ * The other points stay. It first iterates as pullTo does; a cage that has no such answer, or settles too slowly, gets
+ * one least-error answer by conjugate gradients on the normal equations (the smallest change that comes nearest).
+ * Sharp vertices already lie on the surface and do not move. → { form (the one given when nothing moved), moved,
+ * error (largest distance left), exact (error within tol), rounds }.
+ */
+export function interpolate(form, { verts = null, tol = null, rounds = 300 } = {}) {
+  const size = sizeOf(form);
+  const eps = tol ?? 1e-4 * size;
+  const rows = limitRows(form);
+  const fixed = (v) => !rows[v] || (rows[v].length === 1 && rows[v][0][0] === v);   // a corner, or a point on no face
+  const ids = (verts || form.verts.map((p, v) => v)).filter((v) => form.verts[v] && !fixed(v));
+  if (!ids.length) return { form, moved: 0, error: 0, exact: true, rounds: 0 };
+  const goal = form.verts;
+  const at = (now) => (v) => rowPoint(rows[v], now);
+  const r = pullTo(form, (L, hint, v) => goal[v], { verts: ids, rounds, tol: eps, at, stall: 25 });
+  if (r.worst <= eps) return { form: r.form, moved: r.moved, error: r.worst, exact: true, rounds: r.rounds };
+  const best = leastError(form, rows, ids);
+  if (!best || (!(best.error < r.worst) && !best.moved)) return { form, moved: 0, error: r.worst, exact: false, rounds: r.rounds };
+  return { ...best, exact: best.error <= eps, rounds: r.rounds };
+}
+
+/** The smallest change of the listed points (their mirror and circular images with them) that brings their limit points nearest home. */
+function leastError(form, rows, ids) {
+  const size = sizeOf(form);
+  const circ = isCirc(form.sym) ? circular(form) : null;
+  const sym = form.sym, pl = sym && !circ ? symPlane(sym) : null, pt = sym && !circ ? partners(form) : null;
+  if (pt) ids = ids.map((v) => (pt[v] >= 0 && pt[v] !== v && planeDist(pl, form.verts[v]) * sym.side < 0 ? pt[v] : v));
+  if (circ) { const src = circ.sources(ids); ids = ids.map((v) => src[v]); }
+  ids = [...new Set(ids)];
+  // a linear map is held as the images of the three axes
+  const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const linear = (fn) => { const o = fn([0, 0, 0]); return axes.map((e) => V.sub(fn(e), o)); };
+  const by = (M, x) => [0, 1, 2].map((i) => M[0][i] * x[0] + M[1][i] * x[1] + M[2][i] * x[2]);
+  const tby = (M, x) => [0, 1, 2].map((i) => V.dot(M[i], x));
+  const moves = [];   // [rep index, vertex, map]: what one unit of the unknown does to the cage
+  ids.forEach((v, k) => {
+    const own = linear((p) => (pt && pt[v] === v ? ontoPlane(pl, p) : circ ? circ.settle(v, p) : p));
+    moves.push([k, v, own]);
+    if (pt && pt[v] >= 0 && pt[v] !== v) { const m = linear((p) => mirrorP(sym, p)); moves.push([k, pt[v], own.map((c) => by(m, c))]); }
+    if (circ) {
+      const done = new Set([v]);
+      circ.moves.forEach((g, i) => { const w = circ.perm[i][v]; if (w >= 0 && !done.has(w)) { done.add(w); const m = linear((p) => g.point(p)); moves.push([k, w, own.map((c) => by(m, c))]); } });
+    }
+  });
+  const n = form.verts.length;
+  const shift = (x) => { const d = Array.from({ length: n }, () => [0, 0, 0]); for (const [k, v, M] of moves) d[v] = V.add(d[v], by(M, x[k])); return d; };
+  const J = (x) => { const d = shift(x); return ids.map((v) => rowPoint(rows[v], d)); };
+  const Jt = (y) => {
+    const g = Array.from({ length: n }, () => [0, 0, 0]);
+    ids.forEach((v, i) => { for (const [u, c] of rows[v]) g[u] = V.add(g[u], V.mul(y[i], c)); });
+    const x = ids.map(() => [0, 0, 0]);
+    for (const [k, v, M] of moves) x[k] = V.add(x[k], tby(M, g[v]));
+    return x;
+  };
+  const dot = (a, b) => a.reduce((s, p, i) => s + V.dot(p, b[i]), 0);
+  const step = (a, b, k) => a.map((p, i) => V.add(p, V.mul(b[i], k)));
+  let res = ids.map((v) => V.sub(form.verts[v], rowPoint(rows[v], form.verts)));
+  let x = ids.map(() => [0, 0, 0]), s = Jt(res), p = s, g = dot(s, s);
+  const stop = g * 1e-24, most = Math.min(3000, 6 * ids.length + 100);
+  for (let it = 0; it < most && g > stop && g > 0; it++) {
+    const q = J(p), qq = dot(q, q);
+    if (!(qq > 0)) break;
+    const a = g / qq;
+    x = step(x, p, a); res = step(res, q, -a);
+    s = Jt(res);
+    const g1 = dot(s, s);
+    p = step(s, p, g1 / g); g = g1;
+  }
+  const d = shift(x);
+  const f = clone(form);
+  let moved = 0;
+  f.verts = f.verts.map((q, v) => {
+    if (V.len(d[v]) <= 1e-9 * size) return q;
+    moved++;
+    const out = V.add(q, d[v]);
+    return pt && pt[v] === v ? ontoPlane(pl, out) : out;
+  });
+  if (!f.verts.every((q) => q.every(Number.isFinite))) return null;
+  const error = ids.reduce((a, v) => Math.max(a, V.len(V.sub(form.verts[v], rowPoint(rows[v], f.verts)))), 0);
+  return { form: moved ? checked(f) : form, moved, error };
+}
+
 /** Add one face through points (3+), reusing existing vertices within `tol` (builds a surface click by click). */
 export function addFace(form, pts, { tol = 1e-6 } = {}) {
   if (!Array.isArray(pts) || pts.length < 3 || pts.length > 64) fail('form.err.face_points');
+  if (isCirc(form.sym)) return addFaceCircular(form, pts, tol);
   const f = clone(form);
   const ids = pts.map((p) => {
     if (typeof p === 'number') { if (!f.verts[p]) fail('form.err.face_point_gone'); return p; }
@@ -658,7 +936,7 @@ export function planeThrough(a, b, c) {
 
 /** Mirror partner of every vertex (itself on the plane, −1 when none). */
 export function partners(form) {
-  if (!form.sym) return form.verts.map(() => -1);
+  if (!form.sym || isCirc(form.sym)) return form.verts.map(() => -1);   // circular: see circular().perm
   const tol = 1e-6 * sizeOf(form);
   const cell = (p) => p.map((x) => Math.round(x / (tol * 10))).join(',');
   const grid = new Map();
@@ -678,7 +956,7 @@ export function partners(form) {
  * plane), faces past it or lying in it are dropped. A corner closer to the plane than 5 % of its shortest edge
  * is moved onto the plane instead, so the cut leaves no slivers.
  */
-function cutAtPlane(form, pl, side) {
+function cutAtPlane(form, pl, side, wedge = false) {
   const tol = 1e-6 * sizeOf(form);
   const near = form.verts.map(() => Infinity);
   for (const f of form.faces) f.forEach((v, k) => { const w = f[(k + 1) % f.length]; const l = V.len(V.sub(form.verts[v], form.verts[w])); near[v] = Math.min(near[v], l); near[w] = Math.min(near[w], l); });
@@ -689,13 +967,15 @@ function cutAtPlane(form, pl, side) {
     return x;
   });
   if (!form.faces.some((f) => f.some((v) => d[v] > 0))) fail('form.err.sym_empty');
-  if (!form.faces.some((f) => f.some((v) => d[v] <= 0))) fail('form.err.sym_miss');
+  if (!wedge && !form.faces.some((f) => f.some((v) => d[v] <= 0))) fail('form.err.sym_miss');
   const cuts = new Map();   // edge key → the new vertex where it crosses the plane
+  const wm = weightMap(form), out4 = { weights: (form.weights || []).map((c) => [...c]) };
   const cutAt = (a, b) => {
     const key = ek(a, b);
     if (!cuts.has(key)) {
       const [i, j] = a < b ? [a, b] : [b, a];
       cuts.set(key, verts.length);
+      giveWeight(out4, verts.length, meanWeight(wm, [i, j]));
       verts.push(ontoPlane(pl, lerp(verts[i], verts[j], d[i] / (d[i] - d[j]))));
     }
     return cuts.get(key);
@@ -719,7 +999,7 @@ function cutAtPlane(form, pl, side) {
   }
   const piece = (a, b) => (cuts.has(ek(a, b)) ? (d[a] > 0 ? [a, cuts.get(ek(a, b))] : [cuts.get(ek(a, b)), b]) : [a, b]);
   const creases = (form.creases || []).map(([a, b, w]) => [...piece(a, b), w]);
-  return { verts, faces, creases, corners: [...(form.corners || [])] };
+  return { verts, faces, creases, corners: [...(form.corners || [])], ...(out4.weights.length ? { weights: out4.weights } : {}) };
 }
 
 /** The kept faces and their mirror image, welded on the plane. */
@@ -748,9 +1028,11 @@ function mirrorJoin(form, sym, keepF) {
   }
   const corners = [];
   for (const v of form.corners || []) if (map.has(v)) { const X = map.get(v); corners.push(X); if (mirrorOf.get(X) !== X) corners.push(mirrorOf.get(X)); }
+  const weights = [];
+  for (const [v, w] of form.weights || []) if (map.has(v)) { const X = map.get(v); weights.push([X, w]); if (mirrorOf.get(X) !== X) weights.push([mirrorOf.get(X), w]); }
   const edges = new Set();
   faces.forEach((g) => g.forEach((v, k) => edges.add(ek(v, g[(k + 1) % g.length]))));
-  return checked({ ...emptyForm(), version: versionOf(sym), verts, faces, creases: dedupeCreases(creases).filter(([a, b]) => edges.has(ek(a, b))), corners: [...new Set(corners)], sym: { ...sym } });
+  return checked(stamp({ ...emptyForm(), verts, faces, creases: dedupeCreases(creases).filter(([a, b]) => edges.has(ek(a, b))), corners: [...new Set(corners)], sym: { ...sym }, weights }));
 }
 
 /**
@@ -770,11 +1052,11 @@ export function setSymmetry(form, axis, at = 0, side = 1) {
   o[AXES[axis]] = at; n[AXES[axis]] = 1;
   return setSymmetryPlane(form, { o, n, side });
 }
-export function clearSymmetry(form) { const f = clone(form); f.sym = null; f.version = 1; return f; }
+export function clearSymmetry(form) { const f = clone(form); f.sym = null; f.version = versionOf(f); return f; }
 
 /** Rebuild the mirrored half from the kept half (stable order: kept faces first). */
 export function resym(form) {
-  if (!form.sym) return form;
+  if (!form.sym || isCirc(form.sym)) return form;
   const { sym } = form;
   const pl = symPlane(sym);
   const tol = 1e-6 * sizeOf(form);
@@ -790,7 +1072,7 @@ export function resym(form) {
  */
 export function followPlane(form, plane) {
   const sym = form.sym;
-  if (!sym || !sym.origin || !sym.ref) return form;
+  if (!sym || !sym.origin || !sym.ref || isCirc(sym)) return form;
   const old = symPlane(sym);
   let n1 = V.norm(plane.n);
   if (V.dot(n1, old.n) < 0) n1 = V.mul(n1, -1);
@@ -818,11 +1100,458 @@ export function followPlane(form, plane) {
   try { return mirrorJoin({ ...form, verts }, next, keepF); } catch { return null; }
 }
 
+// ---------------------------------------------------------------- circular symmetry (MW.1428)
+//
+// Plane symmetry has one move (the mirror); circular symmetry has `count` turns, twice as many with `mirror`. The
+// cage is stored whole. An edit is made on every image of what is picked, then the result is checked to be the same
+// in every sector (keepCircular); a face that is its own image (it spans the axis or a sector border) is refused.
+
+const TAU = 2 * Math.PI;
+const wrapAngle = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);   // (−π, π]
+const sectorAngle = (sym) => TAU / sym.count;
+/** The kept part's angle: one sector, half a sector when each is mirrored. */
+export const keptAngle = (sym) => sectorAngle(sym) / (sym.mirror ? 2 : 1);
+
+/** Frame of the axis: origin o, unit axis a, u = where the first sector starts, w = a × u. */
+export function axisFrame(sym) {
+  const a = V.norm(sym.axis), u = V.norm(V.sub(sym.start, V.mul(a, V.dot(sym.start, a))));
+  return { o: sym.origin, a, u, w: V.cross(a, u) };
+}
+/** A point's { angle from the start direction, distance from the axis, height along it }. */
+function polar(fr, p) {
+  const d = V.sub(p, fr.o), x = V.dot(d, fr.u), y = V.dot(d, fr.w);
+  return { angle: Math.atan2(y, x), r: Math.hypot(x, y), z: V.dot(d, fr.a) };
+}
+const fromPolar = (fr, angle, r, z) => V.add(fr.o, V.add(V.mul(fr.a, z), V.add(V.mul(fr.u, r * Math.cos(angle)), V.mul(fr.w, r * Math.sin(angle)))));
+
+/** The moves of a circular symmetry, the identity first: { flip (a mirror: faces turn over), point(p), dir(v) }. */
+export function sectorMoves(sym) {
+  const fr = axisFrame(sym), al = sectorAngle(sym), out = [];
+  for (const flip of sym.mirror ? [false, true] : [false]) for (let k = 0; k < sym.count; k++) {
+    const turn = k * al + (flip ? al : 0), c = Math.cos(turn), s = Math.sin(turn);   // angle θ → turn + θ, or turn − θ
+    const dir = (v) => {
+      const h = V.dot(v, fr.a), x = V.dot(v, fr.u), y = V.dot(v, fr.w);
+      const X = flip ? c * x + s * y : c * x - s * y, Y = flip ? s * x - c * y : s * x + c * y;
+      return [0, 1, 2].map((i) => h * fr.a[i] + X * fr.u[i] + Y * fr.w[i]);
+    };
+    const identity = !flip && k === 0;
+    out.push({ flip, identity, dir: identity ? (v) => [...v] : dir, point: identity ? (p) => [...p] : (p) => V.add(fr.o, dir(V.sub(p, fr.o))) });
+  }
+  return out;
+}
+
+/** A finder of the vertex lying at a point (−1 none). */
+function vertexAt(verts, tol) {
+  const size = tol * 10, grid = new Map();
+  const add = (i) => { const k = verts[i].map((x) => Math.round(x / size)).join(','); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); };
+  verts.forEach((p, i) => add(i));
+  const find = (q) => {
+    const c = q.map((x) => Math.round(x / size));
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const j of grid.get([c[0] + dx, c[1] + dy, c[2] + dz].join(',')) || []) if (V.len(V.sub(verts[j], q)) <= tol) return j;
+    }
+    return -1;
+  };
+  find.add = add;
+  return find;
+}
+const faceSetKey = (f) => [...f].sort((x, y) => x - y).join(',');
+
+/** The image table of a circular cage and what the edits need from it. */
+function circular(form) {
+  const sym = form.sym, moves = sectorMoves(sym), fr = axisFrame(sym), al = keptAngle(sym);
+  const find = vertexAt(form.verts, 1e-6 * sizeOf(form));
+  const perm = moves.map((g) => form.verts.map((p, v) => (g.identity ? v : find(g.point(p)))));
+  const pol = form.verts.map((p) => polar(fr, p));
+  const offAxis = (v) => pol[v].r > 1e-6 * sizeOf(form);
+  const faceAt = new Map(form.faces.map((f, i) => [faceSetKey(f), i]));
+  const orbit = (v) => [...new Set(perm.map((q) => q[v]).filter((w) => w >= 0))];
+  const images = (list, of) => [...new Set(list.flatMap((x) => perm.map((q) => of(x, q)).filter((y) => y !== undefined)))];
+  return {
+    sym, moves, perm, pol, fr, orbit,
+    verts: (ids) => images(ids, (v, q) => (q[v] >= 0 ? q[v] : undefined)),
+    edges: (keys) => images(keys, (k, q) => { const [a, b] = keyPair(k); return q[a] >= 0 && q[b] >= 0 ? ek(q[a], q[b]) : undefined; }),
+    faces: (ids) => images(ids, (fi, q) => (form.faces[fi] ? faceAt.get(faceSetKey(form.faces[fi].map((v) => q[v]))) : undefined)),
+    expand(sel) { return { verts: this.verts(sel.verts || []), edges: this.edges(sel.edges || []), faces: this.faces(sel.faces || []) }; },
+    /**
+     * For every vertex the image of it that stands for them all: a picked one before the rest, then the one nearest
+     * the sector of the first pick (so a drag in any sector moves what is under the pointer).
+     */
+    sources(ids) {
+      const picked = new Set(ids);
+      const lead = ids.find(offAxis);
+      const at = lead === undefined ? al / 2 : pol[lead].angle;
+      const src = form.verts.map((p, v) => v), seen = new Set();
+      const rank = (v) => (picked.has(v) ? 0 : 10) + Math.abs(wrapAngle(pol[v].angle - at));
+      for (let v = 0; v < form.verts.length; v++) {
+        if (seen.has(v)) continue;
+        const all = orbit(v);
+        let best = v;
+        for (const w of all) if (rank(w) < rank(best) - 1e-9) best = w;
+        for (const w of all) { seen.add(w); src[w] = best; }
+      }
+      return src;
+    },
+    /** Where vertex v may be: p laid onto what the moves that keep v in place keep (the axis, a mirror plane). */
+    settle(v, p) {
+      const stay = moves.filter((g, i) => perm[i][v] === v);
+      return stay.length < 2 ? p : avg(stay.map((g) => g.point(p)));
+    },
+    /** A direction for each end of the picked edges and their images (extruding open edges). */
+    vectors(keys, vec) {
+      const sum = new Map(), done = new Set();
+      for (const k of keys) {
+        const [a, b] = keyPair(k);
+        perm.forEach((q, i) => {
+          const key = ek(q[a], q[b]);
+          if (done.has(key)) return;
+          done.add(key);
+          const d = moves[i].dir(vec);
+          for (const v of [q[a], q[b]]) { const s = sum.get(v) || []; s.push(d); sum.set(v, s); }
+        });
+      }
+      return new Map([...sum].map(([v, list]) => [v, avg(list)]));
+    },
+  };
+}
+
+/** The cage an edit gave, if it is still the same in every sector (with the images in the winding they need); else refused. */
+function keepCircular(f) {
+  if (!f.faces.length) return f;
+  const c = circular(f);
+  if (c.perm.some((q) => q.some((w) => w < 0))) fail('form.err.circ_edit');
+  const faceAt = new Map(f.faces.map((g, i) => [faceSetKey(g), i]));
+  const cyc = (g) => { const k = g.indexOf(Math.min(...g)); return [...g.slice(k), ...g.slice(0, k)].join(','); };
+  const W = new Map(f.creases.map(([a, b, w]) => [ek(a, b), w])), C = new Set(f.corners), H = weightMap(f);
+  c.moves.forEach((mv, i) => {
+    if (mv.identity) return;
+    const q = c.perm[i];
+    f.faces.forEach((g, fi) => {
+      const img = g.map((v) => q[v]);
+      const j = faceAt.get(faceSetKey(img));
+      if (j === fi) fail('form.err.circ_span');
+      if (j === undefined || cyc(f.faces[j]) !== cyc(mv.flip ? img.reverse() : img)) fail('form.err.circ_edit');
+    });
+    for (const [a, b, w] of f.creases) if (W.get(ek(q[a], q[b])) !== w) fail('form.err.circ_edit');
+    for (const v of f.corners) if (!C.has(q[v])) fail('form.err.circ_edit');
+    for (const [v, w] of f.weights || []) if (Math.abs((H.get(q[v]) ?? 1) - w) > 1e-9 * w) fail('form.err.circ_edit');
+  });
+  return f;
+}
+
+function transformCircular(form, ids, M4, soft) {
+  const f = clone(form), c = circular(form), src = c.sources(ids);
+  const wt = new Map(ids.map((v) => [src[v], 1]));
+  if (soft > 0) {
+    const S = c.verts(ids).map((v) => form.verts[v]);
+    form.verts.forEach((p, v) => {
+      if (wt.has(src[v])) return;
+      let d = Infinity; for (const q of S) d = Math.min(d, V.len(V.sub(p, q)));
+      const x = falloff(d, soft); if (x > 0) wt.set(src[v], x);
+    });
+  }
+  for (const [v, x] of wt) {
+    const p = form.verts[v];
+    const r = c.settle(v, lerp(p, V.applyMat(M4, p), x));
+    c.moves.forEach((g, i) => { const w = c.perm[i][v]; if (w >= 0) f.verts[w] = g.point(r); });
+  }
+  return f;
+}
+
+/** An edge operation (loop, point) done on the picked edge and on every image of it that the earlier ones did not reach. */
+function onEveryImage(form, key, t, op) {
+  const c = circular(form);
+  const [a, b] = keyPair(key);
+  if (!form.verts[a] || !form.verts[b]) fail('form.err.edge_gone');
+  let out = stamp({ ...clone(form), sym: null });
+  const done = new Set();
+  for (const q of c.perm) {
+    const A = q[Math.min(a, b)], B = q[Math.max(a, b)], k = ek(A, B);
+    if (done.has(k)) continue;
+    done.add(k);
+    if (topo(meshOf(out)).E.has(k)) out = op(out, k, A < B ? t : 1 - t);
+  }
+  return keepCircular(stamp({ ...out, sym: { ...form.sym } }));
+}
+
+function fillCircular(form, key) {
+  const c = circular(form);
+  return keepCircular(checked(c.edges([key]).reduce((f, k) => {
+    if (topo(meshOf(f)).E.get(k)?.f.length !== 1) return f;   // an earlier fill closed this one
+    const loop = boundaryLoop(f, k);
+    if (loop.length > 64) fail('form.err.hole_big');
+    f.faces.push(loop);
+    return f;
+  }, clone(form))));
+}
+
+function bridgeCircular(form, A, B, segments, twist = 0, blend = 0) {
+  const c = circular(form);
+  const vertsOf = (X, q) => (X.face !== undefined ? (form.faces[X.face] || fail('form.err.bridge_gone')).map((v) => q[v]) : keyPair(X.edge).map((v) => q[v]));
+  let out = stamp({ ...clone(form), sym: null });
+  const done = new Set();
+  for (const [m, q] of c.perm.entries()) {
+    const a = vertsOf(A, q), b = vertsOf(B, q);
+    const pair = [faceSetKey(a), faceSetKey(b)].sort().join('|');
+    if (done.has(pair)) continue;
+    done.add(pair);
+    const at = (X, ids) => {
+      if (X.face === undefined) return { edge: ek(ids[0], ids[1]) };
+      const i = out.faces.findIndex((g) => faceSetKey(g) === faceSetKey(ids));
+      if (i < 0) fail('form.err.circ_edit');
+      return { face: i };
+    };
+    const x = at(A, a), y = at(B, b);
+    // an open loop an earlier bridge already closed
+    if (x.edge !== undefined && topo(meshOf(out)).E.get(x.edge)?.f.length !== 1) continue;
+    const before = out.verts.map((p) => [...p]);
+    out = bridge(out, x, y, { segments, blend, twist: c.moves[m].flip ? -twist : twist });   // a mirrored sector turns the other way
+    if (before.some((p, v) => !out.verts[v] || V.len(V.sub(p, out.verts[v])) > 1e-9 * sizeOf(form))) fail('form.err.circ_edit');
+  }
+  return keepCircular(stamp({ ...out, sym: { ...form.sym } }));
+}
+
+function weldCircular(form, ids) {
+  const c = circular(form);
+  const picked = [...new Set(ids)].filter((v) => form.verts[v]);
+  if (picked.length < 2) fail('form.err.pick_weld');
+  // every image of the picked group is welded too; groups that share a vertex become one
+  const up = form.verts.map((p, v) => v);
+  const root = (v) => (up[v] === v ? v : (up[v] = root(up[v])));
+  for (const q of c.perm) for (const v of picked.slice(1)) up[root(q[v])] = root(q[picked[0]]);
+  const groups = new Map();
+  for (let v = 0; v < form.verts.length; v++) { const r = root(v); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(v); }
+  const f = clone(form);
+  const to = form.verts.map((p, v) => v);
+  const wm = weightMap(form), welded = weightMap(form);
+  for (const g of groups.values()) if (g.length > 1) { const mid = avg(g.map((v) => form.verts[v])); for (const v of g) to[v] = g[0]; f.verts[g[0]] = mid; welded.set(g[0], meanWeight(wm, g)); }
+  if (welded.size) f.weights = [...welded];
+  f.faces = f.faces.map((g) => { const h = g.map((v) => to[v]); return h.filter((v, k) => v !== h[(k + 1) % h.length]); }).filter((g) => g.length >= 3);
+  f.creases = f.creases.map(([a, b, w]) => [to[a], to[b], w]).filter(([a, b]) => a !== b);
+  f.corners = f.corners.map((v) => to[v]);
+  return keepCircular(checked(compact(f)));
+}
+
+function addFaceCircular(form, pts, tol) {
+  const moves = sectorMoves(form.sym);
+  const p0 = pts.map((p) => (typeof p === 'number' ? form.verts[p] || fail('form.err.face_point_gone') : p));
+  let out = stamp({ ...clone(form), sym: null });
+  const done = new Set();
+  for (const g of moves) {
+    const img = p0.map(g.point);
+    if (g.flip) img.reverse();
+    const key = img.map((p) => p.map((x) => Math.round(x / (10 * tol) )).join(' ')).sort().join('|');
+    if (done.has(key)) continue;
+    done.add(key);
+    out = addFace(out, img, { tol: Math.max(tol, 1e-9 * sizeOf(out)) });
+  }
+  return keepCircular(stamp({ ...out, sym: { ...form.sym } }));
+}
+
+/** The kept faces and all their images, welded where they meet. */
+function copyRound(kept, sym) {
+  const moves = sectorMoves(sym);
+  const tol = 1e-6 * sizeOf(kept);
+  const verts = [], faces = [], creases = [], corners = new Set(), weights = new Map();
+  const find = vertexAt(verts, tol);
+  const seen = new Set();
+  for (const g of moves) {
+    const map = new Map();
+    const at = (v) => {
+      if (!map.has(v)) {
+        const p = g.point(kept.verts[v]);
+        let i = find(p);
+        if (i < 0) { i = verts.length; verts.push(p); find.add(i); if (verts.length > MAX_VERTS) fail('form.file.max_verts', { n: MAX_VERTS }); }
+        map.set(v, i);
+      }
+      return map.get(v);
+    };
+    for (const f of kept.faces) {
+      const img = f.map(at);
+      if (g.flip) img.reverse();
+      const key = faceSetKey(img);
+      if (seen.has(key)) continue;
+      seen.add(key); faces.push(img);
+      if (faces.length > MAX_FACES) fail('form.file.max_faces', { n: MAX_FACES });
+    }
+    for (const [a, b, w] of kept.creases || []) if (map.has(a) && map.has(b)) creases.push([map.get(a), map.get(b), w]);
+    for (const v of kept.corners || []) if (map.has(v)) corners.add(map.get(v));
+    for (const [v, w] of kept.weights || []) if (map.has(v)) weights.set(map.get(v), w);
+  }
+  const edges = new Set();
+  faces.forEach((g) => g.forEach((v, k) => edges.add(ek(v, g[(k + 1) % g.length]))));
+  return stamp({ ...emptyForm(), verts, faces, creases: dedupeCreases(creases).filter(([a, b]) => edges.has(ek(a, b))), corners: [...corners], sym: { ...sym }, weights: [...weights] });
+}
+
+const openFaces = (form) => { const t = topo(meshOf(form)); return new Set([...t.E.values()].filter((e) => e.f.length === 1).map((e) => e.f[0])); };
+
+/** Where the first sector starts when nothing is said: the direction of the off-axis vertex nearest a fixed one. */
+function startFor(form, origin, a) {
+  const fr = { o: origin, a, u: V.frameFor(a, origin).x, w: null };
+  fr.w = V.cross(a, fr.u);
+  let best = null;
+  for (const p of form.verts) {
+    const q = polar(fr, p);
+    if (q.r <= 1e-6 * sizeOf(form)) continue;
+    const t = q.angle < -1e-9 ? q.angle + TAU : q.angle;
+    if (best === null || t < best) best = t;
+  }
+  const t = best || 0;
+  return V.norm(V.add(V.mul(fr.u, Math.cos(t)), V.mul(fr.w, Math.sin(t))));
+}
+
+function circularSym(form, { origin, axis, count, mirror = false, start = null, ref = null }) {
+  if (!inRange(origin) || !inRange(axis) || !(V.len(axis) > 1e-9)) fail('form.err.circ_axis');
+  if (!Number.isInteger(count) || count < 2 || count > MAX_SECTORS) fail('form.err.circ_count', { max: MAX_SECTORS });
+  const a = V.norm(axis);
+  let u = start && V.sub(start, V.mul(a, V.dot(start, a)));
+  if (!u || !(V.len(u) > 1e-9)) u = startFor(form, origin, a);
+  return { kind: 'circular', origin: [...origin], axis: a, start: V.norm(u), count, ...(mirror ? { mirror: true } : {}), ...(ref ? { ref: { kind: 'ref', feature: String(ref.feature) } } : {}) };
+}
+
+/**
+ * Make a cage the same in `count` sectors round the axis through `origin`: the part of it in the first sector (from
+ * `start`; half a sector with `mirror`) is cut out along the sector borders, copied round and welded. Without
+ * `mirror` the far border takes the points of the near one. Refused, saying how many faces, when nothing is in the
+ * sector or the copies do not meet.
+ */
+export function setSymmetryCircular(form, opts) {
+  const sym = circularSym(form, opts);
+  const fr = axisFrame(sym), beta = keptAngle(sym);
+  const size = sizeOf(form), tol = 1e-6 * size;
+  let cut;
+  try {
+    cut = cutAtPlane(form, { o: sym.origin, n: fr.w, axis: -1 }, 1, true);
+    if (beta < Math.PI - 1e-9) cut = cutAtPlane(cut, { o: sym.origin, n: V.sub(V.mul(fr.w, Math.cos(beta)), V.mul(fr.u, Math.sin(beta))), axis: -1 }, -1, true);
+  } catch (e) {
+    if (e.message === t('form.err.sym_empty')) fail('form.err.circ_empty', { n: form.faces.length });
+    throw e;
+  }
+  if (!cut.faces.length) fail('form.err.circ_empty', { n: form.faces.length });
+  const kept = compact(cut);
+  // an edge that runs across the axis gets a corner there
+  const splits = new Map();
+  for (const f of kept.faces) f.forEach((v, k) => {
+    const w = f[(k + 1) % f.length];
+    const p = polar(fr, kept.verts[v]), q = polar(fr, kept.verts[w]);
+    if (p.r <= tol || q.r <= tol || splits.has(ek(v, w))) return;
+    if (Math.abs(Math.abs(wrapAngle(p.angle - q.angle)) - Math.PI) > 1e-7) return;
+    splits.set(ek(v, w), { A: v, t: p.r / (p.r + q.r) });
+  });
+  if (splits.size) { splitEdges(kept, splits); insertSplitPoints(kept, splits); }
+  // points by the axis go onto it, points by a border onto the border
+  const border = kept.verts.map((p, v) => {
+    const q = polar(fr, p);
+    if (q.r <= tol) { kept.verts[v] = fromPolar(fr, 0, 0, q.z); return 'axis'; }
+    if (Math.abs(wrapAngle(q.angle)) * q.r <= tol) { kept.verts[v] = fromPolar(fr, 0, q.r, q.z); return 'near'; }
+    if (Math.abs(wrapAngle(q.angle - beta)) * q.r <= tol) { kept.verts[v] = fromPolar(fr, beta, q.r, q.z); return 'far'; }
+    return '';
+  });
+  if (!sym.mirror) {   // the two sides of a sector must be the same line: the far one takes the near one's points
+    const near = [], far = [];
+    border.forEach((b, v) => { if (b === 'near') near.push(v); if (b === 'far') far.push(v); });
+    const onSide = (name) => kept.faces.filter((f) => f.some((v) => border[v] === name)).length;
+    const mismatch = () => fail('form.err.circ_open', { n: onSide('near') + onSide('far') });
+    if (near.length !== far.length) mismatch();
+    const pairs = [];
+    for (const a of near) for (const b of far) { const p = polar(fr, kept.verts[a]), q = polar(fr, kept.verts[b]); pairs.push([Math.hypot(p.r - q.r, p.z - q.z), a, b]); }
+    pairs.sort((x, y) => x[0] - y[0]);
+    const twin = new Map(), used = new Set();
+    for (const [, a, b] of pairs) if (!twin.has(b) && !used.has(a)) { twin.set(b, a); used.add(a); }
+    const E = new Set();
+    for (const f of kept.faces) f.forEach((v, k) => E.add(ek(v, f[(k + 1) % f.length])));
+    const onNear = (v) => border[v] === 'near' || border[v] === 'axis';
+    const onFar = (v) => border[v] === 'far' || border[v] === 'axis';
+    const back = new Map([...twin].map(([b, a]) => [a, b]));
+    for (const key of E) {
+      const [x, y] = keyPair(key);
+      if (onFar(x) && onFar(y) && !(border[x] === 'axis' && border[y] === 'axis') && !E.has(ek(twin.get(x) ?? x, twin.get(y) ?? y))) mismatch();
+      if (onNear(x) && onNear(y) && !(border[x] === 'axis' && border[y] === 'axis') && !E.has(ek(back.get(x) ?? x, back.get(y) ?? y))) mismatch();
+    }
+    for (const [b, a] of twin) { const p = polar(fr, kept.verts[a]); kept.verts[b] = fromPolar(fr, beta, p.r, p.z); }
+  }
+  let out;
+  try { out = keepCircular(checked(copyRound(kept, sym))); } catch (e) {
+    if (e.message === t('form.err.nonmanifold') || e.message === t('form.err.flip') || e.message === t('form.err.degenerate') || e.message === t('form.err.circ_edit') || e.message === t('form.err.circ_span')) fail('form.err.circ_open', { n: kept.faces.length });
+    throw e;
+  }
+  if (!openFaces(form).size) { const open = openFaces(out).size; if (open) fail('form.err.circ_open', { n: open }); }
+  return out;
+}
+
+/**
+ * A circular cage with another number of sectors: the faces of the first sector are kept, their angles scaled to the
+ * new sector angle (the shape changes), and copied round again.
+ */
+export function setSectors(form, count) {
+  if (!isCirc(form.sym)) fail('form.err.circ_axis');
+  const sym = circularSym(form, { ...form.sym, count });
+  if (count === form.sym.count) return form;
+  const c = circular(form), fr = c.fr, was = keptAngle(form.sym), now = keptAngle(sym);
+  const faceAt = new Map(form.faces.map((g, i) => [faceSetKey(g), i]));
+  const off = (f) => Math.abs(wrapAngle(polar(fr, avg(f.map((v) => form.verts[v]))).angle - was / 2));
+  const taken = new Set(), reps = [];
+  form.faces.map((f, i) => i).sort((i, j) => off(form.faces[i]) - off(form.faces[j]) || i - j).forEach((i) => {
+    if (taken.has(i)) return;
+    for (const q of c.perm) taken.add(faceAt.get(faceSetKey(form.faces[i].map((v) => q[v]))));
+    reps.push(form.faces[i]);
+  });
+  const verts = form.verts.map((p) => {
+    const q = polar(fr, p);
+    return q.r <= 1e-6 * sizeOf(form) ? [...p] : fromPolar(fr, (wrapAngle(q.angle - was / 2) + was / 2) * now / was, q.r, q.z);
+  });
+  return keepCircular(checked(copyRound(compact({ ...clone(form), verts, faces: reps, sym: null }), sym)));
+}
+
+/**
+ * The reference axis of a circular cage moved to {o, d}: the whole cage turns and shifts with it. Returns the same
+ * form when the line did not move.
+ */
+export function followAxis(form, line) {
+  const sym = form.sym;
+  if (!isCirc(sym) || !sym.ref) return form;
+  const a0 = V.norm(sym.axis), o0 = sym.origin;
+  let a1 = V.norm(line.d);
+  if (V.dot(a1, a0) < 0) a1 = V.mul(a1, -1);
+  const off = V.sub(line.o, o0), across = V.sub(off, V.mul(a1, V.dot(off, a1)));
+  const cross = V.cross(a0, a1), sin = V.len(cross);
+  if (sin < 1e-9 && V.len(across) < 1e-6 * sizeOf(form)) return form;
+  const R = sin > 1e-9 ? V.rotationAbout([0, 0, 0], V.mul(cross, 1 / sin), Math.atan2(sin, V.dot(a0, a1)) * 180 / Math.PI) : null;
+  const turn = (v) => (R ? V.applyMat(R, v) : [...v]);
+  const o1 = V.add(o0, across);
+  const f = clone(form);
+  f.verts = form.verts.map((p) => V.add(o1, turn(V.sub(p, o0))));
+  if (!f.verts.every(inRange) || !inRange(o1)) return null;
+  f.sym = { ...sym, origin: o1, axis: a1, start: turn(sym.start) };
+  return f;
+}
+
+/** Are two polylines the same line (either way round)? */
+function sameLine(a, b, tol) {
+  if (a.length !== b.length) return false;
+  const has = (p) => a.some((q) => V.len(V.sub(p, q)) <= tol);
+  return b.every(has);
+}
+
+/** The circular sym of a file, checked. */
+function readCircular(s) {
+  const vec = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => num(x));
+  const unit = (p) => vec(p) && Math.abs(Math.hypot(...p) - 1) <= 1e-9;
+  if (s.kind !== 'circular' || !vec(s.origin) || !unit(s.axis) || !unit(s.start) || Math.abs(V.dot(s.axis, s.start)) > 1e-9) fail('form.file.symmetry');
+  if (!Number.isInteger(s.count) || s.count < 2 || s.count > MAX_SECTORS || (s.mirror !== undefined && typeof s.mirror !== 'boolean')) fail('form.file.symmetry');
+  const out = { kind: 'circular', origin: [...s.origin], axis: [...s.axis], start: [...s.start], count: s.count, ...(s.mirror ? { mirror: true } : {}) };
+  if (s.ref !== undefined) {
+    if (!s.ref || s.ref.kind !== 'ref' || typeof s.ref.feature !== 'string' || !s.ref.feature || s.ref.feature.length > 80) fail('form.file.symmetry');
+    out.ref = { kind: 'ref', feature: s.ref.feature };
+  }
+  return out;
+}
+
 function dedupeCreases(cs) { const m = new Map(); for (const [a, b, w] of cs) m.set(ek(a, b), [Math.min(a, b), Math.max(a, b), w]); return [...m.values()]; }
 
 /** Selection items on the mirrored side → their kept-side partners (topology edits run on the kept side, then resym). */
 function toKept(form, sel) {
-  if (!form.sym) return sel;
+  if (!form.sym || isCirc(form.sym)) return sel;
   const pt = partners(form);
   const pl = symPlane(form.sym);
   const kept = (v) => planeDist(pl, form.verts[v]) * form.sym.side >= -1e-9 * sizeOf(form);
@@ -850,6 +1579,7 @@ export function transform(form, sel, M4, { soft = 0 } = {}) {
   const f = clone(form);
   const ids = selVerts(form, sel);
   if (!ids.length) return f;
+  if (isCirc(form.sym)) return transformCircular(form, ids, M4, soft);
   const w = new Map(ids.map((v) => [v, 1]));
   const pt = form.sym ? partners(form) : null;
   const src = new Set(ids);
@@ -891,8 +1621,9 @@ export const selCenter = (form, sel) => avg(selVerts(form, sel).map((v) => form.
 
 /** Run a topology edit on the kept side, then rebuild the mirror. */
 function symEdit(form, sel, fn) {
-  if (!form.sym) return checked(fn(clone(form), sel));
-  return resym(checked(fn(clone(form), toKept(form, sel))));
+  if (!form.sym) return checked(stamp(fn(clone(form), sel)));
+  if (isCirc(form.sym)) return keepCircular(checked(stamp(fn(clone(form), circular(form).expand(sel)))));
+  return resym(checked(stamp(fn(clone(form), toKept(form, sel)))));
 }
 
 /** Remove unused vertices and creases on gone edges (renumbering). */
@@ -906,7 +1637,9 @@ function compact(f) {
   faces.forEach((g) => g.forEach((v, k) => edges.add(ek(v, g[(k + 1) % g.length]))));
   const creases = dedupeCreases(f.creases.filter(([a, b]) => map.has(a) && map.has(b)).map(([a, b, w]) => [map.get(a), map.get(b), w])).filter(([a, b]) => edges.has(ek(a, b)));
   const corners = [...new Set(f.corners.filter((v) => map.has(v)).map((v) => map.get(v)))];
-  return { ...f, verts, faces, creases, corners };
+  const out = { ...f, verts, faces, creases, corners };
+  if (f.weights) { out.weights = f.weights.filter(([v]) => map.has(v)).map(([v, w]) => [map.get(v), w]); stamp(out); }
+  return out;
 }
 
 /** Throws when the cage is not a valid oriented 2-manifold-with-boundary; returns it. */
@@ -939,10 +1672,11 @@ export function extrudeFaces(form, faceIds, dist = 0) {
       const n = newell(g.map((v) => f.verts[v]));
       for (const v of g) nrm.set(v, V.add(nrm.get(v) || [0, 0, 0], n));
     }
-    const dup = new Map();
+    const dup = new Map(), wm = weightMap(f);
     for (const [v, n] of nrm) {
       let d = V.mul(V.norm(n), dist);
-      if (f.sym) { const pl = symPlane(f.sym); if (Math.abs(planeDist(pl, f.verts[v])) <= 1e-6 * sizeOf(f)) d = V.sub(d, V.mul(pl.n, V.dot(d, pl.n))); }
+      if (f.sym && !isCirc(f.sym)) { const pl = symPlane(f.sym); if (Math.abs(planeDist(pl, f.verts[v])) <= 1e-6 * sizeOf(f)) d = V.sub(d, V.mul(pl.n, V.dot(d, pl.n))); }
+      giveWeight(f, f.verts.length, wm.get(v) ?? 1);
       dup.set(v, f.verts.length); f.verts.push(V.add(f.verts[v], d));
     }
     const dirUse = new Map();
@@ -957,7 +1691,7 @@ export function extrudeFaces(form, faceIds, dist = 0) {
       f.faces[fi] = g.map((v) => dup.get(v));
     }
     // with symmetry, a wall standing on the seam is inside the body: leave it out
-    const seam = (v) => f.sym && Math.abs(planeDist(symPlane(f.sym), f.verts[v])) <= 1e-6 * sizeOf(f);
+    const seam = (v) => f.sym && !isCirc(f.sym) && Math.abs(planeDist(symPlane(f.sym), f.verts[v])) <= 1e-6 * sizeOf(f);
     for (const s of sides) if (!(seam(s[0]) && seam(s[1]))) f.faces.push(s);
     // creases on the region's edges move up with it
     f.creases = f.creases.map(([a, b, w]) => (dirUse.has(ek(a, b)) ? [dup.get(a), dup.get(b), w] : [a, b, w]));
@@ -972,12 +1706,13 @@ function newell(pts) {
 
 /** Extrude open-boundary edges by a vector (each makes a new quad). */
 export function extrudeEdges(form, keys, vec) {
+  const around = isCirc(form.sym) ? circular(form).vectors(keys, vec) : null;   // each image is pulled its own way
   return symEdit(form, { edges: keys }, (f, sel) => {
     const t = topo(meshOf(f));
     const es = sel.edges.map((k) => t.E.get(k)).filter(Boolean);
     if (!es.length || es.some((e) => e.f.length !== 1)) fail('form.err.extrude_edges');
-    const dup = new Map();
-    const nv = (v) => { if (!dup.has(v)) { dup.set(v, f.verts.length); f.verts.push(V.add(f.verts[v], vec)); } return dup.get(v); };
+    const dup = new Map(), wm = weightMap(f);
+    const nv = (v) => { if (!dup.has(v)) { giveWeight(f, f.verts.length, wm.get(v) ?? 1); dup.set(v, f.verts.length); f.verts.push(V.add(f.verts[v], around?.get(v) || vec)); } return dup.get(v); };
     for (const e of es) {
       const g = f.faces[e.f[0]];
       const k = g.findIndex((v, i) => ek(v, g[(i + 1) % g.length]) === e.key);
@@ -991,9 +1726,11 @@ export function extrudeEdges(form, keys, vec) {
 /** Split edges (key → new vertex at A + t(B − A)), inserting the vertex into every face that uses the edge. */
 function splitEdges(f, splits) {
   // splits: Map key → { A, t, id? }
+  const wm = weightMap(f);
   for (const [key, s] of splits) {
     const [a, b] = keyPair(key);
     const B = s.A === a ? b : a;
+    giveWeight(f, f.verts.length, meanWeight(wm, [a, b]));
     s.id = f.verts.length; f.verts.push(lerp(f.verts[s.A], f.verts[B], s.t));
     const w = f.creases.find(([x, y]) => ek(x, y) === key);
     if (w) f.creases.push([a, s.id, w[2]], [s.id, b, w[2]]);
@@ -1047,13 +1784,14 @@ export function loopPreview(form, key, t = 0.5) {
   const seq = [...sides[1] ? [...sides[1]].reverse() : [], edges[0], ...sides[0]];
   const line = seq.map(at);
   const lines = [line];
-  if (form.sym) lines.push(line.map((p) => mirrorP(form.sym, p)));
+  if (isCirc(form.sym)) for (const g of sectorMoves(form.sym).slice(1)) { const img = line.map(g.point); if (!lines.some((l) => sameLine(l, img, 1e-6 * sizeOf(form)))) lines.push(img); }
+  else if (form.sym) lines.push(line.map((p) => mirrorP(form.sym, p)));
   return { lines, closed, t };
 }
 
 /** With symmetry on, the loop is cut on the kept side: the edge it uses, and whether its first end is the picked edge's last. */
 function loopKept(form, key) {
-  if (!form.sym) return { k: key, flip: false };
+  if (!form.sym || isCirc(form.sym)) return { k: key, flip: false };
   const k = toKept(form, { edges: [key] }).edges[0];
   if (k === key) return { k, flip: false };
   const [pa] = keyPair(key), [ka] = keyPair(k);
@@ -1063,6 +1801,7 @@ function loopKept(form, key) {
 /** Insert an edge loop across the ring of quads through an edge, at fraction t (0–1) along it from its first end. */
 export function insertEdgeLoop(form, key, t = 0.5) {
   if (!(t > 0 && t < 1)) fail('form.err.loop_t');
+  if (isCirc(form.sym)) return onEveryImage(form, key, t, insertEdgeLoop);
   if (form.sym && loopKept(form, key).flip) t = 1 - t;
   return symEdit(form, { edges: [key] }, (f, sel) => {
     const { steps, edges } = ringWalk(f, sel.edges[0]);
@@ -1088,6 +1827,7 @@ export function insertEdgeLoop(form, key, t = 0.5) {
 /** Insert a point on an edge (both faces gain a corner). */
 export function insertPoint(form, key, t = 0.5) {
   if (!(t > 0 && t < 1)) fail('form.err.point_t');
+  if (isCirc(form.sym)) return onEveryImage(form, key, t, insertPoint);
   return symEdit(form, { edges: [key] }, (f, sel) => {
     const [a] = keyPair(sel.edges[0]);
     if (!topo(meshOf(f)).E.has(sel.edges[0])) fail('form.err.edge_gone');
@@ -1108,7 +1848,9 @@ export function subdivideFaces(form, faceIds) {
     const orig = set.map((fi) => [fi, f.faces[fi]]);
     const skip = new Set(set);
     insertSplitPoints(f, splits, skip);
+    const wm = weightMap(f);
     for (const [fi, g] of orig) {
+      giveWeight(f, f.verts.length, meanWeight(wm, g));
       const c = f.verts.length; f.verts.push(avg(g.map((v) => f.verts[v])));
       const L = g.length;
       const mid = (k) => splits.get(ek(g[k], g[(k + 1) % L])).id;
@@ -1186,6 +1928,7 @@ export function boundaryLoop(form, key) {
 
 /** Fill the open boundary loop through an edge with one face. */
 export function fillHole(form, key) {
+  if (isCirc(form.sym)) return fillCircular(form, key);
   return symEdit(form, { edges: [key] }, (f, sel) => {
     const loop = boundaryLoop(f, sel.edges[0]);
     if (loop.length > 64) fail('form.err.hole_big');
@@ -1234,8 +1977,10 @@ function mirrorRun(f, loop) {
  * on it) are joined half to half, from the mirror back to it, and the mirror makes the other half: Twist is refused
  * there, and so are a hole across the mirror with a partner that is not on it and a tube that would need a face in
  * the mirror itself. Elsewhere the pairing passes over joins that would run in the mirror.
+ * A circular cage does the same in every sector (bridgeCircular), and is refused where that cannot be kept.
  */
 export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) {
+  if (isCirc(form.sym)) return bridgeCircular(form, A, B, segments, twist, blend);
   const sel = { faces: [A.face, B.face].filter((x) => x !== undefined), edges: [A.edge, B.edge].filter((x) => x !== undefined) };
   return symEdit(form, sel, (f, s) => {
     let fi = 0, ei = 0;
@@ -1303,7 +2048,9 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
     const gone = new Set([a.face, b.face].filter((x) => x !== undefined));
     f.faces = f.faces.filter((_, i) => !gone.has(i));
     const rows = [lead];
-    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend, handle)); return f.verts.length - 1; }));
+    const wm = weightMap(f);
+    // a new point weighs what the two points it lies between weigh, on average
+    for (let r = 1; r < segs; r++) rows.push(lead.map((v, i) => { giveWeight(f, f.verts.length, meanWeight(wm, [v, meets(o, i)])); f.verts.push(tubePoint(f.verts[v], onMet(o, i), nl, nm, r / segs, bend, handle)); return f.verts.length - 1; }));
     for (let r = 0; r + 1 < segs; r++) for (let i = 0; i < n; i++) {
       const i1 = (i + 1) % lead.length;   // a closed loop wraps round; a chain has one point more than edges
       f.faces.push([rows[r][i], rows[r][i1], rows[r + 1][i1], rows[r + 1][i]]);
@@ -1322,10 +2069,13 @@ export function bridge(form, A, B, { segments = 1, twist = 0, blend = 0 } = {}) 
 
 /** Weld vertices into one at their centre (faces that collapse are dropped). */
 export function weld(form, ids) {
+  if (isCirc(form.sym)) return weldCircular(form, ids);
   return symEdit(form, { verts: ids }, (f, sel) => {
     const vs = [...new Set(sel.verts)].filter((v) => f.verts[v]);
     if (vs.length < 2) fail('form.err.pick_weld');
     const keep = vs[0];
+    const wm = weightMap(f), mw = meanWeight(wm, vs);
+    if (f.weights || mw !== 1) f.weights = [...wm.set(keep, mw)];
     f.verts[keep] = avg(vs.map((v) => f.verts[v]));
     const to = (v) => (vs.includes(v) ? keep : v);
     f.faces = f.faces.map((g) => { const h = g.map(to); return h.filter((v, k) => v !== h[(k + 1) % h.length]); }).filter((g) => g.length >= 3);
@@ -1348,6 +2098,21 @@ export function crease(form, keys, w = SHARP) {
   });
 }
 export const uncrease = (form, keys) => crease(form, keys, 0);
+/**
+ * Set the weight of cage points (MW.1632): how hard each pulls the smooth sheet, next to its neighbours (1 = as
+ * before, which removes it from the list). Symmetric and circular cages set the images too.
+ */
+export function setWeights(form, ids, w) {
+  if (!okWeight(w)) fail('form.err.point_weight', { min: MIN_WEIGHT, max: MAX_WEIGHT });
+  return symEdit(form, { verts: ids }, (f, sel) => {
+    const set = sel.verts.filter((v) => f.verts[v]);
+    if (!set.length) fail('form.err.pick_weight');
+    const map = weightMap(f);
+    for (const v of set) map.set(v, w);
+    f.weights = [...map];
+    return f;
+  });
+}
 /** Mark or clear sharp (corner) vertices. */
 export function setCorners(form, ids, on = true) {
   return symEdit(form, { verts: ids }, (f, sel) => {
@@ -1365,6 +2130,18 @@ export function flatten(form, sel, pl = null) {
   let o, n;
   if (pl) { o = pl.o; n = V.norm(pl.n); } else { o = avg(ids.map((v) => form.verts[v])); n = bestNormal(ids.map((v) => V.sub(form.verts[v], o))); }
   const f = clone(form);
+  if (isCirc(form.sym)) {
+    const c = circular(form), src = c.sources(ids), done = new Set();
+    for (const v of ids) {
+      const s = src[v];
+      if (done.has(s)) continue;
+      done.add(s);
+      const p = form.verts[s];
+      const q = c.settle(s, V.sub(p, V.mul(n, V.dot(V.sub(p, o), n))));
+      c.moves.forEach((g, i) => { const w = c.perm[i][s]; if (w >= 0) f.verts[w] = g.point(q); });
+    }
+    return f;
+  }
   const pt = form.sym ? partners(form) : null;
   const todo = new Set(ids);
   if (pt) for (const v of ids) if (pt[v] >= 0) todo.add(pt[v]);
@@ -1401,6 +2178,231 @@ export function bestNormal(pts) {
   return V.norm([Vm[0][mi], Vm[1][mi], Vm[2][mi]]);
 }
 
+// ---------------------------------------------------------------- a cage from a closed outline (MW.1257)
+
+const cross2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const angleAt = (a, b, c) => Math.atan2(Math.abs(cross2(b, a, c)), (a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1]));   // at b
+const sizeOfPts = (pts) => pts.reduce((m, p) => Math.max(m, Math.hypot(...V.sub(p, pts[0]))), 0);
+
+export const OUTLINE_MAX = 128;   // most points around a rim made from an outline
+
+/** The corners of a closed polyline: the points where it turns by more than `deg` degrees (indices). */
+export function outlineCorners(pts3, deg = 10) {
+  const n = pts3.length, out = [], min = 1e-9 * Math.max(1, sizeOfPts(pts3));
+  const step = (i, d) => { for (let k = 1; k < n; k++) { const q = pts3[((i + d * k) % n + n) % n]; if (V.len(V.sub(q, pts3[i])) > min) return q; } return pts3[i]; };
+  pts3.forEach((p, i) => {
+    if (V.len(V.sub(p, pts3[(i + n - 1) % n])) <= min) return;   // a doubled point counts once
+    const u = V.sub(p, step(i, -1)), v = V.sub(step(i, 1), p);
+    if (Math.atan2(V.len(V.cross(u, v)), V.dot(u, v)) > deg * Math.PI / 180) out.push(i);
+  });
+  return out;
+}
+
+/** Join polylines (edges of a body) end to end → { loops: [pts…] (closed, last point not repeated), open: true when a piece does not close }. */
+export function chainLoops(lines, tol = null) {
+  const all = lines.flat();
+  const eps = tol ?? 1e-6 * Math.max(1, all.length ? sizeOfPts(all) : 1);
+  const same = (p, q) => V.len(V.sub(p, q)) <= eps;
+  const left = lines.filter((l) => l.length >= 2).map((l) => [...l]);
+  const loops = [];
+  let open = false;
+  while (left.length) {
+    const loop = left.shift();
+    while (!same(loop[0], loop[loop.length - 1])) {
+      const end = loop[loop.length - 1];
+      const i = left.findIndex((l) => same(l[0], end) || same(l[l.length - 1], end));
+      if (i < 0) break;
+      const l = left.splice(i, 1)[0];
+      if (!same(l[0], end)) l.reverse();
+      loop.push(...l.slice(1));
+    }
+    if (same(loop[0], loop[loop.length - 1]) && loop.length > 3) loops.push(loop.slice(0, -1));
+    else open = true;
+  }
+  return { loops, open };
+}
+
+/** Does the closed 2D polygon cross or touch itself? */
+function selfCrosses(P, eps) {
+  const n = P.length;
+  const on = (a, b, p) => Math.min(a[0], b[0]) - eps <= p[0] && p[0] <= Math.max(a[0], b[0]) + eps && Math.min(a[1], b[1]) - eps <= p[1] && p[1] <= Math.max(a[1], b[1]) + eps;
+  const side = (a, b, p) => { const c = cross2(a, b, p), l = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs(c) <= eps * l ? 0 : Math.sign(c); };
+  for (let i = 0; i < n; i++) {
+    const a = P[i], b = P[(i + 1) % n], c = P[(i + 2) % n];
+    if (side(a, b, c) === 0 && (a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1]) > 0) return true;   // doubles back
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const d = P[j], e = P[(j + 1) % n];
+      if (Math.max(a[0], b[0]) < Math.min(d[0], e[0]) - eps || Math.max(d[0], e[0]) < Math.min(a[0], b[0]) - eps || Math.max(a[1], b[1]) < Math.min(d[1], e[1]) - eps || Math.max(d[1], e[1]) < Math.min(a[1], b[1]) - eps) continue;
+      const s1 = side(a, b, d), s2 = side(a, b, e), s3 = side(d, e, a), s4 = side(d, e, b);
+      if (s1 * s2 < 0 && s3 * s4 < 0) return true;
+      if ((!s1 && on(a, b, d)) || (!s2 && on(a, b, e)) || (!s3 && on(d, e, a)) || (!s4 && on(d, e, b))) return true;
+    }
+  }
+  return false;
+}
+
+/** `count` points along the closed 2D polyline by arc length, the corner points kept exactly. → { pts, sharp: [bool] } */
+function resample(P, corners, count) {
+  const n = P.length;
+  const stops = corners.length ? corners : [0];
+  const spans = stops.map((from, k) => {
+    const to = stops[(k + 1) % stops.length];
+    const line = [P[from]];
+    let i = from;
+    do { i = (i + 1) % n; line.push(P[i]); } while (i !== to);
+    let len = 0;
+    const at = line.map((p, q) => (len += q ? Math.hypot(p[0] - line[q - 1][0], p[1] - line[q - 1][1]) : 0));
+    return { line, at, len, parts: 1 };
+  });
+  for (let left = count - spans.length; left > 0; left--) spans.reduce((a, b) => (b.len / b.parts > a.len / a.parts * (1 + 1e-9) ? b : a)).parts++;
+  const pts = [], sharp = [];
+  for (const s of spans) {
+    for (let k = 0, q = 0; k < s.parts; k++) {
+      const d = s.len * k / s.parts;
+      while (q + 2 < s.at.length && s.at[q + 1] < d) q++;
+      const u = s.at[q + 1] > s.at[q] ? (d - s.at[q]) / (s.at[q + 1] - s.at[q]) : 0;
+      pts.push(k ? [s.line[q][0] + (s.line[q + 1][0] - s.line[q][0]) * u, s.line[q][1] + (s.line[q + 1][1] - s.line[q][1]) * u] : [...s.line[0]]);
+      sharp.push(!k && corners.length > 0);
+    }
+  }
+  return { pts, sharp };
+}
+
+/** Is the counter-clockwise ring of indices a convex face with no angle flatter than `flat` degrees? → its worst angle from a right angle, else null. */
+function faceShape(P, ids, flat) {
+  let worst = 0;
+  for (let k = 0; k < ids.length; k++) {
+    const a = P[ids[(k + ids.length - 1) % ids.length]], b = P[ids[k]], c = P[ids[(k + 1) % ids.length]];
+    if (cross2(a, b, c) <= 0) return null;
+    const ang = angleAt(a, b, c);
+    if (ang > flat * Math.PI / 180) return null;
+    worst = Math.max(worst, Math.abs(ang - Math.PI / 2));
+  }
+  return worst;
+}
+
+/**
+ * Fill a simple counter-clockwise polygon (at most OUTLINE_MAX points) with faces on its own points only: of all the ways
+ * to cut it into convex quads and triangles, the one with the fewest triangles, then the squarest faces (found by
+ * working up from short diagonals). A small convex polygon whose every point is a turn stays one face.
+ */
+function fillPolygon(P, size) {
+  const n = P.length, eps = 1e-10 * size * size;
+  if (n <= 8 && faceShape(P, [...P.keys()], 165) !== null) return [[...P.keys()]];
+  // may two points be joined: a side of the polygon, or a diagonal that runs inside it
+  const join = Array.from({ length: n }, () => new Array(n).fill(false));
+  const inside = (p) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) if ((P[i][1] > p[1]) !== (P[j][1] > p[1]) && p[0] < (P[j][0] - P[i][0]) * (p[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) { join[i][j] = true; continue; }
+    const a = P[i], b = P[j];
+    let ok = inside([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    for (let k = 0; ok && k < n; k++) {
+      const c = P[k], d = P[(k + 1) % n];
+      if (k !== i && k !== j && Math.abs(cross2(a, b, c)) <= eps && (c[0] - a[0]) * (c[0] - b[0]) + (c[1] - a[1]) * (c[1] - b[1]) <= 0) ok = false;   // passes through a point
+      else if (cross2(a, b, c) * cross2(a, b, d) < 0 && cross2(c, d, a) * cross2(c, d, b) < 0) ok = false;
+    }
+    join[i][j] = ok;
+  }
+  const best = Array.from({ length: n }, () => new Array(n).fill(0)), how = Array.from({ length: n }, () => new Array(n).fill(null));
+  for (let span = 2; span < n; span++) {
+    for (let i = 0, j = span; j < n; i++, j++) {
+      best[i][j] = Infinity;
+      if (!join[i][j]) continue;
+      for (let k = i + 1; k < j; k++) {
+        if (!join[i][k] || !(best[i][k] < best[i][j])) continue;
+        const a = P[i], b = P[k];
+        if (join[k][j] && cross2(a, b, P[j]) > eps) {   // a triangle on this diagonal
+          const s = best[i][k] + best[k][j] + 100 + 1 - Math.min(angleAt(P[j], a, b), angleAt(a, b, P[j]), angleAt(b, P[j], a)) / (Math.PI / 3);
+          if (s < best[i][j]) { best[i][j] = s; how[i][j] = [i, k, j]; }
+        }
+        for (let l = k + 1; l < j; l++) {   // a quad
+          if (!join[k][l] || !join[l][j] || !(best[i][k] + best[k][l] + best[l][j] + 1 < best[i][j])) continue;
+          const worst = faceShape(P, [i, k, l, j], 170);
+          if (worst === null) continue;
+          const s = best[i][k] + best[k][l] + best[l][j] + 1 + (worst / (Math.PI / 2)) ** 2;
+          if (s < best[i][j]) { best[i][j] = s; how[i][j] = [i, k, l, j]; }
+        }
+      }
+    }
+  }
+  const faces = [], todo = [[0, n - 1]];
+  while (todo.length) {
+    const [i, j] = todo.pop();
+    if (j - i < 2) continue;
+    const f = how[i][j];
+    if (!f) fail('form.err.outline_cross');
+    faces.push(f);
+    for (let k = 0; k + 1 < f.length; k++) todo.push([f[k], f[k + 1]]);
+  }
+  return faces;
+}
+
+/**
+ * A cage standing on a closed outline. pts3 = the outline as a closed polyline on its plane (the last point not
+ * repeated), normal = that plane's normal (else taken from the points); the rim gets `around` points (even, at least 4
+ * and at least the number of corners, every corner kept) and is swept `height` along the normal in `layers` steps.
+ * corners = indices into pts3 (null: found by the turn of the line). closed: both ends filled. sharp: the upright edges
+ * at the corners and both rims creased. The faces point outward whichever way the outline runs.
+ */
+export function fromOutline(pts3, { height, layers = 1, around = null, closed = true, sharp = false, corners = null, normal = null } = {}) {
+  if (!Array.isArray(pts3) || pts3.length < 3 || pts3.length > MAX_VERTS || !pts3.every((p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x)))) fail('form.err.outline_few');
+  const size = Math.max(1e-9, sizeOfPts(pts3));
+  const isCorner = new Set(corners ?? outlineCorners(pts3));
+  const pts = [], keep = new Set();
+  pts3.forEach((p, i) => {
+    if (!pts.length || V.len(V.sub(p, pts[pts.length - 1])) > 1e-9 * size) pts.push(p);
+    if (isCorner.has(i)) keep.add(pts.length - 1);
+  });
+  while (pts.length > 1 && V.len(V.sub(pts[0], pts[pts.length - 1])) <= 1e-9 * size) { if (keep.delete(pts.length - 1)) keep.add(0); pts.pop(); }
+  if (pts.length < 3) fail('form.err.outline_few');
+  if (!Number.isFinite(height) || Math.abs(height) < 1e-6 * Math.max(1, size) || Math.abs(height) > 1e5) fail('form.err.outline_height');
+  const mid = avg(pts);
+  const nrm = V.norm(normal ?? bestNormal(pts.map((p) => V.sub(p, mid))));
+  if (pts.some((p) => Math.abs(V.dot(V.sub(p, mid), nrm)) > 1e-5 * Math.max(1, size))) fail('form.err.outline_flat');
+  const frame = V.frameFor(nrm, mid);
+  let flat = pts.map((p) => V.toPlane(frame, p));
+  if (selfCrosses(flat, 1e-9 * size)) fail('form.err.outline_cross');
+  let kept = [...keep].sort((a, b) => a - b);
+  let area = 0;
+  flat.forEach((a, i) => { const b = flat[(i + 1) % flat.length]; area += a[0] * b[1] - a[1] * b[0]; });
+  if (Math.abs(area) <= 1e-9 * size * size) fail('form.err.outline_cross');
+  if (area < 0) {   // run counter-clockwise about the normal, starting at the same point
+    const n = flat.length;
+    flat = [flat[0], ...flat.slice(1).reverse()];
+    kept = kept.map((i) => (n - i) % n).sort((a, b) => a - b);
+  }
+  if (kept.length > OUTLINE_MAX) fail('form.err.outline_corners', { n: OUTLINE_MAX });
+  let count = Math.round(Number.isFinite(around) && around > 0 ? around : Math.max(12, kept.length));
+  count = Math.max(4, kept.length, Math.min(OUTLINE_MAX, count));
+  count += count % 2;
+  const m = Math.max(1, Math.min(64, Math.round(layers) || 1));
+  if (count * (m + 1) > MAX_VERTS) fail('form.file.max_verts', { n: MAX_VERTS });
+  const rim = resample(flat, kept, count);
+  if (selfCrosses(rim.pts, 1e-9 * size)) fail('form.err.outline_coarse');
+  const start = height < 0 ? height : 0;
+  const verts = [], faces = [], creases = [];
+  for (let j = 0; j <= m; j++) {
+    const up = V.mul(nrm, start + Math.abs(height) * j / m);
+    for (const p of rim.pts) verts.push(V.add(V.toWorld(frame, p[0], p[1]), up));
+  }
+  const id = (i, j) => j * count + (i % count);
+  for (let j = 0; j < m; j++) for (let i = 0; i < count; i++) faces.push([id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]);
+  if (closed) {
+    for (const f of fillPolygon(rim.pts, size)) {
+      faces.push([...f].reverse().map((i) => id(i, 0)));
+      faces.push(f.map((i) => id(i, m)));
+    }
+  }
+  if (sharp) {
+    for (let i = 0; i < count; i++) {
+      creases.push([id(i, 0), id(i + 1, 0), SHARP], [id(i, m), id(i + 1, m), SHARP]);
+      if (rim.sharp[i]) for (let j = 0; j < m; j++) creases.push([id(i, j), id(i, j + 1), SHARP]);
+    }
+  }
+  return checked({ ...emptyForm(), verts, faces, creases: creases.map(([a, b, w]) => [Math.min(a, b), Math.max(a, b), w]) });
+}
+
 // ---------------------------------------------------------------- reading untrusted data
 
 const num = (v, lim = 1e6) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
@@ -1433,10 +2435,22 @@ export function readForm(raw) {
     if (!Array.isArray(j.corners) || j.corners.length > nv || !j.corners.every(vid)) fail('form.file.corners');
     f.corners = [...new Set(j.corners)];
   }
+  if (j.weights !== undefined) {
+    if (!Array.isArray(j.weights) || j.weights.length > nv) fail('form.file.weights');
+    const seen = new Set();
+    f.weights = j.weights.map((c) => {
+      if (!Array.isArray(c) || c.length !== 2 || !vid(c[0]) || seen.has(c[0]) || !okWeight(c[1])) fail('form.file.weights');
+      seen.add(c[0]);
+      return [c[0], c[1]];
+    });
+  }
   if (j.sym !== undefined && j.sym !== null) {
     const s = j.sym;
     if (!s || ![1, -1].includes(s.side ?? 1)) fail('form.file.symmetry');
-    if (s.origin === undefined && s.normal === undefined) {
+    if (s.kind !== undefined) {
+      f.sym = readCircular(s);
+      f.version = 3;
+    } else if (s.origin === undefined && s.normal === undefined) {
       if (!(s.axis in AXES) || !num(s.at)) fail('form.file.symmetry');
       f.sym = { axis: s.axis, at: s.at, side: s.side ?? 1 };
     } else {
@@ -1450,9 +2464,11 @@ export function readForm(raw) {
       f.version = 2;
     }
   }
-  return f;
+  return stamp(f);
 }
 
 export const toJSON = (form) => JSON.stringify(form);
 /** A part file with a form mirrored about a plane that is not a plain axis plane: it says a newer file version. */
 export const usesPlaneSym = (part) => part.features.some((f) => f.type === 'form' && !!f.cage?.sym?.origin) || !!part.studies?.form?.cage?.sym?.origin;
+/** A part file with weighted cage points (MW.1632): an older PartCraft would draw them unweighted, so it says the file is newer. */
+export const usesFormWeights = (part) => part.features.some((f) => f.type === 'form' && !!f.cage?.weights?.length) || !!part.studies?.form?.cage?.weights?.length;

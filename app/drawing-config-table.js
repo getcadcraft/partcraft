@@ -8,13 +8,16 @@
  *   configRecord(part, cfg, { measure }) → { rec (a draftkit/tables.js record), marked (row index of the record, or -1), gone: [names] }
  *   parameterChoices(part) → [{ name, set }]     the driving parameters; set = a configuration has a value for it
  *   followColumns(items, before, after)          renamed parameters keep their columns
+ * 0.16 MW.1568: `cfg.src: true` adds a second header line under the parameter names: what each drives (params-uses.js), in the
+ * smaller size, broken into lines that fit the column.
  * 0.14 MW.553: `cfg.props: [property name]` adds the part's own properties as columns after the parameters (the same value in every
  * row: a property belongs to the part, not to a configuration), and `cfg.asm: true` makes the table of an assembly drawing:
  *   assemblyRecord(bom, cfg, { measure }) → { rec, marked: -1, gone }   a row for each part placed (bom.js bomRows): name, quantity, the
  *                                                                      configuration in use, then the property columns
  *   propChoices(part) → [name]    the part's own property names;  asmPropChoices(bom) → [name]  those of the placed parts, once each
  */
-import { tableFromRows } from './draftkit/tables.js';
+import { tableFromRows, cleanTable } from './draftkit/tables.js';
+import { paramSources, sourceText } from './params-uses.js';   // 0.16 MW.1568
 import { rowMatches } from './configs.js';
 import { checkRow } from './config-rules.js';
 import { isDriving } from './params.js';
@@ -37,7 +40,7 @@ export function readTableCfg(raw) {
   const h = typeof raw.h === 'number' && Number.isFinite(raw.h) && raw.h >= 1 && raw.h <= 20 ? raw.h : 2.5;
   if (asm) cols.length = 0;
   props.length = Math.min(props.length, TABLE_MAX_COLS - cols.length);
-  return { cols, ...(props.length ? { props } : {}), ...(asm ? { asm: true } : {}), h };
+  return { cols, ...(props.length ? { props } : {}), ...(asm ? { asm: true } : {}), ...(raw.src === true && !asm ? { src: true } : {}), h };
 }
 
 export function parameterChoices(part) {
@@ -69,7 +72,40 @@ export function configRecord(part, cfg, { measure = null } = {}) {
   if (rows.length > TABLE_MAX_ROWS) body.push([t('mw245.table.more', { n: rows.length - TABLE_MAX_ROWS }), ...blank2]);
   if (!rows.length) body.push([t('mw245.table.none'), ...blank2]);
   const rec = tableFromRows([[t('mw245.table.name'), ...cols.map(words), ...mine.filter(Boolean).map((f) => words(f.name))], ...body], { h: cfg.h, header: true, measure });
-  return { rec, marked: shown >= 0 && shown < TABLE_MAX_ROWS ? shown + 1 : -1, gone: [...cfg.cols.filter((c) => !known.has(c)), ...wanted.filter((n, i) => !mine[i])] };
+  const second = cfg.src && cols.length && rec ? sourceLine(part, rec, cols, cfg.h, measure) : null;
+  return { rec: second || rec, marked: shown >= 0 && shown < TABLE_MAX_ROWS ? shown + (second ? 2 : 1) : -1, gone: [...cfg.cols.filter((c) => !known.has(c)), ...wanted.filter((n, i) => !mine[i])] };
+}
+
+/** The words cut into lines no wider than `room`: between words, and inside a word only when the word alone is too wide. */
+function wrap(text, room, width) {
+  const lines = [];
+  let line = '';
+  for (let word of String(text).split(' ')) {
+    if (line && width(line + ' ' + word) <= room) { line += ' ' + word; continue; }
+    if (line) lines.push(line);
+    while (width(word) > room && word.length > 1) {
+      let n = word.length - 1;
+      while (n > 1 && width(word.slice(0, n)) > room) n--;
+      lines.push(word.slice(0, n)); word = word.slice(n);
+    }
+    line = word;
+  }
+  if (line) lines.push(line);
+  return lines.join('\n');
+}
+
+/** MW.1568: the record with the second header line. A narrow column grows to hold its longest word, up to a limit. */
+function sourceLine(part, rec, cols, h, measure) {
+  const all = paramSources(part), small = h * 0.7, m = rec.style.margin;
+  const width = (s) => (measure ? measure(s, small) : s.length * small * 0.75);
+  const texts = cols.map((c) => sourceText(all.get(c)));
+  const widths = rec.cols.slice();
+  texts.forEach((s, i) => {
+    const longest = Math.max(...s.split(' ').map(width));
+    widths[i + 1] = Math.max(widths[i + 1], Math.min(h * 14, Math.max(longest, Math.min(width(s), h * 9)) + 2 * m + 0.01));
+  });
+  const row = rec.cols.map((_, c) => (c >= 1 && c <= cols.length ? { s: wrap(texts[c - 1], widths[c] - 2 * m, width), h: small } : ''));
+  return cleanTable({ ...rec, cols: widths, rows: [rec.rows[0], small * 5 / 3 + m, ...rec.rows.slice(1)], kinds: 'hh' + rec.kinds.slice(1), cells: [rec.cells[0], row, ...rec.cells.slice(1)] });
 }
 
 export function followColumns(items, before, after) {

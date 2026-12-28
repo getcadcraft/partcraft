@@ -21,7 +21,9 @@
  * the non-zero rule both read the letters right.
  */
 import { readTtf } from './report/pdf-font.js';
-import { FAMILIES, ALIGNS, MAX_CHARS, MAX_TEXTS, TRACKING_MIN, TRACKING_MAX, textById, cleanFamily } from './sketch-text.js';
+import { textStrokes, hasGlyph } from './strokefont.js';   // 0.16 MW.1777
+import { FAMILIES, SINGLE_LINE, ALIGNS, MAX_CHARS, MAX_TEXTS, TRACKING_MIN, TRACKING_MAX, textById, cleanFamily, readPath } from './sketch-text.js';
+import { curveSampler, layoutRecord, dropPath, pathIds } from './sketch-text-path.js';   // 0.16 MW.1275
 import { newId } from './sketch.js';
 import { readCff, sfntTables } from './text-font-cff.js';   // 0.15 MW.708
 import { findFontFile, fromB64, FONT_FILE_ID } from './text-font-file.js';
@@ -52,6 +54,57 @@ export const BUNDLED = {
   joined: { name: 'Pacifico', file: 'Pacifico', base: '/assets/vendor/pacifico-font/1/', styles: ['Regular'] },
   formal: { name: 'Great Vibes', file: 'GreatVibes', base: '/assets/vendor/great-vibes-font/1/', styles: ['Regular'] },
 };
+// 0.16 MW.1777: the single-line letters are part of the app (no file, no style but the plain one); listed last
+BUNDLED[SINGLE_LINE] = { name: 'PartCraft', styles: ['Regular'], stroke: true };
+const STROKE_FONT = Object.freeze({ stroke: true });
+const STROKE_CAP = 9;         // strokefont.js grid: the capital height
+const STROKE_GAP = 2;         // and the space between glyphs
+const STROKE_LINE = 1.75;     // line advance in capital heights, about what the outline fonts give (1.2 em)
+
+/** How many characters of `text` the single-line letters have no shape for (they are drawn as a box). */
+export const strokeMissing = (text) => [...String(text)].filter((c) => !/\s/.test(c) && !hasGlyph(c)).length;
+
+/** The strokes of `text` in the text's own frame: as layoutText, but open polylines of two points or more. */
+function layoutStrokes({ text, size, align = 'left', tracking = 0 }, glyphs = null) {
+  const k = size / STROKE_CAP, track = (tracking || 0) / 100 * STROKE_CAP;
+  const lines = String(text).replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+  const out = [];
+  lines.forEach((line, li) => {
+    let pen = 0, first = true, prev = null;
+    const cells = [];
+    for (const ch of line) {
+      const g = textStrokes(ch, { h: STROKE_CAP }), adv = g.width + STROKE_GAP;
+      if (!first) pen += track;
+      first = false;
+      const mine = g.lines.map((l) => l.map(([x, y]) => [pen + x, y]));
+      if (tracking < 0 && prev && mine.length && overlapX(prev, mine)) throw new Error(tr('model.sketch.text.cross'));
+      cells.push([pen, pen + adv - (ch === ' ' ? 0 : STROKE_GAP), mine]);
+      prev = mine.length ? mine : prev;
+      pen += adv;
+    }
+    const last = cells[cells.length - 1], w = last ? last[1] : 0;
+    const shift = align === 'center' ? -w / 2 : align === 'right' ? -w : 0, dy = -li * STROKE_LINE * STROKE_CAP;
+    for (const [x0, x1, mine] of cells) {
+      let n = 0;
+      for (const l of mine) {
+        const flat = [];
+        for (const [x, y] of l) {
+          const px = r4((x + shift) * k), py = r4((y + dy) * k);
+          if (flat.length && flat[flat.length - 2] === px && flat[flat.length - 1] === py) continue;
+          flat.push(px, py);
+        }
+        if (flat.length < 4) continue;
+        out.push(flat); n++;
+      }
+      glyphs?.push([r4((x0 + shift) * k), r4((x1 + shift) * k), n, li]);
+    }
+  });
+  return out;
+}
+
+/** Negative letter spacing that would run one letter's strokes into the next. */
+const overlapX = (A, B) => Math.max(...A.flat().map((p) => p[0])) > Math.min(...B.flat().map((p) => p[0]));
+
 const STYLE = (bold, italic) => (bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular');
 export const fontFile = (family, bold, italic) => {
   const f = BUNDLED[family], s = STYLE(!!bold, !!italic);
@@ -145,6 +198,8 @@ function fileFont(entry) {
 /** The font that sets a text with these fields: { font (parsed), fields: { font, family, file, fileName, bold, italic }, missing?: the
  *  dropped name, fontFile?: the entry the part must keep }. A picked file has one style, so bold and italic are off. */
 export async function resolveText({ font, family = '', file = '', fileName = '', bold = false, italic = false }) {
+  if (font === SINGLE_LINE && (family || file)) font = 'sans';   // 0.16 MW.1777: a computer font or a font file is an outline font
+  if (font === SINGLE_LINE) return { font: STROKE_FONT, fields: { font, family: '', file: '', fileName: '', bold: false, italic: false } };
   const entry = file ? findFontFile(file) : null;
   if (entry) return { font: fileFont(entry), fields: { font, family: '', file, fileName: entry.name, bold: false, italic: false }, fontFile: entry };
   if (family && !file) {
@@ -334,7 +389,7 @@ export function loadFont(family, bold = false, italic = false, base = BUNDLED[fa
   return loaded.get(key);
 }
 /** The font if it is already loaded (never waits), else null. */
-export const fontIfLoaded = (family, bold, italic, local, file) => (file ? fileParsed.get(file) : local ? localParsed.get(`${local}|${!!bold}|${!!italic}`) : cachedFonts.get(`${family}|${!!bold}|${!!italic}`)) || null;
+export const fontIfLoaded = (family, bold, italic, local, file) => (family === SINGLE_LINE && !local && !file ? STROKE_FONT : file ? fileParsed.get(file) : local ? localParsed.get(`${local}|${!!bold}|${!!italic}`) : cachedFonts.get(`${family}|${!!bold}|${!!italic}`)) || null;
 const cachedFonts = new Map();
 export async function ensureFont(family, bold, italic, base) { const f = await loadFont(family, bold, italic, base); cachedFonts.set(`${family}|${!!bold}|${!!italic}`, f); return f; }
 
@@ -347,7 +402,9 @@ const r4 = (v) => Math.round(v * 1e4) / 1e4;
  * baseline starts at (0, 0) (left), is centred on x = 0 (center) or ends there (right); further lines go down by 1.2 em.
  * Characters the font lacks are skipped (a space's width is kept); tabs are four spaces.
  */
-export function layoutText(font, { text, size, align = 'left', kern = false, tracking = 0, tabular = false }) {
+export function layoutText(font, { text, size, align = 'left', kern = false, tracking = 0, tabular = false }, glyphs = null) {
+  if (font.stroke) return layoutStrokes({ text, size, align, tracking }, glyphs);   // 0.16 MW.1777: open strokes, not outlines
+  // glyphs (0.16 MW.1275, text along a curve): filled with [x0, x1, loops, line] per character, in the frame of the loops returned
   const k = size / font.capHeight, lines = String(text).replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
   const out = [];
   const cps = (s) => [...s].map((ch) => ch.codePointAt(0));
@@ -355,7 +412,7 @@ export function layoutText(font, { text, size, align = 'left', kern = false, tra
   const wide = tabular && font.digitWidth > 0 ? font.digitWidth : 0;
   lines.forEach((line, li) => {
     let pen = 0, prev = null, prevLoops = null;
-    const placed = [];
+    const placed = [], cells = [];
     for (const cp of cps(line)) {
       const g = font.outline(cp);
       let adv = g.has || cp === 0x20 ? g.advance : font.outline(0x20).advance;
@@ -368,20 +425,29 @@ export function layoutText(font, { text, size, align = 'left', kern = false, tra
       const mine = g.loops.map((loop) => loop.map(([x, y]) => [pen + inset + x, y]));
       if (tracking < 0 && prevLoops && crosses(prevLoops, mine)) throw new Error(tr('model.sketch.text.cross'));
       for (const loop of mine) placed.push(loop);
+      cells.push([pen, pen + adv, mine]);
       prevLoops = mine.length ? mine : prevLoops;
       pen += adv;
       prev = cp;
     }
     const w = pen, shift = align === 'center' ? -w / 2 : align === 'right' ? -w : 0, dy = -li * font.unitsPerEm * 1.2;
     // TrueType draws outer outlines clockwise: reversed, outers run counter-clockwise and holes clockwise
-    let mm = placed.map((loop) => loop.map(([x, y]) => [(x + shift) * k, (y + dy) * k]).reverse());
-    if (font.overlaps) mm = merge(mm);   // MW.655: the newer and the computer's fonts may overlap; the Liberation three never changed
-    for (const loop of mm) {
-      let pts = loop.map(([x, y]) => [r4(x), r4(y)]);
-      pts = pts.filter((q, i) => { const p = pts[(i + pts.length - 1) % pts.length]; return q[0] !== p[0] || q[1] !== p[1]; });
-      if (pts.length < 3) continue;
-      if (font.overlaps && Math.abs(shoelace(pts)) < 1e-6 * size * size) continue;   // a sliver where two strokes meet (under 0.0001 mm2 at 10 mm)
-      out.push(pts.flatMap(([x, y]) => [x, y]));
+    const finish = (set) => {
+      let mm = set.map((loop) => loop.map(([x, y]) => [(x + shift) * k, (y + dy) * k]).reverse());
+      if (font.overlaps) mm = merge(mm);   // MW.655: the newer and the computer's fonts may overlap; the Liberation three never changed
+      for (const loop of mm) {
+        let pts = loop.map(([x, y]) => [r4(x), r4(y)]);
+        pts = pts.filter((q, i) => { const p = pts[(i + pts.length - 1) % pts.length]; return q[0] !== p[0] || q[1] !== p[1]; });
+        if (pts.length < 3) continue;
+        if (font.overlaps && Math.abs(shoelace(pts)) < 1e-6 * size * size) continue;   // a sliver where two strokes meet (under 0.0001 mm2 at 10 mm)
+        out.push(pts.flatMap(([x, y]) => [x, y]));
+      }
+    };
+    if (!glyphs) finish(placed);
+    else for (const [x0, x1, mine] of cells) {   // letter by letter, so each can be turned on its own
+      const before = out.length;
+      finish(mine);
+      glyphs.push([r4((x0 + shift) * k), r4((x1 + shift) * k), out.length - before, li]);
     }
   });
   return out;
@@ -431,10 +497,22 @@ export function checkFields(f) {
 
 /** Bake the outlines of a record from its own fields (needs the font already loaded: sync, so it runs inside one undo step). */
 export function bake(rec, font) {
-  const loops = layoutText(font, rec);
-  if (!loops.length) throw new Error(tr('model.sketch.text.no_letters'));
-  rec.loops = loops;
+  if (!bakeLetters(rec, font)) throw new Error(tr('model.sketch.text.no_letters'));
   return rec;
+}
+
+/** The record's outlines (and, on a curve, where each letter sits) from its own fields. False, and nothing changed, when there are none. */
+export function bakeLetters(rec, font) {
+  const glyphs = rec.path ? [] : null;
+  const loops = layoutText(font, rec, glyphs);
+  if (!loops.length) return false;
+  if (font.stroke) {   // 0.16 MW.1777: strokes and no outlines; what an outline font alone can have goes
+    rec.strokes = loops; rec.loops = [];
+    delete rec.stencil; delete rec.bold; delete rec.italic;
+  } else { rec.loops = loops; delete rec.strokes; }
+  delete rec.placed;
+  if (glyphs) rec.glyphs = glyphs; else delete rec.glyphs;
+  return true;
 }
 
 /** Add a text to a sketch: { id } of the record. `font` = the parsed font for opts.font / bold / italic. */
@@ -454,29 +532,47 @@ export function previewText(sk, id, changes, font) {
   const rec = textById(sk, id);
   if (!rec) throw new Error(tr('model.sketch.text.gone'));
   const copy = JSON.parse(JSON.stringify(rec));
-  return changeText({ texts: [copy] }, id, changes, font);
+  const next = changeText({ texts: [copy] }, id, changes, font);
+  if (next.path) layoutRecord(sk, next);   // 0.16 MW.1275: the try stands on the curve too
+  return next;
 }
 
 export function changeText(sk, id, changes, font) {
   const rec = textById(sk, id);
   if (!rec) throw new Error(tr('model.sketch.text.gone'));
   const next = { text: rec.text, font: rec.font, family: rec.family || '', file: rec.file || '', fileName: rec.fileName || '', bold: !!rec.bold, italic: !!rec.italic, size: rec.size, x: rec.x, y: rec.y, angle: rec.angle, align: rec.align, kern: !!rec.kern, tracking: rec.tracking || 0, tabular: !!rec.tabular, ...changes };
+  if (next.font === SINGLE_LINE && (next.family || next.file)) next.font = 'sans';   // 0.16 MW.1777: the stand-in of an outline font
+  if (next.font === SINGLE_LINE) { next.bold = false; next.italic = false; }
   checkFields(next);
   const reshape = ['text', 'font', 'family', 'file', 'bold', 'italic', 'size', 'align', 'kern', 'tracking', 'tabular'].some((k) => next[k] !== (k === 'bold' || k === 'italic' || k === 'kern' || k === 'tabular' ? !!rec[k] : k === 'tracking' ? rec.tracking || 0 : k === 'family' ? rec.family || '' : k === 'file' ? rec.file || '' : rec[k]));
   if (reshape && !font) throw new Error(tr('model.sketch.text.font_wait'));
+  const path = 'path' in changes ? changes.path : undefined;   // 0.16 MW.1275: { curve | curves, start, side, across, offset, upright?, fit? } or null (off the curve)
+  const clean = path ? readPath(path) : null;   // 0.16 MW.1620
+  if (path) {
+    if (!clean || !Number.isFinite(path.offset)) throw new Error(tr('model.sketch.text.bad_path'));
+    if (!curveSampler(sk, pathIds(clean))) throw new Error(tr('model.sketch.text.path_curve'));
+    if (!rec.path && !font) throw new Error(tr('model.sketch.text.font_wait'));
+  }
+  const toPath = !!path && !rec.path;
   Object.assign(rec, { text: next.text, font: next.font, size: next.size, x: next.x, y: next.y, angle: next.angle, align: next.align });
+  delete rec.pathLost;
+  if (path !== undefined) delete rec.pathShort;
   if (next.bold) rec.bold = true; else delete rec.bold;
   if (next.italic) rec.italic = true; else delete rec.italic;
-  const before = { family: rec.family, file: rec.file, fileName: rec.fileName, kern: rec.kern, tracking: rec.tracking, tabular: rec.tabular, loops: rec.loops };   // 0.14 MW.550: a refused layout (letters cross) leaves the record as it was
+  const before = { family: rec.family, file: rec.file, fileName: rec.fileName, kern: rec.kern, tracking: rec.tracking, tabular: rec.tabular, loops: rec.loops, strokes: rec.strokes, stencil: rec.stencil };   // 0.14 MW.550: a refused layout (letters cross) leaves the record as it was
   if (next.family) rec.family = next.family; else delete rec.family;
   if (next.file) { rec.file = next.file; rec.fileName = next.fileName || next.file; } else { delete rec.file; delete rec.fileName; }
   if (next.kern) rec.kern = true; else delete rec.kern;
   if (next.tracking) rec.tracking = next.tracking; else delete rec.tracking;
   if (next.tabular) rec.tabular = true; else delete rec.tabular;
-  if (reshape) {
-    try { bake(rec, font); } catch (e) { for (const key of ['family', 'file', 'fileName', 'kern', 'tracking', 'tabular']) { if (before[key] === undefined) delete rec[key]; else rec[key] = before[key]; } rec.loops = before.loops; throw e; }
+  const oldPath = rec.path;
+  if (path) rec.path = clean;
+  else if (path === null) dropPath(rec);
+  if (reshape || toPath) {
+    try { bake(rec, font); } catch (e) { for (const key of ['family', 'file', 'fileName', 'kern', 'tracking', 'tabular']) { if (before[key] === undefined) delete rec[key]; else rec[key] = before[key]; } rec.loops = before.loops; if (before.strokes) rec.strokes = before.strokes; else delete rec.strokes; if (before.stencil) rec.stencil = before.stencil; if (oldPath) rec.path = oldPath; else delete rec.path; throw e; }
   }
-  if ('stencil' in changes) {   // 0.13 MW.37: { width, count, angle, height? } or null (off); the bridged outlines are worked out from the letters on use
+  if (rec.font === SINGLE_LINE) delete rec.stencil;
+  else if ('stencil' in changes) {   // 0.13 MW.37: { width, count, angle, height? } or null (off); the bridged outlines are worked out from the letters on use
     const k = changes.stencil;
     if (!k) delete rec.stencil;
     else {
@@ -486,5 +582,6 @@ export function changeText(sk, id, changes, font) {
       if (k.height) rec.stencil.height = k.height;
     }
   }
+  if (rec.path && sk.entities) layoutRecord(sk, rec);   // 0.16 MW.1275
   return rec;
 }

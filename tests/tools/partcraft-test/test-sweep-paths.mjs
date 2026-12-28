@@ -144,5 +144,79 @@ ok(x?.at && x.at.r > 0, 'and a ring marks the place');
 await refused('a tight corner', make([right, circle([0, 0], 8)], [[top, (sk) => { S.addLine(sk, [0, 0], [50, 0]); S.addLine(sk, [50, 0], [50, 3]); S.addLine(sk, [50, 3], [0, 3]); }]]), /runs into itself|run into each other/);
 await refused('a closed path takes no end scale', make([right, circle([50, 0], 5)], [[top, circle([0, 0], 50)]], { scale: 2 }), /closed path takes no End scale/);
 
+// MW.1492: a 3D sketch's chain of a line and a spline, on Exact Solids and on the mesh engine
+console.log('== 3D sketch: line + spline');
+{
+  const S3 = await import(DEV + 'sketch3d.js'), K = await import(DEV + 'kernel.js');
+  const { default: Module } = await import(pathToFileURL(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js')).href);
+  const M = await Module(); M.setup();
+  const sk = S3.newSketch3d();
+  const o = S3.addPoint(sk, [0, 0, 0], { kind: 'origin' }), a = S3.addPoint(sk, [0, 0, 30]);
+  const rest = [[0, 0, 45], [40, 0, 45], [40, 1.5, 75], [40, 1.5, 100]].map((q) => S3.addPoint(sk, q));
+  S3.addLine(sk, o, a);
+  const sid = S3.addSpline(sk, [a, ...rest]);
+  const L = 30 + S3.splineLength(sk, sid), R = 3;
+  const build = (type, props) => {
+    const part = P.newPart('Path');
+    const pf = S.newSketch(); S.addCircle(pf, [0, 0], R);
+    const prof = P.addFeature(part, 'sketch', { plane: top2, sketch: pf });
+    const s3 = P.addFeature(part, 'sketch3d', { sketch3d: sk });
+    const f = P.addFeature(part, type, type === 'pipe' ? { path: [{ sketch: s3.id }], ...props } : { sketch: prof.id, path: [{ sketch: s3.id }], ...props });
+    return { part, f };
+  };
+  const top2 = { kind: 'base', name: 'front' };   // square to Z, where the line starts
+  const area = PI * R * R;
+  for (const [type, props, want] of [['sweep', {}, area * L], ['pipe', { d: 2 * R, bend: 0 }, area * L], ['pipe', { d: 2 * R, wall: 1, bend: 0, capped: false }, PI * (R * R - 4) * L]]) {
+    const m = build(type, props);
+    const x = await run(m);
+    ok(x.x.status === 'ok' && rel(x.r.stats.volume, want, 0.005), `exact ${type}: ${x.x.status} ${x.x.message || ''} volume ${x.r.stats?.volume?.toFixed(1)} want ${want.toFixed(1)}`);
+    const r = K.regenerate(m.part, M), got = r.results.get(m.f.id);
+    ok(got.status === 'ok' && rel(r.stats.volume, want, 0.01), `mesh ${type}: ${got.status} ${got.message || ''} volume ${r.stats?.volume?.toFixed(1)} want ${want.toFixed(1)}`);
+    if (VERBOSE) console.log(type, 'exact', x.r.stats?.volume, 'mesh', r.stats?.volume, 'want', want);
+  }
+  // a sharp joint is refused with today's sentence, and nothing is built
+  const bent = JSON.parse(JSON.stringify(sk)); const p = bent.points.find((q) => q.id === rest[0]); p.x = 10;
+  const m = build('sweep', {}); m.part.features.find((g) => g.type === 'sketch3d').sketch3d = bent;
+  const got = K.regenerate(m.part, M).results.get(m.f.id);
+  ok(got.status !== 'ok' && /sharp corner/.test(got.message), 'mesh: a sharp joint is refused: ' + got.message);
+}
+
+// MW.1509: arcs and circles of a 3D sketch are swept as true arcs, on Exact Solids and (tangent chains) on the mesh engine
+console.log('== 3D sketch: line + arc + line, circle');
+{
+  const S3 = await import(DEV + 'sketch3d.js'), K = await import(DEV + 'kernel.js');
+  const { default: Module } = await import(pathToFileURL(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js')).href);
+  const M = await Module(); M.setup();
+  const R = 3, area = PI * R * R, front2 = { kind: 'base', name: 'front' };
+  const chain = S3.newSketch3d();
+  // up Z 30, a quarter turn of radius 20 in a plane tilted about Z, then straight on
+  const u = [Math.cos(0.5), Math.sin(0.5), 0], at = (x, z) => [u[0] * x, u[1] * x, z];
+  const p = [[0, 0], [0, 30], [20, 30], [20, 50], [60, 50]].map(([x, z]) => S3.addPoint(chain, at(x, z)));
+  S3.addLine(chain, p[0], p[1]);
+  ok(!!S3.addArc(chain, p[2], p[1], p[3], [-u[1], u[0], 0]), 'arc added');
+  S3.addLine(chain, p[3], p[4]);
+  const ring = S3.newSketch3d(); S3.addCircle(ring, S3.addPoint(ring, [0, 0, 0]), 50, [0, 0, 1]);
+  const build = (sk, type, props, pf) => {
+    const part = P.newPart('Arc');
+    const s = S.newSketch(); S.addCircle(s, pf.c, R);
+    const prof = P.addFeature(part, 'sketch', { plane: pf.plane, sketch: s });
+    const s3 = P.addFeature(part, 'sketch3d', { sketch3d: sk });
+    return { part, f: P.addFeature(part, type, type === 'pipe' ? { path: [{ sketch: s3.id }], ...props } : { sketch: prof.id, path: [{ sketch: s3.id }], ...props }) };
+  };
+  const L = 30 + 10 * PI + 40;
+  for (const [label, sk, type, props, pf, want, mesh] of [
+    ['chain sweep', chain, 'sweep', {}, { plane: front2, c: [0, 0] }, area * L, true],
+    ['chain pipe', chain, 'pipe', { d: 2 * R, bend: 0 }, { plane: front2, c: [0, 0] }, area * L, true],
+    ['circle pipe', ring, 'pipe', { d: 2 * R, bend: 0 }, { plane: front2, c: [50, 0] }, area * 100 * PI, false],
+  ]) {
+    const m = build(sk, type, props, pf);
+    const x = await run(m);
+    ok(x.x.status === 'ok' && rel(x.r.stats.volume, want, 1e-5) && x.r.stats.bodies === 1, `exact ${label}: ${x.x.status} ${x.x.message || ''} volume ${x.r.stats?.volume} want ${want} bodies ${x.r.stats?.bodies}`);
+    if (!mesh) continue;
+    const r = K.regenerate(m.part, M), got = r.results.get(m.f.id);
+    ok(got.status === 'ok' && rel(r.stats.volume, want, 0.005), `mesh ${label}: ${got.status} ${got.message || ''} volume ${r.stats?.volume?.toFixed(1)} want ${want.toFixed(1)}`);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

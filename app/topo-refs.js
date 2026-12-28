@@ -68,7 +68,8 @@ export function tables(regen) {
   regen.faces.forEach((f, index) => {
     if (!f || !f.name || f.name === '?' || !f.at) return;
     faces.push({ index, kind: 'face', name: f.name, at: f.at.map(r6), type: f.type, area: f.area, ...(f.line ? { line: f.line } : {}),
-      ...(f.n ? { n: [...f.n] } : {}), ...(f.axis ? { axis: { o: [...f.axis.o], d: [...f.axis.d] } } : {}), ...(typeof f.r === 'number' ? { r: f.r } : {}) });
+      ...(f.n ? { n: [...f.n] } : {}), ...(f.axis ? { axis: { o: [...f.axis.o], d: [...f.axis.d] } } : {}), ...(typeof f.r === 'number' ? { r: f.r } : {}),
+      ...(f.type === 'torus' ? { ...(f.surf ? { surf: f.surf } : {}), ...(f.R !== undefined ? { R: f.R } : {}) } : {}) });   // MW.1756: a ring's center, axis and radius (OpenCascade's face has no `axis`)
   });
   const edges = [];
   (regen.edges || []).forEach((e, index) => {

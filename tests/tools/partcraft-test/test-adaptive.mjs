@@ -39,6 +39,12 @@ export async function runAdaptiveTests({ ok, section, oc }) {
     ok(e.angle <= slack + 1 && e.uncut === 0 && e.gouge >= -1e-9, `${name}: ${r.stats.passes} passes; largest engagement ${e.angle.toFixed(0)}° (target ${target.toFixed(1)}°, one ${r.cell.toFixed(2)} mm cell allows ${slack.toFixed(1)}°), nothing reachable left uncut, never nearer the walls than R (+${e.gouge.toFixed(3)} mm)`);
     ok(r.links.filter((x) => x === 'down').length >= r.links.length / 2 && e.inCut / e.pathLen > 0.4, `${name}: ${r.links.filter((x) => x === 'down').length} of ${r.links.length} links stay down; ${(100 * e.inCut / e.pathLen).toFixed(0)} % of the path cuts`);
   }
+  // MW.1804 added a raster mode beside this one: the passes of today's calls are the stored ones
+  {
+    const { createHash } = await import('node:crypto');
+    const stored = (loops) => { const r = A.adaptivePasses(loops, { R, w }); return createHash('sha256').update(JSON.stringify([r.passes, r.links, r.entry])).digest('hex'); };
+    ok(stored(O.orientRegion([rect(0, 0, 60, 40)])) === '9277e7c605339f4c62df4bf147976d7bd29f6dd234824339fb0a2aa7a9ef873c' && stored(O.orientRegion([rect(0, 0, 80, 50), [O.circle([40, 25], 8)]])) === '07968509d62c4b7a9f9c08f62ebcd0fd7cb8acb2daa2883a48d47c29e5b8aba3', 'the rectangle and the island give the stored passes');
+  }
   let threw = ''; try { A.adaptivePasses(O.orientRegion([rect(0, 0, 8, 8)]), { R, w }); } catch (er) { threw = er.message; }
   ok(/does not fit/.test(threw), `a pocket narrower than the tool is refused ("${threw}")`);
 
@@ -84,6 +90,31 @@ export async function runAdaptiveTests({ ok, section, oc }) {
   }
   ok(wrong === 0, `the floor is cut to −9 everywhere but the four corner remnants a round tool cannot reach (cam-sim; mismatches ${wrong})`);
   ok(!path0.sim.rapidCuts && !path0.sim.gouges, `the simulation: no rapid move into stock and no gouge (rapids into stock ${path0.sim.rapidCuts || 0})`);
+  // 0.16 MW.1753: going down in a drilled hole instead of a helix
+  {
+    const s3 = S.newSketch(); S.addCircle(s3, [45, 30], 6);
+    const p2 = JSON.parse(JSON.stringify(part));
+    const f3 = P.addFeature(p2, 'sketch', { plane: { kind: 'face', feature: e1.id, face: 'end' }, sketch: s3 });
+    P.addFeature(p2, 'extrude', { sketch: f3.id, op: 'cut', end: 'blind', depth: 16 });
+    const rh = B.regenerateBrep(p2, oc), mh = C.machineModel(rh, study.setup);
+    const floor = rh.faces.findIndex((f, i) => mh.isFloor(mh.faces[i]) && Math.abs(mh.faces[i].o[2] + 9) < 1e-6);
+    const hi = rh.faces.findIndex((f, i) => mh.cylinderInfo(i)?.hole);
+    const run = (tool, drillD, entry) => {
+      const st = C.newStudy();
+      st.setup = JSON.parse(JSON.stringify(study.setup));
+      st.tools.push({ ...st.tools.find((t) => t.kind === 'drill'), id: 'dr', number: 77, d: drillD }, { ...em, id: 'em10', number: 78, d: 10 });
+      st.ops = [C.newOp('drill', { id: 'dr1', tool: 'dr', geo: { faces: [B.faceRef(rh.faces[hi])] }, params: { breakthrough: 0 } }),
+        C.newOp('adaptive', { id: 'ad', tool, geo: { faces: [B.faceRef(rh.faces[floor])] }, params: { stepdown: 4, entry } })];
+      return CP.generateProgram(C.readStudy(JSON.parse(JSON.stringify(st))), rh, { model: mh }).paths[1];
+    };
+    const d = run('em10', 12, 'drilled'), h = run('em10', 12, 'helix');
+    const arcsDown = (pp) => pp.moves.filter((m, i) => m.k === 'arc' && Math.abs(m.p[2] - pp.moves[i - 1].p[2]) > 1e-9).length;
+    const hc = mh.cylinderInfo(hi).c;
+    const plunges = d.moves.filter((m, i) => i && m.k === 'feed' && m.p[2] < d.moves[i - 1].p[2] - 1e-9 && Math.hypot(m.p[0] - hc[0], m.p[1] - hc[1]) < 1e-6);
+    ok(!d.error && !d.warnings.length && arcsDown(d) === 0 && plunges.length === 3 && d.info.drilled === 3 && arcsDown(h) > 0, `drilled entry: straight down in the hole at all three levels, no helix (${d.error || d.warnings.join(' ') || plunges.length + ' plunges, ' + arcsDown(d) + ' descending arcs'})`);
+    const small = run('em10', 8, 'drilled');
+    ok(!small.error && small.warnings.some((w) => /drilled hole/.test(w)) && arcsDown(small) > 0 && !small.info.drilled, 'an 8 mm hole under a 10 mm cutter: the helix, and a warning');
+  }
   const g = PO.post(prog, { post: 'grbl', name: 'Block' });
   const txt = typeof g === 'string' ? g : g.text;
   ok(/G0?[23]\b/.test(txt) && !/NaN|undefined/.test(txt) && txt.split('\n').length > 50, `posted for GRBL: ${txt.split('\n').length} lines with arcs (G2/G3), no NaN`);

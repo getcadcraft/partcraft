@@ -11,6 +11,8 @@
  * refresh() runs after every rebuild: while the panel is open the check is run again.
  */
 import * as K from './sheet-check.js';
+import { formWords } from './sheet-form-words.js';   // MW.1676
+import { STRETCH_LIMIT } from './sheet-limits.js';
 import { t } from './i18n.js';
 
 const fmt = (v) => (typeof v === 'number' ? String(+v.toFixed(4)) : String(v ?? ''));
@@ -89,6 +91,12 @@ export function createSheetCheck(ctx) {
       case 'flange-short': return t('sheet.check.flange-short', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'hole-near-bend': return t('sheet.check.hole-near-bend', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'form-near-bend': return t('sheet.check.form-near-bend', { name, value: fmt(it.value), limit: fmt(it.limit) });
+      case 'form-bend': return formWords('sheet.check.form_bend', { name }) + ' ' + (it.why || '');   // MW.1676
+      case 'bump-strip': return t('sheet.check.bump-strip', { name, value: fmt(it.value), limit: fmt(it.limit) });
+      case 'loft-strip': return t('sheet.check.loft-strip', { name, n: it.count, value: fmt(it.value), limit: fmt(it.limit) });
+      case 'gusset': return t('sheet.check.gusset', { name, why: it.why || '' });
+      case 'roll-radius': return t('sheet.check.roll-radius', { name, value: fmt(it.value), limit: fmt(it.limit) });   // MW.1430
+      case 'roll-stretch': return t('sheet.check.roll-stretch', { name, value: fmt(it.value), limit: fmt(it.limit) });
       case 'no-relief': return t('sheet.check.no-relief', { name });
       case 'walls-clash': return t('sheet.check.walls-clash', { name });
       case 'flat-overlap': return t('sheet.check.flat-overlap');
@@ -129,7 +137,11 @@ export function createSheetCheck(ctx) {
       el('label', { className: 'pc-field' }, el('span', { className: 'k' }, t('sheet.check.material')), sel),
       field('r', t('sheet.check.f_radius'), 0), field('f', t('sheet.check.f_flange'), 0), field('h', t('sheet.check.f_hole'), 0),
       el('div', { className: 'pc-field' }, el('span', { className: 'k' }, t('sheet.check.stock')), stockBox(wBox), ' × ', stockBox(hBox)),
-      el('p', { className: 'pc-note' }, t('sheet.check.stock_note')));
+      el('p', { className: 'pc-note' }, t('sheet.check.stock_note')),
+      el('label', { className: 'pc-field' }, el('span', { className: 'k' }, t('sheet.check.f_stretch')), numberBox(lim.stretch ?? STRETCH_LIMIT, 0, (v) => {   // MW.1430
+        if (v === null || !Number.isFinite(v) || v < 0 || v > 1000) { render(); return; }
+        setLimits(t('sheet.check.undo.limits'), (l) => { l.stretch = v; });
+      }, { label: t('sheet.check.f_stretch'), data: { 'data-sheetcheck-stretch': '' } })));
   }
   function render() {
     if (!st.panel || !ctx.inModel()) { card?.remove(); card = null; return; }
@@ -151,7 +163,7 @@ export function createSheetCheck(ctx) {
           const it = items[i];
           const li = el('li', { className: 'pc-checks-row is-' + (sev === 'error' ? 'broken' : 'stale') + (st.sel === i ? ' is-sel' : ''), 'data-sheetcheck-row-item': it.code, 'data-sheetcheck-index': String(i), tabindex: '0' },
             el('span', { className: 'pc-checks-text' }, el('span', { className: 'pc-checks-words' }, words(it)),
-              ...(it.value !== null && it.limit !== null && typeof it.value === 'number' ? [el('small', { 'data-sheetcheck-numbers': '' }, t('sheet.check.numbers', { value: fmt(it.value), limit: fmt(it.limit) }))] : []),
+              ...(it.value !== null && it.limit !== null && typeof it.value === 'number' ? [el('small', { 'data-sheetcheck-numbers': '' }, t(it.code === 'roll-stretch' ? 'sheet.check.numbers_pct' : 'sheet.check.numbers', { value: fmt(it.value), limit: fmt(it.limit) }))] : []),
               ...(it.code === 'no-flat' && r.rip ? [el('small', {}, t('sheet.check.rip_hint'))] : [])));
           if (it.fix) {
             const b = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-sheetcheck-fix': it.fix.key }, fixWords(it));

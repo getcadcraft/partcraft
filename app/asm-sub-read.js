@@ -4,6 +4,8 @@
  * Free of assembly.js on purpose (assembly.js imports this file). The editing lives in asm-sub.js, which describes the whole format.
  */
 import { t } from './i18n.js';
+import { cleanTalk } from './part-talk.js';   // 0.16 MW.1502
+import { readRecipe } from './asm-gen-read.js';   // 0.16 MW.1669
 
 export const MAX_SUBS = 2000, MAX_SUB_DEPTH = 12;
 
@@ -67,6 +69,8 @@ export function readSubs(raw, asm, take) {
     const r = g.raw;
     delete g.raw;
     if (g.parent !== null && (!ids.has(g.parent) || g.parent === g.id)) bad();
+    { const tk = r.talk ? cleanTalk(r.talk) : null; if (tk) g.talk = tk; }   // 0.16 MW.1502: the conversation its file kept
+    { const gen = r.gen ? readRecipe(r.gen) : null; if (gen) g.gen = gen; }   // 0.16 MW.1669: the script that built it
     if (r.bomOne === true) g.bomOne = true;   // 0.14 MW.373: listed as one item / left out of the parts list (no version change)
     if (r.bomOut === true) g.bomOut = true;
     if (typeof r.bomNumber === 'string' && r.bomNumber.trim()) g.bomNumber = str(r.bomNumber, 40).trim();   // 0.15 MW.373: its own part number as one item

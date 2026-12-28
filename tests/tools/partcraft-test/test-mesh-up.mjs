@@ -35,6 +35,8 @@ const scene = M.partScene(part, mesh, 'file');
 
 // ---- the table and the turn
 ok(U.upFor('stl', 'auto') === 'z' && U.upFor('obj', 'auto') === 'y' && U.upFor('glb', 'z') === 'y' && U.upFor('3mf', 'y') === 'z' && U.upFor('ply', 'z') === 'z' && U.upFor('stl', 'y') === 'y', 'upFor: the table, GLB and 3MF fixed');
+// MW.1695: USD. auto = .usdz Y up (viewers on phones), .usda / .usdc Z up; y or z forces all three
+ok(['usdz', 'usda', 'usdc'].map((k) => U.upFor(k, 'auto')).join() === 'y,z,z' && ['usdz', 'usda', 'usdc'].every((k) => U.upFor(k, 'y') === 'y' && U.upFor(k, 'z') === 'z' && !U.isFixed(k)), 'upFor: the USD rows');
 ok(U.isFixed('glb') && U.isFixed('3mf') && !U.isFixed('stl') && !U.isFixed('obj') && !U.isFixed('wrl'), 'isFixed');
 {
   const z = U.turnToZ(3, 5, 7), back = U.turnToY(...z);

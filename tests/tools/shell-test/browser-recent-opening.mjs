@@ -27,7 +27,7 @@ const entries = (page, app) => page.evaluate((app) => new Promise((res) => {
   const q = indexedDB.open('cadcraft-host', 1);
   q.onsuccess = () => { const all = q.result.transaction('recent').objectStore('recent').getAll(); all.onsuccess = () => { q.result.close(); res(all.result.filter((e) => e.app === app).map((e) => ({ name: e.name, handle: !!e.handle, note: e.note || '', picture: e.picture ? e.picture.size : 0 }))); }; };
 }), app);
-const card = (page, name) => page.locator('[data-recent-files] .shell-recent-row', { has: page.locator('.shell-recent-name', { hasText: name }) });
+const card = (page, name) => page.locator('[data-recent-files] .shell-recent-row[data-recent]', { has: page.locator('.shell-recent-name', { hasText: name }) });
 const noteOn = (page, name) => card(page, name).evaluate((li) => { const b = li.querySelector('[data-recent-note]'), r = b.getBoundingClientRect(); return { text: b.textContent, markup: b.children.length, shown: r.width > 0 && r.height > 0, tiles: !!li.closest('.shell-recent-tiles') }; }, null, { timeout: 30000 });
 
 /** Add a description to `name`'s tile, reload, list view, open and save again, remove the entry. */
@@ -180,7 +180,7 @@ async function tiles(app) {
     await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
     const colors = imgs.map((i) => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data, seen = new Set(); let sum = 0; for (let k = 0; k < d.length; k += 16) { seen.add((d[k] >> 3) + ',' + (d[k + 1] >> 3) + ',' + (d[k + 2] >> 3)); sum += d[k] + d[k + 1] * 3 + d[k + 2] * 7; } return { w: c.width, h: c.height, colors: seen.size, sum }; });
     const r = root.getBoundingClientRect();
-    return { hidden: root.hidden, shown: r.width > 0 && r.height > 0, width: Math.round(r.width), tiles: !!root.querySelector('.shell-recent-tiles'), rows: root.querySelectorAll('.shell-recent-row').length, colors, names: [...root.querySelectorAll('.shell-recent-name')].map((n) => n.textContent), pressed: [...root.querySelectorAll('[data-recent-view]')].map((b) => b.getAttribute('data-recent-view') + '=' + b.getAttribute('aria-pressed')) };
+    return { hidden: root.hidden, shown: r.width > 0 && r.height > 0, width: Math.round(r.width), tiles: !!root.querySelector('.shell-recent-tiles'), rows: root.querySelectorAll('.shell-recent-row:not(:has(.shell-recent-open:disabled))').length /* MW.1558: not the downloaded ones */, colors, names: [...root.querySelectorAll('.shell-recent-name')].map((n) => n.textContent), pressed: [...root.querySelectorAll('[data-recent-view]')].map((b) => b.getAttribute('data-recent-view') + '=' + b.getAttribute('aria-pressed')) };
   });
   await ready();
   let v = await look();

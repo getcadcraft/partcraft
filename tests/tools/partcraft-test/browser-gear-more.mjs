@@ -132,7 +132,7 @@ try {
   await pc((t) => window.partcraft.openText(t, 'g.partcraft.json'), saved); await settle();
   const back = await state1(), bf = await feat(await idAt(0));
   ok(bf.kind === 'crown' && near(back.vol, crownV, 1e-6 * crownV) && back.closed, `reopened: the crown gear comes back, same volume ${back.vol.toFixed(3)}`);
-  for (const [kind, extra] of [['bevel', { pair: true }], ['worm', { pair: true }], ['wheel', { throat: 9 }], ['spur', { form: 'cycloidal', roll: 10 }]]) {
+  for (const [kind, extra] of [['bevel', { pair: true }], ['worm', { pair: true }], ['wheel', { throat: 9 }], ['spur', { form: 'cycloidal', roll: 10 }], ['hypoid', { offset: 15 }]]) {
     const fj = await pc(async ([kind, extra]) => { const P = await import('/assets/apps/partcraft/dev/part.js'), GD = await import('/assets/apps/partcraft/dev/gear.js'); const p = P.newPart('K'); P.addFeature(p, 'gear', { kind, ...GD.GEAR_DEFAULTS.gear(kind), ...extra }); return P.toJSON(p); }, [kind, extra]);
     await pc((t) => window.partcraft.openText(t, 'k.partcraft.json'), fj); await settle();
     const s1 = await state1(), g = await feat(await idAt(0));

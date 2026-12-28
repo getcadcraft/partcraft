@@ -10,6 +10,7 @@
  *           select(id | null) }   Lengths are written in the unit Measure answers in.
  */
 import * as TR from './motion-trace.js';
+import * as A from './assembly.js';
 import { MAX_TRACES } from './motion-trace-read.js';
 import { lengthWords } from './measure.js';
 import { t } from './i18n.js';
@@ -18,7 +19,7 @@ const COLOR = '#c2187a', STALE = '#8a8f98';
 
 export function createTraces(ctx) {
   const { el, btn, view, THREE } = ctx;
-  let axis = '';
+  let axis = '', curveInto = '';
   const drawingLength = (mm) => lengthWords(mm, ctx.asm()?.measureUnits || null);
   const list = () => ctx.asm()?.traces || [];
   const byId = (id) => list().find((x) => x.id === id) || null;
@@ -81,6 +82,17 @@ export function createTraces(ctx) {
     ctx.status(err ? t('trace.not_updated', { name: tr.name, why: message(err) }) : t('trace.updated', { name: byId(id).name, length: drawingLength(TR.lengthOf(byId(id).pts)) }), true);
   }
 
+  function toCurve(id, instId) {
+    const tr = byId(id), asm = ctx.asm(), inst = asm?.instances.find((i) => i.id === instId);
+    if (!tr || !inst) return;
+    const m = ctx.world().get(inst.id);
+    const name = tr.name + (tr.samples ? ' ' + t('ors443.trace.curve_from', { n: tr.samples }) : '');
+    let made = null;
+    try { made = TR.partWithCurve(asm.parts[inst.part].part, tr, ctx.world(), m, name.slice(0, 200)); } catch (e) { ctx.status(e instanceof TR.TraceError ? t('ors443.trace.curve_short') : e.message, true); return; }
+    ctx.commit(t('ors443.undo.curve'), () => { ctx.asm().parts[inst.part].part = made.part; });
+    ctx.status(t('ors443.trace.curve_done', { name: tr.name, part: asm.parts[inst.part].name }), true);
+  }
+
   function remove(id) {
     const tr = byId(id);
     if (!tr) return;
@@ -125,6 +137,7 @@ export function createTraces(ctx) {
     const add = (k, v, more = {}) => dl.append(el('dt', {}, k), el('dd', more, v));
     add(t('trace.f.length'), drawingLength(TR.lengthOf(tr.pts)), { dataset: { traceLength: String(TR.lengthOf(tr.pts)) } });
     add(t('trace.f.points'), String(tr.pts.length));
+    if (tr.samples) add(t('ors443.trace.samples'), t('ors443.trace.samples_v', { n: tr.samples }), { dataset: { traceSamples: String(tr.samples) } });
     add(t('trace.f.time'), t('trace.f.seconds', { n: String(Number(tr.t[tr.t.length - 1].toFixed(3))) }));
     const axisSel = el('select', { className: 'pc-select', id: 'pc-trace-axis', dataset: { traceAxis: '' } }, el('option', { value: '' }, t('trace.axis_auto')), ...['x', 'y', 'z'].map((a) => el('option', { value: a }, a.toUpperCase())));
     axisSel.value = axis;
@@ -132,15 +145,37 @@ export function createTraces(ctx) {
     const file = (ext) => t('trace.file', { asm: ctx.fileBase(), name: tr.name }).replace(/[\\/:*?"<>|]+/g, '-') + ext;
     const save = (ext, make, type) => btn(t('trace.save.' + ext), () => ctx.download(make(byId(id)), file('.' + ext), type), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { traceSave: ext } });   // i18n-keys: trace.save.dxf trace.save.csv trace.save.svg
     const field = (label, input) => el('div', { className: 'pc-block' }, el('label', { htmlFor: input.id }, label), input);
+    // 0.17 ORS4.43: the settings its path was made with, edited here; a change runs the study again
+    const setting = (key, label, lo, hi, whole) => {
+      const i = el('input', { type: 'number', className: 'pc-input', id: 'pc-trace-' + key, value: String(Number(tr.study[key].toFixed(6))), step: whole ? '1' : 'any', dataset: { traceSet: key } });
+      i.addEventListener('change', () => {
+        const v = parseFloat(i.value);
+        if (!Number.isFinite(v) || v < lo || v > hi) { i.value = String(tr.study[key]); return; }
+        update(id, (x) => { x.study = { ...x.study, [key]: whole ? Math.round(v) : v }; });
+      });
+      return field(label, i);
+    };
+    const unit = A.VALUE_UNIT[tr.study.key || A.dofOf(asm.joints.find((j) => j.id === tr.study.joint) || { type: 'revolute' })[0]] === 'deg' ? '°' : 'mm';
+    const settings = asm.joints.some((j) => j.id === tr.study.joint) ? [
+      setting('from', t('motion.from', { unit }), -1e6, 1e6), setting('to', t('motion.to', { unit }), -1e6, 1e6),
+      setting('duration', t('motion.duration'), 0.001, 3600), setting('steps', t('motion.steps'), 1, 400, true),
+    ] : [];
+    // 0.17 ORS4.43: the path as a curve of one of the parts (reference geometry: a sweep or a path pattern follows it)
+    const targets = asm.instances.filter((i) => !asm.parts[i.part]?.part?.mirrored);
+    const into = el('select', { className: 'pc-select', id: 'pc-trace-into', dataset: { traceInto: '' } }, ...targets.map((i) => el('option', { value: i.id }, i.name)));
+    into.value = targets.some((i) => i.id === (curveInto || tr.point.inst)) ? (curveInto || tr.point.inst) : targets[0]?.id || '';
+    into.addEventListener('change', () => { curveInto = into.value; });
+    const asCurve = () => btn(t('ors443.trace.curve'), () => toCurve(id, into.value), 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { traceCurve: '' }, title: t('ors443.trace.curve_title') });
     return {
       head: tr.name,
       nodes: [
         ...(stale ? [el('p', { className: 'pc-note', role: 'alert', dataset: { traceWhy: gone(tr) || 'run' } }, why(gone(tr)))] : []),
-        field(t('trace.f.name'), name), field(t('trace.f.from'), from), dl,
+        field(t('trace.f.name'), name), field(t('trace.f.from'), from), dl, ...settings,
         el('p', { className: 'pc-note' }, t('trace.note')),
         el('div', { className: 'pc-block pc-actions' }, btn(t('trace.update'), () => update(id), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { traceUpdate: '' }, title: t('trace.update.title') }), btn(t('trace.delete'), () => remove(id), 'pc-btn btn-line btn-danger btn-xs-cc is-danger', { dataset: { traceDelete: '' } })),
         el('div', { className: 'pc-block pc-actions' }, save('dxf', (x) => TR.traceDxf(x, axis || null), 'application/dxf'), save('csv', TR.traceCsv, 'text/csv'), save('svg', (x) => TR.traceSvg(x, axis || null), 'image/svg+xml')),
         field(t('trace.f.axis'), axisSel),
+        ...(targets.length ? [field(t('ors443.trace.into'), into), el('div', { className: 'pc-block pc-actions' }, asCurve())] : []),
       ],
     };
   }

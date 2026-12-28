@@ -61,7 +61,17 @@ const reqs = [];
 ctx.on('request', (r) => reqs.push(r.url()));
 const fetched = (re) => reqs.filter((u) => re.test(u)).map((u) => u.split('/').slice(-2).join('/').replace(/\?.*$/, ''));
 const setAddon = (on) => pc((on) => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}) }; if (on) p.on['exact-solids'] = true; else delete p.on['exact-solids']; localStorage.setItem(k, JSON.stringify(p)); }, on);
-const openPart = async (part, name = 'K') => { await pc(([t, n]) => window.partcraft.openText(t, n + '.partcraft.json'), [P.toJSON(part), name]); await built(); };
+// The add-on loads after the page is ready (longer on a busy server): a page opened with it switched on waits for it before anything is built.
+const openPage = async (...a) => {
+  await h.open(...a);
+  if (await pc(() => !!JSON.parse(localStorage.getItem('cc-addons:partcraft') || '{}').on?.['exact-solids'])) { await page.waitForFunction(() => !!window.ccExactSolids?.on, null, { timeout: 60000 }); await built(); }
+};
+// Only so many files can be open at once (MW.1406: 12), and each open here is a new one: the earlier ones are closed first.
+const closeOld = async () => {
+  for (let k = 0; k < 14 && (await page.locator('[data-ptab-close]').count()) > 4; k++) { await page.locator('[data-ptab-close]').first().dispatchEvent('click'); await page.waitForTimeout(150); const yes = page.locator('dialog[open] button.btn-plot, dialog[open] button.is-primary'); if (await yes.count()) await yes.first().click(); }
+  await built();
+};
+const openPart = async (part, name = 'K') => { await closeOld(); await pc(([t, n]) => window.partcraft.openText(t, n + '.partcraft.json'), [P.toJSON(part), name]); await built(); };
 const regen = () => pc(() => {
   const g = window.partcraft.regen;
   return { krn: g.krn || null, resumed: g.resumed, stats: g.stats, named: !!g.named, exact: !!g.exact, faces: (g.faces || []).map((f) => ({ name: f.name, aka: f.aka || null, type: f.type, r: f.r, R: f.R, k: f.k, n: f.n, axis: f.axis, c: f.c, area: f.area })),
@@ -74,7 +84,7 @@ const fmtE = (x) => (x === null || x === undefined ? '—' : x === 0 ? '0' : x.t
 // ------------------------------------------------------------------ a part that names its kernel (--only kernel-line)
 async function kernelLine() {
   console.log('\n== the kernel a script names');
-  await setAddon(false); reqs.length = 0; await h.open();
+  await setAddon(false); reqs.length = 0; await openPage();
   const script = (kernel) => `pcscript 1\nkernel ${kernel}\npart "Kernel plate"\n  resolution 256\n\nsketch Sketch1\n  on top\n  point p1 0, 0\n  point p2 80, 0\n  point p3 80, 50\n  point p4 0, 50\n  line l1 p1 p2\n  line l2 p2 p3\n  line l3 p3 p4\n  line l4 p4 p1\n  point c 20, 25\n  circle h c 3\n\nextrude Extrude1\n  sketch Sketch1\n  depth = 10\n`;
   const want = (80 * 50 - Math.PI * 9) * 10;
   const state = () => pc(() => { const w = window.partcraft, g = w.regen, c = document.querySelector('[data-kernel]'); return { named: w.part.kernel || null, on: !!window.ccExactSolids?.on, krn: g?.krn ? g.krn.engine + (g.krn.fallback ? ' FALLBACK' : '') : null, volume: g?.stats?.volume, chip: c.textContent, kind: c.dataset.krn || '', status: document.querySelector('[data-status]').textContent, undo: w.undoDepth }; });
@@ -114,7 +124,7 @@ async function kernelLine() {
   ok(e.named === 'exact' && !e.on && e.krn === null && e.chip === 'Mesh kernel', `the add-on switched off by hand stays off; the chip says the mesh kernel builds (${e.chip})`);
   // Python: cadcraft.part.kernel
   await pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), python: true }; localStorage.setItem(k, JSON.stringify(p)); });
-  await h.open();
+  await openPage();
   await page.waitForSelector('.pyp-ta', { state: 'attached', timeout: 60000 });
   await openScript('exact', true);
   await pc(() => { const ta = document.querySelector('.pyp-ta'); ta.value = 'import cadcraft\nprint("was", cadcraft.part.kernel())\ncadcraft.part.kernel("mesh")\nprint("now", cadcraft.part.kernel())\n'; ta.dispatchEvent(new Event('input')); document.querySelector('.pyp-con').textContent = ''; [...document.querySelectorAll('.pyp-bar .pyp-b')].find((x) => x.textContent.trim() === 'Run').click(); });
@@ -136,7 +146,7 @@ if (ONLY === 'kernel-line') {
 try {
   // ------------------------------------------------------------------ off: the shipped default
   console.log('\n== the add-on is off (the default): nothing of the kernel is loaded');
-  await setAddon(false); reqs.length = 0; await h.open();
+  await setAddon(false); reqs.length = 0; await openPage();
   ok(!(await pc(() => !!window.ccExactSolids)), 'off: window.ccExactSolids is not set');
   const plate = PARTS.find((x) => x.key === 'plate');
   await openPart(plate.make().part);
@@ -149,7 +159,7 @@ try {
 
   // ------------------------------------------------------------------ on
   console.log('\n== switched on: the K.1 parts on the kernel contract');
-  await setAddon(true); reqs.length = 0; await h.open();
+  await setAddon(true); reqs.length = 0; await openPage();
   ok(await pc(() => !!(window.ccExactSolids && window.ccExactSolids.on)), 'on: the add-on is active');
   ok(!fetched(/vendor\/smlib/).length, 'on, page loaded: the smlib WebAssembly is not fetched');
   let smlibSeen = false;
@@ -230,19 +240,17 @@ try {
 
     // ---------------------------------------------------------------- a feature the exact kernel does not build
     console.log('\n== a part the exact kernel does not build falls back whole, and says so');
-    const fp = PARTS.find((x) => x.key === 'plate').make();
-    const sk2 = S.newSketch(); S.addLine(sk2, [10, -10], [10, 80]); S.addLine(sk2, [30, -10], [30, 80]);   // 0.13: a new body and the path pattern are built now; a Split by two lines is not
-    const skf = P.addFeature(fp.part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk2 });
-    P.addFeature(fp.part, 'split', { body: null, tool: { kind: 'sketch', sketch: skf.id }, keep: 'both' });
-    await openPart(fp.part, 'NewBody');
+    const fp = PARTS.find((x) => x.key === 'up-to').make();
+    fp.ids.ex.taper = 5;   // 0.13+: a new body, the path pattern and a Split are built now; a taper on an extrude up to a face is not
+    await openPart(fp.part, 'TaperUpTo');
     g = await regen();
     const last = g.results[g.results.length - 1];
-    ok(g.krn && g.krn.fallback && g.krn.engine === 'mesh' && g.krn.fallback.feature === last.id, `a Split by two lines: the rebuild is the mesh kernel's (krn.engine ${g.krn && g.krn.engine}, why ${g.krn && g.krn.fallback && g.krn.fallback.why})`);
+    ok(g.krn && g.krn.fallback && g.krn.engine === 'mesh' && g.krn.fallback.why === 'taper_to', `a tapered extrude up to a face: the rebuild is the mesh kernel's (krn.engine ${g.krn && g.krn.engine}, why ${g.krn && g.krn.fallback && g.krn.fallback.why})`);
     await page.waitForFunction(() => /mesh kernel/.test(document.querySelector('[data-status]').textContent), null, { timeout: 5000 }).catch(() => {});
     g = await regen();
-    ok(/mesh kernel/.test(g.status) && /Split/.test(g.status), 'the status line says it in words: ' + g.status.slice(0, 220));
+    ok(/mesh kernel/.test(g.status) && /Extrude/.test(g.status), 'the status line says it in words: ' + g.status.slice(0, 220));
     ok(g.chip === 'fallback', 'the kernel chip reads the fallback (' + g.chip + ')');
-    ok(rel(g.stats.volume, plate.volume) > 1e-7 || last.status !== 'ok', `nothing approximate is called exact: the volume is the facets' (${g.stats.volume}), the feature says: ${(last.message || last.warning).slice(0, 160)}`);
+    ok(rel(g.stats.volume, PARTS.find((x) => x.key === 'up-to').volume) > 1e-7 || last.status !== 'ok', `nothing approximate is called exact: the volume is the facets' (${g.stats.volume}), the feature says: ${(last.message || last.warning).slice(0, 160)}`);
     await page.click('.pc-tree [data-id="' + fp.ids.b.ex.id + '"]').catch(() => {});
     // a case the smlib engine still refuses: it must fall back and say so (never pass)
     for (const x of REFUSED) {
@@ -290,7 +298,7 @@ try {
         await built();
         const ga = await regen();
         change(f);
-        await h.open();                                  // a fresh page: a fresh worker, no checkpoint
+        await openPage();                                  // a fresh page: a fresh worker, no checkpoint
         await openPart(m.part, 'CpFull');
         const gb = await regen();
         ok(ga.krn && gb.krn && !ga.krn.fallback && !gb.krn.fallback && ga.krn.resumed > 0 && gb.krn.resumed === 0, `${name}: the edit of ${f.id} was rebuilt from feature ${ga.krn && ga.krn.resumed} of ${m.part.features.length} (a checkpoint); the fresh page rebuilt from feature ${gb.krn && gb.krn.resumed}`);
@@ -377,6 +385,24 @@ try {
     ok(/SMLib engine/.test(st) && Math.abs(vOf(st) - 124216.17) < 0.006, `Fillet several edges (three at a corner): ${st.slice(0, 240)}`);
     ok(!!fl.brep && fl.faces.length === 10 && fnames.some((n) => /^fillet\.corner:/.test(n)) && fnames.filter((n) => /^fillet\.fillet:/.test(n)).length === 3, `the result came back as exact, named faces with topology: ${fnames.filter((n) => /^fillet\./.test(n)).join(', ')}`);
     ok(fetched(/vendor\/smlib\/.*\.wasm/).length >= 1, `the smlib WebAssembly was fetched for the fillet (${before ? 'already there from the part\'s fillets' : 'now'})`);
+    // Thicken goes to the smlib engine first: a flat face of a box and the side of a cylinder, each taken out of its solid
+    for (const [cmd, args, side, want] of [['solid.box', [['corner', '200, 0, 0'], ['size', '10, 8, 4']], false, []], ['solid.cylinder', [['base', '300, 0, 0'], ['radius', '10'], ['height', '70']], true, [Math.PI * 44 * 70, Math.PI * 36 * 70]]]) {
+      const had = new Set((await doc()).solids.map((x) => x.id));
+      await page.click(`[data-nurbs-start="${cmd}"]`); for (const [k, v] of args) await opt(k, v); await page.click('[data-nurbs-run]');
+      await page.waitForFunction((n) => (window.partcraft.part.studies.nurbs.solids || []).length > n, had.size);
+      d = await doc();
+      const made = d.solids.find((x) => !had.has(x.id)), faces = made.faces.map((id) => d.items.find((i) => i.id === id));
+      const face = faces.slice().sort((a, b) => b.surface.cvs.length * b.surface.cvs[0].length - a.surface.cvs.length * a.surface.cvs[0].length)[0];
+      await page.click(`[data-nurbs-ungroup="${made.id}"]`);
+      await page.waitForFunction((id) => !(window.partcraft.part.studies.nurbs.solids || []).some((x) => x.id === id), made.id);
+      await page.click('[data-nurbs-start="solid.thicken"]'); await page.click(`[data-nurbs-pick="${face.id}"]`); await opt('thickness', '2');
+      await page.waitForFunction(() => window.ccExactSolids.surfaces.smlibLoaded(), null, { timeout: 30000 });
+      await page.click('[data-nurbs-run]');
+      await page.waitForFunction(() => /Thicken/.test(document.querySelector('[data-status]').textContent), null, { timeout: 30000 }).catch(() => {});
+      st = await status(); d = await doc();
+      const got = d.solids[d.solids.length - 1], v = vOf(st);
+      ok(/SMLib engine/.test(st) && !!got.brep && !d.items.some((i) => i.id === face.id) && (side ? want.some((x) => Math.abs(v - x) < 0.006) : [160, 80, 64].some((x) => Math.abs(v - x) < 0.006)), `Thicken (${side ? 'cylinder side' : 'box face'}) by the smlib engine, exact solid, the surface replaced: ${st.slice(0, 200)}`);
+    }
     await page.selectOption('[data-workspace]', 'design').catch(() => {});
   }
 
@@ -406,14 +432,14 @@ try {
     };
     const rows = [];
     for (const on of [true, false]) {
-      await setAddon(on); await h.open();
+      await setAddon(on); await openPage();
       for (const [name, mk] of [['10 × 10 hole plate', holes100], ['30-feature part', thirty]]) {
         const x = mk(), r = await timeIt(x.part);
         rows.push({ name, on, ...r, expected: x.volume });
         console.log(`  ${name}, add-on ${on ? 'on ' : 'off'}: ${Math.round(r.ms)} ms (${r.all.join(', ')}) — ${r.krn ? r.krn.engine + ' ' + r.krn.method + (r.krn.fallback ? ' FALLBACK ' + r.krn.fallback.why : '') : 'mesh kernel'}, volume ${r.volume} (${fmtE(rel(r.volume, x.volume))})`);
         if (on) ok(r.krn && !r.krn.fallback && rel(r.volume, x.volume) < 1e-9, `${name}: built exactly with the add-on on (${fmtE(rel(r.volume, x.volume))})`);
         // the first build of a fresh page (nothing kept), and an edit of the LAST feature (five edits, the median)
-        await h.open();
+        await openPage();
         const cold = await (async () => { const t0 = Date.now(); await openPart(mk().part, 'Cold'); const g3 = await regen(); return { ms: Date.now() - t0, kernel: g3.krn ? Math.round(g3.krn.ms.build + g3.krn.ms.tables) : null }; })();
         const last = x.part.features[x.part.features.length - 1], key = last.type === 'extrude' ? 'depth' : 'spacing', v0 = last[key];
         await openPart(x.part, 'Edit');

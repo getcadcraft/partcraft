@@ -11,8 +11,11 @@ import * as P from './part.js';
 import { reportFromLists } from './open-report.js';
 import * as A from './assembly.js';
 import { el } from './ui-util.js';
+import { carded, isStopped } from './open-read.js';   // 0.16: Stop while the file opens
+import { busy as card } from './app-busy.js';
+import { orStopped, painted } from './open-stop.js';
 import { t } from './i18n.js';
-import { readSwBytes, planPart, planAssembly, stem } from './sldprt-part.js';
+import { planPart, planAssembly, stem } from './sldprt-part.js';
 
 const MAX_LINES = 80;
 export const MAX_FILE = 400 * 1024 * 1024;
@@ -79,29 +82,31 @@ async function keepSwReport(ctx, file, report, rows) {
 const bytesOf = async (f) => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer()));   // a host file (host.js) or a File
 
 export async function openSwFile({ ST, ui, status, ask, ready, openText, download, fileHost }, file) {
-  const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (err) => {
     if (/\.sldprt$/i.test(file.name) && ST.engineOpen && await ST.engineOpen(file, { fallback: true })) return;   // 0.14 CVT.1: what this reader refuses, the conversion engine tries
     const why = errorText(err);
     status(t('ccsw.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = stem(file.name);
   const files = new Map();                       // the part files chosen for an assembly, by lower-case name
   let doc;
+  try {
   for (;;) {
     let plan;
     try {
-      await busy(t('ccsw.ui.reading', { name: file.name }));
       await ready;
       if (!ST.M) throw Object.assign(new Error(), { code: 'ccsw.err.no_kernel' });
-      doc ||= await readSwBytes(await bytesOf(file));
-      const progress = (what) => busy(t('ccsw.ui.working', { what }));
-      plan = doc.kind === 'assembly'
-        ? await planAssembly(doc, { M: ST.M, name: base, files, progress })
-        : await planPart(doc, { M: ST.M, name: base, progress });
-    } catch (err) { ui.busy.hidden = true; await refuse(err); return; } finally { ui.busy.hidden = true; }
+      const planned = (d, job) => {
+        const progress = (what) => { job.stage(t('ccsw.ui.working', { what })); return painted(); };
+        return d.kind === 'assembly' ? planAssembly(d, { M: ST.M, name: base, files, progress }) : planPart(d, { M: ST.M, name: base, progress });
+      };
+      if (!doc) {   // 0.16: read off the page under the card; Stop drops the read, and the planning that needs the kernel
+        const r = await carded(t, file, 'sw', {}, { after: (out, job) => planned(out.doc, job) });
+        doc = r.out.doc; plan = r.after;
+      } else plan = await card({ title: t('app.open.h', { name: file.name }) }, (job) => orStopped(job, planned(doc, job)));
+    } catch (err) { if (isStopped(err)) { status(t('app.open.stopped', { name: file.name }), true); return; } await refuse(err); return; }
     const { report } = plan;
     const asm = doc.kind === 'assembly';
     const result = asm ? plan.assembly : plan.part;
@@ -150,4 +155,5 @@ export async function openSwFile({ ST, ui, status, ask, ready, openText, downloa
     }
     return;
   }
+  } finally { doc?.dispose?.(); }
 }

@@ -132,6 +132,10 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-check input { accent-color: var(--action); }
 .pc-range { width: 100%; accent-color: var(--action); }
 .pc-checks { display: grid; gap: .2rem; grid-column: 1 / -1; }
+.pc-weld-row { display: flex; align-items: center; gap: .3rem; }   /* a joint and its Earlier / Later buttons */
+.pc-weld-row .pc-check { flex: 1; min-width: 0; }
+.pc-weld-row .pc-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
+.pc-weld-row > span { flex: 1; min-width: 0; }
 .pc-block + .pc-block { margin-top: .9rem; padding-top: .75rem; border-top: var(--pen-1) solid var(--grid); }
 .pc-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .pc-block :is(.pc-actions, .pc-expect-new, .pc-config-new):not(:last-child) { margin-bottom: .6rem; }   /* a button row does not sit on the block under it */
@@ -142,6 +146,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-list { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
 .pc-list li { display: flex; align-items: center; gap: .4rem; padding: .18rem 0; border-top: var(--pen-1) solid var(--grid); }
 .pc-list li:first-child { border-top: 0; }
+.pc-list [data-clash-pick][aria-pressed="true"] { font-weight: 600; text-decoration: underline; }   /* MW.1266: the chosen interference result */
 .pc-list .grow { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-list .is-bad { color: var(--layer-red); font-weight: 700; }
 .pc-list li.pc-rel-row { display: block; position: relative; }
@@ -171,7 +176,8 @@ body.app-shell .sp-tab { bottom: 3rem; }
 /* interference results (0.5 WL.33): a result reads in full, its Hide link stays on one line */
 .pc-list[data-clashes] li { align-items: baseline; }
 .pc-list[data-clashes] li .grow { white-space: normal; overflow: visible; text-overflow: clip; }
-.pc-list[data-clashes] li .pc-linkbtn { white-space: nowrap; }
+.pc-list[data-clashes] li [data-clash-hide] { white-space: nowrap; }   /* MW.1266: the words of a result are a button too, and wrap */
+.pc-list[data-clashes] li [data-clash-pick] { height: auto; text-align: left; }
 .pc-list .pc-input { padding: .15rem .3rem; }
 .pc-list [data-body-name] { min-width: 0; }
 .pc-list li:has([data-body-name]) .pc-muted, .pc-list [data-body-hide] { white-space: nowrap; }
@@ -179,6 +185,14 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-revs [data-rev-field="desc"] { order: 5; flex: 1 1 100%; }
 .pc-revs [data-rev-field="by"] { flex: 1 1 3rem !important; min-width: 0; }
 .pc-list li.is-hidden .pc-input, .pc-list li.is-hidden .pc-muted { color: var(--ink-2); font-style: italic; }
+/* 0.16 MW.1336: the steps under a body. The row wraps: its own controls first, the list under them across the row. */
+.pc-list li:has(> [data-body-twist]) { flex-wrap: wrap; }
+.pc-list li:has(> [data-body-twist]) [data-body-name] { flex: 1 1 8rem; }
+.pc-list li:has(> [data-body-twist]):has(.pc-body-look) [data-body-name] { flex: 1 1 calc(100% - 2.4rem); }
+.pc-btwist { flex: none; }
+.pc-bsteps { flex: 1 1 100%; display: flex; flex-direction: column; margin-left: .9rem; min-width: 0; }
+.pc-bsteps .pc-node.pc-bstep { grid-template-columns: 1.2rem minmax(0, 1fr) auto; text-align: left; }
+.pc-bsteps .pc-node[aria-current="true"] { border-color: var(--ink); background: var(--sheet); font-weight: 700; }
 /* 0.14 MW.175: a body's see-through, not pickable and triangles on a line of their own under the row */
 /* such a row reads: name; volume, Hide, Export; the switches */
 .pc-list li:has(.pc-body-look) { flex-wrap: wrap; }
@@ -204,6 +218,11 @@ body.app-shell .sp-tab { bottom: 3rem; }
 /* the value box beside a drag handle (0.6 PU.2, handles.js) */
 .pc-handle-val { position: absolute; z-index: 3; width: 5.5rem; padding: .1rem .3rem; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .pc-sketch { cursor: crosshair; }
+/* the page, width and scale boxes of a PDF or EPS being placed (sketch-pdf-ui.js) */
+.pc-pdfbar { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; max-width: calc(100% - 1rem); padding: .375rem .625rem; background: var(--sheet-2); color: var(--ink); border: 1px solid var(--ink); border-radius: .25rem; }
+.pc-pdfbar label { margin: 0; white-space: nowrap; display: flex; align-items: center; gap: .375rem; }
+.pc-pdfbar input { background: var(--sheet-2); color: var(--ink); border: 1px solid var(--ink); border-radius: .2rem; padding: 0 .25rem; text-align: right; }
+.pc-sketch[hidden] ~ .pc-pdfbar { display: none; }
 .pc-sketch[data-tool="select"] { cursor: default; }
 .pc-dim-input {
   position: absolute; z-index: 5; width: 6rem; font: inherit; font-size: .9375rem; font-weight: 700;
@@ -214,6 +233,12 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-dim-input[aria-invalid] { border-color: var(--bs-danger, #b02a37); }
 .pc-dim-why { position: absolute; z-index: 6; max-width: 18rem; padding: .2rem .4rem; font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; color: #fff; background: #a1222f; border-radius: .25rem; box-shadow: 0 .2rem .6rem rgb(0 0 0 / .3); pointer-events: none; }
 .pc-dim-why[hidden] { display: none; }
+.pc-sktol { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: .25rem; width: 13.5rem; padding: .35rem .45rem; font-size: .8125rem; color: var(--ink); background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 .2rem .6rem rgb(0 0 0 / .3); }
+.pc-sktol-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0; }
+.pc-sktol-row[hidden] { display: none; }
+.pc-sktol-row .pc-input { width: 7.5rem; min-width: 0; }
+.pc-sktol-why { margin: 0; color: var(--bs-danger, #b02a37); overflow-wrap: anywhere; }
+.pc-sktol-why[hidden] { display: none; }
 .pc-hint {
   position: absolute; z-index: 2; top: 1rem; left: 1rem; max-width: min(30rem, calc(100% - 2rem));
   padding: .75rem 1rem; font-size: .875rem; background: var(--sheet-2);
@@ -229,7 +254,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 }
 .pc-busy { border-style: solid; border-color: var(--line); }
 .pc-sketch-bar {
-  position: absolute; z-index: 3; left: .75rem; bottom: .75rem; display: flex; align-items: center; gap: .5rem;
+  position: absolute; z-index: 3; left: .75rem; bottom: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
   padding: .3rem .6rem; font-size: .8125rem; background: var(--sheet-2); border: var(--pen-1) solid var(--line); border-radius: var(--radius);
   max-width: calc(100% - 1.5rem);
 }
@@ -240,6 +265,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-skc-menu { position: fixed; z-index: 1080; display: flex; flex-direction: column; gap: .25rem; padding: .4rem; min-width: 10rem; max-width: 18rem; background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); box-shadow: 0 .4rem 1rem rgb(0 0 0 / .25); }
 .pc-skc-head { font-size: .75rem; font-weight: 700; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-skc-grid { display: grid; grid-template-columns: repeat(4, 1.6rem); gap: .35rem; padding: .1rem; }
+.pc-textcolor { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; }
 .pc-skc-swatch { width: 1.6rem; height: 1.6rem; padding: 0; border: var(--pen-1) solid var(--ink); border-radius: var(--radius); cursor: pointer; }
 .pc-skc-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 4px var(--ink); }
 .pc-skc-swatch:focus-visible { outline: var(--pen-3) solid var(--action); outline-offset: 2px; }
@@ -252,6 +278,7 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-chip[data-pick] { cursor: pointer; }
 .pc-chip.pc-stop { cursor: pointer; background: transparent; color: inherit; font-family: inherit; }   /* 0.16 MW.1188: Stop in the status line */
 .pc-chip.pc-stop[hidden] { display: none; }
+.pc-meshask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }   /* Exact Solids: the question before a whole part becomes triangles */
 .pc-chip[data-pick]::after { content: ""; display: inline-block; margin-inline-start: .35rem; vertical-align: middle; border-inline: .25rem solid transparent; border-top: .3rem solid currentColor; }
 .pc-chip[data-pick][aria-expanded="false"]:hover, .pc-chip[data-pick]:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); }
 .pc-chip.is-full { color: var(--ink); border-color: var(--ink); }
@@ -338,12 +365,24 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-measure { position: absolute; top: .75rem; left: .75rem; z-index: 5; width: min(24rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow-y: auto; padding: .6rem .75rem; background: var(--sheet-2); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); font-size: .875rem; }
 .pc-measure-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .pc-measure-dl { margin: .4rem 0 0; }
+.pc-measure-main { margin-top: .4rem; }
+.pc-measure.pc-pts { width: min(36rem, calc(100% - 1.5rem)); }
+.pc-points-type { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .5rem; color: var(--ink-2); font-weight: 500; }
+.pc-points-type .pc-input { width: 5rem; flex: 1 1 4rem; min-width: 0; }
+.pc-points-wrap { margin-top: .5rem; max-height: 18rem; overflow: auto; }
+.pc-points { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .8125rem; user-select: text; }
+.pc-points th, .pc-points td { padding: .15rem .3rem; border-bottom: var(--pen-1) solid var(--layer); text-align: left; vertical-align: top; }
+.pc-points tbody tr:hover { background: color-mix(in srgb, var(--layer) 14%, var(--sheet)); }
+.pc-measure-figure { display: block; font-size: 1.6rem; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }
 .pc-measure-dl dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }
 .pc-measure-mat { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 0; color: var(--ink-2); font-weight: 500; }
 .pc-measure-mat .pc-select { flex: 1 1 auto; min-width: 0; }
 .pc-measure .pc-actions { margin-top: .5rem; }
 /* 0.15: the height over the plate of a selected edge or body. It follows the selection and never takes a click or a drag. */
 .pc-plate-tag { position: absolute; z-index: 4; pointer-events: none; white-space: nowrap; padding: .1rem .45rem; background: var(--sheet-2); border: var(--pen-1, 1px) solid var(--ink); border-radius: var(--radius); font-size: .8125rem; font-variant-numeric: tabular-nums; box-shadow: var(--card-shadow); }
+.pc-quick-tag { pointer-events: auto; user-select: text; cursor: text; margin-top: 0 !important; }   /* placed by the view's own rectangle, under the tabs too */
+.pc-quick-tag { z-index: 4; }   /* 0.16 MW.1574: Quick measure, to be copied */
+.pc-quick-tag[data-quick-total] { font-weight: 600; }
 /* 0.14 MW.279: Slice at a height */
 .pc-slice-slider { width: 100%; margin: .4rem 0 0; }
 .pc-slice-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: .4rem; align-items: end; }
@@ -358,6 +397,14 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-stab-rest { flex-wrap: wrap; }
 /* 0.14 MW.147: Compare with a file */
 .pc-measure.pc-compare { width: min(23rem, calc(100% - 1.5rem)); font-size: .8125rem; }
+.pc-measure.pc-compare.pc-cmp-points { width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow: auto; }
+.pc-rdiff-group { margin: .6rem 0 .2rem; font-size: .8125rem; font-weight: 700; }
+.pc-rdiff-step { border-bottom: 1px solid var(--line, #8884); padding: .25rem 0; }
+.pc-rdiff-name { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: start; }
+button.pc-rdiff-name { text-decoration: underline; cursor: pointer; }
+.pc-rdiff-value { display: flex; align-items: center; gap: .4rem; padding: .1rem 0 .1rem .6rem; }
+.pc-rdiff-value > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pc-rdiff-value > button { flex: none; }
 .pc-cmp-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; row-gap: .15rem; }
 .pc-cmp-facts :is(dt, dd) { margin: 0; }
 .pc-cmp-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -369,6 +416,29 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-cmp-chip { flex: 0 0 2rem; height: .75rem; border: 1px solid var(--ink-2); }
 .pc-cmp-notes { color: var(--ink-2); }
 .pc-cmp-scroll { overflow-x: auto; margin-top: .5rem; }
+.pc-cmp-rec { margin: .5rem 0 0; font-weight: 600; }
+.pc-cmp-exports { margin-top: .6rem; }
+.pc-cmp-exports summary { cursor: pointer; }
+/* MW.1445: the card Sign and check files */
+.pc-sign-body { max-height: 70vh; overflow: auto; }
+.pc-sign-body > * + * { margin-top: .6rem; }
+.pc-sign-field { display: flex; flex-direction: column; gap: .25rem; }
+.pc-sign-slot { display: flex; align-items: center; gap: .5rem; }
+.pc-sign-k { flex: 0 0 7rem; color: var(--ink-2); }
+.pc-sign-file { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pc-sign-print { font-family: ui-monospace, monospace; user-select: text; white-space: nowrap; }
+.pc-sign-verdict { padding: .35rem .5rem; border: var(--pen-2) solid var(--layer-green); border-left-width: .5rem; font-weight: 600; }
+.pc-sign-verdict:is(.is-changed, .is-bad) { border-color: var(--layer-red); }
+.pc-sign-verdict.is-unknown { border-color: var(--ink-2); border-left-style: double; }
+.pc-sign-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .75rem; }
+.pc-sign-facts :is(dt, dd) { margin: 0; overflow-wrap: anywhere; }
+.pc-sign-known summary { cursor: pointer; }
+.pc-sign-known ul { list-style: none; margin: .4rem 0; padding: 0; }
+.pc-sign-known li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .3rem; }
+.pc-cmp-explist { list-style: none; margin: .35rem 0; padding: 0; max-height: 12rem; overflow-y: auto; user-select: text; }
+.pc-cmp-explist li { display: flex; flex-direction: column; padding: .2rem 0; border-bottom: 1px solid var(--grid); }
+.pc-cmp-explist li > button { align-self: flex-start; margin-top: .15rem; }   /* MW.1439 */
+.pc-cmp-expname { overflow-wrap: anywhere; }
 .pc-cmp-table { width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; user-select: text; }
 .pc-cmp-table :is(th, td) { padding: .15rem .3rem; border-bottom: 1px solid var(--grid); text-align: right; vertical-align: top; }
 .pc-cmp-table th:first-child { text-align: left; font-weight: 500; }
@@ -438,6 +508,9 @@ body.app-shell .sp-tab { bottom: 3rem; }
 .pc-pfind > .pc-pfind-box { flex: 1 1 8rem; min-width: 0; width: auto; }
 .pc-pfind-count { font-size: .8125rem; margin: 0 0 .3rem; }
 .pc-msizes-head { font-weight: 600; }
+.pc-psubtabs { position: static; background: none; margin-bottom: .6rem; }   /* 0.16 MW.1386: the two tabs inside the Parameters tab */
+.pc-psubtabs > .pc-tab { cursor: grab; }
+.pc-psubtabs > .pc-tab.is-drop { border-bottom-color: var(--action); border-bottom-style: dashed; }
 .pc-msize-feature { margin-top: .4rem; font-weight: 600; }
 .pc-msize, .pc-msize-feature { overflow-wrap: anywhere; }
 .pc-msize { display: flex; align-items: center; gap: .4rem; }
@@ -759,6 +832,10 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 }
 
 /* Nest flat parts on sheets (0.6 LC.17, nest-ui.js; session lc-make) */
+.pc-dialog.pc-shop { width: min(60rem, calc(100vw - 2rem)); }
+.pc-shop-sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .75rem; max-height: 60vh; overflow: auto; }
+.pc-shop-sheet { margin: 0; }
+.pc-shop-sheet img { width: 100%; background: #fff; border: 1px solid var(--pen-2); }
 .pc-dialog:has(.pc-nest) { width: min(52rem, calc(100vw - 2rem)); }
 .pc-nest { display: grid; gap: .5rem; min-width: 0; max-height: 70vh; overflow: auto; }
 .pc-nest > * { min-width: 0; }
@@ -773,6 +850,14 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 
 /* Tolerance stack-ups (0.6 LC.18, stackup-ui.js; session lc-make): a wider Measure-style card */
 .pc-measure.pc-stk { width: min(40rem, calc(100% - 1.5rem)); }
+.pc-measure.pc-stk.pc-stk-wide { width: min(64rem, calc(100% - 1.5rem)); }
+.pc-stk-table .pc-stk-dir { white-space: nowrap; }
+.pc-stk-table th:nth-child(2), .pc-stk-table td:nth-child(2) { min-width: 6rem; }
+.pc-stk-table td { white-space: nowrap; }
+.pc-stk-table td:nth-child(2) { white-space: normal; }
+.pc-stk-table .pc-stk-follow { white-space: normal; }
+.pc-stk-row > .btn { align-self: end; }
+.pc-stk-table .pc-stk-dir .pc-stk-num { width: 3.6rem; margin-right: .2rem; }
 .pc-mot-num { width: 6.5rem; }
 .pc-mot-tracks { margin: .25rem 0; padding-left: 1.1rem; font-size: .8125rem; }
 .pc-mot-tracks li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -882,6 +967,9 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 .pc-nameoffer-acts { display: flex; gap: .4rem; }
 
 /* History folders and filters (0.13 MW.20; tree-ui.js, tree-search.js, history-folders.js) */
+.pc-isolate { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin: 0 0 .35rem; position: sticky; top: 0; z-index: 3; background: var(--sheet); padding: .2rem 0; }   /* MW.1274: stays at the top of the tree while it scrolls */
+.pc-isolate[hidden] { display: none; }
+.pc-isolate .pc-note { margin: 0; }
 .pc-hbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0 0 .35rem; }
 .pc-hbar[hidden] { display: none; }
 .pc-hbar-why { flex: 1 0 100%; margin: 0; font-size: .8125rem; color: var(--ink-2); }
@@ -892,6 +980,10 @@ button.pc-twist:not(:disabled):hover, .pc-eye:hover { border-color: var(--line);
 .pc-folder-row .pc-fcount { flex: 0 0 auto; color: var(--ink-2); font-size: .8125rem; }
 .pc-folder-row .pc-fflag { flex: 0 0 auto; color: var(--layer-red); font-size: .8125rem; }
 ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
+/* 0.16 MW.1604: folders inside folders: a narrower step in per level, and a folder row's buttons go to a second line before its name is squeezed out */
+ul.pc-fgroup ul.pc-fgroup { padding-left: .6rem; }
+ul.pc-fgroup .pc-folder-row { flex-wrap: wrap; justify-content: flex-end; }
+ul.pc-fgroup .pc-folder-row > .pc-node { flex: 1 1 7rem; }
 .pc-node.is-multi { background: color-mix(in srgb, var(--action) 18%, transparent); }
 .pc-node.is-drop { outline: var(--pen-2) dashed var(--action); }
 /* 0.14 MW.257: where a dragged history step will land */
@@ -961,6 +1053,16 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-annot-field input[type=checkbox] { justify-self: end; }
 .pc-annot-head.is-warn, .pc-node.is-lost .pc-node-name { text-decoration-style: dashed; }
 .pc-notes { left: auto; right: .75rem; }
+/* 0.16 MW.1447: the Conversation panel */
+.pc-talk.pc-measure { width: min(28rem, calc(100% - 1.5rem)); }
+.pc-talk-list { list-style: none; margin: 0; padding: 0; }
+.pc-talk-turn { padding: .4rem 0; border-bottom: 1px solid var(--rule, #ccc); }
+.pc-talk-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.pc-talk-words { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 9rem; overflow-y: auto; }
+.pc-talk-steps { margin: .25rem 0 0; padding-left: 1.1rem; }
+.pc-talk-steps li { margin: .15rem 0; overflow-wrap: anywhere; }
+.pc-talk-steps button { margin-left: .4rem; }
+.pc-talk-group h4 { margin: .6rem 0 0; font-size: 1em; overflow-wrap: anywhere; }
 .pc-notes-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0; }
 .pc-notes-list { list-style: none; margin: 0; padding: 0; }
 .pc-notes-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
@@ -1023,6 +1125,7 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-measure.pc-refpics { width: min(19rem, calc(100% - 1.5rem)); }
 .pc-refpic-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .4rem 0 0; }
 .pc-refpic-line input[type="range"] { flex: 1 1 8rem; min-width: 0; }
+.pc-refpic-value { min-width: 2.6rem; text-align: right; font-variant-numeric: tabular-nums; }
 .pc-refpic-row { border-top: 1px solid var(--rule, #ccc); margin-top: .6rem; padding-top: .2rem; }
 .pc-refpic-row .pc-note { margin: .15rem 0 0; }
 .pc-refpic-name { flex: 1; overflow-wrap: anywhere; }
@@ -1219,9 +1322,16 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-holes-scroll { overflow: auto; margin: 0 0 .4rem; }
 .pc-holes-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .pc-holes-table th, .pc-holes-table td { padding: .2rem .35rem; border-bottom: 1px solid var(--rule, #ccc); text-align: left; vertical-align: top; }
-.pc-holes-table small { display: block; }
+.pc-holes-table small { display: block; font-size: .75rem; }
 .pc-holes-table tbody tr { cursor: pointer; }
 .pc-holes-table tbody tr.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
+.pc-holes-tools { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.pc-holes-arrow { border: 0; background: none; color: inherit; font: inherit; padding: 0 .3rem; cursor: pointer; }
+.pc-holes-table tbody tr.pc-holes-stages { cursor: auto; }
+.pc-holes-sub { font-size: inherit; }
+.pc-holes-sub tbody tr { cursor: auto; }
+.pc-holes-compare { overflow: auto; margin: 0 0 .4rem; font-size: .8rem; }
+.pc-holes-compare tr.is-diff { font-weight: 600; background: color-mix(in srgb, var(--accent, #d9822b) 14%, transparent); }
 .pc-checks-list { list-style: none; margin: 0 0 .4rem; padding: 0; }
 .pc-checks-row { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .25rem; border-bottom: 1px solid var(--rule, #ccc); cursor: pointer; }
 .pc-checks-row.is-sel { background: color-mix(in srgb, var(--accent, #d9822b) 18%, transparent); }
@@ -1309,7 +1419,8 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 [data-selsets-sec][hidden], [data-selsets-empty][hidden] { display: none; }
 /* 0.15 MW.620: the unit switch on the status bar and the sketch bar's Grid button */
 .pc-unit-switch { width: auto; max-width: 10rem; padding-block: .05rem; font-size: .8125rem; }
-.pc-sketch-bar [data-sketch-grid].is-on { background: var(--ink); color: var(--sheet-2); }
+.pc-sketch-bar [data-sketch-grid].is-on, .pc-sketch-bar [data-sketch-others].is-on, .pc-sketch-bar [data-sketch-follow].is-on { background: var(--ink); color: var(--sheet-2); }
+.pc-sketch-bar [data-sketch-follow][hidden] { display: none; }
 
 /* 0.14 MW.602: the simulation in a window of its own */
 .pc-simwin { display: flex; flex-direction: column; gap: .35rem; padding: .4rem; min-width: 280px; min-height: 300px; resize: both; overflow: auto; background: var(--sheet); color: var(--ink); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
@@ -1419,7 +1530,7 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 
 /* 0.16 MW.1132: the Views panel */
 .pc-vp { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
-.pc-vp-row { display: flex; align-items: center; gap: .15rem; padding: .15rem; border: var(--pen-1) solid transparent; border-radius: var(--radius); }
+.pc-vp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .15rem; border: var(--pen-1) solid transparent; border-radius: var(--radius); }
 .pc-vp-row:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-vp-pic { flex: 0 0 auto; width: 48px; height: 36px; border-radius: 3px; background: #fff; border: var(--pen-1) solid var(--ink-3, #bbb); object-fit: cover; }
 .pc-vp-num { display: inline-grid; place-items: center; color: var(--ink-2); font-size: .8125rem; }
@@ -1457,3 +1568,294 @@ ul.pc-fgroup { list-style: none; margin: 0; padding: 0 0 0 .9rem; }
 .pc-ptab-list.is-reordering .pc-ptab-wrap.is-dragging { background: var(--sheet); box-shadow: 0 2px 6px rgb(0 0 0 / .25); cursor: grabbing; position: relative; }
 /* what sits at the top of the view (the selection filter, the sketch bar, the hint) moves down under the strip; bottom-anchored items are not moved by a top margin */
 .pc-stage.has-ptabs > :not(.pc-ptabs):not(.pc-gl):not(.pc-sketch):not(dialog) { margin-top: var(--pc-tabs-h, 2.25rem); }
+
+/* MW.1220: the card that sets the screen's size for Actual size */
+.pc-as { padding-bottom: 0; }
+.pc-as-ways { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: 0 1rem .25rem; }
+.pc-as-track { position: relative; height: 3rem; margin: .25rem 1rem .75rem; }
+.pc-as-bar { position: absolute; left: 0; top: .75rem; height: 1.5rem; background: var(--layer-blue, #2f6fd6); }
+.pc-as-handle { position: absolute; top: 0; width: 1.5rem; height: 3rem; margin: 0; padding: 0; border: 1px solid var(--ink, #1d232b); border-left: 3px solid var(--ink, #1d232b); border-radius: 0 6px 6px 0; background: var(--sheet-2, #fff); cursor: ew-resize; touch-action: none; }
+.pc-as-rule { box-sizing: border-box; height: 1.5rem; margin: .25rem 1rem .75rem; border: solid var(--ink, #1d232b); border-width: 0 1px; background: linear-gradient(var(--ink, #1d232b), var(--ink, #1d232b)) center / 100% 2px no-repeat; }
+.pc-as-label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: 0 1rem .5rem; }
+.pc-as-mm { width: 8rem; background: var(--sheet-2, #fff); }
+.pc-as-bad { color: var(--layer-red, #c0392b); }
+
+/* 0.16 MW.1245: the unused-parameters line and its question */
+[data-unused-row] { align-items: center; font-size: .8125rem; }
+[data-unused-only][aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--sheet); }
+.pc-dialog:has([data-unused-ask]) .pc-dialog-text { max-height: 60vh; overflow: auto; }
+[data-unused-ask] fieldset label { display: block; }
+
+/* 0.16 MW.1328: Midsurface panel (midsurface-ui.js) */
+.pc-mid { position: fixed; inset-inline-end: .75rem; inset-block-start: 7rem; inline-size: min(24rem, calc(100vw - 1.5rem)); max-block-size: calc(100vh - 8rem); overflow: auto; z-index: 40; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .18); padding: .75rem; font-size: .875rem; }
+.pc-mid-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.pc-mid-x { border: 0; background: none; color: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: .25rem .5rem; }
+.pc-mid-row { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-block-start: .5rem; }
+.pc-mid-field { display: flex; flex-direction: column; gap: .2rem; flex: 1 1 8rem; min-inline-size: 0; }
+.pc-mid-field .pc-input { inline-size: 100%; }
+.pc-mid-check { display: block; margin-block-start: .5rem; }
+.pc-mid-tabs { display: flex; gap: .25rem; margin-block: .75rem .25rem; border-block-end: 1px solid var(--line); }
+.pc-mid-tab { border: 0; background: none; color: inherit; padding: .25rem .75rem; cursor: pointer; border-block-end: 2px solid transparent; }
+.pc-mid-tab.is-active { border-block-end-color: var(--action, currentColor); font-weight: 700; }
+.pc-mid-scroll { max-block-size: 14rem; overflow: auto; }
+.pc-mid-table { inline-size: 100%; border-collapse: collapse; }
+.pc-mid-table :is(th, td) { padding: .15rem .35rem; text-align: start; border-block-end: 1px solid var(--line); }
+.pc-mid-table tbody tr:hover { background: rgb(217 119 6 / .14); }
+.pc-mid-table tbody tr[data-mid-joint] { cursor: pointer; }
+.pc-mid-foot { justify-content: flex-end; }
+
+/* 0.16 MW.1340: the user text rows of an opened .3dm */
+.pc-usertext .pc-inline { display: flex; gap: 0.25rem; align-items: center; margin-bottom: 0.25rem; }
+.pc-usertext .pc-inline .pc-input { flex: 1; min-width: 0; }
+
+/* MW.1262: the bend cursor over a line or arc with Alt held; the Simplify spline card's input */
+.pc-sketch[data-tool="select"][data-bend="yes"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 19Q12 1 21 19' fill='none' stroke='white' stroke-width='5'/%3E%3Cpath d='M3 19Q12 1 21 19' fill='none' stroke='black' stroke-width='2'/%3E%3Ccircle cx='12' cy='10' r='3' fill='black' stroke='white'/%3E%3C/svg%3E") 12 10, crosshair; }
+.pc-sketch[data-tool="select"][data-bend="no"] { cursor: not-allowed; }
+
+/* 0.17 ORS4.33: views side by side (split-views.js) */
+.split-pane { position: absolute; overflow: hidden; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--grid, #c9d1d9); }
+.split-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.split-bar { position: absolute; left: .4rem; top: .4rem; right: .4rem; display: flex; flex-wrap: wrap; gap: .3rem; pointer-events: none; }
+.split-bar > * { pointer-events: auto; }
+.split-bar select.split-view { width: auto; max-width: 14rem; }
+.split-dialog { width: min(32rem, 94vw); }
+.split-layouts, .split-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+.split-saved { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.split-saved li { display: flex; gap: .4rem; justify-content: space-between; }
+
+/* 0.16 MW.1449: the steps of the open sketch, a strip above the history that scrolls sideways (sketch-steps-ui.js) */
+.pc-sksteps { display: flex; gap: .25rem; overflow-x: auto; white-space: nowrap; padding: .25rem 0; margin: 0 0 .35rem; border-bottom: var(--pen-1) solid var(--grid); scrollbar-width: thin; }
+.pc-sksteps[hidden] { display: none; }
+.pc-sksteps-step { flex: 0 0 auto; }
+.pc-sksteps-step.is-ahead { opacity: .5; border-style: dashed; }
+.pc-sksteps-step[aria-current="step"] { border-color: var(--action); box-shadow: inset 0 -3px 0 var(--action); font-weight: 600; }
+.pc-sksteps-none { font-size: .8125rem; color: var(--ink-2); }
+
+/* 0.16 MW.1318: the Needs and used by card (links-card.js) and the marks it puts in the history */
+.pc-links { position: fixed; inset-block-start: 7rem; inset-inline-start: 19rem; inline-size: min(23rem, calc(100vw - 1rem)); max-block-size: calc(100vh - 8rem); overflow: auto; z-index: 45; background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .18); padding: .75rem; font-size: .875rem; }
+@media (max-width: 760px) { .pc-links { inset-block: auto .5rem; inset-inline: .5rem; inline-size: auto; max-block-size: 60vh; } }
+.pc-links-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.pc-links-x { border: 0; background: none; color: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: .25rem .5rem; }
+.pc-links-h { font-size: .8125rem; font-weight: 700; margin: .6rem 0 .2rem; }
+.pc-links-list { list-style: none; margin: 0; padding: 0; }
+.pc-links-li { display: flex; align-items: center; gap: .4rem; margin-block: .15rem; }
+.pc-links-line { flex: 1 1 auto; min-inline-size: 0; text-align: start; overflow-wrap: anywhere; border: 0; background: none; color: inherit; padding: .2rem .3rem; border-radius: var(--radius); }
+button.pc-links-line { cursor: pointer; }
+button.pc-links-line:hover { background: rgb(217 119 6 / .14); }
+.pc-links-line.is-off, .pc-links-line.is-rolled { opacity: .6; }
+.pc-links-line.is-error { color: var(--danger, #b42318); }
+.pc-links-state { font-size: .75rem; }
+.pc-links-none { margin: 0; }
+.pc-links-names { list-style: none; margin: 0 0 .25rem .9rem; padding: 0; }
+.pc-links-name { display: block; inline-size: 100%; text-align: start; overflow-wrap: anywhere; border: 0; background: none; color: inherit; cursor: pointer; font-family: var(--bs-font-monospace, monospace); font-size: .75rem; padding: .1rem .3rem; border-radius: var(--radius); }
+.pc-links-name:hover, .pc-links-name:focus-visible, .pc-links-name[aria-pressed="true"] { background: rgb(217 119 6 / .14); }
+.pc-links-name.is-lost { color: var(--danger, #b42318); cursor: default; }
+.pc-links-more { font-family: inherit; text-decoration: underline; }
+.pc-links-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-block-start: .6rem; padding-block-start: .5rem; border-block-start: 1px solid var(--line); }
+.pc-node.is-reached { background: rgb(217 119 6 / .24); box-shadow: inset 3px 0 0 #d97706; }
+
+/* 0.16 MW.1419: the parameter form card in the Parameters tab (param-form-ui.js) */
+.pc-pform { margin: .5rem 0 .9rem; padding-bottom: .75rem; border-bottom: var(--pen-1) solid var(--grid); }
+.pc-pform[hidden] { display: none; }
+[data-param-form-bar] { margin-bottom: .4rem; }
+.pc-pform-row { padding-block: .3rem; }
+.pc-pform-row p { margin: .2rem 0 0; }
+.pc-pform-label, .pc-pform-field { display: block; margin-bottom: .15rem; }
+.pc-pform-row > :is(select, input, output), .pc-pform-field > input { width: 100%; }
+.pc-pform-pair { display: flex; align-items: center; gap: .5rem; }
+.pc-pform-range { flex: 1 1 auto; min-width: 0; }
+.pc-pform-pair > .pc-input { flex: 0 0 5.5rem; width: 5.5rem; }
+.pc-pform-list { list-style: none; margin: .5rem 0; padding: 0; }
+.pc-pform-edit { padding-block: .4rem; border-top: var(--pen-1) solid var(--line); }
+.pc-pform-head { display: flex; align-items: center; gap: .3rem; margin-bottom: .3rem; }
+.pc-pform-head > strong { flex: 1 1 auto; overflow-wrap: anywhere; }
+.pc-pform-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .3rem; }
+
+/* 0.16 MW.1504: the parameter form's layout: columns, pictures, sections, tick boxes, picture tiles */
+.pc-pform-grid.is-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .6rem; align-items: start; }
+.pc-pform-top { display: block; max-width: 100%; max-height: 14rem; margin: 0 auto .4rem; }
+.pc-pform-row.has-pic { display: flex; gap: .5rem; align-items: flex-start; }
+.pc-pform-pic, .pc-pform-thumb { flex: 0 0 auto; width: 96px; height: 96px; object-fit: contain; }
+.pc-pform-thumb { width: 40px; height: 40px; }
+.pc-pform-body { flex: 1 1 auto; min-width: 0; }
+.pc-pform-body > :is(select, input, output) { width: 100%; }
+.pc-pform-tick { display: flex; align-items: center; gap: .4rem; }
+.pc-pform-picrow { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .25rem; }
+.pc-pform-tiles { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pc-pform-tile { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .25rem; background: var(--sheet-2); color: inherit; border: var(--pen-1) solid var(--line); cursor: pointer; }
+.pc-pform-tile[aria-pressed="true"] { border-color: var(--layer); box-shadow: 0 0 0 2px var(--layer); background: color-mix(in srgb, var(--layer) 14%, var(--sheet-2)); font-weight: 600; }
+.pc-pform-tileimg { width: 72px; height: 72px; object-fit: contain; }
+.pc-pform-sec > summary { cursor: pointer; }
+.pc-pform-grid.is-two .pc-pform-pair { flex-wrap: wrap; }
+.pc-pform-grid.is-two .pc-pform-pair > * { flex: 1 1 100%; width: 100%; }
+
+/* 0.16 MW.1508: picking faces, edges and curves of another part file on the link card */
+.pc-dialog:has([data-link-preview]) { width: min(44rem, calc(100vw - 2rem)); }
+.pc-link-view { display: block; width: 100%; height: min(42vh, 22rem); border: var(--pen-2) solid var(--ink); border-radius: var(--radius); touch-action: none; }
+.pc-link-chosen li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.pc-link-chosen { max-height: 8rem; overflow: auto; }
+.pc-link-names details ul { max-height: 10rem; overflow: auto; }
+.pc-node-edit.pc-row-rename { position: static; transform: none; flex: 1 1 auto; width: 100%; min-width: 0; font-size: .875rem; }   /* 0.16 MW.1542: the box that renames a row stands in the row's place */
+/* 0.16 MW.1568: what each parameter drives, small under its name */
+.pc-cfgsrc { display: block; font-size: .7rem; font-weight: 400; color: var(--ink-2); overflow-wrap: anywhere; }
+.pc-prow-vals.has-sources { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .25rem .9rem; }
+.pc-cfgsrc-tick { display: flex; align-items: center; gap: .35rem; font-size: .8rem; margin: 0 0 .4rem; }
+
+/* 0.16 MW.1584: Move sketch — the handles over the view and the small panel */
+.pc-skplace-handles { position: absolute; z-index: 5; pointer-events: none; overflow: hidden; touch-action: none; }
+.pc-skplace-h { cursor: grab; }
+.pc-skplace-h .hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.pc-skplace-h .line { fill: none; stroke: var(--ink); stroke-width: 2; }
+.pc-skplace-h .head { fill: var(--ink); stroke: var(--sheet); stroke-width: 1; pointer-events: all; }
+.pc-skplace-h .face { fill: var(--ink); fill-opacity: .25; stroke: var(--ink); stroke-width: 2; pointer-events: all; }
+.pc-skplace-h.h-u .line, .pc-skplace-h.h-u .head { stroke: #c0392b; }
+.pc-skplace-h.h-u .head { fill: #c0392b; }
+.pc-skplace-h.h-v .line, .pc-skplace-h.h-v .head { stroke: #2e8b57; }
+.pc-skplace-h.h-v .head { fill: #2e8b57; }
+.pc-skplace-h.h-w .line, .pc-skplace-h.h-w .head { stroke: #2b6cb0; }
+.pc-skplace-h.h-w .head { fill: #2b6cb0; }
+.pc-skplace-h:hover .line { stroke-width: 4; }
+.pc-skplace-handles .origin { fill: var(--ink); stroke: var(--sheet); }
+.pc-skplace { position: absolute; z-index: 6; left: .5rem; bottom: .5rem; max-width: min(19rem, calc(100% - 1rem)); padding: .5rem .6rem; font-size: .8rem; color: var(--ink); background: var(--sheet-2); border: 1px solid var(--ink-2); border-radius: .35rem; box-shadow: 0 .2rem .8rem rgb(0 0 0 / .25); }
+.pc-skplace-title { margin: 0 0 .35rem; font-weight: 600; overflow-wrap: anywhere; }
+.pc-skplace-grid { display: grid; grid-template-columns: auto minmax(5rem, 1fr); gap: .25rem .5rem; align-items: center; margin-bottom: .45rem; }
+.pc-skplace-grid label { margin: 0; }
+.pc-skplace-grid input[readonly] { opacity: .65; }
+
+/* 0.16 MW.1648: Place a scan (the panel and the offer use .pc-skplace's box) */
+.pc-scanplace { width: 19rem; max-height: calc(100% - 1rem); overflow: auto; }
+.pc-scanplace .pc-actions { flex-wrap: wrap; margin: 0 0 .35rem; }
+.pc-scanplace p { margin: 0 0 .35rem; }
+.pc-scanplace .pc-skplace-grid input { min-width: 0; }
+.pc-scanplace-offer { max-width: min(19rem, calc(100% - 1rem)); }
+
+/* 0.16 MW.1593: the usage meter in the status bar (usage-meter-ui.js) */
+.pc-usage { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; background: transparent; color: inherit; font-family: inherit; }
+.pc-usage[hidden] { display: none; }
+.pc-usage::after { content: none; }
+.pc-usage-bars { display: inline-flex; flex-direction: column; gap: 2px; }
+.pc-usage-bar { display: block; width: 3rem; height: .28rem; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.pc-usage-bar i { display: block; height: 100%; width: 0; background: var(--layer-green); }
+.pc-usage-bar[data-level="yellow"] i { background: var(--layer-ochre); }
+.pc-usage-bar[data-level="red"] i { background: var(--layer-red); }
+.pc-usage-tip, .pc-usage-card { position: fixed; z-index: 60; background: var(--sheet); color: var(--ink); border: var(--pen-1) solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 18px rgb(0 0 0 / .25); font-size: .8125rem; }
+.pc-usage-tip { padding: .35rem .55rem; max-width: min(28rem, calc(100vw - 8px)); pointer-events: none; }
+.pc-usage-card { display: flex; flex-direction: column; gap: .4rem; padding: .6rem; width: min(24rem, calc(100vw - 8px)); max-height: min(28rem, 70vh); }
+.pc-usage-tip[hidden] { display: none; }
+.pc-usage-rows { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; flex: 1 1 auto; }
+.pc-usage-row { display: flex; align-items: baseline; gap: .4rem; width: 100%; padding: .15rem .35rem; border: 0; border-inline-start: 3px solid transparent; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pc-usage-row:hover, .pc-usage-row:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); }
+.pc-usage-row.is-current { border-inline-start-color: currentColor; font-weight: 700; }
+.pc-usage-row.is-redo { opacity: .55; }
+.pc-usage-row.is-big .pc-usage-size { font-weight: 700; }
+.pc-usage-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-usage-mark { font-size: .75rem; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 .25rem; }
+.pc-usage-mark.is-big { border-color: var(--layer-ochre); }
+.pc-usage-size { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-usage-total { margin: 0; border-top: 1px solid var(--line); padding-top: .3rem; font-weight: 700; }
+.pc-usage-foot { display: flex; justify-content: space-between; gap: .4rem; }
+@media (max-width: 900px) { .pc-usage-word { display: none; } }
+
+/* ---- 0.16 MW.1594: a sketch's Preview and Presentation (sketch-present-ui.js). The canvas fills the app; bars and panels are not drawn ---- */
+.pc-skview-exit { position: absolute; top: .6rem; right: .6rem; z-index: 7; background: var(--sheet-2); }
+.pc-skview-exit[hidden] { display: none; }
+.pc.is-skpreview, .pc.is-skpresent { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "stage"; }
+/* !important: the shell's toolbar styles (torn-off groups, input layouts) are more specific than this */
+.pc.is-skpreview > :not(.pc-stage, .pc-status, dialog, [role="dialog"], [role="menu"]), .pc.is-skpresent > :not(.pc-stage, dialog, [role="dialog"]) { display: none !important; }
+body:has(.pc.is-skpreview, .pc.is-skpresent) > .app-bar, body:has(.pc.is-skpreview, .pc.is-skpresent) .shell-pintabs, body:has(.pc.is-skpreview, .pc.is-skpresent) .shell-bar:not(.pc-stage *), body.shell-full:has(.pc.is-skpresent) .shell-showbars { display: none !important; }
+.pc.is-skpreview .pc-ptabs, .pc.is-skpreview .pc-sketch-bar, .pc.is-skpreview .pc-hint, .pc.is-skpreview .cc-vc, .pc.is-skpreview .pc-stage .sf:not(.is-on) { display: none !important; }
+/* messages stay, floating at the bottom: the status row without the coordinates, the unit pickers and the chips */
+.pc.is-skpreview > .pc-status { position: absolute; grid-area: auto; z-index: 6; left: .75rem; bottom: .75rem; max-width: calc(100% - 1.5rem); border: var(--pen-1) solid var(--line); border-radius: var(--radius); pointer-events: none; }
+.pc.is-skpreview > .pc-status > :not(.pc-status-msg) { display: none !important; }
+.pc.is-skpreview > .pc-status > .pc-status-msg { white-space: normal; }
+.pc.is-skpreview > .pc-status:has(> .pc-status-msg:empty) { display: none; }
+.pc.is-skpresent .pc-stage > :not(.pc-gl, .pc-sketch, .pc-skview-exit) { display: none !important; }
+.pc.is-skpresent .pc-sketch { cursor: grab; }
+@media (max-width: 760px) { .pc.is-skpreview, .pc.is-skpresent { height: 100vh; height: 100dvh; } }
+@media (pointer: coarse), (max-width: 760px) { .pc-skview-exit { min-height: 2.75rem; } }
+/* no row of file tabs, so the canvas takes its room; the floating help tab and the screen mode's own message are not part of either look */
+.pc.is-skpreview .pc-stage.has-ptabs > .pc-gl, .pc.is-skpreview .pc-stage.has-ptabs > .pc-sketch, .pc.is-skpresent .pc-stage.has-ptabs > .pc-gl, .pc.is-skpresent .pc-stage.has-ptabs > .pc-sketch { top: 0; height: 100%; }
+.pc.is-skpreview .pc-stage.has-ptabs > *, .pc.is-skpresent .pc-stage.has-ptabs > * { margin-top: 0; }
+body:has(.pc.is-skpreview, .pc.is-skpresent) .sp:not([open]), body:has(.pc.is-skpresent) .shell-hint { display: none !important; }
+.pc .pc-skview-exit { color: var(--ink); border-color: var(--ink); }
+
+/* 0.16 MW.1598: the assistant's bars over the view, one under the other; its rough sketch */
+.pc-assist-bars { position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; gap: .5rem; width: max-content; max-width: min(34rem, calc(100% - 1.5rem)); pointer-events: none; }
+.pc-assist-bars > * { pointer-events: auto; }
+.pc-rough { padding: .5rem .75rem; background: var(--sheet-2); border: var(--pen-2) solid var(--layer-magenta, #9a1f86); border-radius: var(--radius); font-size: .875rem; }
+.pc-rough-title { display: block; overflow-wrap: anywhere; }
+.pc-rough-btns, .pc-rough-line { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.pc-rough-line input { flex: 1 1 12rem; min-width: 0; }
+.pc-rough .pc-note { margin: .35rem 0 0; overflow-wrap: anywhere; }
+
+/* MW.1597: an assistant shows a spot */
+.pc-spot-layer { z-index: 5; }
+.pc-spot-label { position: absolute; transform: translate(0, -100%); max-width: 18rem; padding: .25rem .5rem; font: 600 .75rem/1.35 var(--font-ui, system-ui, sans-serif); background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); border-radius: .25rem; box-shadow: var(--card-shadow, 0 2px 8px rgba(0,0,0,.25)); overflow-wrap: anywhere; }
+.pc-spot-label.is-num { padding: .05rem .4rem; border-radius: 1rem; }
+.pc-spot-bar { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: .75rem; align-items: center; max-width: calc(100% - 1rem); padding: .35rem .75rem; font-size: .8125rem; background: var(--sheet-2); color: var(--ink); border: var(--pen-2) solid var(--ink); border-radius: .375rem; box-shadow: var(--card-shadow, 0 2px 8px rgba(0,0,0,.25)); }
+.pc-spot-bar > span { min-width: 0; overflow-wrap: anywhere; }
+.pc-spot-bar > button { flex: none; }
+
+/* MW.1641: the Warp estimate window */
+.pc-dialog-wide.pc-warp-dialog { width: min(48rem, calc(100vw - 2rem)); }
+.pc-warp-dialog .pc-dialog-text { max-height: 72vh; overflow: auto; }
+.pc-warp-row { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+.pc-warp-row .field-cc { max-width: 9rem; }
+.pc-warp-part, .pc-warp-bed { display: block; width: 100%; height: auto; border: 1px solid var(--line, #8884); border-radius: 4px; touch-action: none; }
+.pc-warp-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .6rem; }
+.pc-warp-note { font-weight: 600; }
+
+/* MW.1693: Open a DXF with Keep heights, the picture of the curves in space beside (wide) or above the summary */
+.pc-dxf-piclay { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; }
+.pc-dxf-rest { flex: 1 1 18rem; min-width: 0; }
+.pc-dxf-picbox { flex: 0 0 auto; max-width: 100%; position: sticky; top: 0; }
+.pc-dxf-picbox:empty, .pc-dxf-picbox:has(> [hidden]) { display: none; }
+.pc-dxf-pic { width: 320px; max-width: 100%; }
+.pc-dxf-pic-stage { position: relative; }
+.pc-dxf-pic-view { display: block; width: 100%; aspect-ratio: 4 / 3; box-sizing: border-box; background: #f4f6f8; border: var(--pen-2) solid var(--ink); border-radius: var(--radius); touch-action: none; }
+.pc-dxf-pic-axes { position: absolute; left: 4px; bottom: 4px; width: 48px; height: 48px; pointer-events: none; overflow: visible; stroke: #26323d; stroke-width: 1.5; }
+.pc-dxf-pic-axes text { fill: #26323d; stroke: none; font-size: 9px; }
+.pc-dxf-pic-view line, .pc-dxf-pic-view polyline { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+.pc-dxf-pic-scale { display: flex; align-items: center; gap: .4rem; font-size: .85rem; margin-top: .25rem; }
+.pc-dxf-pic-ramp { flex: 1; height: .5rem; border-radius: 4px; }
+.pc-dxf-pic p { margin: .25rem 0 0; font-size: .85rem; }
+@media (min-width: 900px) { .pc-dxf-pic { width: 400px; } }
+/* MW.1759: Section view › Through picks */
+/* one line, and tighter notes: the card must not grow over more of the model than it did */
+.pc-section-ways { gap: .3rem; }
+.pc-section-ways .k { white-space: nowrap; flex: 0 0 auto; width: auto; min-width: 0; }
+.pc-section-ways .pc-btn { white-space: nowrap; }
+[data-section] > .pc-note { margin-top: .25rem; line-height: 1.3; }
+.pc-section-chips { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
+.pc-section-chips .pc-chip { display: inline-flex; align-items: center; gap: .35rem; white-space: normal; }
+.pc-chip-x { border: 0; background: none; color: inherit; font: inherit; line-height: 1; padding: 0 .1rem; cursor: pointer; }
+.pc-section .pc-note.is-bad { color: var(--layer-red); font-weight: 700; }
+
+/* 0.16 MW.1772: click a dimension to put its name in an open value box */
+.pc-dim-hint { position: absolute; z-index: 6; max-width: 19rem; padding: .2rem .4rem; font-size: .75rem; line-height: 1.3; color: var(--ink, #1d232b); background: var(--sheet, #fff); border: 1px solid var(--line, #9aa4b0); border-radius: .25rem; box-shadow: 0 .2rem .6rem rgb(0 0 0 / .2); pointer-events: none; }
+.pc-dim-hint[hidden] { display: none; }
+.pc-dim-hint.is-panel { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: .15rem; }
+.pc-dim-hint label { display: flex; align-items: center; gap: .3rem; pointer-events: auto; cursor: pointer; }
+.pc-dim-pick { z-index: 7; width: auto; min-width: 3rem; cursor: pointer; }
+.pc-dim-pick[hidden] { display: none; }
+.pc-dim-picking .pc-size-label:not(.pc-dim-pick) { visibility: hidden; }
+
+/* 0.16 MW.1774: the order list for one supplier, and its print page (only that sheet goes on paper) */
+.pc-order-page h3 { font-size: 1rem; margin: .6rem 0 .2rem; }
+.pc-order-print { display: none; }
+@media print {
+  body.pc-printing-order > *:not(.pc-order-print) { display: none !important; }
+  body.pc-printing-order { background: #fff !important; overflow: visible !important; height: auto !important; }
+  body.pc-printing-order > .pc-order-print { display: block; color: #000; padding: 1rem; font-size: 10pt; }
+  .pc-order-print table { width: 100%; border-collapse: collapse; }
+  .pc-order-print th, .pc-order-print td { text-align: left; vertical-align: top; border: 1px solid #888; padding: .15rem .35rem; color: #000; }
+}
+
+/* MW.1776: My workshop, in Properties under New designs */
+.pc-ws-item { margin: .25rem 0 .6rem; padding: 0 0 0 .75rem; border-left: var(--pen-1) solid var(--grid); }
+.pc-ws-field { display: flex; flex-direction: column; gap: .15rem; font-size: .875rem; margin: .35rem 0; min-width: 0; }
+.pc-ws-field .field-cc { width: 100%; min-width: 0; }
+.pc-ws-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; align-items: end; }
+.pc-ws-grid .pc-ws-field { margin: .2rem 0; }
+.pc-ws-warn { color: var(--layer-red); }
+.pc-ws > div > .pc-check { margin: .3rem 0; }

@@ -39,7 +39,9 @@ const choose = async (file) => {
   await page.setInputFiles('[data-compare-file]', file);
   await page.waitForFunction((n) => document.querySelector('[data-compare-name]')?.textContent === n && document.querySelector('[data-compare]').dataset.busy === '0', path.basename(file), { timeout: 60000 });
 };
-const compare = async () => { await page.click('[data-compare-run]'); await page.waitForSelector('[data-compare-verdict]', { timeout: 60000 }); };
+// MW.1439: an STL this part exported, chosen after an edit, is compared with that export by itself; this check is about the part as it is
+const asNow = async () => { if (await page.$('[data-compare-against]')) await page.selectOption('[data-compare-against]', ''); };
+const compare = async () => { await asNow(); await page.click('[data-compare-run]'); await page.waitForSelector('[data-compare-verdict]', { timeout: 60000 }); };
 const result = () => pc(() => {
   const r = window.__cmp().result, v = r.view.a;
   let beyond = 0, inside = 0, outside = 0;
@@ -66,7 +68,7 @@ try {
   await menu('view-compare');
   await page.waitForSelector(card);
   ok(await page.getAttribute('[data-cmd="view-compare"]', 'aria-checked') === 'true' && await page.isDisabled('[data-compare-run]'), 'Views › Compare with a file… opens the panel; Compare waits for a file');
-  ok(await page.inputValue('[data-compare-tol]') === '0.05' && !(await page.isChecked('[data-compare-align]')), 'defaults: tolerance 0.05 mm, Align off');
+  ok(await page.inputValue('[data-compare-tol]') === '0.05' && (await page.inputValue('[data-compare-align]')) === 'off', 'defaults: tolerance 0.05 mm, Align off');
   await choose(stepFile);
   await compare();
   let r = await result();
@@ -178,7 +180,7 @@ try {
   await compare();
   r = await result();
   ok(!r.same, `not the same where it lies (max ${r.maxAB.toFixed(2)} mm)`);
-  await page.check('[data-compare-align]');
+  await page.selectOption('[data-compare-align]', 'size');
   await compare();
   r = await result();
   ok(r.same && /moved 50 mm \(X -50, Y 0, Z 0\)/.test(await notes()), `aligned: ${await verdictText()}; ${(await notes()).split('.')[0]}`);
@@ -222,7 +224,7 @@ try {
   await menu('view-compare');
   if (!(await page.$(card))) await menu('view-compare');
   await choose(writeStl('bracket-moved.stl', ([x, y, z]) => [x + 50, y, z]));
-  await page.check('[data-compare-align]');
+  await page.selectOption('[data-compare-align]', 'size');
   await compare();
 
   console.log('\n== 6. no trace');
@@ -235,6 +237,152 @@ try {
   ok(!(await page.$(card)) && o.ids.length === 0 && o.part === true, 'Close removes the panel, both overlays and shows the part again');
   const saved1 = fs.readFileSync(await dl(() => menu('save'), 'after'));
   ok(saved0.equals(saved1), `the saved part is byte for byte what it was before (${saved0.length} and ${saved1.length} bytes)`);
+
+  console.log('\n== MW.1493: best fit at any angle');
+  if (await page.$(card)) await page.click('[data-compare-close]');
+  const exportStl = async (part, name) => { await open(part, name); return dl(() => menu('export-stl'), name); };
+  const blockPart = P.newPart('Block');
+  {
+    const sk = F.blockSketch(40, 25).sk;
+    S.addCircle(sk, [10, 8], 3);
+    const s = P.addFeature(blockPart, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    P.addFeature(blockPart, 'extrude', { sketch: s.id, depth: 12 });
+  }
+  await open(blockPart, 'Block');
+  const edge = await pc(() => { const e = window.partcraft.regen.edges.find((x) => x.type === 'line' && Math.abs(x.a[0] - 40) < 1e-6 && Math.abs(x.b[0] - 40) < 1e-6 && Math.abs(x.a[1] - 12) < 1e-6 && Math.abs(x.b[1] - 12) < 1e-6); return e && { faces: [...e.faces], at: e.at.map((v) => +v.toFixed(6)) }; });
+  P.addFeature(blockPart, 'chamfer', { edges: [edge], d: 3 });
+  const blockStl = await exportStl(blockPart, 'Block');
+  ok(await pc(() => [...window.partcraft.regen.results.values()].every((r) => r.status === 'ok')), 'the block 40 × 25 × 12 with a hole off the middle and one chamfer builds');
+
+  const readTris = (file) => { const m = MI.readStl(new Uint8Array(fs.readFileSync(file))); const out = []; for (let t = 0; t < m.indices.length; t += 3) out.push([0, 1, 2].map((k) => [0, 1, 2].map((a) => m.positions[m.indices[t + k] * 3 + a]))); return out; };
+  const tris = readTris(blockStl);
+  const writeTris = (name, list, map = (p) => p, sub = 1) => {
+    const all = [];
+    for (const [a, b, c] of list) {
+      const at = (i, j) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * i / sub + (c[k] - a[k]) * j / sub);
+      for (let i = 0; i < sub; i++) for (let j = 0; j < sub - i; j++) { all.push([at(i, j), at(i + 1, j), at(i, j + 1)]); if (j < sub - 1 - i) all.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]); }
+    }
+    const buf = Buffer.alloc(84 + all.length * 50);
+    buf.writeUInt32LE(all.length, 80);
+    all.forEach((tri, t) => tri.forEach((p, k) => { const q = map(p); for (let a = 0; a < 3; a++) buf.writeFloatLE(q[a], 84 + t * 50 + 12 + k * 12 + a * 4); }));
+    const file = path.join(out, name);
+    fs.writeFileSync(file, buf);
+    return file;
+  };
+  // 33° about (1, 2, 3), moved by (120, 40, −15); each vertex (the same point the same way) up to 0.02 off
+  const R33 = (() => { const n = Math.hypot(1, 2, 3), x = 1 / n, y = 2 / n, z = 3 / n, c = Math.cos(33 * Math.PI / 180), s = Math.sin(33 * Math.PI / 180), k = 1 - c; return [[c + x * x * k, x * y * k - z * s, x * z * k + y * s], [y * x * k + z * s, c + y * y * k, y * z * k - x * s], [z * x * k - y * s, z * y * k + x * s, c + z * z * k]]; })();
+  const jit = (p, a) => { const at = p.map((v) => Math.round(v * 1000) / 1000), h = Math.sin(at[0] * 12.9898 + at[1] * 78.233 + at[2] * 37.719 + a) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.04; };
+  const moved33 = (p) => [0, 1, 2].map((a) => R33[a][0] * p[0] + R33[a][1] * p[1] + R33[a][2] * p[2] + [120, 40, -15][a] + jit(p, a));
+
+  await open(blockPart, 'Block');
+  await menu('view-compare');
+  await page.waitForSelector(card);
+  const turnedStl = writeTris('block-turned.stl', tris, moved33);
+  await choose(turnedStl);
+  await compare();
+  r = await result();
+  ok(!r.same, `turned, Align off: not the same (max ${r.maxAB.toFixed(1)} mm)`);
+  await page.selectOption('[data-compare-align]', 'size');
+  await compare();
+  r = await result();
+  ok(!r.same && /box sizes differ/.test(await notes()), 'turned, By size and centre: not moved, said in words');
+  await page.selectOption('[data-compare-align]', 'bestfit');
+  ok(/never scales or mirrors/.test(await page.textContent('[data-compare-align-note]')), 'the note under Best fit says what it does');
+  await compare();
+  r = await result();
+  ok(r.same && (await verdictText()) === 'The same within 0.05 mm', `Best fit: ${await verdictText()} (max ${r.maxAB.toFixed(4)} / ${r.maxBA.toFixed(4)} mm)`);
+  ok(/turned 33\.0° and its center moved [\d.]+ mm; fit [\d.]+ mm/.test(await notes()) && !(await page.$('[data-compare-poor]')), 'the card reads 33.0°: ' + (await notes()).split('mm.')[0]);
+  await shot('cmp-bf-turned');
+  const stlSays = (await notes()).match(/Best fit: [^]*?fit [\d.]+ mm\./)[0];
+
+  // binary PLY of the same turned mesh
+  const ply = (() => {
+    const pts = readTris(turnedStl).flat(), n = pts.length / 3;
+    const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\nproperty float x\nproperty float y\nproperty float z\nelement face ${n}\nproperty list uchar int vertex_indices\nend_header\n`);
+    const body = Buffer.alloc(pts.length * 12 + n * 13);
+    pts.forEach((p, i) => p.forEach((v, a) => body.writeFloatLE(v, i * 12 + a * 4)));
+    for (let t = 0; t < n; t++) { const o = pts.length * 12 + t * 13; body[o] = 3; for (let k = 0; k < 3; k++) body.writeInt32LE(t * 3 + k, o + 1 + k * 4); }
+    const file = path.join(out, 'block-turned.ply');
+    fs.writeFileSync(file, Buffer.concat([head, body]));
+    return file;
+  })();
+  await choose(ply);
+  await compare();
+  r = await result();
+  ok(r.same && (await notes()).includes(stlSays), `a binary PLY of the turned mesh: the same result (${await verdictText()})`);
+  const points = path.join(out, 'points.ply');
+  fs.writeFileSync(points, 'ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n1 0 0\n0 1 0\n');
+  await page.setInputFiles('[data-compare-file]', points);
+  await page.waitForFunction(() => /points only/.test(document.querySelector('[data-compare-note]')?.textContent || ''), null, { timeout: 30000 }).catch(() => {});
+  const pointsSay = await page.textContent('[data-compare-note]');
+  ok(/points only, no faces\. A mesh is needed/.test(pointsSay), 'a PLY of points only is refused: ' + pointsSay);
+
+  // one face (x = 0) 0.5 thicker
+  await choose(writeTris('block-thick.stl', tris, (p) => moved33([Math.abs(p[0]) < 1e-4 ? -0.5 : p[0], p[1], p[2]])));
+  await compare();
+  r = await result();
+  const where = await pc(() => { const res = window.__cmp().result, v = res.view.a; let n = 0, far = 0; for (let t = 0; t < v.d.length; t++) { if (!v.side[t]) continue; n++; if ([0, 1, 2].every((k) => v.positions[t * 9 + k * 3] > 1)) far++; } return { n, far }; });
+  ok(!r.same && near(r.maxBA, 0.5, 0.06) && where.n > 0 && where.far === 0, `one face 0.5 thicker: only that side is coloured (${where.n} pieces, ${where.far} elsewhere; max ${r.maxBA.toFixed(3)} mm)`);
+  await shot('cmp-bf-thick');
+
+  await choose(writeTris('block-top.stl', tris.filter(([a, b, c]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 1e-6), moved33));
+  await compare();
+  r = await result();
+  ok(/turned 33\.0°/.test(await notes()) && r.maxBA < 0.06 && near(r.maxAB, 12, 0.3) && /Only in the part: [\d.]+ %/.test(await notes()) && !(await page.$('[data-compare-poor]')), `only the triangles seen from above: fits, ${r.maxBA.toFixed(3)} mm; ${(await notes()).match(/Only in the part[^)]*\)/)?.[0]}`);
+  await shot('cmp-bf-top');
+
+  await choose(writeTris('block-mirror.stl', tris.map(([a, b, c]) => [b, a, c]), (p) => moved33([-p[0], p[1], p[2]])));
+  await compare();
+  r = await result();
+  ok(!r.same && /may not be the same part/.test(await page.textContent('[data-compare-poor]').catch(() => '')), `the mirrored mesh: ${await verdictText()}, and the card warns`);
+  await shot('cmp-bf-mirror');
+
+  console.log('\n== MW.1493: the assistant tool');
+  // Settings › Assistants turned on for reading, then the page again so the control channel starts with it
+  await pc(() => localStorage.setItem('cadcraft.assistants.partcraft', JSON.stringify({ enabled: true, groups: ['read'] })));
+  await page.reload();
+  await page.waitForFunction(() => window.partcraft?.control && window.partcraft.compare, null, { timeout: 90000 });
+  await pc(async () => { window.__cmp = () => window.partcraft.compare.state; });
+  await open(blockPart, 'Block');
+  await menu('view-compare');
+  await page.waitForSelector(card);
+  await choose(turnedStl);
+  const said = await pc(async () => window.partcraft.control.handle({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'compare_file', arguments: { align: 'bestfit' } } }, 'mw1493', { name: 'Helper', version: '1' }));
+  ok(/33(\.\d+)?/.test(JSON.stringify(said)) && /may_not_be_the_same_part/.test(JSON.stringify(said)), 'compare_file with align bestfit: ' + JSON.stringify(said).slice(0, 300));
+
+  console.log('\n== MW.1493: a cube');
+  await page.click('[data-compare-close]');
+  const cubePart = P.newPart('Cube');
+  { const s = P.addFeature(cubePart, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: F.blockSketch(20, 20).sk }); P.addFeature(cubePart, 'extrude', { sketch: s.id, depth: 20 }); }
+  const cubeStl = await exportStl(cubePart, 'Cube');
+  await menu('view-compare');
+  await choose(writeTris('cube-turned.stl', readTris(cubeStl), moved33));
+  await page.selectOption('[data-compare-align]', 'bestfit');
+  await compare();
+  r = await result();
+  ok(r.same, `a cube: ${await verdictText()}; ${(await notes()).match(/Best fit[^.]*\.[^.]*/)?.[0]}`);
+
+  console.log('\n== MW.1493: Stop during a fit of 400,000 triangles');
+  await page.click('[data-compare-close]');
+  await open(blockPart, 'Block');
+  await menu('view-compare');
+  const per = Math.ceil(Math.sqrt(400000 / tris.length));
+  const bigStl = writeTris('block-big.stl', tris, moved33, per);
+  await choose(bigStl);
+  await page.selectOption('[data-compare-align]', 'bestfit');
+  await page.click('[data-compare-run]');
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-shell-busy]')].some((c) => /starting poses tried/.test(c.textContent)), null, { timeout: 90000 });
+  const line = await page.textContent('[data-shell-busy]');
+  await shot('cmp-bf-busy');
+  await page.click('[data-shell-busy] [data-shell-busy-stop]');
+  await page.waitForFunction(() => document.querySelector('[data-compare]').dataset.busy === '0', null, { timeout: 30000 });
+  ok(/comparison was stopped/.test(await page.textContent('[data-compare-note]')) && !(await page.isDisabled('[data-compare-run]')), `Stop with ${tris.length * per * per} triangles (${line.replace(/\s+/g, ' ').slice(0, 90)}): the card is usable`);
+  const t0 = Date.now();
+  await page.click('[data-compare-run]');
+  await page.waitForSelector('[data-compare-verdict]', { timeout: 240000 });
+  r = await result();
+  ok((await verdictText()) === 'The same within 0.05 mm', `run again to the end: ${await verdictText()} (max ${r.maxAB.toFixed(4)} / ${r.maxBA.toFixed(4)} mm) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  await page.click('[data-compare-close]');
 
   console.log('\n== leaving and refusals');
   await menu('view-compare');

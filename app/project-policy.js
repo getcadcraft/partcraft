@@ -13,6 +13,7 @@
  */
 import * as N from './new-design-defaults.js';
 import { readUnits } from './drawing-units.js';
+import { ww } from './weld-std-words.js';   // MW.1605
 
 export const FILE = 'partcraft-policy.json';
 export const VERSION = 1;
@@ -44,7 +45,7 @@ export function diff(part, rec, { grid = false, settings = {} } = {}) {
   if (!want) return [];
   const has = N.take(part, { grid, settings }) || { v: 1 };
   const out = [];
-  for (const k of ['sizeUnits', 'measureUnits', 'material', 'printClearance', 'sketchGrid']) {
+  for (const k of ['sizeUnits', 'measureUnits', 'material', 'printClearance', 'sketchGrid', 'weldStandard']) {
     if (k === 'sizeUnits' || k === 'measureUnits') {   // absent = millimeters / the same as the size, as applyPart treats it
       if (unitKey(want[k]) !== unitKey(has[k])) out.push({ key: k, want: want[k] ?? null, has: has[k] ?? null });
       continue;
@@ -63,6 +64,7 @@ export const differs = (list) => list.filter((d) => !d.local);
 export function diffWords(d, { t, unit }) {
   const k = d.key;
   if (k === 'sizeUnits' || k === 'measureUnits') return t('ndd.pol.diff.' + k.toLowerCase(), { has: unit(d.has), want: unit(d.want) });
+  if (k === 'weldStandard') return ww('mw1605.policy_diff', { has: ww('mw1605.' + (d.has || 'none')), want: ww('mw1605.' + d.want) });   // MW.1605
   if (k === 'material') return t('ndd.pol.diff.material', { has: d.has ? d.has.name : t('ndd.pol.none'), want: d.want.name });
   if (k === 'printClearance') return t('ndd.pol.diff.printclearance', { has: d.has === null || d.has === undefined ? t('ndd.pol.none') : d.has + ' mm', want: d.want + ' mm' });
   if (k === 'sketchGrid') return t('ndd.pol.diff.sketchgrid', { has: d.has ? d.has.step + ' mm' : t('ndd.pol.none'), want: d.want.step + ' mm' });
