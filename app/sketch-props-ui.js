@@ -8,13 +8,14 @@ import { picList, picByName } from './picture-params.js';   // 0.15 MW.690
 import { svgFromPicture } from './sketch-draw-shapes.js';
 import { t } from './i18n.js';
 import * as S from './sketch.js';
+import { alignMany } from './sketch-align.js';   // MW.1554
 import { shapeBlocks, textBlocks, fillBlock } from './sketch-entry-ui.js';   // ORS4.20; 0.13 MW.7
 import { el } from './ui-util.js';
 import * as CB from './sketch-comb.js';   // 0.14 MW.535
 import { flipCurves } from './sketch-flip.js';   // MW.653
 
 export function mountSketchProps(mc) {
-  const { selectInput, numInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx } = mc;
+  const { selectInput, numInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, check, ctx } = mc;
 
   function sketchDimsBlock(sf, title = t('app.dims.driving')) {
     const dims = sf.sketch.constraints.filter((c) => S.CONSTRAINTS[c.type].dim && !c.driven);   // ORS4.20: reference dimensions drive nothing
@@ -128,6 +129,8 @@ export function mountSketchProps(mc) {
     const T = tokens();
     for (const [c, l] of [[T.under, t('app.sketch.legend_under')], [T.full, t('app.sketch.state_full')], [T.over, t('app.sketch.state_over')], [T.sel, t('app.sketch.legend_selected')]]) legend.append(el('span', {}, el('i', { style: 'background:' + c }), l));
     out.push(legend);
+    // 0.16 MW.1251: the Rectangle tool's option
+    if (editor.tool === 'rect') out.push(el('div', { className: 'pc-block', dataset: { rectOptions: '' } }, check(t('ui.sketch.rect.free'), !!editor.rectFree, (on) => { editor.rectFree = on; }), el('p', { className: 'pc-note' }, t('ui.sketch.rect.free_note'))));
     if (editor.tool === 'lpattern' && editor.toolSel.length) out.push(fillBlock({ sk, editor, field: ctx.field, status, renderProps, last: (editor.fillLast ||= {}) }));   // 0.15 MW.738
     const picked = [...editor.sel];
     const ents = picked.filter((id) => S.byId(sk, id));
@@ -138,6 +141,7 @@ export function mountSketchProps(mc) {
       out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.selected', { names: names.join(', ') }))));
       const app = S.applicable(sk, ents);
       const rel = app.filter((ty) => S.RELATIONS.includes(ty));
+      if (alignMany(sk, ents)) rel.unshift(...['horizontal', 'vertical'].filter((ty) => !rel.includes(ty)));   // MW.1554: three or more points, or several lines
       const dims = app.filter((ty) => S.DIMENSIONS.includes(ty));
       if (rel.length) out.push(el('div', { className: 'pc-actions' }, ...rel.map((ty) => ctx.btn(S.CONSTRAINTS[ty].glyph + ' ' + S.CONSTRAINTS[ty].label, () => editor.addRelation(ty, ents)))));
       if (dims.length) out.push(el('div', { className: 'pc-actions', style: 'margin-top:.4rem' }, ...dims.map((ty) => ctx.btn(S.CONSTRAINTS[ty].label, () => { editor.addRelation(ty, ents); const c = editingFeature().sketch.constraints.at(-1); if (c && c.type === ty) editor.editDimension(c.id); }))));
@@ -155,7 +159,7 @@ export function mountSketchProps(mc) {
     } else if (textIds.length) {
       out.push(...textBlocks({ sk, ids: textIds, editor, numInput, selectInput, textLink: (rid, field) => ctx.textLink?.(f.id, rid, field) }));
     } else if (cons.length) {
-      out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.selected_relations')), el('div', { className: 'pc-actions' }, ctx.btn(t('app.btn.delete'), () => editor.deleteSelection(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))));
+      out.push(el('div', { className: 'pc-block' }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('app.sketch.selected_relations_n', { n: cons.length })), el('div', { className: 'pc-actions' }, ctx.btn(t('app.btn.delete'), () => editor.deleteSelection(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'))));
       out.push(constraintList(sk, sk.constraints.filter((c) => cons.includes(c.id)), ''));
       const eb = cons.length === 1 ? edgeBlock(sk, cons[0]) : null;   // MW.719
       if (eb) out.push(eb);

@@ -8,6 +8,7 @@
  */
 import { newOp, OP_TYPES, defaultParams } from './cam.js';
 import { newTool, sameTool, profile } from './cam-tools.js';
+import { HOLE_CYCLES } from './cam-cycle.js';
 import { tapDrills, threadsForDrill, inDiameterRange } from './cam-holes.js';
 
 export const GROUP_MAX = 60;       // lines listed; the rest are counted and left out
@@ -18,7 +19,7 @@ const isDrill = (x, d) => x && x.kind === 'drill' && Math.abs(x.d - d) <= DRILL_
 
 /** A live Drill operation takes this group: its range holds d, its diameter is d, or its picked faces are all this group's holes. */
 function takenBy(op, g, faceOf) {
-  if (op.type !== 'drill' || op.suppressed) return false;
+  if (op.type !== 'drill' || op.suppressed || HOLE_CYCLES.includes(op.params?.cycle)) return false;   // MW.1751: a tap or ream is not the drilling
   const p = op.params || {}, lo = p.diaMin || 0, hi = p.diaMax || 0;
   const faces = (op.geo && op.geo.faces) || [];
   if (faces.length) {

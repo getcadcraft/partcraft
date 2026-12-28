@@ -3,7 +3,7 @@ title: PartCraft settings
 summary: Choose how the view turns and how fast, which mouse buttons turn it, make a trackpad swipe turn and pan the part, turn automatic relations while sketching on or off, and set how many threads the simulation solvers use.
 section: reference
 order: 15
-keywords: project policy, design policy, project defaults, team defaults, enforced, required settings, project template, graphics card, GPU, video card, discrete, integrated, battery, profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, hidden edges, show hidden edges under the pointer, see the back of the part, edge under the pointer, thicker edge, use as default, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished
+keywords: my workshop, my machines, my tools, materials on hand, machines I own, design for my machines, project policy, design policy, project defaults, team defaults, enforced, required settings, project template, graphics card, GPU, video card, discrete, integrated, battery, profiles, settings profile, save settings, export settings, import settings, switch settings, moving the view, turning style, upright, free turning, roll, arcball, turning speed, pan speed, zoom speed, sensitivity, mouse buttons, mouse preset, navigation preset, middle click center, two fingers, snap angle, step, settings, preferences, options, mouse, middle button, wheel button, orbit, rotate, turn, trackpad, touchpad, scroll, swipe, pinch, relations, constraints, auto constrain, automatic relations, snap, coincident, threads, solver threads, cores, processors, multi-threaded, faster solve, parallel, search settings, find a setting, default for new designs, new design defaults, hover edge width, highlight width, hidden edges, show hidden edges under the pointer, faces that lie on each other, flicker, flickering faces, shimmer, overlap, hatch, see the back of the part, edge under the pointer, thicker edge, use as default, grid from below, ground from underneath, fade base plane, underside, reset to standard defaults, start units, start material, sound, tone, chime, beep, notification, job finished, lighting, lights, light sources, fill light, back light, main light, surrounding light, brighten shadow side, 3D look
 ---
 
 Open {{ui:Settings}} with the gear in the app bar or {{key:Mod+,}}. The first tab, {{ui:PartCraft}}, holds the settings that belong to this app; {{ui:General}} holds the ones every CadCraft app shares (theme, toolbar, panels). PartCraft's settings exist only in the app: you change them here, and this browser remembers them. {{ui:Reset PartCraft settings}} puts everything back to the start.
@@ -26,6 +26,8 @@ The {{ui:Moving the view}} group is in the lab build of PartCraft. It changes th
 
 The [view cube](topic:view-cube) and the standard views stand the part upright again, and choosing {{ui:Upright}} levels the view at once. To look at the underside of a part and turn it level on the screen, choose {{ui:Free}}, turn to the underside, then drag round the rim.
 
+With {{ui:Free}}, hold {{key:Shift+Alt}} while you drag to keep the view level for as long as the keys are down (see [Roll and level](topic:view-cube#roll-and-level)). To keep a side view from being turned at all, see [Hold a side view](topic:view-cube#hold).
+
 ### Speeds
 
 **Orbit about the selection**: off at the start. When on and a face, edge or body is picked, turning goes about the middle of the pick instead of the middle of the view. The view stays where it is when you start. See [The view cube](topic:view-cube).
@@ -41,6 +43,7 @@ The [view cube](topic:view-cube) and the standard views stand the part upright a
 | {{ui:Middle button turns, Shift pans}} | middle | right, or {{key:Shift}} with middle | the left button only picks |
 | {{ui:Middle and right together turn}} | middle and right pressed together | middle, right, or left and middle together | the left button only picks |
 | {{ui:Middle click centers, middle drag pans}} | right | middle | a middle click centers the view on that point |
+| {{ui:Touchpad}} | as {{ui:PartCraft}}, and a two-finger scroll | as {{ui:PartCraft}}, and {{key:Shift}} with a two-finger scroll | pinch zooms; with {{ui:Free}} turning, {{key:Alt}} with a scroll rolls the view |
 | {{ui:My own}} | you choose what each of the three buttons does: turn, pan, zoom or nothing | | |
 
 The line under the list says what the set in use does. The wheel zooms in every set.
@@ -55,13 +58,76 @@ A right click without a drag still does what it did: it opens the [marking menu]
 - {{ui:Step while turning}}: 15° at the start; 5, 10, 30, 45, 90° or {{ui:Off}}. Start a turning drag, then press {{key:Shift}}: the view moves in steps until you let the key go. {{key:Shift}} held **before** the drag keeps its usual meaning (it swaps turning and panning). On a touch screen, press {{ui:Step}} on the touch keys. In upright turning the steps are of the compass direction and the height you look from; in free turning they are steps of the turn made since the drag began.
 - {{ui:Roll step}}: 15° at the start; 5, 10, 30, 45 or 90°. How far {{key:Alt+left}} and {{key:Alt+right}} roll the view each time. See [Roll and level](topic:view-cube#roll-and-level).
 
+## Pen
+
+The {{ui:Pen}} group (lab build) is for drawing with a pen: {{ui:The pen never turns the view}}, {{ui:Hold the pen still to open the right-click menu}} with the time it takes, and {{ui:A quick back and forth switches Line to an arc}}. It also shows what the pen's side button, second barrel button and eraser end do, with {{ui:Choose what the pen buttons do}}. See [With a pen](topic:trackpad-and-touch#with-a-pen).
+
+## 3D look {#3d-look}
+
+{{ui:Settings}}, {{ui:PartCraft}}, {{ui:3D look}} (lab build) chooses how the 3D view is lit. The change shows at once.
+
+- {{ui:Classic}} (the start): a plain background and light from one side.
+- {{ui:Soft}}: light from all around, darker where faces meet (inside corners, grooves, the foot of a wall), a background that fades from top to bottom in the colors of the theme, and lighter edge lines.
+
+The colors of bodies, appearances and highlights are the same in both. The look applies to {{ui:Shaded with edges}}, {{ui:Shaded, no edges}} and {{ui:See-through}} (without the darkening between faces in that one); {{ui:Hidden line}} and {{ui:Wireframe}} only take the background. A screenshot and a picture saved from the view show the look on screen; pictures made by Render do not change.
+
+Soft leaves out the darkening where faces meet when the processor draws the view or safe graphics is on, and the line under the setting says so. On a slow computer it is also left out while the view moves and comes back when the view rests.
+
+This browser remembers the choice, and a settings profile (below) carries it.
+
+### Light sources {#light-sources}
+
+{{ui:Light sources}}, under the lighting choice (lab build), sets the four lights of the view one by one:
+
+- {{ui:Main}}: the light the view has always had.
+- {{ui:Fill}}: a weaker light that lifts the side the main light leaves dark. Off at the start.
+- {{ui:Back}}: a light from behind the part that picks out its outline. Off at the start.
+- {{ui:Surrounding}}: the light that comes from all around.
+
+Each has a tick to switch it off and a {{ui:Strength}} from 0 to 3. {{ui:Main}}, {{ui:Fill}} and {{ui:Back}} also have a direction: {{ui:Direction around}} (0° from your side, positive to the right) and {{ui:Direction up}}. {{ui:Fixed to}} says what the light stays with when you turn the view: {{ui:My view}}, so it travels with you, or {{ui:The model}}, so a lit face stays lit.
+
+At the start {{ui:Main}} shines from close to your own side; its direction sliders take over from your first change to its direction or to {{ui:Fixed to}}, so that first step moves the light more than the later ones.
+
+{{ui:Balanced}} switches all four on: main 1.1, fill 0.5 from the other side and lower, back 0.4 from behind and above, surrounding 1.0. {{ui:Defaults}} puts the picture back exactly as it was.
+
+{{ui:Classic}} and {{ui:Soft}} each keep their own changes, and a settings profile carries them. The changes show at once, are kept in this browser and are in screenshots and pictures saved from the view; pictures made by Render do not change. In the safe view, which has one light of its own, they do not apply.
+
 ## Edge under the pointer
 
 {{ui:Hover edge width}} makes the edge highlighted under the pointer thicker, by 1 to 14 screen pixels, at every zoom. At {{ui:Standard}} (the start) it looks as it always did. Faces and what you have picked are drawn as before. This browser remembers the value.
 
 {{ui:Show hidden edges under the pointer}} (off at the start) draws the edges that lie behind the part's faces as thin faint lines while the pointer is over the part, and takes them away when it leaves. Picking, the hover highlight and snapping work as before. With several bodies only the edges of the body under the pointer are drawn; when bodies cannot be told apart (an imported mesh), the whole part's. Hidden bodies show no edges. There are no lines in a sketch, while a mouse button is down (turning or moving the view), in a machining simulation, in an assembly or on touch without a mouse. This browser remembers the choice.
 
+{{ui:Bead surfaces on welds}} (on at the start) draws the beads of a Weld step that has a {{ui:Process}} with that process's surface: ripples, bands, cups or puddles. Off, every bead is plain. It changes the picture only, never the part. This browser remembers the choice.
+
 {{ui:Show sizes on click}} (off at the start): a click on a face or an edge shows the sizes of the feature that made it, with its arrows and the dimensions of its sketch on the sketch plane, to change in place. It selects nothing, so Properties still shows the face. See [Change the sizes of a part](topic:change-sizes#show-sizes-on-click). Kept in this browser.
+
+## Faces that lie on each other
+
+When flat faces of two bodies lie over each other in one plane, both want the same pixels, and the two colors can flicker as you turn the view. {{ui:Faces that lie on each other}} has three choices:
+
+- {{ui:Hatch}} (the start): the shared area shows one color, that of the body later in the list of bodies. Pick one of those bodies (a face of it, or {{key:Mod}}+click on its row in the list) and the shared area, and only it, is hatched in the warning color, with a line in the status bar that counts the shared areas. A body as tall as the one it overlaps shares both its top and its bottom, so the line says 2. Clear the selection and the hatch goes.
+- {{ui:Calm}}: the one steady color, with no marks.
+- {{ui:As before}}: the drawing as it was, which may flicker.
+
+Faces that look away from each other (a block standing on a plate) are not hatched or counted: neither is seen. Curved faces, faces within one body, and faces more than a thousandth of a millimeter apart are not counted either. A very large part is checked up to 100 bodies and 1500 flat faces each, and the status bar says when faces were left out. The steady color is kept for the first eight bodies of the list; from the eighth on, bodies share one depth. The part view draws it; assemblies, {{ui:Illustrate}}, renders and exported files are unchanged. This browser remembers the choice, and settings profiles keep it.
+
+## Wheel step while dragging
+
+In the lab. While a drag arrow of a feature is held, one notch of the mouse wheel changes the value by a step instead of zooming. **Length (mm)**: empty (**Automatic**, the start) takes the round step the drag already moves in; or type your own, from 0.001 to 1000. **Angle (°)**: 1 at the start, from 0.01 to 90. {{key:Shift}} is ten times the step and {{key:Ctrl}} a tenth. A count always changes by one. The same two steps are used while you drag sketch items, assembly parts, markers, a reference picture and a body in **Move body**, and while you draw a line or a measurement ([The wheel while you drag other things](topic:change-sizes#the-wheel-while-you-drag-other-things)). See [Change the sizes of a part](topic:change-sizes#the-mouse-wheel-while-you-hold-an-arrow). Kept in this browser.
+
+### Touchpad set, and switching to it by itself
+
+In the lab build. With the {{ui:Touchpad}} set chosen, every two-finger scroll turns the view (in a sketch or on a drawing sheet it pans), also when **Scrolling** is set to "Mouse wheel". A mouse wheel then turns the view too, so use this set only on a touchpad.
+
+**Switch to the Touchpad set while I use a touchpad** (off at the start), under the list of sets, does it for you. Your chosen set stays as it is and is what a [settings profile](topic:settings#profiles) carries; only the set in use changes:
+
+- Three touchpad-like scroll steps within two seconds: the {{ui:Touchpad}} set is used.
+- One step of a mouse wheel, or a press of the middle button: your own set is used again.
+- Nothing changes while a button is down or you drag; it changes when you let go.
+- The status line names the set in use each time it changes.
+
+A very fast first swipe can look like a mouse wheel step; the next few steps of the swipe bring the {{ui:Touchpad}} set back. The tick is greyed while **Scrolling** is set to "Mouse wheel", because then no touchpad is looked for. With **Scrolling** set to "Trackpad", a mouse wheel step brings your own buttons back, but scrolling still turns the view.
 
 ## Scrolling: mouse wheel or trackpad
 
@@ -89,6 +155,18 @@ The setting changes only what new drawing adds. Relations already in a sketch st
 
 **Dimension as you draw** (on at the start): while a line, rectangle, circle or arc is being drawn, typing a number fills the size box beside the pointer ({{key:Tab}} goes to the next box) and {{key:Enter}} draws the shape at that size, with a driving dimension for each size you typed. Off: typing a number while you draw does nothing, and shapes are drawn by clicks only. See [Type the size as you draw](topic:sketch-basics#type-the-size-as-you-draw).
 
+## Sketching: when a sketch opens
+
+**When a sketch opens** (in the lab): **Turn the view square to it** (at the start) turns the camera to look straight at the sketch plane. **Keep the view** leaves the camera where it is and you sketch in the turned view. {{ui:Square to the sketch}} on the sketch bar switches between the two at any time. A change takes effect the next time a sketch is opened. See [Keep the view](topic:sketch-basics#keep-the-view).
+
+## Time worked on a part
+
+**Keep the time worked on a part** (in the lab, off at the start): counts the time you work on a part or assembly and saves the total in its file, so whoever gets the file can see it. See [Time worked](topic:part-properties#time-worked).
+
+## Screen size for Actual size
+
+How many pixels of this screen make an inch, as used by {{ui:Actual size}}. {{ui:Set again}} opens the card (a bank card or a ruler), {{ui:Forget}} returns to not set. The value stays in this browser. See [Actual size](topic:view-cube#actual-size).
+
 ## Typing a decimal comma
 
 **Read a decimal comma** (on at the start) is for when the app is in a language that writes decimals with a comma, such as German, French or Spanish (Spain). A box that takes a size, an angle or a factor then reads a single number typed as `2,5` as 2.5; a point still works.
@@ -103,6 +181,10 @@ Off: the boxes read what you type as they do in English.
 ## Corner indicator
 
 What shows in the corner of the 3D view: **View cube** (the start; top right — click a face, edge or corner to look from there, drag it to orbit, drag its compass ring to turn the model), **Axis icon** (a small X, Y, Z marker at the bottom left that turns with the view: X red, Y green, Z blue) or **None**. Neither shows while you sketch or on the drawing sheet. See [The view cube](topic:view-cube).
+
+## Grid and ground from below
+
+{{ui:Grid and ground from below}} is a slider from 0 to 100 % (100 % at the start, which changes nothing). It is in the lab build of PartCraft. When you look up at the part from underneath, the fill of the **Top** base plane is multiplied by it: at 50 % it is half as strong, and at 0 % it is not drawn, so only the plane's outline and the grid lines are between you and the part. The Front and Right planes do not change, and nothing changes while you look from above. A selected plane, or one under the pointer, keeps its highlight, and you can still pick the Top plane in the view and in the history. Through the edge-on angle the change is eased over a few degrees. This browser remembers the setting; it is not saved in the part.
 
 ## Solver threads
 
@@ -170,6 +252,22 @@ A profile keeps the settings of this page under a name, so you can switch betwee
 
 A profile holds the settings on this page: turning the view, speeds and mouse buttons, scrolling, the corner indicator, sketching helpers, the marking menu, drawing and print-check settings, solver threads, the graphics card, the printer bed and the saved default for new designs (below). It does not hold the part, the General settings, keyboard keys, or anything about an account. Profiles are kept in this browser and in the files you save; they are never sent to our servers. {{ui:Reset PartCraft settings}} does not delete them.
 
+### For whoever hosts a copy: `host.json`
+
+A profile also carries the menu style and the layout. If you host your own copy of PartCraft (the browser edition), put an exported profile file beside its `index.html` and name it in a file called `host.json` there:
+
+`{ "partcraft": { "profile": "school.partcraft-settings.json", "fixed": ["scroll", "menuStyle", "layout"] } }`
+
+People start with the profile's values where they have stored none of their own in that copy (add `"profileWins": true` to apply it at every start). PartCraft stores its settings together once one is changed, so someone who has used the copy before keeps their own values unless the profile wins. The options listed in `fixed` cannot be changed there by {{ui:Settings}}, a key, a command or an imported profile; they are shown disabled with the line {{ui:Set by the host of this copy}}. What a person had stored is untouched and comes back when the file is removed.
+
+This is a setting of the copy, **not a lock**. The desktop Studio does not read it. `INSTALL.md` in the edition says more.
+
+### Tools the host has hidden
+
+A `host.json` can also take single tools off the screen: `{ "partcraft": { "hide": ["view.section", "view.measure"] } }`. Their buttons leave the toolbar, ribbon, toolbox and menus in every menu style and layout, and {{ui:Settings}} says {{ui:The host of this copy has hidden n tools}}; click the line for the list. A hidden tool's key and typed name still run it, unless `fixed` also holds `hide:` and the id (`"hide:view.section"`): then they are refused with {{ui:Set by the host of this copy}}. A key that does its job without the tool's button (for example one that deletes or hides what is selected) still works.
+
+The file can hold **setups**, one for each page or class: `"setups": { "short": { "hide": ["view.section"] } }`. Open the app with `?host=short` in its address to use it. A setup may give `class`, `profile`, `profileWins`, `fixed` and `hide`, and each replaces the file's own value. An address without `?host=`, or with a name the file does not list, uses the file's own values. `INSTALL.md` says how your own server can give each person a different file.
+
 ## Defaults for new designs
 
 In the lab build. To start every new design the way one you have set up is, open that design, clear the selection so {{ui:Properties}} shows the part, and choose {{ui:Use as default for new designs}} under {{ui:New designs}}. What is kept:
@@ -180,6 +278,8 @@ In the lab build. To start every new design the way one you have set up is, open
 - the sketch grid, on or off, and a grid [spacing of your own](topic:part-units#a-spacing-of-your-own) if the design has one (with its number of lines per darker line). If the spacing is {{ui:Automatic}}, none is saved and new designs follow the zoom;
 - the Sketching ticks in {{ui:Settings}}, then {{ui:PartCraft}}: relations while drawing, Fully define, sketch state marks and dimension as you draw.
 
+The design's **welding symbol standard** (ISO or AWS, [chosen in the drawing settings](topic:drawing-notes#the-welding-symbol-standard-of-a-design)) is kept with these defaults and in a project folder's policy: a new design starts with it, and a required policy names a design that differs.
+
 {{ui:New}} and {{ui:Close}} then start from these, and set the grid and the Sketching ticks to match, even if you changed them since. The saved unit wins over the unit picked last. The design you have open, and any file you open, keep their own settings; an older file in millimeters stays in millimeters. The line under the buttons says what is saved.
 
 {{ui:Apply to this design}} puts the saved default onto the design that is open: units, material, {{ui:Print clearance}} (threads and holes that follow it change too), the sketch grid with its spacing, and the Sketching ticks. A default saved with no material leaves the part's material as it is, one with no clearance leaves its clearance, and one with no grid spacing leaves its spacing. One {{ui:Undo}} returns the part's own units, material, clearance and grid spacing; the grid switch and the ticks are settings, so Undo leaves them as applied. The button is off when nothing is saved.
@@ -187,6 +287,20 @@ In the lab build. To start every new design the way one you have set up is, open
 {{ui:Reset to standard defaults}} forgets it: new designs start in millimeters, with no material and no {{ui:Print clearance}}, with the sketch grid off and its spacing {{ui:Automatic}}. The Sketching ticks stay as they are. {{ui:Reset PartCraft settings}} forgets it too.
 
 The default is kept in this browser with the other settings, and a profile (above) carries it: export the profile to keep a copy or to move it to another computer, then import it there and choose {{ui:Apply}}. If you are signed in and use {{ui:Account sync}} (in {{ui:Settings}}, then {{ui:Global}}), the saved default also goes to your account with PartCraft's other settings, so your other devices start new designs the same way.
+
+## My workshop
+
+In the lab build. List the machines and materials **you** have, and an assistant designs for them. Clear the selection so {{ui:Properties}} shows the part; {{ui:My workshop}} is under {{ui:New designs}}. It is empty until you tick something, and nothing changes while it is empty.
+
+- **Machines.** Tick what you have: a saw, 3D printer, laser cutter, craft cutter, CNC router, mill, lathe, or a cutting or printing service. Each ticked one opens a row for a name, its working size and a note. Unticking hides the row and keeps what you typed.
+- **A size from a set-up machine.** For a 3D printer, choose it under {{ui:Size from}} from your [printers](topic:print-3d#printers-and-print-materials); for a router, mill or lathe, from your [machines](topic:manufacture). The size is then read from there. If that record is renamed or deleted, the row says it was not found and uses the size typed in the row. A laser, saw, craft cutter or service has its size typed.
+- **Materials on hand.** {{ui:Add material}} gives a row: name, form, thickness, how many pieces, the width and length of a piece, and a note. A blank size is not checked.
+- **A rule of your own**, one line, such as which material to prefer.
+- {{ui:Export workshop}} saves `partcraft-workshop.json`; {{ui:Import (replaces)}} reads one and replaces your list. Settings profiles do not carry the workshop.
+
+The list is kept in this browser, not in a part or a project folder. When something is ticked, a question in the Ask box tells the assistant to read the list before it designs. The assistant gets two tools: one reads the list, the other measures whether a part fits a machine and says why not (see [AI assistants](topic:use-with-ai-assistants#design-for-your-own-machines)). An instruction cannot make an assistant obey; the fit check is the check, so ask for it.
+
+The fit check takes a printer, mill, lathe or service any way up, turning the part in 1° steps about one of its axes at a time. A laser, saw, craft cutter or router takes it lying flat, with a listed sheet or board within 0.2 mm of its thickness. A part tilted about two axes at once can fit when the check says it does not. It measures the outer box only: not the reach of a cutter, overhangs, or the swing of a lathe.
 
 ## A policy for a project folder
 

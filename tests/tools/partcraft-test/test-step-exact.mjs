@@ -237,6 +237,7 @@ for (const it of parts) {
   const t0 = performance.now();
   let out = null;
   try { out = SE.stepExact(r, it.part.name, { segments: it.part.resolution || 64 }); } catch (e) { ok(false, `${it.key}: stepExact threw ${e.message}`); continue; }
+  ok((out.faceIds.size > 0 || out.counts.faceted > 0) && [...out.faceIds.values()].flat().every((n) => out.text.includes(`#${n}=ADVANCED_FACE(`)), `${it.key}: the face map points at ADVANCED_FACE records (MW.1365)`);
   it.ms = performance.now() - t0; it.out = out;
   ok(out.check && out.check.bodies >= 1 && out.check.demoted === 0 && out.check.unresolved === 0 && out.check.notMeasured === 0 && out.check.measuredFaces === out.counts.faces && out.check.worstMovedVolume < 1e-3 && out.check.worstMovedArea < 1e-3 && out.check.allowanceUsed < 1 && out.check.pleats >= 0,
     `${it.key}: the writer's check of its own output passes untouched: every face measured (${out.check?.measuredFaces}), exact against mesh within ${(out.check?.worstVolume ?? 0).toExponential(1)} (volume) and ${(out.check?.worstArea ?? 0).toExponential(1)} (area), the mesh's own facets allowed for (${((out.check?.allowanceUsed ?? 0) * 100).toFixed(0)}% of the allowance used), corners moved ${(out.check?.worstMovedVolume ?? 0).toExponential(1)}, ${out.check?.pleats} pleats (folds in the mesh; reported, not demoted)`);

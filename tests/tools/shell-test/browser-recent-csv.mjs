@@ -63,7 +63,9 @@ async function run(app) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+  // the account service limits how often one address may ask; many reloads in a row meet that limit. Any other bad answer counts.
+  page.on('response', (r) => { const at = r.url().replace(BASE, '').split('?')[0]; if (r.status() >= 400 && !(r.status() === 429 && /^\/api\/(account|library)\//.test(at))) errors.push(r.status() + ' ' + at); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 429/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   const root = '[data-recent-files]', button = root + ' [data-recent-csv]';
   const ready = async () => { await page.goto(`${BASE}/lab/${app}`, { waitUntil: 'load', timeout: 90000 }); await page.waitForSelector(root, { state: 'attached', timeout: 60000 }); await page.waitForTimeout(4000); };
   try {

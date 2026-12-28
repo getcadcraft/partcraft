@@ -26,6 +26,7 @@
  *   stepExact(regen, name, { material: { name, density g/cm³ } (step-material.js; absent = the file is what it was without it), date, schema: 'AP242'|'AP214'|'AP203' (step-ap203.js), zUp: true, segments: 64 (the part's Curves setting),
  *                            map: (p) => p' (a rigid motion into the file's coordinates instead of zUp, e.g. cam.js's
  *                            machineModel().toM: the Manufacture setup's work coordinates),
+ *                            mapOf: (faceIndex) => map, a motion of its own per body (MW.1603, print-step.js),
  *                            moveMax (a corner's longest move onto its exact surfaces, relative to the part's size; default MOVE_MAX), checkMax (the check's limit, default
  *                            CHECK_MAX): both are for the tests, which raise one or lower the other to show the check at work )
  *     regen: kernel.js's result ({ mesh: { positions, indices, triFace }, faces })
@@ -201,7 +202,7 @@ export function stepExact(regen, name = 'part', opts = {}) {
         const sub = { positions: P2, indices: I2, triFace: tf }, subFaces = fids.map((f) => faces[f]), st = { tries: new Map(), bodies: new Set() }, dm = new Set();
         for (let round = 0; round < 20; round++) {
           let r;
-          try { r = attempt(sub, subFaces, dm, st, name, { ...opts, size, dry: true }); } catch { break; }   // a body that cannot be written says so in the final pass
+          try { r = attempt(sub, subFaces, dm, st, name, { ...opts, ...(opts.faceNames ? { faceNames: fids.map((f) => opts.faceNames[f]) } : {}), ...(opts.faceGroups ? { faceGroups: fids.map((f) => opts.faceGroups[f]) } : {}), size, dry: true }); } catch { break; }   // a body that cannot be written says so in the final pass
           if (r.ok) { bodyFaces += r.out.regionCount; break; }
           let grew = false;
           for (const f of r.demote) if (!dm.has(f)) { dm.add(f); grew = true; }
@@ -242,7 +243,7 @@ function bodiesOf(mesh) {
   return [...by.values()];
 }
 
-function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null, moveMax = MOVE_MAX, checkMax = CHECK_MAX, size: sizeIn = null, dry = false, model: wantModel = false, material = null } = {}) {
+function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema = 'AP242', zUp = true, segments = 64, map = null, moveMax = MOVE_MAX, checkMax = CHECK_MAX, size: sizeIn = null, dry = false, model: wantModel = false, material = null, faceNames = null, faceGroups = null, mapOf = null } = {}) {   // mapOf(face index) → map (MW.1603): a move per body
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3, nv = P.length / 3;
   const triFace = mesh.triFace && mesh.triFace.length === nt ? mesh.triFace : new Int32Array(nt).fill(-1);
   const pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
@@ -280,6 +281,8 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     const q = Math.floor(twinOf[t * 3 + k] / 3);
     const fa = triFace[t], fb = triFace[q];
     if (fa < 0 || fb < 0 || fa >= fb || !faceSurf[fa] || !faceSurf[fb]) continue;
+    if (faceNames && (faceNames[fa] || '') !== (faceNames[fb] || '')) continue;   // MW.1378: faces of different names are written apart
+    if (faceGroups && (faceGroups[fa] || '') !== (faceGroups[fb] || '')) continue;   // MW.1517: and so are faces of different colors
     const ra = ffind(fa), rb = ffind(fb);
     if (ra !== rb && sameSurf(faceSurf[fa], faceSurf[fb], tol * 4)) fpar[ra] = rb;
   }
@@ -328,7 +331,7 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     for (let k = 0; k < 3; k++) {
       const q = Math.floor(twinOf[t * 3 + k] / 3);
       if (q <= t || !isFacet(q)) continue;
-      if (triN[t * 3] * triN[q * 3] + triN[t * 3 + 1] * triN[q * 3 + 1] + triN[t * 3 + 2] * triN[q * 3 + 2] > 1 - 1e-9) { const a = tfind(t), b = tfind(q); if (a !== b) tpar[a] = b; }
+      if ((!faceNames || (faceNames[triFace[t]] || '') === (faceNames[triFace[q]] || '')) && (!faceGroups || (faceGroups[triFace[t]] || '') === (faceGroups[triFace[q]] || '')) && triN[t * 3] * triN[q * 3] + triN[t * 3 + 1] * triN[q * 3 + 1] + triN[t * 3 + 2] * triN[q * 3 + 2] > 1 - 1e-9) { const a = tfind(t), b = tfind(q); if (a !== b) tpar[a] = b; }
     }
   }
   const groups = new Map();
@@ -342,7 +345,7 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     n = V.norm(n);
     const o = pt(I[tris[0] * 3]);
     const id = nextId++;
-    regions.set(id, { surf: { type: 'plane', n, o }, facet: true, faces: [] });
+    regions.set(id, { surf: { type: 'plane', n, o }, facet: true, faces: [], label: faceNames ? faceNames[triFace[tris[0]]] || '' : '', group: faceGroups ? faceGroups[triFace[tris[0]]] || '' : '' });
     for (const t of tris) reg[t] = id;
     return id;
   };
@@ -633,8 +636,8 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
 
   // ---- write
   const ap214 = schema === 'AP214';
-  const T = map || (zUp ? (p) => [p[0], -p[2], p[1]] : (p) => p);
-  const T0 = T([0, 0, 0]), TD = (d) => V.sub(T(d), T0);   // directions: the turn without the shift
+  let T = map || (zUp ? (p) => [p[0], -p[2], p[1]] : (p) => p);
+  const TD = (d) => V.sub(T(d), T([0, 0, 0]));   // directions: the turn without the shift
   // MW.3 (brep-file/write.js): the B-rep as it is written here, in the file's coordinates, for the other B-rep writers: opts.model = true adds `model` to the result
   const mdl = wantModel ? { vertices: [], vmap: new Map(), edges: new Map(), faces: [], faceMap: new Map(), solids: [] } : null;
   const vid = (v) => { let i = mdl.vmap.get(v); if (i === undefined) { i = mdl.vertices.length; mdl.vmap.set(v, i); mdl.vertices.push(T(vpos.get(v))); } return i; };
@@ -685,6 +688,8 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     return ref;
   };
 
+  const faceIds = new Map();
+  const groupIds = new Map();
   const demotedNames = [...demoted].map((f) => faces[f]?.name).filter(Boolean);
   const faceRef = (id, flip) => {
     const R = regions.get(id), s = R.surf, tris = regTris.get(id);
@@ -729,16 +734,27 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
     }
     if (mdl) mdl.faceMap.set(id, mdl.faces.push({ surf: modelSurf(s, T, TD, coneH0), same, loops: loops.map((l) => l.edges.map(([ci, fwd]) => [ci, fwd])), facet: !!R.facet }) - 1);   // same = against the triangles' own normals, before the void shell's flip below
     if (flip) same = !same;
-    const fname = R.facet ? '' : (faces[R.faces[0]]?.name || '');
-    return add(`ADVANCED_FACE(${str(fname)},(${bounds.join(',')}),${surf},${same ? '.T.' : '.F.'})`);
+    const fname = faceNames ? (R.facet ? R.label : faceNames[R.faces[0]] || '') : R.facet ? '' : (faces[R.faces[0]]?.name || '');
+    const written = add(`ADVANCED_FACE(${str(fname)},(${bounds.join(',')}),${surf},${same ? '.T.' : '.F.'})`);
+    if (faceGroups) groupIds.set(+written.slice(1), R.facet ? R.group : faceGroups[R.faces[0]] || '');   // MW.1517: the color group of each written face
+    // MW.1365: which written faces hold each face of the part (a joined region is listed under every face it took in)
+    for (const f of R.faces) if (faces[f]) { const n = +written.slice(1), l = faceIds.get(f); if (l) l.push(n); else faceIds.set(f, [n]); }
+    return written;
   };
   const items = [place];
   for (const s of outer) {
+    if (mapOf) T = mapOf(triFace[s.tris[0]]);   // MW.1603: each body is one or more shells, which share no points
     const sh = add(`CLOSED_SHELL('',(${s.regs.map((id) => faceRef(id, false)).join(',')}))`);
     const vs = s.voids.map((v) => { counts.voids++; return add(`ORIENTED_CLOSED_SHELL('',*,${add(`CLOSED_SHELL('',(${v.regs.map((id) => faceRef(id, true)).join(',')}))`)},.F.)`); });
     if (mdl) mdl.solids.push({ faces: s.regs.map((id) => mdl.faceMap.get(id)), voids: s.voids.map((v) => v.regs.map((id) => mdl.faceMap.get(id))) });
     if (!s.voids.length) { items.push(add(`MANIFOLD_SOLID_BREP(${nm},${sh})`)); continue; }
     items.push(add(`BREP_WITH_VOIDS(${nm},${sh},(${vs.join(',')}))`));
+  }
+  // MW.1365: the EDGE_CURVE between two faces of the part, keyed "i|j" by their indices
+  const edgeIds = new Map();
+  for (const [ci, ref] of edgeMemo) {
+    const c = chains[ci];
+    for (const a of regions.get(c.ra).faces) for (const b of regions.get(c.rb).faces) { const k = [a, b].sort((x, y) => x - y).join('|'), l = edgeIds.get(k); if (l) l.push(+ref.slice(1)); else edgeIds.set(k, [+ref.slice(1)]); }
   }
   const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION(${nm},(${items.join(',')}),${gctx})`);
   add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
@@ -753,7 +769,7 @@ function attempt(mesh, faces, demoted, state, name, { date = new Date(), schema 
   ];
   const body = ents.map((e, i) => `#${i + 1}=${e};`);
   const text = [...head, ...body, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
-  return { ok: true, out: { text: schema === 'AP203' ? asAp203(text) : text, counts, maxDev, demoted: demotedNames, check: chk, ...(wroteMaterial ? { material: wroteMaterial } : {}), ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
+  return { ok: true, out: { text: schema === 'AP203' ? asAp203(text) : text, counts, maxDev, demoted: demotedNames, check: chk, faceIds, edgeIds, ...(faceGroups ? { groupIds } : {}), ...(wroteMaterial ? { material: wroteMaterial } : {}), ...(mdl ? { model: { vertices: mdl.vertices, edges: mdl.edges, faces: mdl.faces, solids: mdl.solids } } : {}) } };
 }
 
 // ------------------------------------------------------------------------------------------------ measuring what is written

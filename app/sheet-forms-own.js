@@ -10,10 +10,11 @@
  */
 import { t } from './i18n.js';
 import { simpleLoop, OWN_POINTS } from './sheet-form.js';
+import { punchNumbersOk, punchLocal, punchOutline, copyPunch } from './sheet-punch.js';   // 0.16 MW.1676: a form from a body
 
 export const STORE_KEY = 'partcraft.sheetForms';
 export const FILE_FORMAT = 'partcraft-sheet-forms';
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;   // 2: a list may hold a form from a body (MW.1676); a list without one is still written as 1
 export const FILE_EXT = '.pcforms.json';
 export const MAX_FORMS = 100;
 export const MAX_NAME = 40;
@@ -38,6 +39,11 @@ export function checkForm(raw, others = []) {
   if (!name) return no('sheet.forms.err.name_empty');
   if (name.length > MAX_NAME) return no('sheet.forms.err.name_bad', { max: MAX_NAME });
   if (others.includes(name)) return no('sheet.forms.err.name_taken', { name });
+  if (raw.punch !== undefined) {   // MW.1676: a form from a body
+    if (!raw.punch || !punchNumbersOk(raw.punch) || punchLocal(raw.punch).error) return no('sheet.forms.err.numbers');
+    const about = typeof raw.note === 'string' ? raw.note.slice(0, MAX_NOTE).replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
+    return { entry: { name, punch: copyPunch({ ...raw.punch, from: null }), note: about } };
+  }
   const loops = raw.loops;
   if (!Array.isArray(loops) || loops.length !== 1) return no('sheet.forms.err.loops');
   const l = loops[0];
@@ -80,7 +86,7 @@ export function saveForm(raw, index = -1) {
 }
 export function removeForm(index) { if (index >= 0 && index < LIST.length) setList(LIST.filter((_, i) => i !== index)); }
 
-export const listText = (list = LIST) => JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, forms: list.map((e) => ({ name: e.name, loops: e.loops, depth: e.depth, lean: e.lean, open: e.open, note: e.note })) }, null, 1);
+export const listText = (list = LIST) => JSON.stringify({ format: FILE_FORMAT, version: list.some((e) => e.punch) ? FILE_VERSION : 1, forms: list.map((e) => (e.punch ? { name: e.name, punch: e.punch, note: e.note } : { name: e.name, loops: e.loops, depth: e.depth, lean: e.lean, open: e.open, note: e.note })) }, null, 1);
 
 /** Read file text → { forms } (checked) or { error } (words). Nothing in a file is run. */
 export function readListText(text) {
@@ -118,8 +124,10 @@ export function mergeForms(incoming, replace) {
 export function usedForms(part) {
   const out = [], seen = new Set();
   for (const f of part.features || []) {
-    if (f.type !== 'sheetform' || f.shape !== 'own' || !f.form || seen.has(f.form) || !f.loops?.[0]) continue;
+    if (f.type !== 'sheetform' || (f.shape !== 'own' && f.shape !== 'body') || !f.form || seen.has(f.form)) continue;
+    if (f.shape === 'body' ? !f.punch : !f.loops?.[0]) continue;
     seen.add(f.form);
+    if (f.shape === 'body') { out.push({ name: f.form, punch: copyPunch({ ...f.punch, from: null }), note: getForm(f.form)?.note || '' }); continue; }
     out.push({ name: f.form, loops: f.loops, depth: f.depth, lean: f.lean, open: f.open === true, note: getForm(f.form)?.note || '' });
   }
   return out;
@@ -137,3 +145,11 @@ export function adoptPartForms(raw) {
   for (const e of got) PART.set(e.name, e);
 }
 export function resetForms() { PART.clear(); LIST = []; }
+/** The outline of a form as it stands on the wall, for its small picture. */
+export function formPicture(e) {
+  if (!e.punch) return e.loops[0];
+  const L = punchLocal(e.punch);
+  return L.error ? [] : punchOutline(L);
+}
+/** A body form's sizes: { w, l, h }. */
+export function punchSize(e) { const L = punchLocal(e.punch); return L.error ? { w: 0, l: 0, h: 0 } : { w: L.size[0], l: L.size[1], h: L.height }; }

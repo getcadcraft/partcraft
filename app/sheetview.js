@@ -18,6 +18,7 @@ const mk = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); f
 const n = (v) => (Math.round(v * 1000) / 1000).toString();
 
 const POINT_PX = 3.5, HANDLE_PX = 4;   // MW.311: the marks at points, on screen
+const PX_PER_MM = 96 / 25.4;   // MW.1180: 100 % zoom, one millimetre of paper in CSS pixels
 const MIN_TEXT_PX = 11, MIN_ARROW_PX = 9, ARROW_MAX_MM = 6;   // MW.311: Readable annotations: the smallest text and arrow shown, and what counts as an arrow (a small solid mark)
 export class SheetView {
   constructor(host, cb = {}) {
@@ -30,7 +31,7 @@ export class SheetView {
     host.append(this.svg);
     this.sheet = null;
     this.view = { x: 0, y: 0, k: 1 };   // screen = (sheet − view) · k
-    this.look = { thin: false, readable: false };   // 0.14 MW.311 (setLook)
+    this.look = { thin: false, readable: false, hold: false };   // 0.14 MW.311 (setLook)
     this.bind();
     // MW.256: resting on a figure that is a rounded fraction shows the exact size
     window.ccTooltips?.hover?.(this.svg, (e) => {
@@ -60,14 +61,17 @@ export class SheetView {
 
   /** 0.14 MW.311: Thin lines and Readable annotations are for the screen only (the sheet prints and exports at its real widths and sizes).
    *  Thin lines: every line is one hair wide on screen (CSS, vector-effect), and the marks at points keep one small size (set here from the zoom).
-   *  Readable annotations: text and the small solid marks (dimension arrows) are never smaller than MIN_TEXT_PX / MIN_ARROW_PX on screen. */
-  setLook({ thin = false, readable = false } = {}) {
-    thin = !!thin; readable = !!readable;
-    if (thin === this.look.thin && readable === this.look.readable) return;
+   *  Readable annotations: text and the small solid marks (dimension arrows) are never smaller than MIN_TEXT_PX / MIN_ARROW_PX on screen.
+   *  0.16 MW.1180, Hold line widths: each line keeps on screen the width it has on paper at 100 % zoom (thick and thin stay apart).
+   *  The width is given in sheet units divided by the zoom, not by vector-effect, so dash patterns keep their lengths on the sheet. Thin lines wins. */
+  setLook({ thin = false, readable = false, hold = false } = {}) {
+    thin = !!thin; readable = !!readable; hold = !!hold && !thin;
+    if (thin === this.look.thin && readable === this.look.readable && hold === this.look.hold) return;
     const redraw = readable !== this.look.readable;
-    this.look = { thin, readable };
+    this.look = { thin, readable, hold };
     this.svg.classList.toggle('is-thin', thin);
     this.svg.toggleAttribute('data-thin', thin);
+    this.svg.toggleAttribute('data-held', hold);
     if (redraw && this.last) this.show(this.last.sheet, this.last.opts); else this.apply();
   }
 
@@ -80,6 +84,7 @@ export class SheetView {
       for (const c of this.root.querySelectorAll('.pc-sheet-point')) c.setAttribute('r', '1.2');
       for (const c of this.root.querySelectorAll('.pc-sheet-handle')) c.setAttribute('r', '1.4');
     }
+    this.holdLineWidths(k);
     for (const e of this.root.querySelectorAll('[data-hold-text]')) {
       const size = Number(e.dataset.holdText);
       e.setAttribute('font-size', n(this.look.readable ? Math.max(size, MIN_TEXT_PX / k) : size));
@@ -88,6 +93,18 @@ export class SheetView {
       const [cx, cy, side] = e.dataset.holdArrow.split(' ').map(Number);
       const f = this.look.readable ? Math.max(1, MIN_ARROW_PX / (side * k)) : 1;
       if (f === 1) e.removeAttribute('transform'); else e.setAttribute('transform', `translate(${n(cx)} ${n(cy)}) scale(${n(f)}) translate(${n(-cx)} ${n(-cy)})`);
+    }
+  }
+
+  /** MW.1180: the sheet's lines (and those of a status stamp); selection, hover and on-screen aids are not touched. */
+  holdLineWidths(k) {
+    const { hold } = this.look;
+    for (const e of this.root.querySelectorAll(hold ? '.pc-sheet-ink, [data-status-stamp] line' : '[data-paper-width]')) {
+      e.dataset.paperWidth ??= e.getAttribute('stroke-width');
+      const w = Number(e.dataset.paperWidth);
+      e.setAttribute('stroke-width', hold ? String(Math.round((w * PX_PER_MM / k) * 1e5) / 1e5) : e.dataset.paperWidth);
+      // below 100 % a round end, now wider on the sheet, would close the gaps of a dashed line
+      if (e.hasAttribute('stroke-dasharray')) e.style.strokeLinecap = hold && k < PX_PER_MM * 0.999 ? 'butt' : '';
     }
   }
 
@@ -140,8 +157,8 @@ export class SheetView {
     for (const s of sheet.strokes) {
       if (!s.segs.length) continue;
       let d = '', end = null;   // MW.161: a chained pen (tangent edges) runs on, so its dashes do too
-      for (const q of s.segs) { d += (s.tangent || s.run) && end && end[2] === q[0] && end[3] === q[1] ? `L${n(q[2])} ${n(q[3])}` : `M${n(q[0])} ${n(q[1])}L${n(q[2])} ${n(q[3])}`; end = q; }
-      const p = mk('path', { d, class: 'pc-sheet-ink', 'stroke-width': Math.max(s.width, 0.13), ...(s.tangent ? { 'data-pen': 'tangent' } : {}) });
+      for (const [i, q] of s.segs.entries()) { d += (s.tangent || s.run) && end && end[2] === q[0] && end[3] === q[1] ? `L${n(q[2])} ${n(q[3])}` : `M${n(q[0])} ${n(q[1])}L${n(q[2])} ${n(q[3])}`; end = q; if (s.boxes && i % 4 === 3) { d += 'Z'; end = null; } }   // MW.1244: each box closed
+      const p = mk('path', { d, class: 'pc-sheet-ink', 'stroke-width': Math.max(s.width, 0.13), ...(s.tangent ? { 'data-pen': 'tangent' } : {}), ...(s.boxes ? { 'data-pen': 'basic-box' } : {}) });
       if (s.dash) p.setAttribute('stroke-dasharray', s.dash.join(' '));
       if (s.color) { p.style.stroke = s.color; p.setAttribute('data-ink', s.color); }   // MW.178
       g.append(p);
@@ -168,6 +185,7 @@ export class SheetView {
       // texts are drawn upright: flip each one back inside the y-up group
       const el = mk('text', { class: 'pc-sheet-text' + (t.bold ? ' is-bold' : ''), 'font-size': t.size, 'text-anchor': t.anchor === 'middle' ? 'middle' : t.anchor === 'end' ? 'end' : 'start', transform: `translate(${n(t.x)} ${n(t.y)}) scale(1 -1)${t.rot ? ' rotate(' + n(-t.rot) + ')' : ''}` });
       el.textContent = t.text;
+      if (t.italic) el.setAttribute('font-style', 'italic');   // MW.1282
       if (FACES[sheet.font]) el.style.fontFamily = FACES[sheet.font].css;   // MW.385: the font pick
       el.dataset.holdText = String(t.size);   // 0.14 MW.311
       if (t.color) { el.style.fill = t.color; el.setAttribute('data-ink', t.color); }
@@ -182,7 +200,7 @@ export class SheetView {
       g.append(mk('line', { x1: gd.a[0], y1: gd.a[1], x2: gd.b[0], y2: gd.b[1], class: 'pc-sheet-guide' + (on ? ' is-selected' : ''), 'data-guide': gd.id, stroke: on ? '#e0701a' : '#1a9d7c', 'stroke-width': on ? 0.5 : 0.35, 'stroke-dasharray': '3 1.6', fill: 'none' }));
       if (on) for (const [k, p] of [['a', gd.a], ['b', gd.b]]) g.append(mk('circle', { cx: p[0], cy: p[1], r: 1.4, class: 'pc-sheet-handle', 'data-guide-handle': gd.id + '#' + k, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));
     }
-    for (const nt of [...(sheet.items || []), ...(sheet.notes || []), ...(sheet.dims || []), ...(sheet.viewLabels || []), ...ordHandles(sheet)]) {   // ORS4.13: the added things too
+    for (const nt of [...(sheet.items || []), ...(sheet.notes || []).filter((q) => !q.onDim), ...(sheet.dims || []), ...(sheet.notes || []).filter((q) => q.onDim), ...(sheet.viewLabels || []), ...ordHandles(sheet)]) {   // ORS4.13: the added things too
       if (!nt.box || nt.kind === 'guide') continue;
       const [x0, y0, x1, y1] = nt.box;
       const r = mk('rect', { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, class: 'pc-sheet-note' + (nt.id === selected || multi.includes(nt.id) || (nt.owner === selected && (!picked || picked === nt.id)) ? ' is-selected' : nt.id === hover ? ' is-hover' : nt.lost ? ' is-lost' : ''), 'data-note': nt.id, ...(nt.lost ? { 'data-lost': '1' } : {}) });
@@ -208,8 +226,10 @@ export class SheetView {
     }
     for (const [x, y] of points) g.append(mk('circle', { cx: x, cy: y, r: 1.2, class: 'pc-sheet-point' }));
     for (const q of grips) g.append(mk('circle', { cx: q.at[0], cy: q.at[1], r: 1.4, class: 'pc-sheet-handle', 'data-grip': q.id, fill: '#ffffff', stroke: '#e0701a', 'stroke-width': 0.4 }));
+    this.setPick(null);   // MW.1579: drawn again by the next pointer move
     this.root.replaceChildren(g);
     this.setAxis(axis);
+    this.setOver(this.over);
     if (first || !this.userMoved) this.fit(); else this.apply();
   }
 
@@ -218,6 +238,43 @@ export class SheetView {
     this.axisEl?.remove();
     this.axisEl = seg ? mk('line', { x1: seg[0], y1: seg[1], x2: seg[2], y2: seg[3], class: 'pc-sheet-axis', stroke: '#e0701a', 'stroke-width': 0.6, 'stroke-dasharray': '5 1.2 1 1.2', 'pointer-events': 'none' }) : null;
     if (this.axisEl) this.root.append(this.axisEl);
+  }
+
+  /** MW.1765: lines marked on screen only: [{ segs: [[x1, y1, x2, y2]…] sheet mm, color, width (px), opacity, dash }], or none. */
+  setOver(items) {
+    this.over = items || null;
+    this.overEl?.remove();
+    this.overEl = null;
+    if (!items?.length) return;
+    this.overEl = mk('g', { 'data-line-over': '1', 'pointer-events': 'none' });
+    for (const q of items) {
+      if (!q.segs.length) continue;
+      this.overEl.append(mk('path', { d: q.segs.map((g) => `M${n(g[0])} ${n(g[1])}L${n(g[2])} ${n(g[3])}`).join(''), fill: 'none', stroke: q.color, 'stroke-width': q.width, 'stroke-opacity': q.opacity ?? 1, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke', 'data-over': q.what, ...(q.dash ? { 'stroke-dasharray': q.dash } : {}) }));
+    }
+    this.root.append(this.overEl);
+  }
+
+  /**
+   * MW.1579: the one of several overlapping things a click would take (screen only): its edge drawn thick (dashed when hidden)
+   * or a ring at its point, and beside the pointer a small mark. p = { line?, point?, hidden, mark?, at } in sheet mm, or null.
+   */
+  setPick(p) {
+    this.pickEl?.remove(); this.pickEl = null;
+    this.pickMark?.remove(); this.pickMark = null;
+    if (!p) return;
+    const look = { stroke: '#e0701a', fill: 'none', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' };
+    this.pickEl = p.line
+      ? mk('polyline', { points: p.line.map((q) => n(q[0]) + ',' + n(q[1])).join(' '), 'stroke-width': 5, 'stroke-linecap': 'butt', ...(p.hidden ? { 'stroke-dasharray': '9 5' } : {}), ...look })
+      : mk('circle', { cx: n(p.point[0]), cy: n(p.point[1]), r: n(7 / this.view.k), 'stroke-width': 3, ...(p.hidden ? { 'stroke-dasharray': '4 3' } : {}), ...look });
+    this.pickEl.setAttribute('data-pick-edge', p.hidden ? 'hidden' : 'seen');
+    this.root.append(this.pickEl);
+    if (!p.mark) return;
+    const m = document.createElement('div');
+    m.dataset.pickMark = '1';
+    m.textContent = p.mark;
+    const r = this.svg.getBoundingClientRect(), h = this.host.getBoundingClientRect();
+    m.style.cssText = `position:absolute;z-index:5;pointer-events:none;left:${n((p.at[0] - this.view.x) * this.view.k + r.left - h.left + 14)}px;top:${n((this.view.y - p.at[1]) * this.view.k + r.top - h.top + 14)}px;padding:.05rem .35rem;font-size:.75rem;line-height:1.3;white-space:nowrap;color:var(--ink,#111);background:var(--sheet-2,#fff);border:1px solid var(--ink,#111);border-radius:var(--radius,4px)`;   // i18n-ignore: CSS text
+    this.host.append(this.pickMark = m);
   }
 
   /** The rounded fraction under the pointer → { text, inch, mm } or null (MW.256). */
@@ -288,12 +345,12 @@ export class SheetView {
       if (e.button !== 0) return;
       const id = this.cb.toolOn?.() ? null : this.noteAt(e.clientX, e.clientY);   // ORS4.11: while a tool waits for clicks, a figure does not take them
       drag = { note: id, x: e.clientX, y: e.clientY, moved: false };
-      if (id) { drag.add = !!e.shiftKey; this.cb.onNoteDown?.(id, e); s.setPointerCapture(e.pointerId); return; }   // ORS4.13: Shift adds to the selection
+      if (id && !this.cb.boxTool?.()) { drag.add = !!e.shiftKey; this.cb.onNoteDown?.(id, e); s.setPointerCapture(e.pointerId); return; }   // ORS4.13: Shift adds to the selection
       // ORS4.12: a view under the press can be selected (a click) or dragged
       const [sx, sy] = this.toSheet(e.clientX, e.clientY), held = this.cb.viewAt?.(sx, sy, e);
       if (held) { drag.view = held; s.setPointerCapture(e.pointerId); }
       // MW.737: a mouse or pen drag from empty paper, with no tool waiting, draws a selection box (a finger pans)
-      else if (e.pointerType !== 'touch' && !this.cb.toolOn?.() && this.cb.onBoxSelect) { drag.select = true; drag.add = !!e.shiftKey; s.setPointerCapture(e.pointerId); }
+      else if (e.pointerType !== 'touch' && (!this.cb.toolOn?.() || this.cb.boxTool?.()) && this.cb.onBoxSelect) { drag.select = true; drag.add = !!e.shiftKey; s.setPointerCapture(e.pointerId); }
     });
     s.addEventListener('pointermove', (e) => {
       if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
@@ -320,7 +377,7 @@ export class SheetView {
       }
     });
     const lift = (e) => { fingers.delete(e.pointerId); if (fingers.size < 2 && pinch) { pinch = null; drag = null; return true; } return false; };
-    s.addEventListener('pointercancel', (e) => { lift(e); if (drag?.select) this.band(); if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0); drag = null; });
+    s.addEventListener('pointercancel', (e) => { lift(e); if (drag?.select) this.band(); if (e.pointerType === 'pen' && drag?.note && drag.moved) this.cb.onNoteDrag?.(drag.note, 0, 0); if (drag?.view && drag.moved) this.cb.onViewDrop?.(drag.view, 0, 0); drag = null; });
     s.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'touch' && (lift(e) || fingers.size)) return;   // the end of a pinch places nothing
       const d = drag; drag = null;

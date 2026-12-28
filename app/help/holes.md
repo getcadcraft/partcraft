@@ -28,6 +28,7 @@ Holes go through the part, 6 mm across. The right panel shows **Holes**: how man
 | Setting | Choices | Default |
 |---|---|---|
 | **Type** | Simple, Counterbore, Countersink, Tapped, Nut pocket, Heat-set insert, Screw into plastic, Rivet nut | Simple |
+| **Clearance from** | Inch screws only: **Inch standard table** or **Our rule** (see [Inch screws](topic:holes#inch-screws)) | Inch standard table for a new hole |
 | **Screw size** | None, a metric size (M2 to M52) or an inch size (#0 to 1 inch): the sizes are filled in (see below). Not shown for Tapped. **Rivet nut** offers M3 to M10 only | None |
 | **Grip range** | Shown for Rivet nut with a screw size: From the wall, or one of the thread's two ranges (see [Rivet nut](topic:holes#rivet-nut)) | From the wall |
 | **Fit** | Close, Normal, Loose; shown when a screw size is picked, for Simple, Counterbore, Countersink and Nut pocket | Normal |
@@ -38,12 +39,22 @@ Holes go through the part, 6 mm across. The right panel shows **Holes**: how man
 | **Counterbore depth** | Shown for Counterbore | 6 |
 | **Print shape** | Round, Teardrop, Flat roof, Automatic by size: a sideways hole that prints without supports (see below) | Round |
 | **Far side** | None, Counterbore, Countersink: cut where a through hole comes out (see below). Not shown for a blind or Tapped hole | None |
+| **Start** | From the sketch plane, Offset from the sketch plane, or From a face or plane (see [Where a hole starts](topic:holes#where-a-hole-starts)) | From the sketch plane |
 | **Reverse direction** | Drills to the other side of the sketch plane | Off |
 | **Four corners** | The same hole in all four corners of a rectangular face (see [Four corners](topic:holes#four-corners)) | Off |
 
-Holes drill into the material, square to the sketch plane. A blind hole's depth is measured from the sketch plane; its bottom is flat.
+Holes drill into the material, square to the sketch plane. A blind hole's depth is measured from where the hole starts, which is the sketch plane unless you set **Start**; its bottom is flat.
 
 The counterbore must be wider than the hole ("The counterbore must be wider than the hole.") and, for a blind hole, shallower than it ("The counterbore must be shallower than the hole.").
+
+## Where a hole starts
+
+This is in the lab build. **Start** lets one sketch of points place holes at another height, such as on a step below the face you sketched on:
+
+- **Offset from the sketch plane**: type **Start offset (mm)**. A positive number moves the start the way the hole is drilled (into the body); a negative one moves it back. **Reverse direction** flips both.
+- **From a face or plane**: click **Pick**, then a flat face or a reference plane. It must be parallel to the sketch. A slanted one is refused ("The face or plane it starts from is not parallel to the sketch. …"), and so is a curved face. Until you pick one, the hole says "Pick the face or plane this feature starts from." The hole follows the face when the model changes.
+
+The counterbore, countersink, nut pocket, thread and depth are all measured from the start. **Four corners** takes the corners of the face at the start. Where the start is under the surface, the material between the surface and the start is cut too, as wide as the hole's mouth, so a hole never leaves a closed cavity. A face that points the other way, such as the underside, also needs **Reverse direction**. The drawing's hole table and Inspect holes follow the start. The exported macro leaves such a hole out and says so. A part with one saved back to BimCraft goes as a mesh only.
 
 ## Bolt circle
 
@@ -160,13 +171,15 @@ The **Screw size** list goes on after the metric sizes with the Unified inch ser
 | Flat head ⌀ (82°) | 3.05 | 3.71 | 4.37 | 5.03 | 5.69 | 6.35 | 7.01 | 8.33 | 9.65 | 10.97 | 12.7 | 15.88 | 19.05 | 20.62 | 22.22 | 25.4 | 28.57 | 34.92 | 41.27 | 47.63 |
 | Insert hole ⌀ × depth | 2.52 × 3.29 | 2.85 × 3.78 | 3.18 × 4.28 | 3.51 × 4.77 | 3.84 × 5.27 | 4.78 × 5.76 | 5.11 × 6.26 | 5.77 × 7.25 | 6.43 × 8.24 | 7.49 × 9.23 | 8.35 × 10.53 | 9.94 × 12.91 | none | none | none | none | none | none | none | none |
 
-**Where the figures come from:** the socket head cap screw's head (ASME B18.3; none for #12). **Our own:** the clearance diameters follow one rule, because the published inch tables differ from one another: close = the screw's diameter + the larger of 0.006 inch and 1/32 of the diameter; normal = + the larger of 0.012 inch and 1/16; loose = + the larger of 0.024 inch and 3/32. The flat head's diameter at its sharp corner and the counterbore's extra width and depth are starting values of ours as well. Check them against the standard your work calls for. A nut pocket has no inch table: the panel says so and changes no size.
+**Clearance from** says where an inch hole's clearance diameter comes from. **Inch standard table** is the start for a new hole with an inch screw: close, normal and loose clearance holes by ASME B18.2.8, and, for **Countersink**, the 82° flat head's diameter at its sharp corner by ASME B18.6.3. For a 1/4 screw that is 6.756, 7.137 and 7.544 mm (0.266, 0.281 and 0.297 inch), and a flat head of 0.507 inch. **Our rule** is close = the screw's diameter + the larger of 0.006 inch and 1/32 of the diameter; normal = + the larger of 0.012 inch and 1/16; loose = + the larger of 0.024 inch and 3/32. A hole saved by an earlier PartCraft keeps our rule and its sizes until you change the choice. The table does not list #12 or 9/16 (they keep our rule), nor a flat head for 9/16 inch and larger (the head is our starting value). The figures were compared with published charts of the standards, not with the standards themselves: check them against the edition your work calls for. A flat head socket screw has a larger head than a flat head machine screw: type its size.
 
-A part with an inch screw says file version 39: an older PartCraft refuses the file instead of guessing at the size.
+**The other figures:** the socket head cap screw's head (ASME B18.3; none for #12). The counterbore's extra width and depth are starting values of ours. A nut pocket has no inch table: the panel says so and changes no size.
+
+A part with an inch screw does not open in a PartCraft too old to know the size. One sized by the standard's table needs this version or a newer one.
 
 ## A taper on a hole
 
-A simple hole has a **Taper angle**. Positive narrows the hole with depth, as a taper pin's seat or the draft of a moulded hole; negative widens it. **Diameter** is the diameter at the face you sketched on, and the hole's wall is one cone. Both kernels build it. A taper that would close the hole before it reaches its depth is refused, with the depth at which it would reach zero. The field shows on **Simple** holes only; a counterbore, countersink or tapped hole keeps a straight bore. A part with a taper says file version 39. Pipe threads, parallel (G) and tapered (R, Rc, NPT), are on [Threads](topic:threads). Not built: a taper on a hole in a curved face is untested on the exact kernel.
+A simple hole has a **Taper angle**. Positive narrows the hole with depth, as a taper pin's seat or the draft of a moulded hole; negative widens it. **Diameter** is the diameter at the face you sketched on, and the hole's wall is one cone. Both kernels build it. A taper that would close the hole before it reaches its depth is refused, with the depth at which it would reach zero. The field shows on **Simple** and **Tapped** holes; a counterbore or countersink keeps a straight bore. A tapped hole with a taper leans its tap drill and its thread together, from 0.5° to 15° a side; to thread a tapered simple hole yourself, see [A thread on a cone](topic:threads#a-thread-on-a-cone). A part with a taper says file version 39. Pipe threads, parallel (G) and tapered (R, Rc, NPT), are on [Threads](topic:threads). Not built: a taper on a hole in a curved face is untested on the exact kernel.
 
 ## Nut pocket
 
@@ -244,21 +257,32 @@ Each hole has an axis. In an assembly, **Center on** can put a joint on a hole's
 
 ## Inspect holes: a list of every hole
 
-**Inspect holes** lists every hole in the part with its size, depth and thread. Choose {{ui:Views}}, then {{ui:Inspect holes}} (in the ribbon: **Evaluate**, then **Measure**), or find it by name in the command search. It is in the lab build.
+**Inspect holes** lists every hole in the part with its size, depth, stages and thread, and shows which holes are alike. A thread that came in as modeled grooves in an opened file is not a hole of the history; [Find threads](topic:threads#find-threads-in-an-opened-file) reads those and turns them into tapped holes and threaded shafts. Choose {{ui:Views}}, then {{ui:Inspect holes}} (in the ribbon: **Evaluate**, then **Measure**), or find it by name in the command search. It is in the lab build.
 
 The list has one row for each hole, pattern and mirror copies included:
 
 | Column | What it shows |
 |---|---|
 | **No.** | The hole's number in this list |
-| **Kind** | Plain, Counterbore, Countersink, Tapped, Nut pocket, Heat-set insert, Screw into plastic or Rivet nut; a counterbore and a countersink with their sizes |
+| **Kind** | Plain, Counterbore, Countersink, Tapped, Nut pocket, Heat-set insert, Screw into plastic or Rivet nut; a counterbore and a countersink with their sizes. A hole with more than one stage shows the count, such as **3 stages**, and that text when you rest the pointer on it |
 | **Diameter** | The diameter as drawn (a tapped hole: its tap drill), in the part's unit |
 | **Depth** | The depth, or **Through** |
 | **Far side** | The counterbore or countersink where a through hole comes out |
 | **Thread** | The thread's name, such as M8×1.25 or 1/4-20 UNC, with its depth when it is shorter than the hole |
 | **Hand** | **Right** or **Left**: which way the thread turns |
+| **Same as** | A letter: holes with the same letter have the same stages |
 
-Click a row (or move with the arrow keys) to highlight that hole on the part: its walls, and a ring at each end that shows through the part. {{ui:Save as CSV}} saves the same rows, with a **Note** column, for a spreadsheet. The list follows the part when you change it.
+Click a row (or move with the arrow keys) to highlight that hole on the part: its walls, and a ring at each end that shows through the part. {{ui:Save as CSV}} saves the rows for a spreadsheet. The list follows the part when you change it.
+
+**Stages.** The arrow beside a hole's number opens the stages of that hole, from the mouth inward: countersink, counterbore, nut pocket (its width across flats), heat-set insert or rivet nut seat, bore, thread (size, hand and depth) and the counterbore or countersink on the far side. Each line has its diameter, its depth and how far from the mouth it starts. The last stage of a through hole reads **Through** with the measured length of the hole. {{ui:Open all}} and {{ui:Close all}} open and close every hole.
+
+**One stepped bore from several steps.** Holes made by separate {{ui:Hole}} steps that lie on one axis in one body and touch or overlap are listed as one hole. The wider stage wins where two overlap, the row names every step, and a click highlights them all. Holes on one axis that do not touch, such as one in each of two opposite walls, stay separate rows.
+
+**Same as.** Two holes get the same letter when all their stages agree: kind, diameter and depth to within 0.01 mm, angle to within 0.1°, and thread size, depth and hand. Where the holes are does not count.
+
+**Compare two holes.** Click one row, then Ctrl-click (Command-click on a Mac) or Shift-click a second one; from the keyboard, Ctrl+Space on the second row. Their stages appear side by side under the list, each difference marked with its size, such as **Depth +0.5 mm** (the second hole against the first). Where the holes have a different number of stages, the line names the stage one of them lacks.
+
+**The saved columns.** First the columns of the list with a **Note** column, then **Stages** (how many), **Same as**, and for each stage, up to the most any hole has, its kind, diameter, depth and distance from the mouth.
 
 **Threads and mirrors.** A thread that is only noted (not **Modeled**) has no turns in the model, so the hand is the callout's and the row says so. A **Modeled** thread is read from the model itself. Mirroring a body, or making the part's opposite hand, turns a modeled right-hand thread into a left-hand one while its callout still reads right-hand: the row shows **Left** and says that the two differ. Check such a hole before you order a screw.
 
@@ -277,7 +301,7 @@ Set **Type** to **Tapped**. **Thread family** starts at ISO metric: choose the *
 | Pitch | 0.4 | 0.45 | 0.5 | 0.7 | 0.8 | 1 | 1.25 | 1.5 | 1.75 | 2 | 2 | 2.5 | 2.5 | 2.5 | 3 |
 | Tap drill ⌀ | 1.6 | 2.05 | 2.5 | 3.3 | 4.2 | 5 | 6.8 | 8.5 | 10.2 | 12 | 14 | 15.5 | 17.5 | 19.5 | 21 |
 
-In the lab build, **Thread family** also offers Unified coarse (UNC), Unified fine (UNF), Whitworth (BSW), G, Rc and NPT pipe threads and Acme, with their sizes (see [Threads](topic:threads)). The hole for one of these is bored at the major diameter less one pitch, such as ⌀5.08 mm for 1/4-20 UNC or ⌀11.82 mm for G 1/4. That is a working rule, not a drill size from a table. An Rc or NPT hole is drilled straight at the thread's minor diameter at the mouth less a sixteenth of its gauge length. The **Screw size** list of the other hole types has the metric and the inch sizes.
+In the lab build, **Thread family** also offers Unified coarse (UNC), Unified fine (UNF), Whitworth (BSW), G, Rc, Rp and NPT pipe threads and Acme, with their sizes (see [Threads](topic:threads)). The hole for one of these is bored at the major diameter less one pitch, such as ⌀5.08 mm for 1/4-20 UNC or ⌀11.82 mm for G 1/4. That is a working rule, not a drill size from a table. An Rp hole is bored at the thread's minor diameter, ⌀18.631 mm for Rp 1/2. An Rc or NPT hole is drilled straight at the thread's minor diameter at the mouth less a sixteenth of its gauge length. The **Screw size** list of the other hole types has the metric and the inch sizes.
 
 The thread is **cosmetic** at first: the model has the drilled hole, the view draws the thread's major diameter as dashed circles, and the drawing sheet carries the callout as a note, such as "4× M8×1.25 - 6H, thread through". A STEP, STL or 3MF export has the drilled hole only, unless you choose to [cut cosmetic threads in the file](topic:threads).
 

@@ -26,6 +26,10 @@ Sizes are in mm. Switch Exact Solids on first, in the kernel menu of the status 
 
 The beads appear at once on every joint found, and the panel lists four: two of 100 mm along the sides of the upright and two of 5 mm across its ends. It says **Beads: 4. Weld length in all: 210 mm.**
 
+A bead that touches no joint, or runs round the edge of a single body, is made with {{ui:Bead}} set to {{ui:Along a path}}: see [Bodies](topic:bodies).
+
+To see how the welds will look, set {{ui:Process}} in the panel to {{ui:Stick}}, {{ui:Wire feed}}, {{ui:TIG}} or {{ui:Spot or tack}}: the beads get that surface. See [Bodies](topic:bodies).
+
 ## Weld only the long sides
 
 1. In the list under {{ui:Joints}}, untick the two 5 mm joints.

@@ -19,7 +19,7 @@ import { t } from './i18n.js';
 
 export function computeWorker(modules, { name = 'PartCraft compute' } = {}) {
   if (!Array.isArray(modules) || !modules.length || !modules.every((m) => /^[a-z0-9-]+\.js$/.test(m))) throw new Error('computeWorker: list this build\'s module files, e.g. [\'fea-solve.js\'].');   // i18n-ignore: developer error
-  let worker = null, starting = null, seq = 0;
+  let worker = null, starting = null, seq = 0, ended = 0;   // ended (0.16 MW.1349): how often terminate() was called
   const pending = new Map();
   const failAll = (err) => { for (const p of pending.values()) p.reject(err); pending.clear(); };
   async function start() {
@@ -61,7 +61,8 @@ self.onmessage = async (e) => {
   return {
     /** Run an op; opts: { transfer: [ArrayBuffer] moved to the worker, onProgress(v) }. Resolves with the op's result. */
     async call(op, args, { transfer = [], onProgress } = {}) {
-      const w = await start();
+      const e = ended, w = await start();
+      if (e !== ended) { w.terminate(); if (worker === w) worker = null; throw new Error(t('script.rt.stopped')); }   // terminated while it was starting: nothing runs
       return new Promise((resolve, reject) => {
         const id = ++seq;
         pending.set(id, { resolve, reject, onProgress });
@@ -69,6 +70,7 @@ self.onmessage = async (e) => {
       });
     },
     terminate() {
+      ended++;
       try { worker?.terminate(); } catch { /* gone */ }
       worker = null;
       failAll(new Error(t('script.rt.stopped')));

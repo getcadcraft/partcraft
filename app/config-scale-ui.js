@@ -11,6 +11,7 @@
 import { el } from './ui-util.js';
 import * as CS from './config-scale.js';
 import { rowFromCurrent } from './configs.js';
+import { paramSources, sourceText, sourceTitle } from './params-uses.js';   // 0.16 MW.1568
 import { t } from './i18n.js';
 import { listParts, says } from './decimal-comma.js';   // MW.1746
 import { orderedVars } from './params-groups.js';
@@ -76,8 +77,9 @@ export async function openScaledSize(h) {
     plan.base = base;
     const start = CS.baseValues(part.params, base);
     const names = Object.keys(start);
+    const sources = paramSources(part);
     const head = el('tr', {}, el('th', {}, t('ui.params.col.name')), el('th', {}, base.name), ...plan.sizes.map((s) => el('th', { className: s.refused ? 'is-refused' : '', dataset: { scaledSize: s.name, scaledFactor: String(s.factor), scaledRefused: s.refused ? '1' : '' } }, s.refused ? el('s', {}, s.name) : s.name)));
-    const body = names.map((n) => el('tr', {}, el('th', { scope: 'row' }, n), el('td', {}, h.fmt(start[n])), ...plan.sizes.map((s) => {
+    const body = names.map((n) => el('tr', {}, el('th', { scope: 'row', title: sourceTitle(sources.get(n)), dataset: { scaledParamName: n } }, n, el('small', { className: 'pc-cfgsrc' }, sourceText(sources.get(n)))), el('td', {}, h.fmt(start[n])), ...plan.sizes.map((s) => {
       const changed = s.changed.includes(n), c = el('td', { dataset: { scaledCell: n, scaledChanged: changed ? '1' : '' } }, changed ? el('strong', {}, h.fmt(s.values[n])) : h.fmt(s.values[n]));
       if (s.refused) c.classList.add('is-refused');
       return c;

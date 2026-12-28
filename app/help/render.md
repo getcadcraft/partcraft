@@ -3,7 +3,7 @@ title: Render a part or an assembly
 summary: The Render workspace makes pictures, turntable videos and looping GIFs of a part or an assembly, with finishes taken from the part's material, anodized and painted finishes, lighting sets, sky pictures, lamps of your own, a fast engine and a path tracer.
 section: tasks
 order: 159
-keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, sky, HDRI, panorama, environment, lamp, light, turntable, video, animation, gif, looping, illustrate
+keywords: render, rendering, picture, photo, photorealistic, path tracer, ray tracing, material, appearance, finish, anodized, paint, powder coat, lighting, studio, sky, HDRI, panorama, environment, lamp, light, turntable, video, animation, gif, looping, illustrate, standard views, all views, front top right, four views, 2 x 2 sheet, orthographic views
 ---
 
 Choose {{ui:Render}} in the {{ui:Workspace}} switcher in the toolbar, after File, Edit and View. It works on the open part, or on the open assembly. The picture is taken **from where you are looking**: turn the view first, then render. How the model is fitted into the picture is the {{ui:Frame}} choice (see below), so zooming and panning do not matter.
@@ -29,6 +29,15 @@ A finish changes only how the part looks. It does not change the material, the m
 {{ui:Lighting}} has five ready sets: {{ui:White studio}}, {{ui:Daylight}}, {{ui:Overcast}}, {{ui:Low evening sun}} and {{ui:Dark studio}} (three lamps on a dark background). The lights stay in the same place around the camera, whatever way you turn the view, and a screw is lit like a machine frame. {{ui:Brightness (stops)}} makes the picture lighter or darker, and you can leave the ground out. {{ui:Camera}} is perspective, or parallel as in the view.
 
 In {{ui:Dark studio}} the ground is dark and slightly shiny, close to the dark background, so the model's soft contact shadow still shows on it. The other lighting sets keep their light ground. The same ground is drawn by both engines.
+
+### Warmth and shadow softness
+
+{{ui:Warmth (K)}} and {{ui:Shadow softness}} sit under {{ui:Brightness (stops)}}. Move the slider or type the number.
+
+- {{ui:Warmth (K)}}, 2500 to 10000, is the color temperature of the sun and sky light, a sky picture included. 6500 leaves the light as it is; lower is warmer (orange), higher is cooler (blue). White keeps about the same brightness. Your lamps keep their own color, and the camera's white balance works on top.
+- {{ui:Shadow softness}}, 0 to 100, is the size of the sun. 50 is the usual sun, 0 gives hard shadow edges and 100 very soft ones. With a sky picture in High quality there is no separate sun: above 50 the picture itself is blurred, which softens its shadows (and the sky you see); below 50 it stays as it is, since a picture cannot be sharpened. The view's ground shadow gets a soft edge above 50.
+
+A ready lighting starts at 6500 and 50. A saved lighting keeps both, and one saved before they existed loads with 6500 and 50. After a Fast picture, moving a slider redraws it as a quick draft; press {{ui:Render picture}} for the finished one. A warm or cool color looks stronger on a darker surface than on a white one, where the brightest tones wash color out.
 
 ### Sky pictures (0.15)
 
@@ -61,7 +70,7 @@ Size and distance are counted in radii of the model (1 is half the model, howeve
 
 ## Saved lighting (0.15)
 
-Type a name under {{ui:Saved lighting}} and click {{ui:Save lighting}}. It keeps the ready set, the sky and its turn, the brightness, the ground and your lamps, and appears in the {{ui:Lighting}} list under {{ui:Saved by you}}. Saving under the same name replaces it; {{ui:Delete}} removes the chosen one. Saved lighting and your lamps are kept in this browser, not in the part file. To use them on another computer, {{ui:Save to file}} and {{ui:Load from file…}} there.
+Type a name under {{ui:Saved lighting}} and click {{ui:Save lighting}}. It keeps the ready set, the sky and its turn, the brightness, the warmth, the shadow softness, the ground and your lamps, and appears in the {{ui:Lighting}} list under {{ui:Saved by you}}. Saving under the same name replaces it; {{ui:Delete}} removes the chosen one. Saved lighting and your lamps are kept in this browser, not in the part file. To use them on another computer, {{ui:Save to file}} and {{ui:Load from file…}} there.
 
 ## Frame
 
@@ -83,9 +92,33 @@ Pick a {{ui:Size}}, an {{ui:Engine}} and a {{ui:Quality}}, then {{ui:Render pict
 - {{ui:Fast}}: soft shadows and reflections of the sky. It leaves out the clear coat on paint and anodizing, reflections of one part in another, and light bending through clear plastic.
 - {{ui:High quality (path traced)}}: traces light as it bounces. It needs a graphics card. With WebGPU it uses all of the finish. In a browser without WebGPU it uses WebGL 2, which leaves out the clear coat. Without a graphics card it can take a very long time: set a {{ui:Time limit}}.
 
-{{ui:All render settings}} opens the full render dialog on the same model and finishes: camera lens and depth of field, denoising, picture adjustments, video queue and other render engines. Lamps and sun stay as chosen in this panel. Pictures made in that dialog are saved from the dialog; they are not listed for Illustrate.
+{{ui:All render settings}} opens the full render dialog on the same model and finishes: camera lens and depth of field, denoising (with {{ui:Denoise on}}: {{ui:Automatic}}, {{ui:Graphics card}} or {{ui:Processor}}), picture adjustments, video queue and other render engines. Lamps and sun stay as chosen in this panel. Pictures made in that dialog are saved from the dialog; they are not listed for Illustrate.
 
 A section cut that is on in the view is applied to the picture; the cut faces are left open. Hidden bodies are left out. Shapes that add-ons place in the view are not rendered.
+
+**View.** When the part has views saved by name, {{ui:View}} offers {{ui:Current}} and each of them (in the lab). The picture is then taken from that view's direction with the bodies it hides left out. The screen stays as it was. The turntable always starts from the view on screen.
+
+## All standard views (0.16, in the lab)
+
+Beside {{ui:Render picture}}, set {{ui:Views}} to {{ui:All standard views}}. {{ui:Render picture}} then draws the front, the top, the right side and a corner view, one after the other, while the model on screen stays where it is. A line says which one is being drawn ("Rendering 2 of 4: Top").
+
+{{ui:Save as}} says what you get:
+
+- **{{ui:Four pictures}}**: each view fills its own picture of the chosen size. {{ui:Save pictures (zip)}} downloads one zip file with the pictures, named after the part and ending in -front, -top, -right and -corner.
+- **{{ui:One picture, 2 × 2}}**: one PNG with the four views at one scale, so lengths compare from view to view. The largest view fills its quarter and the others are drawn at the same scale. The top view is above the front view, the right view beside it and the corner view in the remaining quarter. Each quarter has the chosen picture size. Tick {{ui:Name each view}} to write the names on the sheet.
+
+The light is taken from the view on screen and is the same in all four. A saved view chosen under {{ui:View}} decides which bodies are hidden. With High quality, the time limit applies to each picture. {{ui:Stop}} keeps the pictures that were finished, to save as a zip; the one it cut short is dropped. Four pictures take about four times as long as one.
+
+## Clouds and the blue overhead
+
+Under {{ui:All render settings}}, with the {{ui:Sky}} set to {{ui:Physical sky}}, four controls sit under {{ui:Haze}}:
+
+- {{ui:Clouds}} sets how much of the sky fair-weather clouds cover. At 0 % the sky is clear. More cover dims the direct sun, so shadows get softer and then faint.
+- {{ui:Cloud size}} goes from many small clouds to a few large ones.
+- {{ui:Seed}} is a number that picks the clouds: the same number draws the same ones, another number draws others.
+- {{ui:Blue overhead}} makes the blue high in the sky deeper. The sky near the horizon stays as it was.
+
+The clouds are part of the sky: they light the scene and show in glass and shiny surfaces, but they cast no cloud-shaped shadows on the ground. With {{ui:Clouds}} above 0, the sky's {{ui:Turn}} slider also shows and turns them round the model. They are drawn by the high-quality render on the graphics card only; the fast render, the WebGL engine and the view do not show them, and there are no other cloud kinds and no moving clouds.
 
 ## Keep a picture and compare, copy, and a background picture
 

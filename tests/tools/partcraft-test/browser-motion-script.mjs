@@ -174,6 +174,7 @@ try {
 // sections 6 and 7 stand on their own: a failure above does not hide them
 try {
   console.log('\n== 6 · the exploded view into the animation');
+  let text;
   if (await page.$('[data-motion] [data-mot-close]')) await page.click('[data-motion] [data-mot-close]');
   const downloads = [];
   page.on('download', (d) => downloads.push(d));
@@ -260,6 +261,37 @@ try {
   await shot('mw861-motion');
   ok(!problems.length, 'no console errors' + (problems.length ? ': ' + problems.join(' | ') : ''));
 } catch (err) { await failed(err, 'zz-failure'); }
+// MW.1383: a two-bar arm driven by a script, one time step at a time
+try {
+  console.log('\n== 8 · an episode: a two-bar arm under a holding rule');
+  const { barChain } = await import('./fixtures-mw67.mjs');
+  if (await page.$('[data-motion] [data-mot-close]')) await page.click('[data-motion] [data-mot-close]');
+  if ((await pc(() => window.partcraft.workspace)) !== 'design') await pc(() => window.partcraft.WS.switchTo?.('design'));
+  await openAsm(barChain([60, 50]));
+  const b8 = await pc(() => window.partcraft.A.toJSON(window.partcraft.asm)), u8 = await pc(() => window.partcraft.asmHist.undoStack.length);
+  const text = await runPy([
+    'try: cc.assembly_episode_step()', 'except cc.ToolError as e: print("REFUSED", e)',
+    'goal = {"Shoulder": 30, "Elbow": 0}',
+    'obs = cc.assembly_episode_reset(dt=0.005, noise=2, seed=1)',
+    'print("START", json.dumps(obs["joints"]))',
+    'for i in range(500):',
+    '    efforts = {n: 0.001 * (v - obs["joints"][n]) - 0.00005 * obs["speeds"][n] for n, v in goal.items()}',
+    '    obs = cc.assembly_episode_step(efforts=efforts)',
+    '    if not obs["ok"]: break',
+    'print("LAST", json.dumps(obs["joints"]))', 'print("TIME", obs["time"], obs["ok"])',
+    'print("SEEN", json.dumps(cc.assembly_episode_observe()["joints"]))',
+  ]);
+  const last = JSON.parse(pick(text, 'LAST')[0] || 'null');
+  ok(/no episode yet/.test(pick(text, 'REFUSED')[0] || ''), 'a step before a reset is refused in words');
+  ok(last && pick(text, 'TIME')[0] === '2.5 True' && Math.abs(last.Shoulder - 30) < 10 && Math.abs(last.Elbow) < 10, '500 steps with a holding rule: start ' + pick(text, 'START')[0] + ', last ' + pick(text, 'LAST')[0] + (last ? '' : ' ' + text.slice(0, 700)));
+  ok(pick(text, 'SEEN')[0] === pick(text, 'LAST')[0], 'observe gives the last values again');
+  ok((await pc(() => window.partcraft.A.toJSON(window.partcraft.asm))) === b8 && (await pc(() => window.partcraft.asmHist.undoStack.length)) === u8, 'the model is not changed and Undo has nothing new');
+  await openAsm(barChain([30, 70, 50], { close: true }));
+  const loop = await runPy(['try: cc.assembly_episode_reset()', 'except cc.ToolError as e: print("REFUSED", e)']);
+  ok(/not built yet for closed loops/.test(pick(loop, 'REFUSED')[0] || ''), 'a four-bar is refused in words: ' + (pick(loop, 'REFUSED')[0] || loop.slice(0, 500)));
+  await shot('mw1383-episode');
+  ok(!problems.length, 'no console errors' + (problems.length ? ': ' + problems.join(' | ') : ''));
+} catch (err) { await failed(err, 'zz-failure-episode'); }
 await browser.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

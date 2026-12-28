@@ -24,6 +24,7 @@ import { addOps } from './worker-ops.js';
 import { makeRuntime, loadLanguage, languageList, builtinList, IO } from './cs-all.js';
 import { readValue, toPlain, typeOf, summary, NAME_RE, CsError } from './cs-values.js';
 import { t } from './i18n.js';
+import { partStep, modelStep } from './step-script.js';   // MW.1549
 import { installFromPage } from './engineer/material-pack.js';
 
 let current = null;                       // the running op's ctx (for io's onWrite)
@@ -95,6 +96,14 @@ function useFiles(args) {
   if (typeof args.libBase === 'string' && /^(https?:|blob:|file:)/.test(args.libBase)) libBase = args.libBase.endsWith('/') ? args.libBase : args.libBase + '/';
 }
 
+/** MW.1549: STEP for save('x.step'): the open part as the page built it, or a model of the script's own. */
+function stepHost(src) {
+  return {
+    part: (opts) => { if (!src?.part || !src.regen) throw new Error(t('script.io.no_part')); return partStep(src.part, src.regen, opts); },
+    model: (mesh, name, opts) => modelStep(mesh, name, opts),
+  };
+}
+
 addOps({
   async csRun(args, ctx) {
     const source = String(args.source ?? '');
@@ -103,14 +112,15 @@ addOps({
     useFiles(args);
     // the part's parameters (plain numbers by name; param() / params(), 0.5 WL.30) come with every run
     const params = () => (args.params && typeof args.params === 'object' && !Array.isArray(args.params) ? args.params : {});
+    const step = stepHost(args.stepSource);   // MW.1549: save('x.step')
     if (args.part !== undefined || args.bodies !== undefined) {
-      IO.setIoHost({ ...fsHost, part: () => (args.part ? readValue(args.part) : null), bodies: () => (Array.isArray(args.bodies) ? args.bodies.map(readValue) : []), params });
-    } else IO.setIoHost({ ...fsHost, params });
+      IO.setIoHost({ ...fsHost, part: () => (args.part ? readValue(args.part) : null), bodies: () => (Array.isArray(args.bodies) ? args.bodies.map(readValue) : []), params, step });
+    } else IO.setIoHost({ ...fsHost, params, step });
     // 0.11 CE.13: the materials packs the page holds (Library add-ons the person added) come with every run; this worker's material_at reads them
     if (args.packs !== undefined) installFromPage(args.packs);
     current = ctx;
     try {
-      const r = await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null, typeCheck: args.typeCheck !== false, partApplies: args.partApplies === true });
+      const r = await rt.run(source, { lang: typeof args.lang === 'string' ? args.lang : 'craft', file: typeof args.file === 'string' ? args.file.slice(0, 200) : null, typeCheck: args.typeCheck !== false, partApplies: args.partApplies === true, wantValue: args.wantValue === true, partPicture: args.partPicture && typeof args.partPicture === 'object' ? args.partPicture : null });
       if (r.partNote) ctx.progress({ note: r.partNote });   // MW.1096: a run that is not the Script workspace's: the one line says why nothing was added
       return r;
     } finally { current = null; }

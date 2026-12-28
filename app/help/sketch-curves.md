@@ -3,7 +3,7 @@ title: Ellipses, conics, tangent arcs and splines
 summary: Draw a curve freehand with a pen, a finger or the mouse; draw ellipses, elliptical arcs, conics, tangent arcs and control splines with a chosen degree and weights, and keep curves smooth with equal curvature.
 section: tasks
 order: 16
-keywords: freehand, draw by hand, pen, stylus, tablet, finger, touch, stroke, sketch by hand, closeness, keep as drawn, ellipse, elliptical arc, conic, parabola, hyperbola, rho, tangent arc, spline degree, weights, nurbs, rational, curvature, G2, smooth, point on spline, major radius, minor radius, flip curve, flip an arc, bulge the other way
+keywords: ellipse by two corners, ellipse from a box, freehand, draw by hand, pen, stylus, tablet, finger, touch, stroke, sketch by hand, closeness, keep as drawn, ellipse, elliptical arc, conic, parabola, hyperbola, rho, tangent arc, spline degree, weights, nurbs, rational, curvature, G2, smooth, point on spline, major radius, minor radius, flip curve, flip an arc, bulge the other way
 ---
 
 These tools are under {{ui:More}} at the end of the sketch tools. Each shape is one undo step.
@@ -44,7 +44,8 @@ The curve now bulges to the other side. Its two ends stay where they are, so wha
 ## Ellipse and elliptical arc
 
 - {{ui:Ellipse}}: click the center, the end of the major axis, then a point that sets the minor radius.
-- {{ui:Elliptical arc}}: the same three clicks, then where the arc starts and where it ends, going counterclockwise.
+- {{ui:Ellipse by two corners}} (in the lab): click two opposite corners of the box around the ellipse, or type them as coordinates. The ellipse fills the box, level, with the major axis along the longer side, and is sized and dragged like any other. A box with no width or no height is refused.
+- {{ui:Elliptical arc}}: the same three clicks as {{ui:Ellipse}}, then where the arc starts and where it ends, going counterclockwise.
 
 An ellipse has five freedoms: its center, the end of its major axis and its minor radius. With the {{ui:Dimension}} tool, click the ellipse and then place the number: along the major axis it measures the **major radius** (shown as `a 25`), across it the **minor radius** (`b 10`). To turn the ellipse, make its center and axis end horizontal or vertical. To resize the minor radius by dragging, take the curve near the end of the minor axis.
 
@@ -52,7 +53,13 @@ A line can be tangent to a whole ellipse. A point can be put on an ellipse.
 
 ## Tangent arc
 
-{{ui:Tangent arc}}: click exactly on the end of a line, arc, spline, conic or elliptical arc, then click where the arc ends. The arc leaves that end smoothly, joined and with a Tangent relation.
+{{ui:Tangent arc}}: click where the arc starts, then click where it ends. The arc leaves the start smoothly, joined and with a Tangent relation.
+
+- **At an end** of a line, arc, spline, conic or elliptical arc the arc carries on from that end.
+- **Anywhere along a curve** (a line, circle, arc, ellipse, spline or conic, construction curves too) a new point is put on the curve and the arc starts there. Move the pointer to either side and either way along the curve: the dashed preview turns to follow, and the arc is never more than half a turn. A click on a point that is already on the curve uses that point.
+- When you drag the arc's far end the start slides along the curve and the arc stays tangent. A radius dimension holds.
+- With {{ui:Settings}}, {{ui:Add relations while drawing}} off, the arc is drawn tangent but no relation is added.
+- An arc held tangent part way along an ellipse, spline or conic needs this build or a newer one to open (in the lab). A start on a line, circle or arc does not.
 
 ## Conic
 
@@ -72,6 +79,8 @@ Draw a point on a spline or conic, or select a point and the curve and choose {{
 ## Tangent and equal curvature
 
 Where two curves meet end to end, select both and choose {{ui:T Tangent}} or {{ui:G2 Equal curvature}}. Equal curvature includes tangency and also makes both curves bend by the same amount at the joint. It replaces a Tangent relation between the same two. At least one of the two must be a spline, conic or elliptical arc.
+
+When you bend one of the two by dragging it with {{key:Alt}}, the join stays smooth. See [Bend and reshape by dragging](topic:sketch-edit#bend-and-reshape-by-dragging).
 
 ## Curvature comb
 

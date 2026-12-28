@@ -10,6 +10,8 @@
  *   save(file, value, opts)  .stl (binary) .obj (a model, a tri mesh or any volume mesh's surface), .csv (2-D tensor; opts
  *                            headers = cell of names), .json (§2 JSON), .npy (tensor, Fortran order), .h5 (a struct is written
  *                            as the file's top level; anything else as /value).
+ *   save('x.step', opts)     MW.1549: the open part as STEP (.stp too), written by the host's writer (step-script.js): opts schema
+ *                            'ap242' | 'ap214' | 'ap203', faceted, bodiesAsProducts. save('x.step', model, opts) writes a model faceted.
  *   files() → cell of names · part() / bodies() → the open PartCraft part / its bodies as model values (when the host gives them)
  *   param(name) → the part's parameter's value (mm, degrees or a plain number) · params() → a struct of them all (0.5 WL.30;
  *                            read only; the Parameters table lists the scripts that call them, params-uses.js)
@@ -108,18 +110,26 @@ export function memoryFs({ onWrite = null, part = null, bodies = null, params = 
     params: () => (typeof params === 'function' ? params() : params || {}),
   };
 }
+/** MW.1611: `partcraft run --fresh` confines a script's files. guard(name, 'read'|'write', dir) → the real path, or throws in words that name it. */
+let GUARD = null;
+export function setFsGuard(g) { GUARD = g; }
 /** Node: real files under `dir` (default the working directory). */
-export function nodeFs(dir = null, { part = null, bodies = null, params = null } = {}) {
+export function nodeFs(dir = null, { part = null, bodies = null, params = null, step = null } = {}) {
   let fs = null, path = null;
   const need = () => { if (!fs) { fs = process.getBuiltinModule('fs'); path = process.getBuiltinModule('path'); } };
-  const full = (name) => { need(); return path.resolve(dir || process.cwd(), name); };
+  const full = (name, mode = 'read') => {
+    need();
+    if (!GUARD) return path.resolve(dir || process.cwd(), name);
+    try { return GUARD(name, mode, dir); } catch (e) { throw err(e.message); }
+  };
   return {
     readFile(name) { const p = full(name); if (!fs.existsSync(p)) return null; const st = fs.statSync(p); if (st.size > MAX_FILE) throw err(t('script.io.larger_than', { name, mb: MAX_FILE / 1048576 })); return new Uint8Array(fs.readFileSync(p)); },
-    writeFile(name, bytes) { const p = full(name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, bytes); },
-    listFiles() { need(); try { return fs.readdirSync(dir || process.cwd()).filter((f) => /\.(stl|obj|csv|json|npy|h5|hdf5)$/i.test(f)); } catch { return []; } },
+    writeFile(name, bytes) { const p = full(name, 'write'); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, bytes); },
+    listFiles() { need(); try { return fs.readdirSync(GUARD ? GUARD('.', 'read', dir) : dir || process.cwd()).filter((f) => /\.(stl|obj|csv|json|npy|h5|hdf5)$/i.test(f)); } catch { return []; } },
     part: () => (typeof part === 'function' ? part() : part),
     bodies: () => (typeof bodies === 'function' ? bodies() : bodies || []),
     params: () => (typeof params === 'function' ? params() : params || {}),
+    ...(step ? { step } : {}),
   };
 }
 function cleanName(name) {
@@ -509,10 +519,24 @@ export function loadFile(name, opts = {}, nargout = 1) {
     default: throw err(t('script.io.load_ext', { ext: ext || '?' }));
   }
 }
+/** MW.1549: STEP from a script. `value` undefined: the open part; else a model or mesh, faceted. */
+function writeStep(name, value, opts) {
+  const h = getIoHost(), w = h && h.step;
+  if (!w) throw err(t('script.io.no_part'));
+  const o = { schema: typeof opts.schema === 'string' ? opts.schema : 'ap242', faceted: scalarOf(opts.faceted ?? 0) !== 0, bodiesAsProducts: scalarOf(opts.bodiesAsProducts ?? 0) !== 0 };
+  let text;
+  try {
+    if (value === undefined) text = w.part(o).text;
+    else { const m = triOf(value, 'save .step'); text = w.model({ positions: m.nodes, indices: Uint32Array.from(m.elems) }, name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, ''), o).text; }   // i18n-ignore: a command name
+  } catch (e) { throw e instanceof CsError ? e : err(e && e.message ? e.message : String(e)); }
+  return enc.encode(text);
+}
+const isStepName = (n) => /\.(step|stp)$/i.test(n);
 export function saveFile(name, value, opts = {}) {
   const ext = extOf(name);
   let bytes, mime = 'application/octet-stream';
   switch (ext) {
+    case 'step': case 'stp': bytes = writeStep(name, value, opts); mime = 'model/step'; break;
     case 'stl': bytes = writeStl(value, name.replace(/\.[^.]*$/, '')); mime = 'model/stl'; break;
     case 'obj': bytes = writeObj(value); mime = 'model/obj'; break;
     case 'csv': case 'txt': bytes = writeCsv(value, opts.headers && opts.headers.t === 'cell' ? opts.headers.items.map(String) : null); mime = 'text/csv'; break;
@@ -530,7 +554,12 @@ const strArg = (v, what) => { if (typeof v !== 'string') throw err(t('script.io.
 /** name → [fn, signature]. The one-line help is the language file's script.doc.<name> (cs-runtime.js docKey), looked up when shown. */
 export const BUILTINS = {
   load: [(a, ctx) => loadFile(strArg(a[0], t('script.io.what.load_file')), optsOf(a[1]), ctx && ctx.nargout), 'v = load(file, opts)'],
-  save: [(a) => { if (a.length < 2) throw err(t('script.io.save_value')); return saveFile(strArg(a[0], t('script.io.what.save_file')), a[1], optsOf(a[2])); }, 'n = save(file, value, opts)'],
+  save: [(a) => {
+    const file = a.length ? strArg(a[0], t('script.io.what.save_file')) : null;
+    if (file !== null && isStepName(file) && (a.length === 1 || (a.length === 2 && a[1] && a[1].t === 'struct'))) return saveFile(file, undefined, optsOf(a[1]));   // MW.1549: the open part
+    if (a.length < 2) throw err(t('script.io.save_value'));
+    return saveFile(file, a[1], optsOf(a[2]));
+  }, 'n = save(file, value, opts)'],
   files: [() => { const h = getIoHost(); return cell(h && h.listFiles ? h.listFiles() : []); }, 'c = files()'],
   part: [() => { const h = getIoHost(), p = h && h.part ? h.part() : null; if (!p) throw err(t('script.io.no_part')); return p; }, 'm = part()'],
   bodies: [() => { const h = getIoHost(), b = h && h.bodies ? h.bodies() : []; return cell(b || []); }, 'c = bodies()'],

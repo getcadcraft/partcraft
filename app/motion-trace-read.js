@@ -37,6 +37,7 @@ export function readTraces(raw, take) {
       },
       relativeTo: rel, ...(vec(r.frame, 16) ? { frame: [...r.frame] } : {}),
       pts: r.pts.map((q) => [q[0], q[1], q[2]]), t: [...r.t],
+      ...(Number.isInteger(r.samples) && r.samples >= 1 && r.samples <= 100000 ? { samples: r.samples } : {}),
       ...(r.hidden === true ? { hidden: true } : {}), ...(r.stale === true ? { stale: true } : {}),
     });
   }

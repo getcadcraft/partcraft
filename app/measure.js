@@ -18,6 +18,13 @@
  *       when given, else the minimum over the tessellation (vertex–triangle and segment–segment; exact for the
  *       facets, `approximate` for curved faces). Angle: plane/plane between normals (0–180°), line/line and axis/axis
  *       0–90°, line/plane 0–90°.
+ *   Two round things (MW.1252: a circle or arc edge, an arc of a section cut, or a cylinder face) with parallel axes: pair() also
+ *       gives round: { nearest, centre, farthest, d, p: { nearest, centre, farthest: [p1, p2] } }, worked out from the centres
+ *       (d apart) and radii r1, r2 in the plane square to the axes that goes through the first pick: apart (d ≥ r1 + r2)
+ *       nearest = d − r1 − r2, 0 when touching; crossing (|r1 − r2| < d < r1 + r2) nearest = 0 (a crossing point);
+ *       one inside the other (d ≤ |r1 − r2|) nearest = |r1 − r2| − d, the true gap, |r1 − r2| with one centre. farthest =
+ *       d + r1 + r2, across the outer sides along the line of centres. Axes not parallel: skew: true, no round. Two curved
+ *       faces with no known axis (an imported mesh): noAxis: true. mainOf(result, main) → the chosen one.
  *   meshMass(mesh) → { volume, area, centre, tensor (about the centre, density 1) }  divergence theorem over the
  *       closed triangle mesh (exact for the tessellation: Σ tetrahedra from the origin, ∫xxᵀ = V/20·(Σpᵢpᵢᵀ + (Σpᵢ)(Σpᵢ)ᵀ)).
  *   placeMass(props, matrix, density) → mass-weighted props in world axes (g, g·mm²); combineMass(list) (parallel axes);
@@ -28,7 +35,9 @@
  *   is a clicked arc of a section cut (measure-section.js; `sect` in part coordinates). pair() of two points adds `axes`
  *   (the line's angles to X, Y, Z, 0–90°). units.both writes each length in the other system too.
  */
+import { closestOnSurface } from './surfaces.js';
 import * as DU from './drawing-units.js';   // 0.14 MW.256
+import { diameterText } from './diameter.js';   // MW.1697
 import * as V from './vec.js';
 import { massOf } from './bom.js';
 import { t as tr } from './i18n.js';
@@ -159,6 +168,11 @@ function faceInfo(build, pick) {
     Object.assign(out, { type: f.type, area: f.area, p: W(M, f.at), name: f.name });
     if (f.type === 'plane') { out.n = Wd(M, f.n); out.o = W(M, f.o); }
     if (f.type === 'cylinder') { out.r = f.r; out.axisLine = { o: W(M, f.axis.o), d: Wd(M, f.axis.d) }; }
+    // 0.16 MW.1508: a turned free-form face reads its radius where it was clicked, from its exact record
+    if (f.surf?.type === 'revolution' && pick.local) {
+      const q = closestOnSurface(f.surf, pick.local).p, v = V.sub(q, f.surf.o), foot = V.add(f.surf.o, V.mul(f.surf.d, V.dot(v, f.surf.d)));
+      out.p = W(M, q); out.r = V.len(V.sub(q, foot)); out.axisLine = { o: W(M, f.surf.o), d: Wd(M, f.surf.d) };
+    }
   } else {
     // mesh kernel: the planar group's facets
     const tris = faceTris(build, pick);
@@ -168,7 +182,36 @@ function faceInfo(build, pick) {
     if (V.len(nsum) > 0.999 * 2 * area) { out.type = 'plane'; out.n = Wd(M, nsum); out.o = W(M, pick.local); }
   }
   if (out.type === 'plane') { const loops = boundaryOf(build, faceTris(build, pick)); if (loops) out.loops = loops; }
+  if (out.type !== 'cylinder' && facetStrip(build, faceTris(build, pick))) out.curved = true;   // MW.1252
   return out;
+}
+
+/** 0.16 MW.1252: is this face one strip of a curved wall read as facets (an imported mesh)? At least two neighbours that
+ * turn a little (0.5 to 31 degrees) and are about as large as the face itself. */
+function facetStrip(build, tris) {
+  const m = build?.mesh;
+  if (!m?.triFace || !tris.length || tris.length > 8 || m.triFace.length > 100000) return false;
+  const P = m.positions, I = m.indices, nt = I.length / 3;
+  const key = (v) => Math.round(P[v * 3] * 1e4) + ',' + Math.round(P[v * 3 + 1] * 1e4) + ',' + Math.round(P[v * 3 + 2] * 1e4);
+  const vec = (t) => { const [a, b, c] = triPts(m, t); return V.cross(V.sub(b, a), V.sub(c, a)); };
+  const mine = new Set(tris), sides = new Map();
+  for (const t of tris) for (let k = 0; k < 3; k++) sides.set([key(I[t * 3 + k]), key(I[t * 3 + (k + 1) % 3])].sort().join('|'), vec(t));
+  const area = (list) => list.reduce((s, t) => s + V.len(vec(t)) / 2, 0), own = area(tris);
+  const seen = new Set();
+  for (let t = 0; t < nt; t++) {
+    if (mine.has(t)) continue;
+    for (let k = 0; k < 3; k++) {
+      const n = sides.get([key(I[t * 3 + k]), key(I[t * 3 + (k + 1) % 3])].sort().join('|'));
+      if (!n) continue;
+      const bend = deg(acosC(V.dot(V.norm(n), V.norm(vec(t)))));
+      if (bend < 0.5 || bend > 31 || seen.has(m.triFace[t])) continue;
+      const all = []; for (let q = 0; q < nt; q++) if (m.triFace[q] === m.triFace[t]) all.push(q);
+      const r = area(all) / own;
+      if (r > 0.5 && r < 2) seen.add(m.triFace[t]);
+    }
+    if (seen.size >= 2) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- 0.15 MW.736: the outline of a flat face
@@ -327,11 +370,22 @@ export function info(build, pick) {
     if (e.type === 'circle') {
       const ci = circleOf(e, build, pick.index);
       if (ci) { out.centre = W(M, ci.c); out.r = ci.r; if (ci.n) out.axis = Wd(M, ci.n); out.full = V.len(V.sub(e.a, e.b)) < 1e-9 * Math.max(1, V.len(e.a)); }
+      if (e.circ && ci) out.length = trueArc(e, out.full);   // MW.1574: the mesh kernel's len adds up chords
     }
     return out;
   }
   if (pick.kind === 'face') return faceInfo(build, pick);
   throw new Error('Unknown kind of pick.');   // i18n-ignore: picks are made by the app's own code
+}
+
+/** The length of a circle edge that carries its circle (mesh kernel: circ { c, n, r }): the sweep from a to b through at. */
+function trueArc(e, full) {
+  const { c, n, r } = e.circ;
+  if (full) return 2 * Math.PI * r;
+  const u = V.sub(e.a, c), v = V.cross(V.norm(n), u);
+  const turn = (p) => { const d = V.sub(p, c), a = Math.atan2(V.dot(v, d), V.dot(u, d)); return a < 0 ? a + 2 * Math.PI : a; };
+  const end = turn(e.b);
+  return r * (turn(e.at) <= end ? end : 2 * Math.PI - end);
 }
 
 /** The sub-shape request the worker's exact distance takes. */
@@ -430,6 +484,54 @@ function centreLine(inf) {
   return null;
 }
 
+/** 0.16 MW.1252: what of a pick is round → { c (on the axis), d (axis), r, at (the height the lines are drawn at) } or null. */
+export function roundOf(inf) {
+  const f = inf.face || inf;
+  if (f.axisLine && f.r > 0) return { c: f.axisLine.o, d: f.axisLine.d, r: f.r, at: inf.face ? inf.p : f.p };
+  if (f.centre && f.axis && f.r > 0) return { c: f.centre, d: f.axis, r: f.r, at: f.centre };
+  return null;
+}
+
+/** 0.16 MW.1252: nearest, centre and farthest of two round things (see the header) → null | { skew: true } | { round }. */
+export function roundPair(ia, ib) {
+  const A = roundOf(ia), B = roundOf(ib);
+  if (!A || !B) return null;
+  if (Math.abs(Math.abs(V.dot(A.d, B.d)) - 1) >= 1e-9) return { skew: true };
+  const n = A.d, flat = (p, o) => V.sub(p, V.mul(n, V.dot(V.sub(p, o), n)));
+  const c1 = V.add(A.c, V.mul(n, V.dot(V.sub(A.at, A.c), n))), c2 = flat(B.c, c1);
+  const r1 = A.r, r2 = B.r, tol = 1e-7 * Math.max(1, r1, r2);
+  const w = V.sub(c2, c1);
+  let d = V.len(w);
+  let u;
+  if (d > tol) u = V.mul(w, 1 / d);
+  else {   // one centre: any direction square to the axis, the clicked spot's where there is one
+    d = 0;
+    u = flat(V.sub(A.at, c1), [0, 0, 0]);
+    if (V.len(u) <= tol) u = V.cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    u = V.norm(u);
+  }
+  const on = (c, k) => V.add(c, V.mul(u, k));
+  let nearest, near;
+  if (d >= r1 + r2 - tol) { nearest = d - r1 - r2; near = [on(c1, r1), on(c2, -r2)]; }
+  else if (d <= Math.abs(r1 - r2) + tol) { nearest = Math.abs(r1 - r2) - d; const s = r1 >= r2 ? 1 : -1; near = [on(c1, s * r1), on(c2, s * r2)]; }
+  else {
+    const a = (d * d + r1 * r1 - r2 * r2) / (2 * d), h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+    const q = V.add(on(c1, a), V.mul(V.norm(V.cross(n, u)), h));
+    nearest = 0; near = [q, q];
+  }
+  if (nearest < tol) nearest = 0;
+  return { round: { nearest, centre: d, farthest: d + r1 + r2, d, p: { nearest: near, centre: [c1, c2], farthest: [on(c1, -r1), on(c2, r2)] } } };
+}
+
+export const MAINS = ['nearest', 'centre', 'farthest'];
+/** The chosen main distance of a pair → { distance, p1, p2 } or null (not two round things). */
+export function mainOf(res, main = 'nearest') {
+  const r = res?.round;
+  if (!r) return null;
+  const k = MAINS.includes(main) ? main : 'nearest';
+  return { distance: r[k], p1: r.p[k][0], p2: r.p[k][1] };
+}
+
 export function pair(A, B, ia, ib, exactDistance = null) {
   const out = {};
   if (isPointPick(A) && isPointPick(B)) Object.assign(out, { distance: V.len(V.sub(ib.p, ia.p)), p1: ia.p, p2: ib.p, method: 'exact' });
@@ -440,6 +542,13 @@ export function pair(A, B, ia, ib, exactDistance = null) {
   }
   if (out.p1) out.delta = V.sub(out.p2, out.p1);
   if (isPointPick(A) && isPointPick(B) && out.distance > 1e-9) out.axes = axisAngles(out.delta);
+  const rp = roundPair(ia, ib);   // 0.16 MW.1252: before the spots give way to their faces, for the clicked heights
+  if (rp) Object.assign(out, rp);
+  if (rp?.round && isPointPick(A) && isPointPick(B)) out.spots = true;   // two clicked spots on round walls: their row is not the minimum
+  else {
+    const bare = (i) => (i.face || i).curved || (i.face || i).type === 'facets';
+    if ((bare(ia) && (bare(ib) || roundOf(ib))) || (bare(ib) && roundOf(ia))) out.noAxis = true;
+  }
   if (ia.face) ia = ia.face;   // a spot: angles and gaps are those of the faces under it
   if (ib.face) ib = ib.face;
   const da = dirOf(ia), db = dirOf(ib);
@@ -456,6 +565,9 @@ export function pair(A, B, ia, ib, exactDistance = null) {
   if (la && lb && Math.abs(Math.abs(V.dot(la.d, lb.d)) - 1) < 1e-9) {
     const w = V.sub(lb.o, la.o);
     out.axisGap = V.len(V.sub(w, V.mul(la.d, V.dot(w, la.d))));
+  } else if (la && lb && ia.type === 'cylinder' && ib.type === 'cylinder') {   // 0.16 MW.1516: two bores or shafts that cross: the shortest distance between their axes
+    const n = V.cross(la.d, lb.d);
+    out.axisGap = Math.abs(V.dot(V.sub(lb.o, la.o), n)) / V.len(n);
   }
   return out;
 }
@@ -581,11 +693,32 @@ export function totalRows(lengths, units = null) {
   return [words(units).row(tr('model.measure.row.total_length', { n: lengths.length }), lengths.reduce((s, v) => s + v, 0))];
 }
 
+/**
+ * 0.16 MW.1574: Quick measure, the words of the labels beside selected edges. `edges`: info() of each edge (length, r, full).
+ * One edge → { length, round?: { diameter } (a full circle) | { radius } (an arc) }; several → { each, total, count }, `each`
+ * empty above QUICK_MAX (the total alone is shown). Millimeters are written to two places unless the part keeps its own.
+ */
+export const QUICK_MAX = 20;
+export function quickWords(edges, units = null) {
+  const mm = !units?.unit || units.unit === 'mm';
+  const len = (v) => words(units).len(mm && !Number.isInteger(units?.places) ? Math.round(v * 100) / 100 : v);
+  const one = (e) => {
+    const out = { length: len(e.length) };
+    if (e.r !== undefined) out.round = e.full ? { diameter: diameterText(len(2 * e.r)) } : { radius: tr('model.quick.radius', { v: len(e.r) }) };
+    return out;
+  };
+  if (edges.length === 1) return one(edges[0]);
+  const total = len(edges.reduce((s, e) => s + e.length, 0));
+  return { each: edges.length > QUICK_MAX ? [] : edges.map(one), total: tr('model.quick.total', { count: edges.length, total }), count: edges.length };
+}
+
 /** Rows [label, value] for one pick's facts. */
 export function infoRows(inf, units = null) {
   const r = [], w = words(units);
+  // MW.1697: the Diameter row's label is the word; its value wears the sign
+  const across = (d) => { const [label, text] = w.row(tr('model.measure.row.diameter'), d); return [label, diameterText(text, ' ')]; };
   if (inf.kind === 'arc') {   // 0.15 MW.736
-    r.push([tr('model.measure.row.cut'), tr(inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc')], w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r),
+    r.push([tr('model.measure.row.cut'), tr(inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc')], w.row(tr('model.measure.row.radius'), inf.r), across(2 * inf.r),
       [tr('model.measure.row.centre'), w.point(inf.centre)], [tr('model.measure.row.across'), w.point(inf.across)]);
     if (!inf.exact) r.push([tr('model.measure.row.note'), tr('model.measure.cut_fitted')]);
   }
@@ -596,7 +729,7 @@ export function infoRows(inf, units = null) {
   if (inf.face) r.push(...infoRows(inf.face, units));
   if (inf.kind === 'edge') {
     r.push([tr('model.measure.row.edge'), tr(inf.type === 'line' ? 'model.measure.edge.straight' : inf.type === 'circle' ? (inf.full ? 'model.measure.edge.circle' : 'model.measure.edge.arc') : 'model.measure.edge.curve')], w.row(tr('model.measure.row.length'), inf.length));
-    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r), [tr('model.measure.row.centre'), w.point(inf.centre)]);
+    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), across(2 * inf.r), [tr('model.measure.row.centre'), w.point(inf.centre)]);
     if (inf.type === 'line' && inf.dir) r.push(...axisRows(axisAngles(inf.dir)));
   }
   if (inf.kind === 'face') {
@@ -604,7 +737,7 @@ export function infoRows(inf, units = null) {
     const ft = fk ? tr(fk) : inf.type;
     r.push([tr('model.measure.row.face'), ft], [tr('model.measure.row.area'), inf.exact ? w.area(inf.area) : w.u ? tr('draw.units.area_facets', { v: w.area(inf.area) }) : tr('model.measure.area_facets', { v: f(inf.area) })]);
     if (inf.n) r.push([tr('model.measure.row.normal'), P3(inf.n)]);
-    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), w.row(tr('model.measure.row.diameter'), 2 * inf.r));
+    if (inf.r !== undefined) r.push(w.row(tr('model.measure.row.radius'), inf.r), across(2 * inf.r));
     if (inf.loops) {   // 0.15 MW.736: round the outside and round each hole
       const say = (label, v, approx) => w.row(label, v, approx ? tr('draw.units.distance_facets', { v: w.len(v) }) : w.len(v));
       r.push(say(tr('model.measure.row.outer_boundary'), inf.loops.outer, inf.loops.outerApprox));
@@ -633,7 +766,7 @@ const axisRows = (a) => ['X', 'Y', 'Z'].map((axis, k) => [tr('model.measure.row.
 
 export function pairRows(res, units = null) {
   const r = [], w = words(units);
-  if (res.distance !== undefined) r.push(w.row(tr('model.measure.row.min_distance'), res.distance, res.method !== 'facets' ? w.len(res.distance) : w.u || units?.both ? tr('draw.units.distance_facets', { v: w.len(res.distance) }) : tr('model.measure.distance_facets', { v: f(res.distance) })));
+  if (res.distance !== undefined) r.push(w.row(tr(res.spots ? 'model.measure.row.between_spots' : 'model.measure.row.min_distance'), res.distance, res.method !== 'facets' ? w.len(res.distance) : w.u || units?.both ? tr('draw.units.distance_facets', { v: w.len(res.distance) }) : tr('model.measure.distance_facets', { v: f(res.distance) })));
   if (res.delta) r.push(w.row('ΔX', res.delta[0]), w.row('ΔY', res.delta[1]), w.row('ΔZ', res.delta[2]));
   if (res.p1) r.push([tr('model.measure.row.closest'), tr('model.measure.closest_points', { a: w.point(res.p1), b: w.point(res.p2) })]);
   if (res.inside) r.push([tr('model.measure.row.note'), tr('model.measure.inside')]);
@@ -641,8 +774,13 @@ export function pairRows(res, units = null) {
   if (res.axes) r.push(...axisRows(res.axes));
   if (res.angle !== undefined) r.push([tr('model.measure.row.angle'), f(res.angle, 6) + '°']);
   if (res.planeGap !== undefined) r.push(w.row(tr('model.measure.row.plane_gap'), res.planeGap));
-  if (res.centre !== undefined) r.push(w.row(tr('model.measure.row.centre_to_centre'), res.centre));
+  if (res.round) r.push(w.row(tr('model.measure.row.nearest'), res.round.nearest));   // 0.16 MW.1252
+  const centre = res.centre ?? res.round?.centre;   // two walls have no circle centres: between their axes
+  if (centre !== undefined) r.push(w.row(tr('model.measure.row.centre_to_centre'), centre));
   if (res.axisGap !== undefined) r.push(w.row(tr('model.measure.row.axis_to_axis'), res.axisGap));
+  if (res.round) r.push(w.row(tr('model.measure.row.farthest'), res.round.farthest));
+  if (res.skew) r.push([tr('model.measure.row.note'), tr('model.measure.skew')]);
+  if (res.noAxis) r.push([tr('model.measure.row.note'), tr('model.measure.no_axis')]);
   return r;
 }
 

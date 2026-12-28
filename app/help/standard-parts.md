@@ -3,7 +3,7 @@ title: Open a standard part
 summary: Start a part from a bolt, screw, nut, washer, pin, bearing or key sized from its standard, or a rivet nut in our own typical sizes, with every size of the table as a configuration.
 section: tasks
 order: 107
-keywords: rivet nut, rivnut, modeled thread, modelled thread, printable thread, 3D print nut, 3D print bolt, clearance, standard part, standard parts, bolt, screw, hex, nut, washer, pin, dowel, bearing, ball bearing, key, parallel key, fastener, iso 4017, iso 4014, iso 4032, iso 7089, iso 2338, iso 15, din 6885, asme, template, library
+keywords: threaded rod, printed screw, printed nut, wing screw, thumb screw, socket head, countersunk, square nut, whitworth, UNC, UNF, fine thread, rivet nut, rivnut, modeled thread, modelled thread, printable thread, 3D print nut, 3D print bolt, clearance, standard part, standard parts, bolt, screw, hex, nut, washer, pin, dowel, bearing, ball bearing, key, parallel key, fastener, iso 4017, iso 4014, iso 4032, iso 7089, iso 2338, iso 15, din 6885, asme, template, library
 ---
 
 PartCraft opens common mechanical parts ready made: the dimensions come from the standards' tables, and every size in the table is a configuration you can switch to.
@@ -75,6 +75,63 @@ The part's material is steel, so the mass panel shows its weight. The spur gear 
 - **Round nut:** a ring with a thread inside. Its height is the hex nut's, and its **Outside diameter (mm)** starts at that nut's width across flats (13 mm for M8); type another, such as 20, to make the ring that wide. PartCraft refuses a diameter that leaves less than 1 mm of wall round the thread (for M8, under 10 mm) and says so in words.
 - **Hammer-head bolt:** a rectangular head, no drive, and a round shank. The head sizes are starting values of our own, from the thread's size *d*: width 1.15 × *d* (so it passes the slot), length 2 × *d* and height 0.8 × *d*; an M5 head is 10 × 5.75 × 4 mm. They are not a standard's: check them against the slot of your own profile, and type **Head length**, **Head width** or **Head height** to change one (the others stay). The head lies across the slot lengthwise and locks when the bolt is turned a quarter. Print the bolt lying flat, so the layers run along the head.
 - **Without a modeled thread** each is a parametric part with one configuration per size, like the hex parts. **With Modeled thread (for printing)** each is one size with a real thread, the bolt's over the whole shank, and the lengths are the ones the hex screw of that size offers. A typed outside diameter or head size is used when the part is made; the thread then holds it as one size.
+
+## Threaded rod, printed screws and nuts
+
+This is in the lab build. **Threaded rod**, **Printed screw** and **Printed nut** are listed with the line "PartCraft's own sizes". The thread's diameter and pitch come from the thread tables; the heads, the nuts and the lead-ins are ours.
+
+1. Click {{ui:Standard part}}, then choose **Threaded rod**, **Printed screw** or **Printed nut**.
+2. In **Thread family**, choose ISO metric coarse or fine, Unified coarse (UNC) or fine (UNF), Whitworth, trapezoidal, Acme or **Your sizes** (sizes you added in a [Thread](topic:threads) step).
+3. In **Thread size**, choose the size. Inch and Whitworth sizes are named in inches and built in millimeters.
+4. Rod and screw: type **Length (mm)**, from 5 to 500 (2 in is 50.8). A screw's length is measured from under its head.
+5. Screw: choose the **Head**, then the [**Drive** and the **Bit or key**](topic:standard-parts#drive-bit-or-key). Nut: choose the **Shape**, hexagon or square.
+6. Tick **Modeled thread (for printing)** for a real thread, check the **Clearance (mm)**, then {{ui:Open}}.
+
+| Part | What it is | Starting values, from the thread diameter *d* |
+|---|---|---|
+| Threaded rod | Thread over its whole length, a lead-in at both ends | none |
+| Hexagon head | For a wrench | across flats 1.6 *d*, height 0.65 *d* |
+| Cylinder | A recess for a bit or key (hexagon socket to start) | head 1.5 *d* wide and *d* high |
+| Countersunk | 90° cone that sits flush, with a recess | head 2 *d* wide |
+| Knurled thumb | Turned by hand, straight ridges | 2.5 *d* wide, 0.8 *d* high |
+| Round slotted | Domed, for a flat screwdriver | 1.8 *d* wide, 0.7 *d* high; slot 0.2 *d* wide, 0.3 *d* deep |
+| Printed nut | Hexagon or square, thread through it, lead-in at both ends | across flats 1.6 *d*, height 0.8 *d* |
+
+These are starting values of our own, not a standard's: a wrench or key you bought may not fit, so check the size or type your own. Every measure is a field; the number shown in an empty field is the starting value. **Thread length from the tip** (screws with a modeled thread) threads only that much of the shank; leave it empty to thread it all.
+
+PartCraft refuses, in words, a socket or slot that leaves less than 1 mm of head, a length shorter than two pitches of the thread, and a nut with less than 1 mm of wall. A countersunk head is not offered on a thread too small for its socket.
+
+A printed nut turns onto the printed screw and the threaded rod of the same family, size and clearance. As with any modeled thread, the two fit only when the nut is turned to its place along the thread.
+
+**Printing:** print a screw standing on its head, or lying down for a stronger shank. Print a rod lying down, or standing with a brim if it is short.
+
+**Long threads:** a modeled thread has about 8,000 triangles a turn, so an M8 rod 60 mm long has nearly 400,000 and is slow to work with. PartCraft makes a modeled thread of at most 160 turns (M8 × 200, M20 × 400) and says so when you ask for more; print a longer rod in pieces, or thread only the end of a screw. Without **Modeled thread** the length goes to 500 mm.
+
+**With the Exact Solids add-on on**, a long modeled thread is far slower: an M8 rod 60 mm long had not finished after 4 minutes in our test. Turn the add-on off before opening a part with a modeled thread.
+
+Without **Modeled thread** each is a parametric part with one configuration per size, with a plain shank or bore. With it, each is one size with no configurations, named with **modeled thread** after it.
+
+### Drive, bit or key
+
+The **Drive** is the shape of the recess a tool turns the screw by. You choose it apart from the head.
+
+| Drive | Sizes under **Bit or key** | Depth of the recess |
+|---|---|---|
+| Hexagon socket | keys across flats in mm (1.3 to 36) and in inches (0.050 to 1 in) | 0.6 times the key size |
+| Six-lobe | T5 to T100 | 0.45 times the diameter across the lobes |
+| Square drive | 00, 0, 1, 2 and 3 (1.77 to 4.81 mm across flats) | 0.9 times the width |
+| Slot | none: type the width and depth | what you type |
+| None | hexagon and knurled thumb heads only, and their starting choice | |
+
+A cylinder or countersunk head starts with the hexagon socket. The round slotted head always has its slot. A hexagon or knurled thumb head can take a recess too, when it has room.
+
+**Bit or key** lists only the sizes the chosen head has room for on the chosen thread: at least 1 mm of head stays under the recess, the widest point of the recess is at least 1 mm narrower than the head (half a millimeter of wall each side), and the head lets the recess go at least two thirds of the depth above. A shallower recess is capped to leave that 1 mm. The largest size that fits is chosen to start. If you change the head or the thread size and your bit no longer fits, the largest that fits is taken and a line says so. A countersunk head has less depth, so it offers fewer sizes. **Typed size** gives you the two fields instead: the width and the depth of the recess. When no size fits, the list says so and Typed size is used.
+
+**Play:** a printed recess comes out a little tight. PartCraft adds the **Print clearance** of the part you have open when you click {{ui:Standard part}} on each side of the bit's size, and keeps that value on the screw as its Print clearance. The list shows it, for example `T25, 4.43 + 2 × 0.15 mm`. With no Print clearance the recess is the nominal size. Set it first (see [Print clearance](topic:print-3d#the-parts-print-clearance)); changing it on the screw afterwards does not change the recess.
+
+The tool sizes are nominal values and have not been checked against a copy of a standard. The six-lobe outline is our own drawing (six round lobes and six inward arcs reaching 0.72 of the diameter), not a standard's curve: print a short test screw and try it with your bit.
+
+The part is named after its bit, for example `Cylinder screw M6×1 × 20 T30`. The drive and bit are saved in the file. With that screw open, {{ui:Standard part}} starts on its head, drive, bit, thread and length, so you can change one thing and make it again. Switching to another size of the screw's configurations keeps your bit where it fits and takes that size's largest where it does not; the part's name does not change with it.
 
 ## The gallery: pick a part by its picture
 

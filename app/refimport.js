@@ -10,6 +10,12 @@
  *   usesReferenceImport(part) → boolean
  */
 import { meshOf, UNITS } from './meshimport.js';
+import { movePositions } from './import-place.js';   // 0.16 MW.1648
+import { LAYER_KINDS, layerSpan } from './kicad-layers.js';   // MW.1345
+
+/** MW.1345: a board's copper or mask layer: a body apart like a reference body, but it is part of the board, so it leaves in the files while it is shown. */
+export const isBoardLayer = (f) => !!(f && f.type === 'import' && f.mesh && f.reference === true && LAYER_KINDS.includes(f.layer));
+export const boardLayers = (part) => (part?.features || []).filter(isBoardLayer);
 
 export const isReferenceImport = (f) => f && f.type === 'import' && f.mesh && f.reference === true && !f.suppressed;
 export const usesReferenceImport = (part) => (part?.features || []).some((f) => f && f.type === 'import' && f.mesh && (f.reference === true || carvedSolids(f).length));
@@ -35,12 +41,13 @@ export function referenceImports(part) {
   for (const f of part?.features || []) {
     const whole = isReferenceImport(f), carved = !whole && !f?.suppressed ? carvedSolids(f) : [];
     if (!whole && !carved.length) continue;
-    const sig = `${f.mesh.v}|${f.mesh.i}|${f.units}|${f.up}|${f.name || ''}|${whole ? 'all' : carved.join(',')}|${(f.solids || []).map((s) => s.tris + s.name).join(',')}`;
+    const sig = `${isBoardLayer(f) ? f.layer + ',' + f.layerCu + ',' + f.layerMask + ',' + f.layerBoard + ',' + f.layerHidden + '|' : ''}${f.mesh.v}|${f.mesh.i}|${f.units}|${f.up}|${f.place ? f.place.r + ';' + f.place.t : ''}|${f.name || ''}|${whole ? 'all' : carved.join(',')}|${(f.solids || []).map((s) => s.tris + s.name).join(',')}`;
     let c = cache.get(f);
     if (!c || c.sig !== sig) {
       const bodies = [];
       try {
-        if (whole) bodies.push(turned(f));
+        if (whole && isBoardLayer(f)) { if (!f.layerHidden) bodies.push(layered(f)); }
+        else if (whole) bodies.push(turned(f));
         else {
           let at = 0;
           const first = f.solids.map((s) => { const a = at; at += s.tris; return a; });
@@ -55,8 +62,18 @@ export function referenceImports(part) {
   return out;
 }
 
+/** A layer's mesh is one unit high: put it where the thicknesses say. */
+function layered(f) {
+  const b = turned(f);
+  const [y0, y1] = layerSpan(f.layer, f.layerCu, f.layerMask, f.layerBoard);
+  const P = b.positions;
+  for (let i = 1; i < P.length; i += 3) P[i] = y0 + P[i] * (y1 - y0);
+  b.bbox.min[1] = y0; b.bbox.max[1] = y1;
+  return { ...b, volume: b.volume * (y1 - y0), colour: f.layerColor, layer: f.layer };
+}
+
 function turned(f, range = null, id = f.id, name = f.name || f.file || f.id, colour = null) {
-  const src = meshOf(f.mesh), s = UNITS[f.units] ?? 1, zup = f.up !== 'y';
+  const src = meshOf(f.mesh), s = UNITS[f.units] ?? 1, zup = f.up !== 'y';   // then f.place (MW.1648)
   const P = src.positions;
   let pos = new Float32Array(P.length);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -64,6 +81,7 @@ function turned(f, range = null, id = f.id, name = f.name || f.file || f.id, col
     const x = P[i] * s, y = P[i + 1] * s, z = P[i + 2] * s;
     pos[i] = x; pos[i + 1] = zup ? z : y; pos[i + 2] = zup ? -y : z;   // as kernel.js meshImport
   }
+  movePositions(pos, f.place);
   let I = Uint32Array.from(range ? src.indices.slice(range[0] * 3, range[1] * 3) : src.indices);
   if (range) {   // only the corners this solid uses (a writer that reads every position must not see the others)
     const at = new Int32Array(P.length / 3).fill(-1), used = [];

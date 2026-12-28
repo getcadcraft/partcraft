@@ -76,7 +76,12 @@ export function acceptPart(drawing, data, model, maps) {
     }
     const res = resolveRefs(item, model, map, data);
     item.refs = item.refs.map((a, i) => (res.refs[i] ? fresh(a, res.refs[i]) : a));
-    if (res.lost.length) { lost++; continue; }
+    let dirGone = false;
+    if (item.type === 'along') {   // MW.1253: the edge of the direction is kept up to date too
+      const d = item.dir.ref && resolveRefs({ view: item.view, refs: [item.dir.ref] }, model, map, data).refs[0];
+      if (d) item.dir = { ...item.dir, ref: fresh(item.dir.ref, d) }; else dirGone = true;
+    }
+    if (res.lost.length || dirGone) { lost++; continue; }
     attached++;
     if (item.type === 'callout') {
       const g = measureDim(item, model, map, data, res);
@@ -137,7 +142,7 @@ export function checkDrawing({ drawing, data, model, sheets }) {
       if (!note) continue;
       if (n.missing) add('note_no_view', 'error', { ...where, id: n.id, view: note.view });
       else if (n.lost) add('note_lost', 'error', { ...where, id: n.id, view: note.view });
-      else if (!note.ref) {
+      else if (!note.ref && note.dim === undefined) {   // MW.1755: a frame on a dimension is where the dimension is
         const m = s.maps[note.view];
         if (m && m.kind !== 'detail') {
           const segs = viewSegments(data, note.view, m);
@@ -162,7 +167,7 @@ export function checkDrawing({ drawing, data, model, sheets }) {
   }
   const seen = new Map();
   for (const m of drawing.dims || []) {
-    const key = m.view + '|' + m.type + '|' + (m.src ? JSON.stringify(m.src) : JSON.stringify(m.refs.map((a) => [a.k, a.faces || a.face || a.uv || a.holes?.map((h) => [h.faces, h.p]), a.p, a.side])));
+    const key = m.view + '|' + m.type + '|' + (m.src ? JSON.stringify(m.src) : JSON.stringify([...m.refs, ...(m.dir ? [m.dir.ref || {}, { k: String(!!m.dir.square) }] : [])].map((a) => [a.k, a.faces || a.face || a.uv || a.holes?.map((h) => [h.faces, h.p]), a.p, a.side])));
     if (seen.has(key)) add('dim_twice', 'warn', { id: m.id, view: m.view, sheet: sheetOf(m.view) });
     else seen.set(key, m.id);
   }

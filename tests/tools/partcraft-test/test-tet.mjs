@@ -256,6 +256,11 @@ export async function runTetTests({ ok, section, near, oc = null, log = (m) => c
     const sent = []; const w = TW.tetSolve(j, { progress() {}, transfer: (...b) => sent.push(...b) });
     const nv = w.plotMesh.positions.length / 3;
     ok(w.kind === 'static' && w.mesher === 'tet' && w.vertex.vm.length === nv && w.vertex.s1.length === nv && w.vertex.u.length === 3 * nv && w.plotMesh.lines.length > 0 && w.plotMesh.indices.length % 12 === 0 && w.summary.quality.minDihedral > 10, 'tetSolve (the worker op): a plot mesh of the tet surface (each T6 face as 4 triangles), nodal vm, principal stresses, strain, displacement, mesh lines, quality');
+    {   // MW.1800: the inside values, only when asked for
+      const wi = TW.tetSolve({ ...SIM.simJob(SIM.readSimStudy(s2), bar.regen).job, elements: true }), E = wi.elements;
+      let mx = 0; for (const x of E.vm) mx = Math.max(mx, x);
+      ok(!('elements' in w) && E.vm.length === wi.summary.elements && E.centre.length === 3 * E.vm.length && E.size.every((v) => v > 0) && near(mx, wi.maxVmElem.value, 1e-3 * mx), 'tetSolve with job.elements: every element\'s centre, size and von Mises; without it the result has none');
+    }
     ok(near(w.reaction[1], 100, 1e-5) && rel(w.maxDisp.value, 0.2, 0.01) && sent.length >= 8, `the op's answer: reactions 100 N, max displacement ${w.maxDisp.value.toFixed(5)} mm; arrays handed over as transfers`);
     // thermal and buckling studies through the same op
     const e0 = B.faceRef(fixed), e1 = B.faceRef(end);

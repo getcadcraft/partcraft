@@ -12,7 +12,7 @@
  * Units: millimetres ($INSUNITS 4, $MEASUREMENT 1). Text outside ASCII is written as \U+XXXX.
  */
 import { pointXY, arcAngles, loosePoints, curveBS, ellipseRange } from './sketch.js';
-import { allTextLoops } from './sketch-text.js';   // 0.13 MW.37
+import { allTextLoops, allTextStrokes } from './sketch-text.js';   // 0.13 MW.37
 
 const f = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1e-12 ? '0.0' : Number(n.toPrecision(15)).toString()) : '0.0');
 const enc = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, (ch) => '\\U+' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'));
@@ -165,6 +165,7 @@ export function dxf2000Sketch(sk) {
     else if (e.type === 'point' && loose.has(e.id)) { ents.push(point(e.construction ? 'CONSTRUCTION' : 'POINTS', [e.x, e.y])); counts.point++; }
   }
   for (const tl of allTextLoops(sk)) { ents.push(lwpoly('PROFILE', tl.loop, true)); counts.polyline = (counts.polyline || 0) + 1; }   // 0.13 MW.37: the letters (bridged when a stencil is on)
+  for (const ts of allTextStrokes(sk)) { ents.push(lwpoly('PROFILE', ts.line, false)); counts.polyline = (counts.polyline || 0) + 1; }   // 0.16 MW.1777: single-line strokes, open
   return { text: writeDxfScene({ layers: [['0', 7], ['PROFILE', 7], ['CONSTRUCTION', 8], ['POINTS', 3]], dashed: false, ext: null, entities: ents }), counts };
 }
 
@@ -181,7 +182,7 @@ export function dxf2000Loops(loops, circles = null) {
 }
 
 /** A flat pattern (sheet-flat.js) as DXF R2000, the notes of dxfFlat in export.js. labels(b) -> the note text. */
-export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.angle.toFixed(2)}%%d R${+b.r.toFixed(3)}`) {   // i18n-ignore: the shop note's default wording
+export function dxf2000Flat(flat, labels = (b) => (b.roll ? `roll R${+b.r.toFixed(3)}` : `${b.up ? 'UP' : 'DOWN'} ${+b.angle.toFixed(2)}%%d R${+b.r.toFixed(3)}`)) {   // i18n-ignore: the shop note's default wording
   const counts = { line: 0, arc: 0, circle: 0, polyline: 0, bend: 0, text: 0 };
   const ents = [];
   for (const s of flat.segs) {
@@ -194,11 +195,11 @@ export function dxf2000Flat(flat, labels = (b) => `${b.up ? 'UP' : 'DOWN'} ${+b.
   for (const fm of flat.forms || []) {   // 0.15: formed shapes on layer FORMS: footprint and a centre cross
     const [cx, cy] = fm.centre, k = Math.max(0.5, Math.min(2, 0.25 * Math.sqrt(fm.outline.reduce((s, p) => Math.max(s, (p[0] - cx) ** 2 + (p[1] - cy) ** 2), 0))));
     if (fm.circle) { ents.push(circle('FORMS', fm.circle.c, fm.circle.r)); counts.circle++; } else { ents.push(lwpoly('FORMS', fm.outline, true)); counts.polyline++; }
-    ents.push(line('FORMS', [cx - k, cy], [cx + k, cy]), line('FORMS', [cx, cy - k], [cx, cy + k])); counts.line += 2;
+    if (fm.kind !== 'gusset') { ents.push(line('FORMS', [cx - k, cy], [cx + k, cy]), line('FORMS', [cx, cy - k], [cx, cy + k])); counts.line += 2; }   // 0.16: a gusset has its center line
     for (const [a, b] of fm.marks || []) { ents.push(line('FORMS', a, b)); counts.line++; }   // 0.16: tab places, a hinge
   }
   const h = Math.max(1.5, Math.min(5, 0.02 * Math.max(flat.box.x1 - flat.box.x0, flat.box.y1 - flat.box.y0)));
-  for (const b of flat.bends) {
+  for (const b of [...flat.bends, ...(flat.rollMarks || [])]) {   // MW.1430: roll marks go on the bend layer
     if (b.arc) ents.push(Math.abs(((b.arc.a1 - b.arc.a0) % 360 + 360) % 360) < 1e-6 ? circle('BEND', b.arc.c, b.arc.r) : arc('BEND', b.arc.c, b.arc.r, b.arc.a0, b.arc.a1));   // ORS4.3: a bend along a curved edge
     else ents.push(line('BEND', b.a, b.b));
     counts.bend++;

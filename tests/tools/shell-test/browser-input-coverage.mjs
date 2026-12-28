@@ -105,7 +105,8 @@ for (const app of (process.env.CC_APPS || 'cadcraft,bimcraft,modelcraft,markupcr
     });
     ok(m.n > 0 && m.focus, `${app} pro-cad2 ${w}x${h}: Enter opens the File menu (${m.n} entries) with the focus in it`);
     ok(m.ids.every((i) => m.reg.includes(i) || i), `${app} pro-cad2 ${w}x${h}: entries are file commands`);
-    ok(m.reg.includes('file.close') ? m.last === 'file.close' : true, `${app} pro-cad2 ${w}x${h}: Close is the last entry`);
+    const tail = m.reg.includes('file.closeall') ? ['file.close', 'file.closeall'] : ['file.close'];   // MW.1215: Close all sits under Close
+    ok(m.reg.includes('file.close') ? m.ids.slice(-tail.length).join() === tail.join() : true, `${app} pro-cad2 ${w}x${h}: Close is the last entry`);
     if (app === 'partcraft') ok(m.ids.includes('file.next-tab') && m.ids.includes('file.prev-tab'), 'partcraft pro-cad2: file.next-tab and file.prev-tab are in the File menu');
     console.log('    ' + m.ids.join(' '));
     await page.screenshot({ path: path.join(OUT, `${app}-pro-cad2-file-${w}x${h}.png`) });

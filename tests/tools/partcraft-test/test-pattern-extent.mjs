@@ -149,7 +149,7 @@ section('file: round trip, version, old text unchanged, damaged values');
   for (const props of [{ both: true }, { both: true, countBack: 2 }, { extent: 'length', length: 120 }, { extent: 'point', gap: 3, vertex: { kind: 'fixed', p: [1, 2, 3] } }, { count2: 2, spacing2: 9, dir2: { kind: 'world', axis: 'y' }, both2: true, extent2: 'length', length2: 15 }]) {
     const { part } = plate(200, 20, props);
     const j = JSON.parse(P.toJSON(part)), back = P.readPart(P.toJSON(part)).features.at(-1);
-    ok(j.version === P.VERSION && Object.keys(props).every((k) => JSON.stringify(back[k]) === JSON.stringify(props[k])), `version ${j.version} and kept: ${Object.keys(props)}`);
+    ok(j.version === 20 && Object.keys(props).every((k) => JSON.stringify(back[k]) === JSON.stringify(props[k])), `version ${j.version} and kept: ${Object.keys(props)}`);
   }
   const face = plate(200, 20, { extent: 'face', gap: 20 });
   face.p.upto = farFace(face.part, face.s1, face.body);
@@ -223,6 +223,74 @@ section('layers (MW.1020)');
   part.params.vars[0].expr = '2'; PP.applyPartParams(part);
   ({ r, v } = build(part));
   ok(p.layers === 2 && near(v, PLATE + 6 * OUT + 6 * ALL, 1e-6), 'layers driven by n: 2 layers');
+}
+
+section('a layer direction with two directions (MW.1319)');
+{
+  const f = lp({ count: 3, spacing: 20, count2: 2, spacing2: 20, layers: 2, layerSpacing: 10 });
+  const tilt = [0.5, 0, Math.sqrt(3) / 2];
+  const worked = E.lpatternOffsets(f, { dir: X, dir2: Y }), stray = { ...f, layerDir: { kind: 'world', axis: 'x' } };
+  ok(E.layerDirOf(stray) === null && E.layerDirOf({ ...stray, layerDirOwn: true }) !== null, 'a left-over layerDir without the flag does not act');
+  const r = E.lpatternOffsets(f, { dir: X, dir2: Y, layerDir: tilt });
+  ok([0, 1, 2, 3, 4, 5].every((k) => r.offsets[k].join() === worked.offsets[k].join()), 'layer 0 is where it was');
+  ok([0, 1, 2, 3, 4, 5].every((k) => r.offsets[6 + k].every((v, c) => near(v, r.offsets[k][c] + 10 * tilt[c]))), 'layer 1 moved 10 mm along the direction');
+  ok(JSON.stringify(E.lpatternOffsets(f, { dir: X, dir2: Y, layerDir: null }).offsets) === JSON.stringify(worked.offsets), 'no direction: exactly as before');
+  ok(E.lpatternOffsets(f, { dir: X, dir2: Y, layerDir: Y }).offsets[6].join() === '0,10,0', 'in the plane of the two directions is allowed');
+  ok(!E.lpatternOffsets(f, { dir: X, dir2: X, layerDir: Y }).error, 'parallel directions with a chosen layer direction build');
+
+  const part = P.newPart('Tilt');
+  const a = S.newSketch(); S.addRect(a, [0, 0], [100, 100]);
+  const s1 = P.addFeature(part, 'sketch', { plane: front, sketch: a });
+  P.addFeature(part, 'extrude', { sketch: s1.id, depth: 5 });
+  const b = S.newSketch(); S.addRect(b, [2, 2], [7, 7]);
+  const s2 = P.addFeature(part, 'sketch', { plane: front, sketch: b });
+  const e = P.addFeature(part, 'extrude', { sketch: s2.id, depth: 10 });
+  const l = S.newSketch(); S.addLine(l, [0, 0], [5, -5 * Math.sqrt(3)]);
+  const s3 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: l });
+  const p = P.addFeature(part, 'lpattern', { seeds: [e.id], dir: { kind: 'world', axis: 'x' }, count: 3, spacing: 20, dir2: { kind: 'world', axis: 'y' }, count2: 2, spacing2: 20, layers: 2, layerSpacing: 10 });
+  const before = build(part), plainText = P.toJSON(part);
+  const line = s3.sketch.entities.find((x) => x.type === 'line');
+  p.layerDir = { kind: 'line', sketch: s3.id, entity: line.id }; p.layerDirOwn = true;
+  let t = build(part);
+  const d = t.r.results.get(p.id).pattern.layer;
+  ok(!t.bad.length && near(Math.abs(d[2]), Math.sqrt(3) / 2, 1e-6) && near(Math.hypot(...d), 1), `along the 30 degree line: ${d}; bad ${t.bad}`);
+  const mid = (res, n) => { const fs = res.faces.filter((q) => q.name.endsWith(`@${p.id}#${n}`)); const top = fs.reduce((a, q) => (q.at[2] > a.at[2] ? q : a)); return top.at; };   // the boss's top face
+  const one = mid(t.r, 7), zero = mid(t.r, 1), moved = one.map((v, c) => v - zero[c]);
+  ok(near(Math.hypot(...moved), 10, 1e-6) && moved.every((v, c) => near(v, 10 * d[c], 1e-6)), `copy 7 stands 10 mm along the line from copy 1: ${moved}`);
+  p.skip = [8]; let sk = build(part);
+  ok(!sk.r.faces.some((q) => q.name.endsWith(`@${p.id}#8`)) && sk.r.faces.some((q) => q.name.endsWith(`@${p.id}#7`)), 'skip 8 with a direction: the same copy is gone');
+  delete p.skip;
+  const j = JSON.parse(P.toJSON(part)), back = P.readPart(JSON.stringify(j)).features.at(-1);
+  ok(j.version === 196 && back.layerDirOwn === true && back.layerDir.entity === line.id, `saved as version ${j.version}, read back`);
+  const stale = JSON.parse(P.toJSON(part)); delete stale.features.at(-1).layerDirOwn;
+  ok(P.readPart(JSON.stringify(stale)).features.at(-1).layerDir === undefined, 'a file without the flag drops it, as before');
+  {
+    const C = await import(DEV + 'clipboard.js'), copy = P.readPart(P.toJSON(part)), pats = () => copy.features.filter((f) => f.type === 'lpattern');
+    C.pasteFeatures(copy, C.readClip(JSON.stringify(C.copyFeatures(copy, [e.id, p.id]))));
+    ok(pats().length === 2 && pats()[1].layerDir?.sketch === s3.id && pats()[1].layerDirOwn === true, 'copy and paste in the same part keeps the direction');
+    const other = P.newPart('Other');
+    C.pasteFeatures(other, C.readClip(JSON.stringify(C.copyFeatures(part, [s2.id, e.id, p.id]))));
+    const op = other.features.at(-1);
+    ok(op.layers === 2 && op.layerDir === undefined && op.layerDirOwn === undefined, 'pasted into another part without the line: worked out again');
+  }
+  delete p.layerDir; delete p.layerDirOwn;
+  const again = build(part);
+  ok(P.toJSON(part) === plainText && again.v === before.v && JSON.stringify(again.r.stats.bbox) === JSON.stringify(before.r.stats.bbox) && again.r.mesh?.indices?.length === before.r.mesh?.indices?.length, 'back to worked out: the same text, volume, box and triangles');
+  p.layerDirOwn = true;
+  p.layerDir = { kind: 'line', sketch: 'gone', entity: 1 };
+  const gone = build(part).bad.join();
+  p.layerDir = null; p.dir = { kind: 'line', sketch: 'gone', entity: 1 };
+  const gone1 = build(part).bad.join();
+  ok(gone && gone === gone1, `a deleted reference fails in the same words as the first direction's: "${gone}"`);
+  const z = S.newSketch(); S.addLine(z, [0, 0], [1, 0]);
+  const zl = z.entities.find((x) => x.type === 'line'); Object.assign(z.entities.find((x) => x.id === zl.p2), { x: 0, y: 0 });
+  const s4 = P.addFeature(part, 'sketch', { plane: front, sketch: z });
+  part.features.splice(part.features.indexOf(p), 0, ...part.features.splice(part.features.indexOf(s4), 1));
+  p.dir = { kind: 'world', axis: 'x' }; p.layerDir = { kind: 'line', sketch: s4.id, entity: zl.id };
+  const nil = build(part).bad.join();
+  p.layerDir = null; p.dir = { kind: 'line', sketch: s4.id, entity: zl.id };
+  const nil1 = build(part).bad.join();
+  ok(nil && nil === nil1, `a direction of no length fails alike: "${nil}"`);
 }
 
 section('rings (MW.1107)');
@@ -308,6 +376,68 @@ section('rings (MW.1107)');
   part.params = { vars: [{ name: 'g', expr: '14' }], links: [{ target: p.id + '.ringSpacing', expr: 'g' }] };
   PP.applyPartParams(part);
   ok(p.ringSpacing === 14, 'ring spacing can be driven by an equation');
+}
+
+section('spacing step (MW.1242)');
+{
+  const gaps = (r) => r.offsets.slice(1).map((v, i) => +(v[0] - r.offsets[i][0]).toFixed(6));
+  let r = E.lpatternOffsets(lp({ count: 8, spacing: 12, spacingStep: 20 }), { dir: X });
+  ok(gaps(r).slice(0, 3).join() === '12,14.4,17.28', 'gaps 12, 14.4, 17.28: ' + gaps(r));
+  r = E.lpatternOffsets(lp({ count: 4, spacing: 10, spacingStep: -10 }), { dir: X });
+  ok(gaps(r).join() === '10,9,8.1', '-10: they shrink');
+  r = E.lpatternOffsets(lp({ count: 3, spacing: 10, spacingStep: 50, both: true }), { dir: X });
+  ok(xs(r).join() === '0,10,25,-10,-25', 'both sides mirror the gaps: ' + xs(r));
+  r = E.lpatternOffsets(lp({ count: 3, spacing: 10, spacingStep: 100, count2: 3, spacing2: 5, spacingStep2: -50 }), { dir: X, dir2: Y });
+  ok(r.offsets[8][0] === 30 && near(r.offsets[8][1], 7.5), 'the second direction has a step of its own: ' + r.offsets[8]);
+  ok(/How far/.test(E.lpatternOffsets(lp({ spacingStep: 5, extent: 'length', length: 100 }), { dir: X }).error || ''), 'refused with another How far');
+  ok(/1 000 000/.test(E.lpatternOffsets(lp({ count: 100, spacing: 10, spacingStep: 100 }), { dir: X }).error || ''), 'a runaway step is refused');
+}
+
+section('the gap form (MW.1575)');
+{
+  const boxPts = (x0, x1, y0, y1) => [new Float64Array([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0])];
+  const h = { points: () => boxPts(2, 14.5, 0, 6), boxes: () => [{ min: [2, 0, 0], max: [14.5, 6, 0] }] };
+  ok(E.sizeAlong(h, X) === 12.5 && E.sizeAlong(h, Y) === 6 && E.sizeAlong(h, [-1, 0, 0]) === 12.5, 'sizeAlong of a box');
+  const d30 = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6), 0];
+  ok(near(E.sizeAlong(h, d30), 12.5 * d30[0] + 6 * 0.5), 'slanted: the projected points, not the world box of them');
+  const cyl = []; for (let i = 0; i < 64; i++) cyl.push(4 * Math.cos((i / 64) * 2 * Math.PI), 4 * Math.sin((i / 64) * 2 * Math.PI), 0);
+  ok(Math.abs(E.sizeAlong({ points: () => [new Float64Array(cyl)] }, d30) - 8) < 0.01, 'a cylinder of diameter 8, 30 degrees off X: within 0.01');
+  const lo = (w) => ({ measure: () => ({ lo: -w / 2, hi: w / 2 }) });
+  const g = (props, w = 12.5, extra = {}) => E.lpatternOffsets(lp({ count: 4, spacing: 2, spacingIs: 'gap', ...props }), { dir: X, ...lo(w), ...extra });
+  let r = g({});
+  ok(r.spacing === 14.5 && xs(r).join() === '0,14.5,29,43.5' && r.between['1'].piece === 12.5 && r.between['1'].gap === 2, 'gap 2 on a 12.5 piece: step 14.5: ' + xs(r));
+  ok(g({}, 20).spacing === 22, 'a 20 wide piece: step 22, gap stays');
+  ok(g({ spacing: 0 }).spacing === 12.5, 'gap 0: face to face');
+  ok(g({ spacing: -2 }).spacing === -14.5 && xs(g({ spacing: -2 })).at(-1) === -43.5, 'the sign turns the row, the gap is its size');
+  r = E.lpatternOffsets(lp({ count: 3, spacing: 2, spacingIs: 'gap', count2: 2, spacing2: 3 }), { dir: X, dir2: Y, measure: (u) => (u[0] ? { lo: -5, hi: 5 } : { lo: -3, hi: 3 }) });
+  ok(r.offsets[5].join() === '24,9,0' && r.between['2'].step === 9, 'a grid: each direction its own size: ' + r.offsets[5]);
+  r = E.lpatternOffsets(lp({ count: 2, spacing: 2, spacingIs: 'gap', layers: 3, layerSpacing: 1.5 }), { dir: X, measure: (u) => (u[2] ? { lo: -2, hi: 2 } : { lo: -5, hi: 5 }) });
+  ok(r.offsets[4][2] === 11 && r.between.layer.step === 5.5, 'layers: size along the layer direction + the gap: ' + r.offsets[4]);
+  r = g({ extent: 'length', length: 100 }, 10);
+  ok(near(r.spacing, 30) && near(r.between['1'].gap, 20), 'length 100: outer faces 100 apart (step 30, gap 20)');
+  ok(/overlap/.test(g({ extent: 'length', length: 30 }, 10).error || ''), 'a length too short for the pieces is refused in words');
+  r = g({ extent: 'point' }, 10, { center: [0, 0, 0], point: [60, 0, 0] });
+  ok(r.spacing === 20 && r.between['1'].gap === 10, 'up to a point: placed as before, the gap is reported');
+  r = g({ spacingStep: 50 }, 10);
+  ok(xs(r).join() === '0,12,25,39.5', 'a spacing step grows the gap (2, 3, 4.5): ' + xs(r));
+  r = g({ sizeStep: 100, spacing: 1 }, 10);   // sizes 10, 20, 40, 80
+  ok(xs(r).join() === '0,16,47,108', 'a size step: each gap between the two copies\' own sizes: ' + xs(r));
+  r = g({ sizeStep: 100, spacing: 1, both: true, countBack: 2 }, 10);
+  ok(xs(r).slice(4).join() === '-16,-47', 'the copies behind mirror it: ' + xs(r));
+  ok(!g({ spacingIs: undefined }).between && g({ spacingIs: undefined }).spacing === 2, 'box off: the step, the number kept');
+  // the reader and the version
+  const { part, p } = plate(200, 10, { spacingIs: 'gap', spacing: 2 });
+  const j = JSON.parse(P.toJSON(part)), back = P.readPart(JSON.stringify(j)).features.at(-1);
+  ok(j.version === 221 && back.spacingIs === 'gap', 'a gap pattern is saved as version ' + j.version);
+  p.spacingIs = 'step';
+  const b2 = P.readPart(JSON.stringify(part)).features.at(-1);
+  delete p.spacingIs;
+  ok(b2.spacingIs === undefined && JSON.parse(P.toJSON(part)).version === 2, 'any other value is dropped; a plain pattern keeps version 2');
+  // the mesh kernel: a 10 wide slot with gap 2 goes in steps of 12; a 30 degree row of a round boss
+  p.spacingIs = 'gap'; p.count = 4;
+  let res = await K.regenerate(part, M);
+  let info = res.results.get(p.id).pattern;
+  ok(info && near(info.between['1'].step, 12, 1e-6) && near(info.spacing, 12, 1e-6), 'mesh kernel: step 12 from a 10 wide seed: ' + JSON.stringify(info?.between));
 }
 
 section('equations');

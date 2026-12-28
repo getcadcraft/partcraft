@@ -13,10 +13,14 @@
  * `part` (MW.1096, cs-ts-part.js) gathers steps for the history (sketch, extrude, hole, pattern, fillet …) as plain records the
  * Script workspace applies after a good run; nothing is applied or read from the part while the script runs.
  */
+import { rimWords } from './rim-corners-words.js';   // MW.1668
 import { registerLanguage, hasBuiltin, builtinList } from './cs-runtime.js';
 import * as PF from './cs-ts-profile.js';
 import { createPartGather, cleanRecords } from './cs-ts-part.js';
+import { gt } from './pattern-gap-words.js';
 import { typeCheck } from './cs-ts-check.js';
+import { pt, PART_EDIT_EN } from './part-edit-words.js';   // MW.1613
+import { cornerWords } from './corner-meet-words.js';   // MW.1623
 import { CsError, StopError, CALL, typeOf, valueText, tensor, isTensor, struct, cell, func } from './cs-values.js';
 import { parseTs } from './cs-ts-parse.js';
 import { VM } from './cs-vm.js';
@@ -33,7 +37,7 @@ export const highlight = {
 };
 
 const MAX_ITEMS = 5_000_000, MAX_STR = 20_000_000, MAX_CALLS = 300, BIG = 2_000_000;
-const err = (code, params) => new CsError(t('script.ts.err.' + code, params));
+const err = (code, params) => new CsError(code === 'part_corners' ? rimWords('script.ts.err.part_corners', params) : code === 'part_corner' ? cornerWords('script.ts.err.part_corner', params) : PART_EDIT_EN['script.ts.err.' + code] ? pt('script.ts.err.' + code, params) : code === 'part_gap' ? gt('pattern.gapform.err.script', params) : code === 'part_gap_negative' ? gt('pattern.gapform.err.negative', params) : t('script.ts.err.' + code, params));   // MW.1575: the gap words live in pattern-gap-words.js
 /** A value the script threw. */
 class Thrown { constructor(value, line, col) { this.value = value; this.line = line; this.col = col; } }
 /** A function, the script's own or the host's: never a real JavaScript function in the script's hands. */
@@ -509,7 +513,7 @@ function compile(body, rt) {
   }
 
   const run = list(body), vars = varNames(body);
-  return { run(s) { for (const v of vars) declare(s, v, undefined); run(s); } };
+  return { run(s) { for (const v of vars) declare(s, v, undefined); return run(s); } };
 }
 
 // ------------------------------------------------------------------------------------------------ the host's names
@@ -594,6 +598,28 @@ function wantedIn(source) {
 }
 const declaredIn = (source) => new Set([...source.matchAll(/\b(?:function|const|let|var)\s+([A-Za-z_]\w*)/g)].map((m) => m[1]));
 
+/** MW.1686: a script value as JSON. What JSON cannot hold is named in words, never dropped. */
+function jsonValue(v, depth = 0, seen = new Set(), room = { n: 5000 }) {
+  if (--room.n < 0) return '[cut: too many items]';
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'string') return v.length > 2000 ? v.slice(0, 2000) + '[cut: ' + (v.length - 2000) + ' more characters]' : v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : '[' + String(v) + ']';
+  if (v === undefined) return '[undefined]';
+  if (v instanceof Fn) return '[function' + (v.name ? ' ' + v.name : '') + ']';
+  if (v instanceof Ns) return '[a group of tools]';
+  if (typeof v !== 'object') return '[' + typeof v + ']';
+  if (depth > 12) return '[cut: nested too deep]';
+  if (seen.has(v)) return '[a value that holds itself]';
+  seen.add(v);
+  let out;
+  if (Array.isArray(v)) out = v.map((x) => jsonValue(x, depth + 1, seen, room));
+  else if (isPlain(v)) { out = {}; for (const k of Object.keys(v)) if (k !== '__proto__') out[k] = jsonValue(v[k], depth + 1, seen, room); }
+  else if (ArrayBuffer.isView(v)) out = jsonValue(Array.from(v), depth, seen, room);
+  else out = '[' + (typeof v.t === 'string' ? v.t : 'a value') + ' that cannot be written as JSON]';
+  seen.delete(v);
+  return out;
+}
+
 export const adapter = {
   id: 'ts',
   highlight,
@@ -636,7 +662,7 @@ export const adapter = {
     }
     // MW.1096: `part` gathers the steps a script adds to the history (cs-ts-part.js); it stays callable as the tool part() too
     let callLine = 0;
-    const gather = createPartGather({ fn: (name, impl) => new Fn((a) => impl(...a), name), dict, fail: (code, params) => { throw err(code, params); }, line: () => callLine });
+    const gather = createPartGather({ fn: (name, impl) => new Fn((a) => impl(...a), name), dict, fail: (code, params) => { throw err(code, params); }, line: () => callLine, asmKey: () => ctx.runtime?.asm?.current || null, picture: ctx.partPicture || null });
     const partValue = new Fn((a) => fromCs(callAny('part', a, 1)), 'part');
     partValue.members = gather.table;
     g.set('part', partValue);
@@ -669,9 +695,10 @@ export const adapter = {
       return vars;
     };
     try {
-      compile(parsed.body, rt).run(top);
+      const out = compile(parsed.body, rt).run(top);
       flush();
-      return { ok: true, vars: save(), ...(gather.records.length ? { partSteps: cleanRecords(gather.records) } : {}) };
+      // MW.1686: what the program returns, as JSON (ctx.wantValue); its checks go back with its steps
+      return { ok: true, vars: save(), ...(ctx.wantValue && out && typeof out === 'object' && Object.hasOwn(out, 'ret') && out.ret !== undefined ? { value: jsonValue(out.ret) } : {}), ...(gather.expects.length ? { partExpects: gather.expects.slice(), ...(gather.stamp() ? { partStamp: gather.stamp() } : {}) } : {}), ...(gather.records.length ? { partSteps: cleanRecords(gather.records), ...(gather.stamp() ? { partStamp: gather.stamp() } : {}) } : {}) };
     } catch (e) {
       if (e instanceof Thrown) {
         const v = e.value;

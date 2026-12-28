@@ -35,6 +35,7 @@
  */
 import * as V from './vec.js';
 import * as FM from './form.js';
+import { ff } from './formfill-words.js';   // MW.1689
 import { formShape, sewFaces } from './form-brep.js';
 import { pointXY, arcAngles, extent, curveBS, isBSCurve } from './sketch.js';
 import * as SP from './sketch-spline.js';
@@ -44,6 +45,7 @@ import { t as tr } from './i18n.js';
 // the types' names for people, read when shown (getters: never translated at import; part.js keeps them getters)
 export const SURFACE_LABELS = {
   get form() { return tr('model.feature.form'); },
+  get formfill() { return ff('model.feature.formfill'); },   // MW.1689
   get patch() { return tr('model.feature.patch'); },
   get surfloft() { return tr('model.feature.surfloft'); },
   get stitch() { return tr('model.feature.stitch'); },
@@ -53,12 +55,13 @@ export const SURFACE_LABELS = {
   get trimsurf() { return tr('model.feature.trimsurf'); },
   get gordon() { return tr('model.feature.gordon'); },
 };
-export const SURFACE_BASE = { form: 'Form', patch: 'Patch', surfloft: 'LoftSurface', stitch: 'Stitch', thicken: 'Thicken', offsetsurf: 'OffsetSurface', extendsurf: 'Extend', trimsurf: 'Trim', gordon: 'Gordon' };
+export const SURFACE_BASE = { form: 'Form', formfill: 'FormFill', patch: 'Patch', surfloft: 'LoftSurface', stitch: 'Stitch', thicken: 'Thicken', offsetsurf: 'OffsetSurface', extendsurf: 'Extend', trimsurf: 'Trim', gordon: 'Gordon' };
 export const SURFACE_EXACT_ONLY = Object.keys(SURFACE_LABELS);
 export const SURFACE_OPS = ['new', 'add', 'cut', 'intersect'];
 export const EXTEND_SIDES = ['umin', 'umax', 'vmin', 'vmax'];
 export const SURFACE_DEFAULTS = {
   form: () => ({ cage: FM.box(2, 2, 2, 100, 100, 100), op: 'new', level: null }),
+  formfill: () => ({ cage: FM.plane(2, 2, 100, 100), hold: [], sides: 4, mode: 'replace', want: null, level: null }),
   patch: () => ({ edges: [], sheet: null, at: null, cont: 'G0' }),
   surfloft: () => ({ sketches: [] }),
   stitch: () => ({ sheets: [], op: 'new', tol: 0.01 }),
@@ -101,12 +104,45 @@ export function readSurface(f, g, c) {
   const sheetRef = (id) => { need(typeof id === 'string' && c.ids.has(id) && SURFACE_LABELS[c.types.get(id)], 'model.file.bad.its_surface'); return id; };
   const op = () => { need(SURFACE_OPS.includes(f.op), 'model.file.bad.the_operation'); return f.op; };
   switch (f.type) {
+    case 'formfill': {   // MW.1689: a form sheet on a loop of edges; its references may name a step that is gone (the step then says so)
+      let cage;
+      try { cage = FM.readForm(f.cage); } catch (e) { throw new Error(tr('model.surface.form_bad', { name: g.name, problem: e.message })); }
+      need(cage.faces.length > 0, 'model.file.bad.its_cage');
+      need(Array.isArray(f.hold) && f.hold.length >= 3 && f.hold.every((h) => Array.isArray(h) && h.length === 2 && Number.isInteger(h[0]) && h[0] >= 0 && h[0] < cage.verts.length && num(h[1], 0, 1)) && new Set(f.hold.map((h) => h[0])).size === f.hold.length, 'model.file.bad.its_cage');
+      need(Number.isInteger(f.sides) && f.sides >= 3 && f.sides <= 8 && ['replace', 'sheet'].includes(f.mode), 'model.file.bad.its_cage');
+      need(f.level === null || f.level === undefined || (Number.isInteger(f.level) && f.level >= 0 && f.level <= 3), 'model.file.bad.the_level');
+      Object.assign(g, { cage, hold: f.hold.map((h) => [h[0], h[1]]), sides: f.sides, mode: f.mode, level: f.level ?? null, want: null });
+      if (f.want) { need(vec3(f.want.dir) && (f.want.key === null || f.want.key === undefined || (typeof f.want.key === 'string' && f.want.key.length < 400)), 'model.file.bad.its_position'); g.want = { dir: [...f.want.dir], key: f.want.key ?? null }; }
+      const face = (r) => { need(r && c.goodName(r.name) && vec3(r.at), 'model.file.bad.an_edge_reference'); return { name: r.name, at: [...r.at] }; };
+      if (f.sheet !== undefined) g.sheet = sheetRef(f.sheet);
+      else if (f.on !== undefined) g.on = face(f.on);
+      else {
+        need(Array.isArray(f.rim) && f.rim.length >= 1 && f.rim.length <= 500, 'model.file.bad.its_edge_list');
+        g.rim = f.rim.map((e) => { need(e && Array.isArray(e.faces) && e.faces.length === 2 && e.faces.every(c.goodName) && vec3(e.at), 'model.file.bad.an_edge_reference'); return { faces: [...e.faces], at: [...e.at] }; });
+      }
+      if (f.inner !== undefined) g.inner = face(f.inner);
+      if (f.follow !== undefined) {   // MW.1730: the fitted start cage and the mark of the face it was fitted to
+        const kept = g.on && readFollow(f, cage);
+        need(kept, 'model.file.bad.its_cage');
+        Object.assign(g, kept);
+      }
+      if (f.fids !== undefined) {
+        need(Array.isArray(f.fids) && f.fids.length === cage.faces.length && f.fids.every((n) => Number.isInteger(n) && n >= 0 && n < 1e7) && new Set(f.fids).size === f.fids.length, 'model.file.bad.its_cage');
+        g.fids = [...f.fids];
+      }
+      break;
+    }
     case 'form': {
       let cage;
       try { cage = FM.readForm(f.cage); } catch (e) { throw new Error(tr('model.surface.form_bad', { name: g.name, problem: e.message })); }
       need(cage.faces.length > 0, 'model.file.bad.its_cage');
       need(f.level === null || f.level === undefined || (Number.isInteger(f.level) && f.level >= 0 && f.level <= 3), 'model.file.bad.the_level');
-      Object.assign(g, { cage, op: op(), level: f.level ?? null }); break;
+      Object.assign(g, { cage, op: op(), level: f.level ?? null });
+      if (f.fids !== undefined) {   // MW.1688: cage face ids kept across edits (absent: a face's id is its number)
+        need(Array.isArray(f.fids) && f.fids.length === cage.faces.length && f.fids.every((n) => Number.isInteger(n) && n >= 0 && n < 1e7) && new Set(f.fids).size === f.fids.length, 'model.file.bad.its_cage');
+        g.fids = [...f.fids];
+      }
+      break;
     }
     case 'patch': {
       need(Array.isArray(f.edges) && f.edges.length <= 500, 'model.file.bad.its_edge_list');
@@ -749,4 +785,13 @@ export function installSurface(FEATURES, lib) {
     },
   };
   for (const [k, fn] of Object.entries(F)) FEATURES[k] = guard(fn);
+}
+
+// MW.1730: here and not in formface.js, whose imports reach back to this file (an import cycle for the blob modules)
+/** Read a kept `start` and `sig` from a file (untrusted): null when bad. */
+export function readFollow(x, cage) {
+  if (x.follow !== 'face') return null;
+  const vec = (p) => Array.isArray(p) && p.length === 3 && p.every((n) => Number.isFinite(n) && Math.abs(n) < 1e9);
+  if (!Array.isArray(x.start) || x.start.length !== cage.verts.length || !x.start.every(vec) || !Array.isArray(x.sig) || x.sig.length > 2000 || !x.sig.every(Number.isFinite)) return null;
+  return { follow: 'face', start: x.start.map((p) => [...p]), sig: [...x.sig] };
 }

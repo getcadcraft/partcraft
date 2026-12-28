@@ -38,7 +38,10 @@ async function ensure(host) {
   // the resolved address is still the one the page's import map names
   S.loading ??= import(new URL('../../../js/app-nodes.js', import.meta.url).href).then(({ openNodesWindow }) => {
     S.root = new THREE.Group(); S.root.name = 'nodes';
+    let engineUrl = null;   // MW.1421: the workers load the same engine from this address (an import map does not reach them)
+    try { engineUrl = import.meta.resolve('manifold-3d'); } catch { /* i18n-ignore: no address, the Booleans stay on the page */ }
     S.win = openNodesWindow({
+      engineUrl,
       isSwipe: (e) => !e.ctrlKey && !!S.host.view.isPad?.(e),   // D7.56: PartCraft's own trackpad rule (Settings › PartCraft › Scrolling)
       parent: host.view.canvas.parentElement, E, N, THREE, scene: S.root, scale: 1, t, problemsId: 'partcraft.nodes',
       store: {

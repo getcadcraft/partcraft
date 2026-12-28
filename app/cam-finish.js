@@ -36,9 +36,10 @@ export function grownTool(tool, leave) {
 }
 
 export class Dropper {
-  constructor(model, tool, { leave = 0, floor = -Infinity, slope = [0, 90] } = {}) {
+  constructor(model, tool, { leave = 0, floor = -Infinity, slope = [0, 90], whole = false } = {}) {
     if (!['ball', 'bull', 'flat'].includes(tool.kind)) throw new Error(t('mfg.finish.tool'));
     this.model = model; this.leave = leave; this.floor = floor;
+    this.whole = whole;   // MW.1769: search every edge within the tool's reach (an upright wall's rim is met by less than a cell)
     const g = grownTool(tool, leave);
     this.prof = profile(g);
     this.R = this.prof.R;
@@ -70,6 +71,20 @@ export class Dropper {
     }
     return false;
   }
+  /** MW.1769: the height at which the cutter over (x, y) touches triangle tr inside it (not on an edge); −Infinity when it does not. */
+  faceContact(x, y, tr) {
+    const I = this.model.mesh.indices, P = this.model.mesh.positions;
+    const a = I[tr * 3] * 3, b = I[tr * 3 + 1] * 3, c = I[tr * 3 + 2] * 3;
+    const x1 = P[a], y1 = P[a + 1], z1 = P[a + 2], ux = P[b] - x1, uy = P[b + 1] - y1, uz = P[b + 2] - z1, vx = P[c] - x1, vy = P[c + 1] - y1, vz = P[c + 2] - z1;
+    const d = ux * vy - vx * uy;
+    if (Math.abs(d) < 1e-12) return -Infinity;
+    const gx = (uz * vy - vz * uy) / d, gy = (vz * ux - uz * vx) / d, s = hyp(gx, gy);
+    if (!(s > 1e-9)) return -Infinity;
+    const rho = this.A + (this.rc * s) / Math.sqrt(1 + s * s), px = x + (rho * gx) / s - x1, py = y + (rho * gy) / s - y1;
+    const l2 = (px * vy - vx * py) / d, l3 = (ux * py - px * uy) / d;
+    if (l2 < -1e-9 || l3 < -1e-9 || l2 + l3 > 1 + 1e-9) return -Infinity;
+    return z1 + gx * px + gy * py - this.prof.h(Math.min(rho, this.R));
+  }
   /** Tool-tip height at (x, y) (−Infinity when no model is within reach). */
   tip(x, y) {
     const { R, c, nx, ny, x0, y0, H, prof, model } = this;
@@ -90,7 +105,7 @@ export class Dropper {
     }
     // 0.14 MW.476: just off the part no cell centre may be within reach while the part's rim is: search every triangle within R
     const bare = best === -Infinity;
-    if (bare && !this.skirt) return -Infinity;
+    if (bare && !this.skirt && !this.whole) return -Infinity;
     for (let it = 0; it < 6; it++) {
       const pl = model.topPlane(qx, qy);
       if (!pl) break;
@@ -105,11 +120,19 @@ export class Dropper {
     }
     // edge and vertex contacts of the triangles round the best contact: along an edge z is linear and h(ρ) is convex, so the
     // value is concave in the position on the edge and a ternary search finds it (a position beyond the tool radius costs a steep penalty)
-    const rN = bare ? R : 3 * c, I =model.mesh.indices, P3 = model.mesh.positions;
-    for (const tr of model.trianglesIn(qx - rN, qy - rN, qx + rN, qy + rN)) {
+    const rN = bare || this.whole ? R : 3 * c, I =model.mesh.indices, P3 = model.mesh.positions;
+    const cx = this.whole ? x : qx, cy = this.whole ? y : qy;   // MW.1769: everything within reach of the tool, not only round the best sample
+    for (const tr of model.trianglesIn(cx - rN, cy - rN, cx + rN, cy + rN)) {
+      if (this.whole) {   // MW.1769: a triangle wholly at or below the best so far cannot raise it (the cutter's profile only lifts)
+        if (Math.max(P3[I[tr * 3] * 3 + 2], P3[I[tr * 3 + 1] * 3 + 2], P3[I[tr * 3 + 2] * 3 + 2]) <= best) continue;
+        best = Math.max(best, this.faceContact(x, y, tr));   // a contact in the middle of a face
+      }
       for (let e = 0; e < 3; e++) {
         const a = I[tr * 3 + e] * 3, b = I[tr * 3 + ((e + 1) % 3)] * 3;
         const ax = P3[a], ay = P3[a + 1], az = P3[a + 2], bx = P3[b] - ax, by = P3[b + 1] - ay, bz = P3[b + 2] - az;
+        // MW.1769: an edge that cannot beat the best (its highest point, met as near as it comes) is not searched: same result, sooner
+        const L2 = bx * bx + by * by, un = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / L2)) : 0, near = hyp(ax + bx * un - x, ay + by * un - y);
+        if (near > R + 1e-9 || Math.max(az, az + bz) - prof.h(Math.min(near, R)) <= best) continue;
         const f = (u) => { const rho = hyp(ax + bx * u - x, ay + by * u - y); return az + bz * u - (rho <= R ? prof.h(rho) : prof.h(R) + 1e6 * (rho - R)); };
         let lo = 0, hi = 1;
         for (let k = 0; k < 44; k++) {
@@ -169,7 +192,7 @@ export function cutLine(dr, a, b, { tol = 0.01, ds = 0 } = {}) {
   return out;
 }
 /** Drop points that lie within eps of the line through their neighbours (a flat or straight run stays two points). */
-function thin(pts, eps) {
+export function thin(pts, eps) {
   if (pts.length < 3) return pts;
   const keep = [pts[0]];
   let a = pts[0];
@@ -187,8 +210,9 @@ function thin(pts, eps) {
 
 export function finishHeights(op, ctx) {
   const p = op.params, st = ctx.model.stock.max[2];
-  const clearance = st + p.clearance;
-  return { clearance, retract: Math.min(clearance, st + p.retract), floor: p.bottom === null ? -Infinity : p.bottom };
+  let clearance = st + p.clearance, retract = Math.min(clearance, st + p.retract);
+  if (ctx.clampZ !== undefined) { clearance = Math.max(clearance, ctx.clampZ); retract = Math.max(retract, ctx.clampZ); }   // 0.16 MW.1753
+  return { clearance, retract, floor: p.bottom === null ? -Infinity : p.bottom };
 }
 
 /** Walk a list of polylines [[x, y, z] …] with the tool: links stay down when a checked straight move allows, else lift. */

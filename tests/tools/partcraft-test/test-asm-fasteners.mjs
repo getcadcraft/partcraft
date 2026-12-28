@@ -145,7 +145,7 @@ export async function runAsmFastenerTests({ ok, section, M }) {
   const g = BOM.fastenerView(BOM.bomRows(asm, builds), 'group');
   ok(g.rows.map((r) => r.name).join() === 'Plate,Bracket,Pin,Body1,Body2,Body3' && g.from === 3 && g.rows.map((r) => r.item).join() === '1,2,3,4,5,6', 'grouped: the other parts first, then the fasteners, numbered again');
   const csv = BOM.bomCsv(g.rows, { fastenersFrom: g.from }).split('\r\n');
-  ok(csv[4] === ',,,Fasteners,,,,,,,' && csv[5].startsWith('4,4,,Body1,'), 'the CSV has the heading line before them');
+  ok(csv[4] === ',,,Fasteners,,,,,,,,' && csv[5].startsWith('4,4,,Body1,'), 'the CSV has the heading line before them');
   const o = BOM.fastenerView(BOM.bomRows(asm, builds), 'omit');
   ok(o.rows.map((r) => r.name).join() === 'Plate,Bracket,Pin' && o.left === 12, 'left out: 12 copies gone from the list');
   ok(BOM.bomCsv(BOM.bomRows(asm, builds)) === BOM.bomCsv(BOM.fastenerView(BOM.bomRows(asm, builds), '').rows), 'neither ticked: the CSV is as before');

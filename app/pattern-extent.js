@@ -16,6 +16,18 @@
  *   BOUNDING BOX to the face's plane or to the point (its part along the direction). The back side uses the same spacing.
  *   A file that uses any of this says version 20 (part.js fileVersion), so an older PartCraft refuses it.
  *
+ *   Spacing step (0.16 MW.1242): spacingStep (and spacingStep2), percent -50 .. 100, written only when not 0: gap k is
+ *   spacing x (1 + step / 100)^(k - 1), so copy i stands at spacing x (r^i - 1) / (r - 1) with r = 1 + step / 100. The copies
+ *   behind (Both sides) mirror the gaps ahead. Only with How far = Spacing: with another choice the step is refused in words.
+ *
+ *   The gap form (0.16 MW.1575): lpattern gains spacingIs: 'gap' (absent = the typed spacing is the step from copy to copy,
+ *   as ever). One switch for spacing, spacing2 and layerSpacing: each then means the free room between neighbours, its
+ *   sign still turning the row. The step is worked out in every build from the size of what is repeated along that direction
+ *   (sizeAlong: the built geometry's points projected on it, not the world box). Extent 'length' puts the OUTER faces of the
+ *   first and last copy the length apart; 'face' and 'point' place as without the switch and report the gap. A spacing step
+ *   grows the gap; with a size step each gap is worked out from the two neighbours' own sizes (scaled about the box middle,
+ *   as pattern-bounds.js scales them). The result says what it made in `between`.
+ *
  *   Places and copy numbers (pattern-skip.js): the forward grid keeps k = i + j * count as before; the copies behind follow it.
  *   First the ones behind in the first direction, row by row (nearest first), then the rows behind in the second direction,
  *   nearest row first, each row forward places first and then the ones behind. So a skip list in an older file means the same.
@@ -23,9 +35,12 @@
  *   Layers (0.16 MW.1020): lpattern and cpattern gain, written only when used,
  *     layers        whole number, the pattern stacked this many times (absent or 1 = once)
  *     layerSpacing  mm between layers, not 0; a minus goes the other way
- *     layerDir      DirRef, linear pattern with ONE direction only (absent = the world axis most square to the direction)
- *   Layers go along the axis of a circular pattern, square to both directions of a two-direction linear pattern (first x second,
- *   the Reverse box not counted), else along layerDir. Place numbers run through layer 0 (the pattern as without layers), then
+ *     layerDir      DirRef, linear pattern only (absent = worked out: with one direction the world axis most square to it, with
+ *                   two the direction square to both)
+ *     layerDirOwn   true (0.16 MW.1319): written with layerDir on a pattern with a second direction. Without it a layerDir
+ *                   there is left over and ignored, as before, so an older part keeps its shape
+ *   Layers go along the axis of a circular pattern. In a linear pattern they go along layerDir; worked out, square to both
+ *   directions of a two-direction pattern (first x second, the Reverse box not counted). Place numbers run through layer 0 (the pattern as without layers), then
  *   layer 1, and so on, so skip lists and per-copy values keep their meaning. With layers, places x layers is at most 1000.
  *
  *   Rings (0.16 MW.1107): cpattern gains, written only when used,
@@ -43,6 +58,7 @@
  */
 import { t } from './i18n.js';
 import * as V from './vec.js';
+import { gt } from './pattern-gap-words.js';
 
 export const EXTENTS = ['spacing', 'length', 'face', 'point'];
 export const BACK_MAX = 999;
@@ -94,6 +110,10 @@ export function ringPlan(f, geom) {
 }
 /** 0.16 MW.1020: how many layers the pattern is stacked in (1 = none). */
 export const layersOf = (f) => ((f.type === 'lpattern' || f.type === 'cpattern') && Number.isInteger(f.layers) && f.layers > 1 ? f.layers : 1);
+/** 0.16 MW.1319: the chosen layer direction (DirRef) that acts, or null = worked out. */
+export const layerDirOf = (f) => (f.type === 'lpattern' && layersOf(f) > 1 && f.layerDir && (!isSecond(f) || f.layerDirOwn === true) ? f.layerDir : null);
+/** 0.16 MW.1319: a two-direction pattern with a layer direction of its own (a newer file version). */
+export const usesOwnLayerDir = (part) => part.features.some((f) => isSecond(f) && !!layerDirOf(f));
 /** The places of one layer, the original included (a circular pattern: its count). */
 export const basePlaces = (f) => (ringsOf(f) > 1 ? ringPlaces(f) : (countOf(f, '') + backOf(f, '')) * (countOf(f, '2') + backOf(f, '2')));
 /** How many places a pattern has in all, the original included. */
@@ -116,6 +136,32 @@ function layerProblem(f) {
   return null;
 }
 
+/** 0.16 MW.1306: the angle step that acts (percent; 0 = none). */
+export const angleStepOf = (f) => (f.type === 'cpattern' && f.angleStep ? f.angleStep : 0);
+export const GAP_MIN_DEG = 0.001;   // two copies closer than this stand on each other
+/**
+ * 0.16 MW.1306: where the `c` copies of one ring of a circular pattern stand, degrees from the original, not yet turned by
+ * Reverse → { at: [0, a1, ...], gaps: [the angle from each copy to the next; all round: the last one closes the ring] } or { error }.
+ * Without a step the copies are evenly spaced (360: all round; else first and last on the ends of the angle). With a step
+ * each gap is (1 + step / 100) times the one before. All round (360) the gaps are scaled so they still fill the full turn.
+ * Under 360 the first gap stays angle / (count - 1), as without the step, and the copies reach further or less far.
+ */
+export function ringAngles(f, c) {
+  const full = Math.abs(f.angle - 360) < 1e-9, p = angleStepOf(f);
+  const base = full ? 360 / c : c > 1 ? f.angle / (c - 1) : 0;
+  const at = [], n = full ? c : c - 1;
+  if (!p || c < 2) {
+    for (let i = 0; i < c; i++) at.push(base * i);
+    return { at, gaps: Array.from({ length: Math.max(0, n) }, () => base) };
+  }
+  const unit = full ? 360 / stepped(c, p) : base;
+  for (let i = 0; i < c; i++) at.push(unit * stepped(i, p));
+  const gaps = Array.from({ length: n }, (_, i) => unit * (1 + p / 100) ** i);
+  if (!full && !(at[c - 1] < 360 - 1e-9)) return { error: t('pattern.angle_step.err.turn') };
+  if (!(Math.min(...gaps) >= GAP_MIN_DEG)) return { error: t('pattern.angle_step.err.tight') };
+  return { at, gaps };
+}
+
 /**
  * 0.16 MW.1020: the copies of a circular pattern about the axis (o, d), layers included, the same for all three kernels.
  * → { total, step (degrees), at(k) → column-major 4×4 for place k } or { error }.
@@ -124,12 +170,19 @@ export function ringCopies(f, o, d, boxes) {
   const error = layerProblem(f);
   if (error) return { error };
   const full = Math.abs(f.angle - 360) < 1e-9, sgn = f.reverse ? -1 : 1;
+  // 0.16 MW.1306: the angle of copy i of a ring of c; with an angle step, from ringAngles (worked out once per ring size)
   const stepOf = (c) => (full ? 360 / c : c > 1 ? f.angle / (c - 1) : 0) * sgn;
+  const stepOn = angleStepOf(f), ringCache = new Map();
+  const anglesFor = (c) => { let a = ringCache.get(c); if (!a) ringCache.set(c, a = ringAngles(f, c)); return a; };
+  const turnOf = (c, i) => (stepOn ? anglesFor(c).at[i] * sgn : stepOf(c) * i);
+  const firstGap = (c) => (stepOn && c > 1 ? anglesFor(c).at[1] * sgn : stepOf(c));
   const up = V.norm(d);
   const layerShift = (M, n) => { if (n) for (let c = 0; c < 3; c++) M[12 + c] += up[c] * n * f.layerSpacing; return M; };
   if (ringsOf(f) === 1 || !boxes) {
-    const step = stepOf(f.count);
-    return { total: places(f), step, at(k) { const [i, n] = layerCell(f, k); return layerShift(V.rotationAbout(o, d, step * i), n); } };
+    const bad = stepOn ? anglesFor(f.count).error : null;
+    if (bad) return { error: bad };
+    const step = firstGap(f.count);
+    return { total: places(f), step, at(k) { const [i, n] = layerCell(f, k); return layerShift(V.rotationAbout(o, d, turnOf(f.count, i)), n); } };
   }
   // rings: where is the seed?
   const bs = boxes(), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -138,6 +191,8 @@ export function ringCopies(f, o, d, boxes) {
   const rel = V.sub(ref, o), ax = V.dot(rel, up), perp = [rel[0] - up[0] * ax, rel[1] - up[1] * ax, rel[2] - up[2] * ax], r0 = Math.hypot(...perp);
   const plan = ringPlan(f, { r0, size });
   if (plan.error) return { error: plan.error };
+  const badRing = stepOn ? plan.counts.map((c) => anglesFor(c).error).find(Boolean) : null;
+  if (badRing) return { error: badRing };
   ringKnown.set(f.id, { sig: ringSig(f), counts: plan.counts, onAxis: plan.onAxis });
   let u;
   if (plan.onAxis) {
@@ -148,17 +203,45 @@ export function ringCopies(f, o, d, boxes) {
   plan.counts.reduce((a, c) => (starts.push(a), a + c), 0);
   const ringOf = (j) => { let k = plan.counts.length - 1; while (starts[k] > j) k--; return k; };
   return {
-    total: per * layersOf(f), step: stepOf(f.count), rings: plan.counts, onAxis: plan.onAxis, ringOf,
+    total: per * layersOf(f), step: firstGap(f.count), rings: plan.counts, onAxis: plan.onAxis, ringOf,
     at(p) {
       const n = Math.floor(p / per), j = p % per, k = ringOf(j), c = plan.counts[k];
       const dist = k * plan.spacing;
       const T = V.translation([u[0] * dist, u[1] * dist, u[2] * dist]);
-      return layerShift(V.matMul(V.rotationAbout(o, d, stepOf(c) * (j - starts[k])), T), n);
+      return layerShift(V.matMul(V.rotationAbout(o, d, turnOf(c, j - starts[k])), T), n);
     },
   };
 }
 export const usesExtent = (f) => f.type === 'lpattern' && ['', '2'].some((s) => (live(f, s) && f['both' + s] === true) || extentOf(f, s) !== 'spacing');
 export const usesPatternExtent = (part) => part.features.some(usesExtent);
+
+/** 0.16 MW.1575: the typed spacings of this pattern are the free room between the copies. */
+export const isGapSpacing = (f) => f.type === 'lpattern' && f.spacingIs === 'gap';
+export const usesSpacingGap = (part) => part.features.some(isGapSpacing);
+
+/**
+ * 0.16 MW.1575: how far what is repeated reaches along the unit direction: { lo, hi } (mm, projected on it) or null.
+ * h = { points() → [flat x y z array, ...] of the built geometry, boxes?() → [{ min, max }] }. Along a world axis the box is
+ * taken when it agrees with the points to 0.02 mm (it is worked out in full precision; where a kernel's box only
+ * over-estimates a curved face, the points are kept).
+ */
+export function extentAlong(h, dir) {
+  const [x, y, z] = V.norm(dir);
+  let lo = Infinity, hi = -Infinity;
+  for (const p of h.points()) {
+    for (let i = 0; i + 2 < p.length; i += 3) { const v = p[i] * x + p[i + 1] * y + p[i + 2] * z; if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  if (!(hi >= lo)) return null;
+  const axis = [x, y, z].findIndex((c) => Math.abs(c) > 1 - 1e-12);
+  if (axis >= 0 && h.boxes) {
+    const bs = h.boxes(), sign = Math.sign([x, y, z][axis]);
+    const a = Math.min(...bs.map((b) => b.min[axis])), b = Math.max(...bs.map((q) => q.max[axis]));
+    const blo = sign > 0 ? a : -b, bhi = sign > 0 ? b : -a;
+    if (Math.abs(blo - lo) <= 0.02 && Math.abs(bhi - hi) <= 0.02) return { lo: blo, hi: bhi };
+  }
+  return { lo, hi };
+}
+export const sizeAlong = (h, dir) => { const e = extentAlong(h, dir); return e ? e.hi - e.lo : NaN; };
 
 /**
  * part.js readPart: check a linear pattern's fields of this file's own and put them on the clean feature g (g already has count,
@@ -169,6 +252,7 @@ export function readPatternExtent(f, g, c) {
   const need = (ok) => { if (!ok) throw new Error(t('pattern.err.file', { name: g.name })); };
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   for (const s of isSecond(g) ? ['', '2'] : ['']) {
+    if (!s && f.spacingIs === 'gap') g.spacingIs = 'gap';   // MW.1575: any other value is dropped
     const both = f['both' + s];
     need(both === undefined || typeof both === 'boolean');
     if (both) {
@@ -198,7 +282,10 @@ export function readPatternLayers(f, g, c) {
     if (!(typeof s === 'number' && Number.isFinite(s) && s !== 0 && Math.abs(s) <= 1e6)) throw new Error(t('pattern.err.file_layer_spacing', { name: g.name }));
     g.layerSpacing = s;
   }
-  if (g.type === 'lpattern' && !isSecond(g) && f.layerDir !== undefined && f.layerDir !== null) g.layerDir = c.dir(f.layerDir);
+  if (g.type === 'lpattern' && (!isSecond(g) || f.layerDirOwn === true) && f.layerDir !== undefined && f.layerDir !== null) {
+    g.layerDir = c.dir(f.layerDir);
+    if (isSecond(g)) g.layerDirOwn = true;   // MW.1319
+  }
   if (places(g) > 100000) throw new Error(t('pattern.err.file_layers', { name: g.name }));
 }
 
@@ -266,36 +353,95 @@ function spacingOf(f, s, dir, r) {
   return { spacing: sign * (dist - gap) / (n - 1) };
 }
 
+export const STEP_REACH = 1e6;   // mm: a copy farther out than this is refused
+/** The spacing step of direction s that acts (percent; 0 = none). */
+export const stepOfDir = (f, s = '') => (live(f, s) && f['spacingStep' + s] ? f['spacingStep' + s] : 0);
+/** How far i steps reach, in units of the first gap: i when there is no step; negative i mirrors. */
+export function stepped(i, percent) {
+  const a = Math.abs(i);
+  if (!percent) return i;
+  const r = 1 + percent / 100;
+  return Math.sign(i) * ((r ** a - 1) / (r - 1));
+}
+
 /**
  * The offsets of a linear pattern. `r` = { dir (unit, already reversed), dir2?, center?, face?, point?, face2?, point2? }.
  * → { total, offsets: [[x, y, z]] by place number (0 = the original), spacing, spacing2? } or { error }.
  */
 export function lpatternOffsets(f, r) {
-  const a = spacingOf(f, '', r.dir, r);
+  let a = spacingOf(f, '', r.dir, r);
   if (a.error) return a;
-  const b = r.dir2 ? spacingOf(f, '2', r.dir2, r) : null;
+  let b = r.dir2 ? spacingOf(f, '2', r.dir2, r) : null;
   if (b?.error) return { error: t('pattern.err.second', { text: b.error }) };
+  for (const s of r.dir2 ? ['', '2'] : ['']) {
+    if (!stepOfDir(f, s)) continue;
+    const fail = extentOf(f, s) !== 'spacing' ? t('pattern.step.err.extent') : null;
+    if (fail) return { error: s ? t('pattern.err.second', { text: fail }) : fail };
+  }
   const d = r.dir, d2 = r.dir2;
   let up = null;   // the layer direction
   if (layersOf(f) > 1) {
     const bad = layerProblem(f);
     if (bad) return { error: bad };
     const plain = f.reverse ? [-d[0], -d[1], -d[2]] : d;   // Reverse turns the row round, never the layers
-    if (d2) {
+    if (r.layerDir) up = V.norm(r.layerDir);   // MW.1319: a chosen direction, with one direction or two
+    else if (d2) {
       up = V.cross(V.norm(plain), V.norm(d2));
       if (V.len(up) < 1e-6) return { error: t('pattern.err.layer_parallel') };
       up = V.norm(up);
-    } else up = V.norm(r.layerDir || AXIS[squareAxis(plain)]);
+    } else up = V.norm(AXIS[squareAxis(plain)]);
+  }
+  // 0.16 MW.1575: the gap form. measure(dir) = how far the seeds reach along dir, from the middle of their box
+  const gap = isGapSpacing(f);
+  const grow = [1 + (f.sizeStep || 0) / 100, d2 ? 1 + (f.sizeStep2 || 0) / 100 : 1];
+  const rows = [], between = {};
+  if (gap) {
+    for (const [x, s, dd] of d2 ? [[a, '', d], [b, '2', d2]] : [[a, '', d]]) {
+      const typed = f['spacing' + s], ext = extentOf(f, s), sign = (ext === 'spacing' ? typed : x.spacing) < 0 ? -1 : 1;
+      const e = r.measure([dd[0] * sign, dd[1] * sign, dd[2] * sign]);
+      if (!e) return { error: gt('pattern.gapform.err.size') };
+      const piece = e.hi - e.lo, n = countOf(f, s), q = grow[s ? 1 : 0];
+      let free = Math.abs(typed);
+      if (ext === 'length') {
+        let sizes = 0;
+        for (let i = 0; i < n; i++) sizes += piece * q ** i;
+        free = (f['length' + s] - sizes) / (n - 1);
+        if (free < -1e-9 * Math.max(1, sizes)) { const why = gt('pattern.gapform.err.length', { len: +f['length' + s].toFixed(4), size: +sizes.toFixed(4) }); return { error: s ? t('pattern.err.second', { text: why }) : why }; }
+      } else if (ext !== 'spacing') free = Math.abs(x.spacing) - piece;
+      x.spacing = sign * (ext === 'face' || ext === 'point' ? Math.abs(x.spacing) : piece + free);
+      between[s || '1'] = { piece, step: Math.abs(x.spacing), gap: free };
+      rows[s ? 1 : 0] = { sign, lo: e.lo, hi: e.hi, free, q, pct: stepOfDir(f, s) };
+    }
+  }
+  // the distance to copy i of one direction, its own size times `scale` (the other direction's size step)
+  const along = (row, i, scale) => {
+    let v = 0;
+    for (let k = 1; k <= Math.abs(i); k++) {
+      const near = row.q ** (k - 1), far = row.q ** k;
+      v += row.free * (1 + row.pct / 100) ** (k - 1) + scale * (i > 0 ? row.hi * near - row.lo * far : row.hi * far - row.lo * near);
+    }
+    return row.sign * Math.sign(i) * v;
+  };
+  let layerE = null;
+  if (gap && up) {
+    const sign = f.layerSpacing < 0 ? -1 : 1, e = r.measure([up[0] * sign, up[1] * sign, up[2] * sign]);
+    if (!e) return { error: gt('pattern.gapform.err.size') };
+    layerE = { sign, piece: e.hi - e.lo };
+    between.layer = { piece: layerE.piece, step: layerE.piece + Math.abs(f.layerSpacing), gap: Math.abs(f.layerSpacing) };
   }
   const total = places(f), offsets = [];
   for (let k = 0; k < total; k++) {
     const [c, n] = layerCell(f, k), [i, j] = cellOf(f, c);
-    let v = [d[0] * a.spacing * i, d[1] * a.spacing * i, d[2] * a.spacing * i];
-    if (d2) v = [v[0] + d2[0] * b.spacing * j, v[1] + d2[1] * b.spacing * j, v[2] + d2[2] * b.spacing * j];
-    if (n) v = [v[0] + up[0] * n * f.layerSpacing, v[1] + up[1] * n * f.layerSpacing, v[2] + up[2] * n * f.layerSpacing];
+    const si = grow[0] ** Math.abs(i), sj = grow[1] ** Math.abs(j);
+    const u = gap ? along(rows[0], i, sj) : a.spacing * stepped(i, stepOfDir(f, '')), w = !d2 ? 0 : gap ? along(rows[1], j, si) : b.spacing * stepped(j, stepOfDir(f, '2'));
+    const lay = !n ? 0 : layerE ? n * layerE.sign * (layerE.piece * si * sj + Math.abs(f.layerSpacing)) : n * f.layerSpacing;
+    if (!(Math.abs(u) <= STEP_REACH && Math.abs(w) <= STEP_REACH) && (stepOfDir(f, '') || stepOfDir(f, '2'))) return { error: t('pattern.step.err.far', { n: k }) };
+    let v = [d[0] * u, d[1] * u, d[2] * u];
+    if (d2) v = [v[0] + d2[0] * w, v[1] + d2[1] * w, v[2] + d2[2] * w];
+    if (n) v = [v[0] + up[0] * lay, v[1] + up[1] * lay, v[2] + up[2] * lay];
     offsets.push(v);
   }
-  return { total, offsets, spacing: a.spacing, dir: d, ...(b ? { spacing2: b.spacing } : {}) };
+  return { total, offsets, spacing: a.spacing, dir: d, ...(b ? { spacing2: b.spacing, dir2: d2 } : {}), ...(up ? { layer: up } : {}), ...(gap ? { between } : {}) };
 }
 
 /**
@@ -310,6 +456,16 @@ export function patternPlaces(f, h) {
     r.center ||= boxCenter(h.boxes());
     if (ext === 'face' && f['upto' + s]) r['face' + s] = h.plane(f['upto' + s]);
     if (ext === 'point' && f['vertex' + s]) r['point' + s] = h.point(f['vertex' + s]);
+  }
+  if (isGapSpacing(f)) {   // MW.1575: the seeds' size, taken from the seeds alone (the copies are not there yet)
+    let pts = null, boxes = null;
+    const own = { points: () => (pts ||= h.points()), boxes: () => (boxes ||= h.boxes()) };
+    r.measure = (dir) => {
+      const e = extentAlong(own, dir);
+      if (!e) return null;
+      const u = V.norm(dir), mid = dot(boxCenter(own.boxes()), u);
+      return { lo: e.lo - mid, hi: e.hi - mid };
+    };
   }
   return lpatternOffsets(f, r);
 }

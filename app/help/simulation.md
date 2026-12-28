@@ -3,7 +3,7 @@ title: Check stress and deflection (Simulation)
 summary: Pick a material, fix faces, add forces, pressures or the part's own weight, solve, and read von Mises stress, displacement, safety factor, reactions and natural frequencies on the model, with what the method can and cannot tell you.
 section: tasks
 order: 142
-keywords: simulation, search for the best, optimise, optimize, lightest, sensitivity, which sizes matter, which dimension matters, too heavy, rate of change, design study, FEA, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, plasticity, yielding, plastic strain, bilinear, contact, contact pair, penalty, bonded, frictionless contact, CalculiX, .inp, .frd, finite element, stress, strain, von Mises, displacement, deflection, safety factor, factor of safety, yield, reaction, load, force, pressure, gravity, self weight, fixed, frictionless, support, constraint, material, steel, aluminum, titanium, ABS, PLA, nylon, natural frequency, modal, vibration, mesh, element size, tetrahedral, tetrahedra, tet mesh, voxel, mesh quality, hexahedra, hexahedral mesh, hex mesh, hex-dominant, brick, scaled Jacobian, principal stress, equivalent strain, error estimate, curved faces, holes, fillets, adaptive, adaptive refinement, automatic refinement, h-adaptive, convergence, mesh convergence, exact surface, sphere, cone, torus, spline, freeform
+keywords: simulation, load case, load cases, worst case, worst of all, several loads, simulation report, study report, save report, PDF, print, web page, keep this result, kept results, compare results, side by side, difference in percent, search for the best, optimise, optimize, lightest, sensitivity, which sizes matter, which dimension matters, too heavy, rate of change, design study, FEA, live analysis, update while editing, break it, what breaks first, load factor, nonlinear, plasticity, yielding, plastic strain, bilinear, contact, contact pair, penalty, bonded, frictionless contact, CalculiX, .inp, .frd, finite element, stress, strain, von Mises, displacement, deflection, safety factor, factor of safety, yield, reaction, load, force, pressure, gravity, self weight, fixed, frictionless, support, constraint, material, steel, aluminum, titanium, ABS, PLA, nylon, natural frequency, modal, vibration, mesh, element size, tetrahedral, tetrahedra, tet mesh, voxel, mesh quality, hexahedra, hexahedral mesh, hex mesh, hex-dominant, brick, scaled Jacobian, principal stress, equivalent strain, error estimate, curved faces, holes, fillets, adaptive, adaptive refinement, automatic refinement, h-adaptive, convergence, mesh convergence, exact surface, sphere, cone, torus, spline, freeform
 ---
 
 The Simulation workspace answers "will it bend or break under this load?" for the part you are modeling. It is a **linear static** study (small deflections, the material stays elastic) or a **natural frequency** study, solved on a mesh of quadratic tetrahedra that follows the part's faces (or, if you choose, of small equal cubes). It works on the named faces the mesh kernel gives the part (see [The mesh kernel](topic:solid-kernels)).
@@ -13,7 +13,7 @@ Choose **Simulation** in the **Workspace** box at the left of the toolbar. Your 
 ## Set up a study
 
 1. Press **New study** in the right panel.
-2. Choose the **Material**. The panel shows its stiffness (E), Poisson's ratio, density and yield strength. The values are typical handbook figures; your supplier's certified values may differ. A card of your own is in the same list: see [Your own materials](topic:own-materials). The results then name the material, its sources and, when it has two stiffness values, the one used.
+2. Choose the **Material**. The panel shows its stiffness (E), Poisson's ratio, density and yield strength. The values are typical handbook figures; your supplier's certified values may differ. A card of your own is in the same list: see [Your own materials](topic:own-materials). The results then name the material, its sources and, when it has two stiffness values, the one used. To measure the stiffness of your own material, use the [Bend test](topic:bend-test).
 3. Choose the **Mesh**:
    - **Tetrahedral (accurate)**, the default: 10-node tetrahedra whose outer faces lie on the part's faces, with curved edges on holes, fillets and other round faces. The nodes on flat, cylindrical, conical, spherical and toroidal faces, revolved and extruded faces and freeform (B-spline) faces sit on the exact surface; any other kind of face follows its display mesh, and the results table says how many faces did. The mesh is made finer by itself near curved faces, thin walls and sharp edges.
    - **Hexahedra (curved, hex-dominant)**, for static studies: 20-node quadratic bricks whose outer faces lie on the part's faces, so a hole or a round wall is a smooth curve and not a staircase. Every element is a hexahedron today (no tetrahedra are mixed in). PartCraft first tries a regular grid of bricks with the nodes at the surface moved onto the exact faces; a flat-sided part, or a hole whose size suits the grid, comes out as clean, nearly square bricks. When the grid cannot give clean elements (a strongly curved or thin part), each tetrahedron of the curved tetrahedral mesh is cut into four hexahedra instead, which always works and follows every curve. The results table says which method was used and how good the bricks are (see "The mesh" under the limits). Natural-frequency, heat, buckling and nonlinear studies use tetrahedra: with one of those kinds the box shows Tetrahedral.
@@ -57,6 +57,47 @@ Press {{ui:Solve}}. The work runs in the background; **Stop** cancels it. Then:
 For **natural frequencies**, choose that **Type**, set how many **Modes**, and solve. Each mode shows its frequency and shape (shapes are scaled to 1 at their largest motion).
 
 If you change the part, the results are marked out of date: solve again.
+
+## Several load cases in one study
+
+A part is often loaded in more than one way, but not all at once. A **load case** is one set of loads that is solved on its own. A study holds up to 12 of them. They share the supports, the material and the mesh settings; a support for one case only is not built.
+
+The **Load cases** list is above the loads:
+
+- {{ui:Add case}} adds an empty case. The loads you had so far become **Case 1**.
+- {{ui:Duplicate}} copies the case shown, to change one value. {{ui:Rename}} and {{ui:Delete case}} work on the case shown; the last case cannot be deleted.
+- Click a case to show it. The loads below, the arrows on the part and the colors are then that case's. Choosing a case is not an undo step; adding, renaming and deleting are.
+
+For a static stress study, {{ui:Solve}} runs every case in turn and shows which one it is on (Case 2 of 4); **Stop** works between and inside cases. The part is meshed once. With **Refine automatically**, the mesh is refined for the **first case only**, and the other cases are solved on that same mesh: put the case with the sharpest stress first.
+
+Under **Results**, **Result of** chooses a case or **Worst of all**, and a table lists each case's largest stress, largest movement and smallest safety factor. **Worst of all** shows at every point the largest von Mises stress any one case gives, the smallest safety factor and the largest movement, and the read-out under the pointer names the case. It never adds cases together: if two loads act at the same time, put both in one case. The deformed shape and the reactions are read case by case.
+
+A change to one case's loads marks only that case's result **out of date**; a change to a support, the material, the mesh or the part's shape affects all of them. Press {{ui:Solve}} again.
+
+The other kinds of study (natural frequencies, heat, buckling, nonlinear, contact, flow), Live analysis, Break it and design studies use the **case shown**. The print stage's Infill from study solves every case and takes, for each element, the highest stress of any of them. The report lists every case with its loads and peaks and the worst-of-all table, and a kept result says which case it is. An assistant sets and runs cases with `study_setup` and `study_run`.
+
+Worked example: [Check one part under two loads](topic:study-cases-walkthrough).
+
+When two people work on the same part in Studio Live, the studies of a part travel as one item: if both change load cases at about the same time, the later change replaces the earlier one. The case shown is part of the study too, so another person's change to a case also brings up the case they were working on.
+
+## Report: a page to print or send
+
+Press {{ui:Save report}} under the results (static, natural-frequency, thermal, buckling, flow and nonlinear or contact studies). A page opens with the part's name, the date and the units, the material and its values, the mesh (size, element kind, counts and quality), the supports and loads in words, the key numbers, for a static study the reactions of each support group against the applied load and the estimated stress error, every warning about the result, and a picture of each result plot with its own color scale: stress, movement and safety factor; up to six mode shapes; temperature and heat flux; velocity and surface pressure.
+
+- {{ui:Print or save as PDF}} opens the print dialog; choose "Save as PDF" there for a PDF. {{ui:Save the page}} keeps the page as one HTML file that opens in any browser.
+- In Studio, or where the browser blocks new windows, the HTML file is saved instead. Open it in a browser and use the browser's Print.
+- If you change a support, a load, the material, the mesh or the environment without solving again, the panel says the result is older than the study, and the report says so on its first lines and words the study as it was solved. After a change to the part's shape there is no report until you solve.
+- The report covers the Simulation panel. An add-on with a panel of its own keeps its own results.
+- An assistant can ask for the same page with `study_run` and `report: true` (one picture; not for nonlinear or contact studies).
+
+## Keep results and compare them
+
+Press {{ui:Keep this result}} and give it a name, for example "3 mm wall". Change the part or the study, solve, and keep the next one. {{ui:Compare}} then shows one column for each kept result and one for the result on screen, with the key numbers, the difference and percent from the column you choose as the base, and the pictures side by side. Each picture has its own color scale, so the same color can stand for different values. Studies of different kinds get tables of their own. {{ui:Save comparison}} writes the same table as a page.
+
+- Kept results are saved in the part file: the name, the numbers, a few words about the study and one small picture. The full fields are not kept, so a kept result cannot be plotted on the part again.
+- A part holds at most 12. A further one is refused with a message; remove one first. Nothing is dropped on its own.
+- Keeping and removing are not undo steps.
+- An older PartCraft opens the part but does not show the kept results, and leaves them out when it saves.
 
 ## Yielding and contact (nonlinear studies)
 
@@ -132,8 +173,14 @@ PartCraft then builds one variant at a time: from the current values it tries ea
 - Pick a row and press **Use** to apply it to the part (one undo step). The study is saved with the part; the rows are not. An older PartCraft opens a search study as a grid of the same ranges.
 - A script or your assistant gets the same figures from the `parameter_sensitivity` tool (optional parameter names and step).
 
+## Use the result for a 3D print
+
+In the lab: with a solved static study, **Infill from study** on the print stage places stronger infill where the stress is high.
+
 ## Related
 
+- [Check one part under two loads](topic:study-cases-walkthrough)
+- [Compare two wall thicknesses and save a report](topic:study-report-walkthrough)
 - [Heat, thermal stress and buckling](topic:thermal-and-buckling)
 - [Grow a shape from loads (Generative)](topic:generative-design)
 - [Measure distances, angles and mass](topic:measure)

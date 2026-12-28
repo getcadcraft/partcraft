@@ -1,12 +1,12 @@
 ---
 title: Printed hardware: standoffs, clips, hinges, knobs, brackets, hooks, wall mounts, board pegs, perforated boards and more from typed sizes
-summary: Make a keyhole slot, a French cleat, an adhesive strip seat, zip-tie slots and anchors, a standoff, a snap clip, a hinge, a knob, a bracket, a wall hook, a ball bearing, a pulley, a splined shaft and hub, a cable clip, a cable channel, a cable chain, a magnet pocket, an NFC tag pocket, a honeycomb panel, an open box, a pipe clamp, a folding handle, a perforated wall board or a printed spring from sizes in millimeters, as a feature you can edit later.
+summary: Make a keyhole slot, a French cleat, an adhesive strip seat, zip-tie slots and anchors, a slot back and wall pegs, a standoff, a snap clip, a hinge, a knob, a bracket, a wall hook, a ball bearing, a pulley, a splined shaft and hub, a cable clip, a cable channel, a cable chain, a round or six-sided magnet pocket, an NFC tag pocket, a honeycomb panel, an open box, a pipe clamp, a folding handle, a perforated wall board, a printed spring or an adapter between two shapes from sizes in millimeters, as a feature you can edit later.
 section: tasks
 order: 65
-keywords: curved tooth pulley, curved timing belt, 2 mm curved tooth, 3 mm curved tooth, perforated board, slotted board, slot board, tongues, label holder, grip notch, cup holder, peg board, wall board, tool wall, screw spacing, boss, stand-off, split for the bed, keep placing, several in one go, several magnets, two pipes, double pipe clamp, stand-off plate, pipe spacer plate, slotted bore, bending fingers, grooved clamp, pulley, idler, timing belt, toothed pulley, belt pitch, synchronous belt, belt length, idler wheel, rope pulley, rope wheel, sheave, V groove, groove angle, bearing seat, thrust collar, thrust ring, belt guide, printed spring, flat spring, spiral spring, clock spring, serpentine spring, zig-zag spring, leaf spring, centering spring, stiffness, NFC tag, NFC sticker, tag pocket, pause the print, cable channel, cable duct, cable raceway, snap-on lid, cable chain, drag chain, moving cable, keyhole, keyhole slot, hang on a screw, wall mount, French cleat, cleat, bevel, adhesive strip, mounting strip, zip tie, cable tie, zip-tie slot, tie anchor, tie bridge, board pegs, pegboard, perforated board, peg, board joiner, joiner, join two boards, edge clip, wire grid, grid wall, fan mount, fan holes, fan grille, finger guard, cooling fan, fan blank, monitor plate, monitor arm, 75 mm, 100 mm, seating pad, flat pad, flat seat, level seat, screw seat, rubber foot seat, rubber feet, bumper, bumper size, printed pad, TPU foot, pipe clamp, wall strap, band with tabs, P clip, pipe strap, saddle clamp, tube clamp, rod clamp, pipe holder, folding handle, carry handle, flat handle, recessed handle, finger notch, living hinge, click-on hinge, snap-on hinge, lid hinge, hinge print check, cable clip, cable holder, USB cable, magnet pocket, magnet hole, glue well, embedded magnet, honeycomb panel, hex panel, open box, tray, ball bearing, bearing, print in place bearing, turntable, race, balls, spline, splined shaft, splined hub, teeth, wall hook, coat hook, hook, back plate, corner bracket, angle bracket, gusset, shelf bracket, slot, knob, dial, D shaft, potentiometer, set screw, standoff, spacer, hinge, snap clip, snap fit, clip, hook, cantilever, strain, pin, knuckle, print in place, enclosure, board, screw, tap drill, clearance, flange, stud, countersunk, screw boss, boss, ribs, stiffening ribs, rib draft, wall rule
+keywords: adapter, round to rectangle, hose adapter, duct adapter, reducer, transition piece, collar, curved tooth pulley, plain bearing, V ridge bearing, board openings, diamond openings, octagon openings, random cells, plastic saved, curved timing belt, 2 mm curved tooth, 3 mm curved tooth, perforated board, slotted board, slot board, tongues, label holder, grip notch, cup holder, peg board, wall board, tool wall, screw spacing, boss, stand-off, split for the bed, keep placing, several in one go, several magnets, two pipes, double pipe clamp, stand-off plate, pipe spacer plate, slotted bore, bending fingers, grooved clamp, pulley, idler, timing belt, toothed pulley, belt pitch, synchronous belt, belt length, idler wheel, rope pulley, rope wheel, sheave, V groove, groove angle, bearing seat, thrust collar, thrust ring, belt guide, printed spring, flat spring, spiral spring, clock spring, serpentine spring, zig-zag spring, leaf spring, centering spring, stiffness, NFC tag, NFC sticker, tag pocket, pause the print, cable channel, cable duct, cable raceway, snap-on lid, cable chain, drag chain, moving cable, keyhole, keyhole slot, slot back, wall peg, screw-on peg, hanging pegs, 25 mm grid, hang on a screw, wall mount, French cleat, cleat, bevel, adhesive strip, mounting strip, zip tie, cable tie, zip-tie slot, tie anchor, tie bridge, board pegs, pegboard, perforated board, peg, lock tongue, locking peg, board joiner, joiner, join two boards, edge clip, wire grid, grid wall, fan mount, fan holes, fan grille, finger guard, cooling fan, fan blank, monitor plate, monitor arm, 75 mm, 100 mm, seating pad, flat pad, flat seat, level seat, screw seat, rubber foot seat, rubber feet, bumper, bumper size, printed pad, TPU foot, pipe clamp, wall strap, band with tabs, P clip, pipe strap, saddle clamp, tube clamp, rod clamp, pipe holder, folding handle, carry handle, flat handle, recessed handle, finger notch, living hinge, click-on hinge, snap-on hinge, lid hinge, hinge print check, cable clip, cable holder, USB cable, magnet pocket, magnet hole, hexagon magnet pocket, six-sided pocket, glue well, embedded magnet, honeycomb panel, hex panel, open box, tray, insert tray, box insert, drawer insert, ball bearing, bearing, print in place bearing, turntable, race, balls, spline, splined shaft, splined hub, teeth, wall hook, coat hook, hook, back plate, corner bracket, angle bracket, gusset, shelf bracket, slot, knob, dial, D shaft, potentiometer, set screw, standoff, spacer, hinge, snap clip, snap fit, clip, hook, cantilever, strain, pin, knuckle, print in place, enclosure, board, screw, tap drill, clearance, flange, stud, countersunk, screw boss, boss, ribs, stiffening ribs, rib draft, wall rule
 ---
 
-**Printed hardware** makes the small parts an enclosure needs: four standoffs for a board, a hinge for the door and a clip to hold it shut. Choose it under **More** in the Features group, pick the **Kind** (Standoff, Snap clip, Hinge, Knob, Corner bracket, Wall hook, Ball bearing, Pulley, Spline shaft, Cable clip, Magnet pocket, Honeycomb panel, Open box, Pipe clamp, Folding handle, Perforated board, Fan mount, Fan blank, Monitor plate, [Printed spring](topic:printed-hardware#printed-spring), or one of the [wall mounts and zip-tie slots](topic:printed-hardware#wall-mounts-and-zip-tie-slots)), type sizes in millimeters and get a solid that prints. Every length can be a parameter, and the part stays in the history to edit later.
+**Printed hardware** makes the small parts an enclosure needs: four standoffs for a board, a hinge for the door and a clip to hold it shut. Choose it under **More** in the Features group, pick the **Kind** (Standoff, Snap clip, Hinge, Knob, Corner bracket, Wall hook, Ball bearing, Plain bearing, Pulley, Spline shaft, Cable clip, Magnet pocket, Honeycomb panel, Open box, [Insert tray](topic:printed-hardware#insert-tray), Pipe clamp, Folding handle, Perforated board, Fan mount, Fan blank, Monitor plate, [Adapter](topic:printed-hardware#adapter), [Printed spring](topic:printed-hardware#printed-spring), or one of the [wall mounts and zip-tie slots](topic:printed-hardware#wall-mounts-and-zip-tie-slots)), type sizes in millimeters and get a solid that prints. Every length can be a parameter, and the part stays in the history to edit later.
 
 Like a gear, it stands on a plane or a flat face you picked, at a point you type, turned by an angle. **Operation** is Add (joins what it touches), Cut (goes into the part) or New piece (added beside the part when it does not touch it). Pieces of one feature that do not touch each other (the hinge's two leaves and its pin, the clip's catch) are separate pieces in one part: the volume, the STL export and the print check all see every one.
 
@@ -171,6 +171,19 @@ An inner ring, an outer ring and the balls between them, printed together in one
 
 Printing: the bearing stands on a face, as drawn. The balls print over open space, so the print check reports their undersides as overhang (and, with the closed race, the upper part of the grooves). After printing, turn the inner ring to break the balls free. Use it for light loads and low speeds only. The clearance that turns freely without rattling depends on your printer and material: print a sample first. A bearing that touches another solid joins it and cannot turn, so keep it clear.
 
+## Plain bearing printed in one piece
+
+This is in the lab build. Two rings printed together in one go, with no balls: the inner ring has a V ridge round its middle and the outer ring has a V groove that the ridge runs in. Choose {{ui:Plain bearing}} under Printed hardware.
+
+- **Size.** The list has 8 × 22 × 7, 10 × 26 × 8, 12 × 28 × 8, 15 × 32 × 9 and 20 × 42 × 12 (bore × outside diameter × width, in millimeters) and **Own sizes**. Choosing a size fills the three numbers; typing a number that is not one of the listed sizes shows Own sizes. The sizes are our own list of common outlines, not a standard.
+- **Gap.** The least distance between the two rings, measured square to each face: radially on the straight faces and square to the 45° flanks of the V, not radially there. (A radial 0.3 mm would leave only about 0.21 mm square to a flank.) At least 0.1. The rings are drawn with flat sides, so between their corners the gap is very slightly less.
+- **Ridge depth.** How far the V stands off the inner ring. Its flanks are at 45°, so the ridge is twice as high as it is deep, and nothing overhangs more than 45° with the bearing lying flat.
+- **Least wall** and **Edge chamfer.** The wall is the least ring wall allowed; the chamfer takes the sharp edges off the bore and the outside.
+
+**Refused in words:** a gap under 0.1, an outside diameter too small for two walls and the gap, a ridge no deeper than the gap (the inner ring would fall out), a ridge deeper than 0.4 of the width or than the outer wall less 0.8 mm, and a chamfer too large for the rings.
+
+The bearing lies flat on the face it is placed on, and the print check finds two shells that do not touch. A first layer that spreads can join them: turn the inner ring to free it. **Nothing is claimed about load or wear**, and it has not been tried on a printer: the gap that turns freely depends on your printer and material, so print a sample first. A part with a plain bearing needs this version of PartCraft or a newer one.
+
 ## Splined shaft and hub
 
 A shaft with straight-sided teeth and the hub it pushes into, for a knob, a crank or a drive that must not slip round. Choose {{ui:Spline shaft}} under Printed hardware and type the **shaft root diameter**, the number of **teeth** (4 to 40), the **tooth height** and the **shaft length**. **Tooth width** 0 is half the pitch at the root.
@@ -199,9 +212,10 @@ How firmly the cable snaps in is not worked out and no strain is shown for it: p
 
 ## Magnet pocket
 
-A seat for a round magnet, for a door or a lid. Click a flat face, choose {{ui:Magnet pocket}} and type the **magnet diameter** and **height** (6 and 3 to start). It is always a Cut.
+A seat for a round (disc) magnet, for a door or a lid, with a round or a six-sided pocket. Click a flat face, choose {{ui:Magnet pocket}} and type the **magnet diameter** and **height** (6 and 3 to start). It is always a Cut.
 
 - **Clearance on the diameter** (0.1) widens the pocket. The pocket is as deep as the magnet is high.
+- **Pocket shape.** **Round** (to start) or **Hexagon**. A hexagon measures the magnet diameter plus the clearance **across its flats**, so the magnet sits on the six flats and the six corners stay free for glue. Pick it when you glue the magnet in and want room for the glue. The corners reach 1.155 times farther than the flats (a 6.1 pocket is 7.04 across the corners). **Turn the hexagon** (degrees, 0 to start) turns it; at 0 two flats run along the face's first direction, and the feature's own angle adds to it. The wall check, the ring on the face and **Four corners** use the corners, so a corner near an edge is warned about or refused even when the flats are well clear. With **Cover** above 0 the closed cavity is six-sided. The glue well stays round and must be narrower than the width across the flats.
 - **Four corners** puts a pocket in all four corners of a rectangular face at once: tick it and type the two edge distances, measured to the pocket's center (5 and 5 to start). **Center across** and **Center along** then only say which face. The wall read-out reports the thinnest of the four. The refusals are the same as for [a hole in four corners](topic:holes#four-corners).
 - **Glue well.** A narrower, shallow hole under the magnet takes the spare glue so the magnet sits flat: **glue well diameter** (0 = 60 % of the magnet) and **depth** (0.6). A depth of 0 leaves it out.
 - **Cover.** 0 leaves the pocket open at the face. Above 0 the pocket starts that far under the face, closed inside the part, for a magnet dropped in while the print is paused.
@@ -209,7 +223,7 @@ A seat for a round magnet, for a door or a lid. Click a flat face, choose {{ui:M
 
 For a magnet or a nut pushed in from the side, make it as a body of its own and use [Slide-in pocket](topic:bodies#slide-in-pocket).
 
-The wall is measured straight out from the pocket's side and straight down from its floor, in the part as it is at that step of the history. A feature added later can still thin the wall. Magnets that are not round are not built.
+The wall is measured straight out from the pocket's side and straight down from its floor, in the part as it is at that step of the history. A feature added later can still thin the wall. Both pocket shapes are for disc magnets. For a bar or cube magnet, use [Slide-in pocket](topic:bodies#slide-in-pocket).
 
 ## NFC tag pocket
 
@@ -280,6 +294,85 @@ Its flat outside walls can be picked, so another feature (such as [Board pegs](t
 Refused in words: a notch wider than the wall's flat part (on a cup, wider than the inside) or deeper than the inside, a label holder wider or higher than the wall has room for, and a flat back wider than the cup.
 
 A Honeycomb panel and an Open box start as **New piece**; Add, Cut and any plane or flat face work as for the other kinds. A saved part with a cable clip, magnet pocket, honeycomb panel or open box needs this version of PartCraft or a newer one: an older one says the file is newer and does not open it. The same goes for a slotted board, tongues for slots, a cup, a label holder and a grip notch. A printed sample of these four has not been tested, and they are built by the standard kernel under Exact Solids too (the part is shown as a fallback).
+
+## Drawer box
+
+A box open at the front with a drawer that runs on rails: two printed pieces. Choose {{ui:Drawer box}} and type the outside **width** (80 to start), **depth** front to back (90) and **height** (45), the **side and back wall** (2), **floor** (2), **top** (2), the **corner radius** of the corners that run front to back (3, 0 = square) and the **clearance on each sliding face** (0.2). The drawer is a tray with square corners that fills the inside less the clearance; its own **wall** and **floor** are 4 mm to start, because the grooves are cut into them. The panel reads the drawer's outside and inside sizes.
+
+**Show.** **Both, ready to print** lays the box on its back with the opening up and the drawer beside it on its floor, a gap apart. **Box only** and **Drawer only** lay one piece that way. **In place** puts the drawer in the box, to look at; it is not for printing.
+
+**Rails.** **Under the drawer**: two rails on the floor of the box. **On the side walls**: one rail on each wall, halfway up the drawer. The rails are part of the box, and the drawer has the matching grooves. Type the **rail width**, 2 to 10 mm. A rail is a V: it stands half as high as it is wide, so both flanks lean at 45 degrees. The drawer floor (rails under) or wall (rails on the sides) must be thick enough for the groove and 0.8 mm behind it; if not, the panel says how thick it has to be.
+
+**Stop.** A small four-sided point near the front of each rail, and two notches in each groove. The drawer clicks shut, and clicks again when pulled out as far as the second notch; pull a little harder to take it out. Untick **Stop** for a drawer that slides freely.
+
+**Front.** The front plate is one with the drawer. **Flat**; **Bevelled** (its front edges are cut back at 45 degrees by the **bevel**, 1.5); or **Framed** (a field sunk by the **field depth**, 1, inside a border of the **frame width**, 6; the field's top wall leans 45 degrees). **Front over the sides and top** (2) is how far the plate covers the edges of the box, which hides the gaps there; 0 makes a front that fits inside the opening. The lower edge of the front is always level with the underside of the drawer, so that the drawer prints standing on its floor: the gap under it is the clearance.
+
+**Pull.**
+
+- **None**.
+- **Knob**: a round knob (12 across) that points up and out at 45 degrees, so it prints without support.
+- **Grip bar**: a bar on two posts, typed **length** (40) and **finger room** (12). Its underside rises 45 degrees from the front; the bar begins as a short bridge between the posts, so it is at most 70 mm long.
+- **Bow**: a fixed arch with the same two numbers and the same 45 degree underside.
+- **Finger cup**: a half-round hollow (30 wide, 4 deep) cut into the front, with a 45 degree roof. The front must be at least the cup's depth plus 1.2 mm thick (plus the field depth when framed): on the starting 3 mm front it is refused until the front is thicker.
+- **Finger notch**: a notch with round corners in the top edge of the front (25 wide, 10 deep).
+
+**Pull up from the middle** moves a knob, bar, bow or cup up or down; one that would run off the front is refused.
+
+**Printing.** Print the box standing on its back with the opening up: the rails run straight up. Print the drawer standing on its floor. In those positions rails, grooves, stop, fronts and pulls need no supports; the grip bar's bridge is the one span. No fit is promised until it is printed: print once, then change the clearance if the drawer is tight or loose. No printed sample has been tried.
+
+Every face is a flat or a cylinder, so a STEP export keeps them exact. A saved part with a drawer box needs this version of PartCraft or a newer one. It is built by the standard kernel under Exact Solids too.
+
+## Insert tray
+
+A loose tray that drops into a box: an [open box](topic:printed-hardware#open-box), the box of a [Box and lid](topic:box-and-lid), the drawer of a [drawer box](topic:printed-hardware#drawer-box), or any body you have hollowed that has a flat rim. Choose {{ui:Insert tray}} under {{ui:More}} in the Features group.
+
+**What it is for.** With a flat face selected, the tray is made for the hollow inside that rim; a face made by an open box, box with a lid or drawer box step chooses that step. With no face selected it is made for the box step you have selected, else the last box step. {{ui:For}} changes it; {{ui:Click a rim face}} picks a rim in the view. Where one rim goes round several hollows, the one you click gets the tray.
+
+**What you type.** {{ui:Clearance per side}} (0.2), {{ui:Floor plate}} (0.8), {{ui:Wall thickness}} (1.2), {{ui:Wall height}} (counted from the underside of the tray; 0 means up to the rim, or to just under the plug of a box's lid), {{ui:Compartments along}} and {{ui:across}} with their {{ui:Divider thickness}}, and {{ui:Finger notches}} (none, or two opposite, with their width). The corners follow the box. Every number can be a parameter and reads in the part's unit. Change the box, its wall or the shell's thickness and the tray refits.
+
+**Under a rim you clicked**, the tray is as large as what stays free all the way from the rim to the floor, so it passes a narrowing and drops in. A body narrower at the rim than lower down gets a tray sized by the rim.
+
+**Rests at** (0 = on the floor) puts the tray on a ledge that height above the floor, where the hollow has one; it is then sized by the wider part above the ledge. Without a ledge the number is refused: to use the height above, stack trays on each other instead. The plain boxes have no ledge.
+
+**Printing and saving.** The tray lies beside the box, floor down, so both print without turning. {{ui:Save the tray alone (STL)}} or {{ui:(3MF)}} writes only the tray; exporting the part writes box and tray side by side. {{ui:Show in place}} stands the tray inside the box, raised 0.05 mm so the two stay separate, to look at the fit in a section view (needs a clearance above 0). Untick it before printing.
+
+**Refused in words:** no room left after the clearance and walls, a wall height above the rim or into the lid's plug, a rim face that is not flat, a body that is not hollow under the rim, an island or post inside the hollow, a floor under the tray that is not flat within 0.2 mm, dividers or screw posts inside a box, and a finger notch wider than its wall. No fit is promised until it is printed: print once and change the clearance if it is too tight or too loose.
+
+Insert tray is in the lab build. A saved part with one does not open in earlier versions of PartCraft.
+
+**Try it: a parts tray for an open box**
+
+1. On a new part add an {{ui:Open box}}: length 100, width 60, height 40, wall 2.
+2. With no face selected, open {{ui:More}} and choose {{ui:Insert tray}}. A tray 95.6 × 55.6 and 38 high appears beside the box.
+3. Set {{ui:Compartments along}} to 3, {{ui:across}} to 2 and {{ui:Finger notches}} to two opposite. The panel reads 6 compartments, each 30.27 × 26.
+4. Select the box, make its length 120 and select the tray again: it has followed, and is now 115.6 long.
+5. To see a refusal, type 50 in {{ui:Wall height}}: the tray would stick out above the rim, and at most 38 can be made. Set it back to 0.
+6. Choose {{ui:Save the tray alone (STL)}} to print the tray by itself.
+
+## Adapter
+
+A hollow piece from one outline to another, open right through, for joining a round hose to a flat slot, two tubes of different sizes, and the like. It is in the lab build. Open **More** in the Features group and choose {{ui:Adapter}} under Printed hardware, or switch the **Kind** of a Printed hardware feature to Adapter. It starts as a **New piece**. **End A** stands on the chosen plane and **end B** is above it.
+
+**Shapes.** Each end is a **circle**, a **rectangle**, a **rounded rectangle** (type the **corner radius**) or a **polygon** (type the **sides**, 3 to 64; its diameter is across the corners and one flat side faces -Y). It starts with a 40 mm circle on A and a 60 × 30 mm rectangle on B. A circle is made of as many flats as the part's facet setting, with its corners on the diameter you type.
+
+**Sizes.** **Typed sizes are** says whether your sizes are the **inside** of the piece (the opening) or the **outside**. The other skin is worked out from the **wall** (2).
+
+**Lengths.** Each end has a straight **collar** (10, 0 = none). Between the collars is the transition; type its **height** (50). **B offset X** and **Y** move end B sideways and **B turn** turns its outline.
+
+**The wall.** A leaning skin is made thicker sideways, so that the wall is nowhere thinner than typed; where it meets a collar the thicker part reaches one wall's length into the collar. Collars otherwise keep exactly the typed wall. The panel reads the opening of each end, the thinnest wall as measured on the finished surfaces, the volume and the steepest lean from upright. A lean over 45 degrees may need support when the piece is printed standing on end A.
+
+**Refused in words:** a wall that would lean more than 70 degrees from upright (a large offset, or ends very different for the height), a wall more than half of the smallest size, no height with different shapes, a polygon under 3 sides, a corner radius that does not fit.
+
+**STEP.** Flat ends and ledges are exact faces. Two circles on one axis export as true cylinders and cones; two unturned rectangles, or two unturned polygons with the same number of sides, export as flat faces. Collar sides that are flat export as flat faces; every other part of the skin exports as flat facets. PartCraft opens a faceted solid of more than 500 faces as separate faces, not as one solid: lower the part's facet setting before exporting if you need it back as one solid.
+
+Set **Operation** to **Add** to join the adapter to the part, then cut it with other features as usual. A saved part with an adapter needs this version of PartCraft or a newer one. It is built by the standard kernel under Exact Solids too. No printed sample has been tried, and no standard hose or duct sizes are built in: type your own.
+
+**Try it: a round to rectangle adapter, then a reducer**
+
+1. On a new part open **More** and choose {{ui:Adapter}}. You get a 40 mm round end, a 60 × 30 mm rectangle end, a height of 50, a wall of 2 and two collars of 10. The panel reads a thinnest wall of 2 mm, a volume of about 31,333 mm³ and a steepest lean of 15.2° (with the Curves setting of a new part).
+2. Type 15 in **B offset X** and 30 in **B turn**. The rectangle moves aside and turns, the piece stays one hollow body, and the steepest lean reads about 29.7°.
+3. Set both back to 0. Set **End B** to **Circle**, then type 32 for the **A diameter** and 50 for the **B diameter**: a cone with a collar at each end, about 19,132 mm³.
+4. To see a refusal, type 500 in **B offset X**: the wall would lean 84° from upright, and at most 70° can be made. Set it back to 0.
 
 ## Pipe clamp
 
@@ -410,7 +503,7 @@ Flat springs that lie on the print bed, so every layer runs along the strip. Cho
 
 ## Wall mounts and zip-tie slots
 
-Five more kinds, in the lab build, hang a printed part on a wall or tie things to it. Choose one under **More** in the Features group, or switch the **Kind** of a Printed hardware feature. Each starts from sizes of our own, not from a standard: type the sizes of your screw, strip and tie. **How much a mount or a tie holds is not worked out, and nothing is claimed about it.** They go on flat faces and planes; curved faces are not supported.
+Seven more kinds, in the lab build, hang a printed part on a wall or tie things to it. Choose one under **More** in the Features group, or switch the **Kind** of a Printed hardware feature. Each starts from sizes of our own, not from a standard: type the sizes of your screw, strip and tie. **How much a mount or a tie holds is not worked out, and nothing is claimed about it.** They go on flat faces and planes; curved faces are not supported.
 
 To cut into a part, pick the face first, then choose the kind: it lands at the point you picked. **Center across** and **Center along** move it and **Turn** turns it.
 
@@ -424,6 +517,20 @@ To cut into a part, pick the face first, then choose the kind: it lands at the p
 ### Keyhole slot
 
 Always a Cut. The **screw** sets the head (twice the screw's diameter), the slot (the screw plus the clearance) and the head pocket's depth (0.6 of the screw's diameter); type your own entry diameter, slot width or pocket depth, or leave 0 to follow the screw. The **slot length** runs from the middle of the entry to the end of the slot and must take the head past the entry. The **least wall left** is kept behind the pocket. Put it on the face that goes against the wall, with the slot running up from the entry (set **Turn** for that).
+
+### Slot back and wall peg
+
+A pair that hangs a part on pegs: a **grid of slots** cut into the back of the part and **pegs** screwed to the wall on the same spacing. The sizes are our own, not a standard, and no load is claimed.
+
+1. Draw a rectangle 100 by 80 on the front plane, extrude it 6 mm, pick its face, then choose {{ui:Slot back}}. Type **3** columns and **2** rows: six slots, 25 mm apart, each with a round entry below and a narrower slot above it. **Columns** and **rows** go from 1 to 12 and **spacing** holds both ways. The grid is centered on the picked point and the slots run up (set **Turn** for another way).
+2. Choose {{ui:Wall peg}}, type **3** under **Pegs** and tick **Stand the pegs on one bar**: one print that holds a row at the spacing. Without the tick each peg has its own round base. With nothing picked it is a **new body**; it prints standing on its base. To join pegs to a part, pick its face and use **Add**.
+3. Screw the pegs to the wall through the countersunk hole down the middle (choose the screw), then hang the part over the heads and let it slide down.
+
+**Both cards show the pair's numbers under the same labels, and they must be the same on both:** peg head diameter, peg neck diameter, face thickness over the head (**lip**), pocket depth, clearance and spacing. The entry is the head plus the clearance and the slot is the neck plus the clearance. The neck is as long as the face over the head plus the clearance, and the head is as high as the pocket depth less the clearance.
+
+A slot back is always a Cut. It is refused in words, and nothing is cut, when a slot leaves the face, when the wall left behind the pocket would be under **least wall left** (with the starting sizes the part needs to be at least 5.4 mm thick), or when the slots would run into each other. A wall peg is refused when the neck is too thin round the screw hole, the head is too small or too low for the screw, or pegs would run into each other.
+
+Not tested: how a printed pair fits, and Exact Solids (the standard kernel builds these).
 
 ### French cleat
 
@@ -453,6 +560,14 @@ Slots that would run off the face (a tie wider than the wall allows), slots too 
 
 **Screw holes.** Tick **Screw holes**, then choose a screw (or type a diameter) and whether the hole is **Plain** or **Countersunk on the front face**. **Screw spacing** 0 puts one at each of the four corners of the grid. A typed spacing adds screw holes about that far apart across and up: in each direction there are round(span / spacing) + 1 of them in even steps, each on a grid position, and the panel gives the real steps. Behind each screw hole stands a round **boss**: **Boss diameter** (0 = two and a half screw diameters) and **Stand-off** (starts at 10 mm; 0 = no boss). The boss holds the board off the wall, so a peg has room behind it. Grid holes that a boss or a screw hole would cover or cut are left out.
 
+**Openings.** This is in the lab build. To save plastic, set **Openings** to **Diamond**, **Octagon** or **Random cells**: the board between the holes (or slots) is cut through. **None** is the solid board, as before.
+
+- **Rib width** is the material left between two openings (at least 0.8). **Opening size** is a diamond from point to point, an octagon across its flats, or about the width of a random cell (at least 3).
+- **Solid ring** is the material kept round every hole, slot, screw boss, the board's edge and, on a split board, along each cut (at least 0.4). Openings are cut back to keep it, and a piece narrower than 2 mm is left out.
+- **Seed** (Random cells) decides the pattern: the same board and the same seed give the same cells.
+
+The panel says **Plastic saved**: the openings' share of the board's outline area. A board may have up to 2,000 openings. A rib under 0.8, an opening size under 3, a solid ring under 0.4 or too many openings are refused in words. The opening fields take plain numbers, not equations. Openings make the board **less stiff**, and nothing is claimed about the load it holds. A part with openings needs this version of PartCraft or a newer one.
+
 **Split for the bed.** Type **Bed width** and **Bed depth**, or pick **Bed of my printer**; 0 means no split that way. The board is cut into as few pieces as fit, each cut midway between two rows or columns of holes. A cut that would pass through a boss or too close to a screw hole moves to another gap, and the panel says so. Pieces are separate closed bodies laid side by side. A piece with fewer than two screw holes is still made, and the panel names it. The width of the board is always matched to the bed width: pieces are not turned.
 
 The board lies as it prints: front face on the plane and bosses up (**Reverse** turns it over). Each hole is drawn with up to 32 flat sides, set by the part's Curves setting.
@@ -472,6 +587,10 @@ The board lies as it prints: front face on the plane and bosses up (**Reverse** 
 3. Measure your board and type the **Hole diameter**, the **Spacing** (hole center to hole center, the same both ways) and the **Board thickness**, for example 5, 15 and 3: the pegs move and resize.
 
 The point you picked is the middle of the row of upper pegs. On an upright face "up" is the world's up; **Turn** turns the whole set, and **Columns** puts 1 to 6 pegs side by side, one spacing apart. **Lower peg** off leaves only the upper pegs.
+
+**Rows and places.** Under **Columns**, **Rows** (1 to 4) and a grid show every place on the back, **seen from the front**: the left of the grid is the left of the part's front, which is on the right when you look at the back. Click a place to step it from **hook** (the bent peg) to **peg** (a straight one) to **nothing** and back. With the keyboard the arrow keys move between places and Space steps. A new row starts as pegs, a new column takes the kind of its row's first place, and changing **Columns** keeps the choices of the columns that stay. **Lower peg** fills the second row with pegs or takes them away.
+
+The first row is at the point you picked; each further row is one **Spacing** lower (on a slotted board, one slot spacing up and down). Refused in words: no hook anywhere; two hooks in one column so close that the bent end of one would meet the other (the end reaches the **Tip rise** plus about half the peg's thickness above its middle, and a tongue turned down reaches the same way downward); and a row that runs off the face. How a part with hooks in more than one row gets onto the board has not been worked out: print one and try it. The wire hook has no grid.
 
 **Fit clearance** is taken off the hole to give the peg. The upper peg goes straight out for the board thickness plus the fit and then bends up on a round curve; **Tip rise** is how far the end of the tip ends up above the middle of the peg. The lower peg is 0.8 of the board thickness, so the part can be tilted on and dropped.
 
@@ -503,11 +622,47 @@ The board itself is a part of its own: a new part, {{ui:Perforated board}}, **Ho
 
 **Printing the turned end:** it is an overhang when the part stands. Lay the part on its side, so the tongue's hooked shape lies flat on the bed.
 
+**Lock tongue** (lab build)
+
+For pegs in round holes, tick {{ui:Lock tongue (holds the part on the board)}} to keep a knock from lifting the part off the board. A springy tongue appears above each hook of the top row, in the hole one spacing up, with a small catch at its end that drops in behind the board. A hook in a lower row gets one only when the place above it is nothing. The panel says how many are made.
+
+- **To hang it**, hold the part flat to the board and push it straight on until the catches click. Do not swing it on: with a tongue the part reaches up the board and would meet it first. For that reason the upper pegs' tips rise no more than the fit clearance while the tick is on. Your typed **Tip rise** is kept and comes back when you untick.
+- **To take it off**, pull it straight out, firmly. Both slopes of the catch are 45°, so it comes out on a pull.
+- **Catch depth** (0.6 to start) is how high the catch is and how far the tongue bends. **Tongue thickness** (1.6 to start, at least 0.8) is the springy part. The tongue is narrow (2 mm with the starting sizes) because it sits just under the top of a round hole. Behind the board the catch passes the edge of the hole by less than its depth; the panel says by how much, with the pegs centered and with the part hanging at its lowest.
+- **The check.** The panel reads the bend, the strain at the root of the tongue (the textbook cantilever formula used for the snap clip) and the **Allowed strain**, which starts at 0, not typed: type your material's value. Refused in words: a tongue and catch too thick for the hole, a catch too shallow to reach past the edge, a strain over the allowed one (with the sizes that would do), a tongue under 0.8 mm, and a face with too little room above the pegs (about 28 mm with the starting sizes).
+- **Printing:** lay the plate on its front face with the pegs up. The tongues stand upright and the catch is a small bump; **Check for 3D printing** gives no overhang warning with the starting sizes.
+
+No printed sample has been tried on a real board, no load and no number of times on and off are worked out, and nothing is claimed about them. It does not make the part impossible to pull off.
+
 **Wire grid**
 
 Type the **Wire diameter**, the **Spacing** of the wires, the **Fit clearance**, the hook **Width** and the **Thickness around the slot** (at least 0.8 mm). The hook's slot is open downward, as wide as the wire plus the fit, and drops over a wire that runs across. **Lower rest** adds a pad on the next wire down, so the part hangs flat. Refused: a slot narrower than the wire, a wall under 0.8 mm, wires closer than twice their diameter with the rest on, and a face too short.
 
 **Not built:** named board systems, pegs straight on a curved face (give a cup a flat back). **How much a peg or a hook holds is not worked out, and nothing is claimed about it.** A printed sample has not been tried on a real board: print one and test the fit before you print a set. **Printing the turned-up tip:** with the starting sizes, **Check for 3D printing** gives no overhang warning when the plate lies on its front face with the pegs up, and warns of overhang when the plate stands. That is not a promise of a print without supports: check your own part the way you lay it.
+
+### Slot peg
+
+{{ui:Slot peg}}, in the lab build, makes a plug that clicks into **one** slot of a slotted board and stays there when you lift things off it, with a peg, a hook or nothing in front. Choose it under **More** in the Features group. The starting sizes are our own, not a standard: **measure your board** and type its slot and thickness.
+
+It is one solid piece. From the front: a **flange** wider than the slot; the **body**, which goes through the board and fills the slot less the **fit** (with the slot's round ends); and behind it a middle stem to a bar, from which one or two springy **legs** run back toward the board, each ending in a **catch** behind it.
+
+**Try it**
+
+1. On a new part choose {{ui:Slot peg}}. With the starting sizes (slot 5 by 15, board 5 thick, fit 0.4) the body is 4.6 by 14.6 and each catch stands 0.6 past the end of the slot.
+2. Read the panel: the body, the catch, how far a leg bends and the strain, the volume, which way it goes in and how to print it.
+3. Type your board's **Slot width**, **Slot length** and **Board thickness** (1 to 30 mm). **On the front** takes **Peg** (length, diameter, tilt upward and end lip), **Hook** (reach, tip height, thickness and width) or **Nothing**.
+
+**In and out.** With **Two** legs, push it straight in from the front until the catches click behind the board; to take it out, squeeze the two legs together behind the board and pull. With **One, and a fixed lip**, hook the lip through the bottom of the slot first, then push the top in; to take it out, press the leg down, pull the top out and unhook the lip.
+
+**Why it stays.** The catches behind the board hold against a pull. Against lifting, the body fills the length of the slot less the fit, with a catch at the top and at the bottom.
+
+**The check.** Going in, a leg bends inward. The strain is 1.5 times the leg thickness times that bend, divided by the leg length squared. **Allowed strain** starts at 2.5 %, a value of our own and **not a material figure**: type your material's, or 0 for no check. Refused in words: a strain over the allowed one (with the leg length or thickness that would do), a catch that does not stand past the slot by more than the fit, a leg thinner than 0.8 mm or too short for its catch, no room between the legs to press them, a flange that does not cover the slot, and a board outside 1 to 30 mm.
+
+**Printing.** Print it lying on its side, so the legs are not built across the layers. **Flat on the side it prints on** (ticked to start) makes the flange flush with the body on that side and flattens the front piece there, so it needs no support. Untick it for a flange wider than the slot on all four sides; the body then sits off the bed and needs a support.
+
+**Added to a face.** With **Add**, the picked face takes the place of the flange, so your own part clicks into the slot. Set **On the front** to **Nothing**. How the part prints then decides how the legs are built.
+
+The [Perforated board](topic:printed-hardware#perforated-board) with **Holes** set to **Slot** starts with the same slot sizes. The piece has not been printed or tried on a real board, and how much it holds is not worked out: nothing is claimed about it.
 
 ## Cable channel
 
@@ -515,6 +670,7 @@ A surface channel for cables, with a lid that snaps on. Choose **Cable channel**
 
 - **Straight run**: type the **Run length** and the **Bed length** of your printer (when you keep printers under 3D printer, **Bed of my printer** fills it in). The run is split into as few equal pieces as fit the bed with their tongue. **Longest piece** makes them shorter; 0 fills the bed. A 600 mm run on a 250 mm bed gives three pieces of 200 mm and three lids.
 - **Corner** or **Tee**: one piece with a lid. **Arm length from the centre** sets how far each arm reaches.
+- **Along a path**: a channel that follows legs and bends you type, with a lid of the same shape. See [Along a path](topic:printed-hardware#along-a-path).
 
 Each piece has a tongue at one end and a socket at the other (a tee has one socket and two tongues). The tongue is the floor's lower half and the inner half of the walls, so the pieces butt into a run and the cable space stays the typed **Inside width** and **Inside height**. The floor has two screw holes (one in each arm of a corner or tee), or is flat for adhesive tape (**Base**).
 
@@ -523,6 +679,20 @@ The lid is a plate with two skirts and a bead on each, which catches in a groove
 The panel reads the lid's strain while it snaps on, from the textbook cantilever formula used for the snap clip: the skirt is pushed out by the bead depth less the clearance. Type your material's **Allowed strain** and the line turns red when the lid passes it. To lower it, make the skirt deeper, the lid thinner or the bead shallower.
 
 Refused in words: a side wall too thin for the groove and tongue, a bead no deeper than the clearance, a skirt too short for its bead or reaching the floor, a screw hole wider than the channel, pieces too short, and a corner or tee longer than the bed.
+
+### Along a path
+
+Choose **Piece: Along a path** and fill the table. Each row is a straight leg (**Leg mm**), then a bend (**Bend °**, **Radius mm**, **Turns**). A bend of 0 is no bend. **Add a row**, the arrows and ✕ add, reorder and remove rows; a path takes up to 40. The rows take numbers only: a parameter name or formula cannot be typed in them.
+
+**Turns** is Left, Right, Up, Down or a **Roll angle**: 0 turns toward the channel's opening (up), 90 right, 180 down, 270 left. Directions are those of the channel as it lies at that row, and the path starts at the feature's place with the opening up. The leg is measured along the middle of the floor's underside, and so is the bend radius.
+
+The channel and its lid are two bodies, so you can hide or export each; when the run is cut for the bed, every piece of channel and of lid is a body of its own. **Lid position** lays the lid turned over **Beside the channel** (the way it prints) or shows it **On the channel**. A path that leaves one plane cannot lie flat, so its lid is always shown on the channel; export the lid on its own and turn it in your slicer.
+
+Try it: rows of leg 60, bend 90 radius 30 left; leg 40, bend 90 radius 30 right; leg 60 give an S shape 254.25 mm long. Change the second bend to 45 up and the lid moves onto the channel.
+
+The tongue, socket, screw holes and cutting for the bed use the straight end legs only. An end leg shorter than the panel states gets no socket, tongue or hole, and the panel says so. When the piece is longer than the bed (or **Longest piece**), straight pieces are cut off the end legs; the bends stay in one piece, and the panel says when that piece still does not fit.
+
+A bend is refused when it is tighter than the channel allows: sideways against half the lid's width, up or down against its height with the lid. A path that runs into itself is refused too. Bends are built as flat facets (the part's **Curves** setting). The strain estimate holds for the straight legs only, and the fit of a lid over a bend has not been printed and tried.
 
 ## Cable chain
 
@@ -538,19 +708,35 @@ Refused in words: a link wall under 1.2 mm, a clearance under twice the layer he
 
 Not tried yet: printing a chain or a lid and testing fit and wear, and chains longer than the bed.
 
+### End brackets
+
+Choose **End brackets**: **Both ends**, **Fixed end only** (the first link, which stays still) or **Moving end only** (the last link). Each bracket is the half of a link that its end of the chain is missing: the fixed one carries pins that stand in the first link's holes, the moving one carries the holes that take the last link's pins. The gaps are the chain's **Clearance**, so chain and brackets print joined. A bracket has a floor and two side plates and no roof bar, so you lay the cable in from the top.
+
+The floor has four screw holes, two across and two along, countersunk from inside, so the screw heads end below the cable. **Bracket screw** is M3 or M4: a hole of 3.4 or 4.5 mm with a 90 degree countersink 6 or 8 mm across. Drill the machine for the screw you use (tapped holes, or clearance holes and nuts) at the two spacings the panel gives, across and along. **Bracket length** is measured from the joint; 0 makes it as short as the holes allow. A longer bracket spreads the two rows of holes.
+
+To start: the 15 x 10 chain with its 1.6 mm wall takes **M3**: the holes are 8 mm apart across. M4 needs a cable space at least 18.2 mm wide and a link wall of at least 2.05 mm (the wall is also the bracket's floor).
+
+**Sliding cover** adds a flat cover for each bracket, **Cover thickness** 1.6 mm to start. It slides into a groove near the top of both side plates from the end away from the chain, and stops at the chain end of the grooves. The side plates are taller with covers, so the cable has the same height under a cover as in the links. The cover is printed lying beside its bracket, wide side down. The grooves have a flat floor and a 45 degree roof, so bracket and cover print lying flat without supports.
+
+Refused in words: two screw heads that do not fit between the side plates, a floor too thin for the countersink, a cover under 1.2 mm, and a bracket shorter than its holes need.
+
+No sample of the brackets or covers has been printed, and no load or screw torque is given: try the fit of pins and cover before you rely on them.
+
 ## Pulley
 
 A wheel for a belt to run over or a rope to run in, from your sizes; with **Teeth** it drives a timing belt ([below](topic:printed-hardware#a-toothed-pulley-for-a-timing-belt)). Choose {{ui:Pulley}} under Printed hardware. Set the **Outside diameter** and the **Wheel width**. The starting sizes (40 across, 10 wide) are ours. There are no belt presets or groove tables: measure your belt or rope and type what you measured.
 
 **Groove.** **V groove** takes the **Groove width at the rim**, the **Groove angle** between its two sides (10 to 150 degrees) and the **Groove depth**; the floor is flat where the sides have not met, and a depth at which they would cross is refused. **Round (rope)** takes the **Groove width for the rope** and a depth: the sides run straight down from the rim and end in a half circle of that width, so the depth is at least half of it. Type a little more than the rope's diameter if it should run loose.
 
-**Center.** With **Shaft hole** the hole is round, D (one flat) or hexagon, with a clearance per side, as on a knob. The hole can also be **Splined**: type the **Splines** (4 to 60) and the **Spline root diameter**, the shaft's diameter across the bottoms of its grooves (more than half the bore and less than the bore). The bore is the diameter across the tips, the clearance is added along the radius on every side, and the hole prints tight, so try the clearance on a test ring first. Measure your shaft or read its data sheet. A set screw presses on the ridges. The second pulley of a belt drive stays round. A **Hub** on the top face has its own diameter and length (a length of 0 leaves it off), and **Set screw hole** drills the hub on the flat's side, at the height you type above the wheel's face. With **Bearing seat** you type the outside diameter and width of the bearing: a pocket of that size opens at the top, and under it a stop lip reaches inward by the **Stop lip reach**. **Seat clearance per side** widens the pocket; it starts at 0, so the pocket is the size you typed. Make a short test ring first: what presses in or falls through depends on your printer. A bearing pulley has no hub.
+**Center.** With **Shaft hole** the hole is round, D (one flat) or hexagon, with a clearance per side, as on a knob. The hole can also be **Splined**: type the **Splines** (4 to 60) and the **Spline root diameter**, the shaft's diameter across the bottoms of its grooves (more than half the bore and less than the bore). The bore is the diameter across the tips, the clearance is added along the radius on every side, and the hole prints tight, so try the clearance on a test ring first. Measure your shaft or read its data sheet. A set screw presses on the ridges. **Bore turn (degrees)** turns a D, hexagon or splined hole about the axis, counter-clockwise seen from the top, without moving the wheel; the set screw hole turns with it, so it stays square to the flat. A toothed belt pulley also has **Half tooth**, which sets the turn to 180 ÷ belt teeth degrees. A part with a turned hole saves as file version 159. The second pulley of a belt drive stays round. A **Hub** on the top face has its own diameter and length (a length of 0 leaves it off), and **Set screw hole** drills the hub on the flat's side, at the height you type above the wheel's face. With **Bearing seat** you type the outside diameter and width of the bearing: a pocket of that size opens at the top, and under it a stop lip reaches inward by the **Stop lip reach**. **Seat clearance per side** widens the pocket; it starts at 0, so the pocket is the size you typed. Make a short test ring first: what presses in or falls through depends on your printer. A bearing pulley has no hub.
 
 **Thrust collars** are low rings on one face (the top) or on both, to keep the wheel off the frame. A collar under the wheel leaves the wheel hanging above the bed, so it needs support when printed flat.
 
 Refused in words: less than the least wall between the bottom of the groove and the shaft hole or bearing seat (the message gives the deepest groove that fits); a groove that leaves less than the least wall on each side of it; V sides that cross; a rope groove shallower than half the rope; a thin or oversized hub; a set screw with no hub or off the hub; a collar smaller than the hole plus two walls, wider than the wheel or hidden under the hub; and a stop lip that is too thin or closes the hole. The toothed pulley has its own list below.
 
 The panel shows the groove's bottom diameter, the wall left under it, the overall height and, without a set screw, the volume from the closed form.
+
+A frame of slotted profile can add a belt drive to one of its members from its own panel and list it in its cut list: see [Drives on the frame](topic:structural-members#drives-on-the-frame).
 
 ### Try a pulley
 
@@ -642,7 +828,7 @@ A hole too wide for the body, a hole deeper than the standoff, a stud or flange 
 
 ## Not built yet
 
-A cable chain longer than the bed in one go, end brackets for a chain, a cable channel with a corner at an angle other than 90° or a change of height, roller and thrust bearings, a bearing cage, involute splines to a standard, sizes by a standard designation, threads in the standoff (use [Thread](topic:threads)), a printed sample to test the fit, strain limits by material for a hinge, a click-on hinge placed on a box and lid in one step, ball and ring snaps, clips on a curved wall or added to an existing wall, magnets that are not round, a seating pad facing a reference plane or axis of your own (only the base planes and the world axes), named faces on the hardware (an open box's flat walls can be picked), and the Exact Solids setting (the part is built by the standard kernel as a whole and shown as a fallback).
+A cable chain longer than the bed in one go, a sharp (unrounded) cable channel corner at an angle other than 90° (use a bend of **Along a path**), a tee on a path, parameters in the path's rows, roller and thrust bearings, a bearing cage, involute splines to a standard, sizes by a standard designation, threads in the standoff (use [Thread](topic:threads)), a printed sample to test the fit, strain limits by material for a hinge, a click-on hinge placed on a box and lid in one step, ball and ring snaps, clips on a curved wall or added to an existing wall, magnets that are not round, a seating pad facing a reference plane or axis of your own (only the base planes and the world axes), named faces on the hardware (an open box's flat walls can be picked), and the Exact Solids setting (the part is built by the standard kernel as a whole and shown as a fallback).
 
 See also [Box and lid](topic:box-and-lid), [Gears](topic:gear-and-knurl) and [Printing in 3D](topic:print-3d).
 

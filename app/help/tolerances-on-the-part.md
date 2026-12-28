@@ -3,7 +3,7 @@ title: Datum flags and tolerance frames on the part
 summary: Stand datum flags and tolerance frames, and size notes, on the faces of the 3D part while you model; see them in the view and in an Annotations list, and send them to a drawing view in one step.
 section: tasks
 order: 127
-keywords: datum, flag, tolerance, frame, feature control frame, flatness, position, gd&t, gdt, size, annotation, annotations, pmi, model based, drawing, lost, ipt, prt
+keywords: datum, flag, tolerance, frame, feature control frame, flatness, position, gd&t, gdt, size, annotation, annotations, pmi, model based, drawing, lost, ipt, prt, step, ap242, export tolerances, fit class
 ---
 
 Put a **datum flag** on a face, a **tolerance frame** such as "flatness 0.05" or "position 0.1 to A" on another, and a **size note** on a face or an edge, while you model. They show in the 3D view, they are listed under **Annotations** in the history tree, and **Add annotations** puts them on a drawing view without typing them again. The symbols are the same ones the drawing sheet uses.
@@ -73,7 +73,23 @@ Select a view on the drawing sheet and press {{ui:Add annotations}}. Each datum 
 
 ## Files
 
-Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. Annotations are not written to STEP or other exchange files (they are read from STEP AP242, and toleranced dimensions from Inventor and Creo parts), and a part placed in an assembly does not show its annotations there.
+Annotations are saved in the part file in an extra key that older versions of PartCraft ignore (they open the part without them, and a save there drops them). **Save as script** leaves them out. A part holds up to 2,000. STEP AP242 files carry them as data (see **In an exported STEP file** below); other exchange files do not (toleranced dimensions are also read from Inventor and Creo parts), and a part placed in an assembly does not show its annotations there.
+
+## In an exported STEP file (0.16, in the lab)
+
+1. Put the datum flags, tolerance frames, size notes and dimensions on the part.
+2. Choose {{ui:Export}}, then {{ui:STEP AP242 (exact solid)}}. When the part has annotations, a box opens first.
+3. Leave {{ui:Tolerances and dimensions as data (AP242)}} ticked and choose {{ui:Export}} in the box.
+4. Read the status line: it says what was written and what was left out.
+
+With the tick, the file carries the datums, the tolerance frames (value, diameter zone, material condition and datums in order), the dimensions with their plus and minus, limits, fit class, basic and reference marks, and size notes that are a size (such as `⌀10`, `R5` or `width 8`), each tied to its face. Each member of an ordinate series is written as a distance from the origin. Another program can read them as data. The callouts are not drawn into the file: the program that opens it lays them out itself.
+
+- Only AP242 holds them. With AP203 or AP214 the tick is greyed.
+- {{ui:Export on every save…}} writes them into its STEP file without asking. {{ui:Save a package…}}, {{ui:Several files…}} and the converted formats (such as IGES) do not carry them.
+- The status line says how many datums, tolerances and dimensions were written, and names everything left out with the reason: a lost face, a note that is only words, a frame whose datum has no flag, a dimension that stands on a corner.
+- A dimension or symbol on a straight edge is tied to the edge only in a file made by PartCraft's own writer, and PartCraft does not put edge-tied items back when it opens a file. A length is written as the distance between the two flat faces at the ends of the edge when the part has them, and comes back as that distance.
+- The **Exact Solids** add-on writes the solid with its own writer; PartCraft then finds each face in its file by where it lies.
+- An assembly file holds its parts as one product and does not carry them; export each part on its own. A file of shapes and combines has no faces and does not carry them either.
 
 ## Not built
 

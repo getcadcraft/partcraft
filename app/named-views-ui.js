@@ -12,6 +12,7 @@
  * file as changed. Saving, renaming, updating, moving and deleting a view are undo steps.
  */
 import * as NV from './named-views.js';
+import { followSaved, forgetSaved } from './drawing-views.js';   // MW.1272
 import { setBodiesHidden, bodyFeatures } from './bodies.js';
 import { setSketchesHidden, hiddenSketchIds } from './sketch-hide.js';   // 0.16 MW.1132
 import { reducedMotion } from './viewcube.js';
@@ -23,7 +24,7 @@ import { mountViewsPanel } from './named-views-panel.js';
 export const MOVE_MS = 300;
 
 export function mountNamedViews(ctx) {
-  const { ST, ui, hist, asmHist, settings, persistSettings, syncPlanes, updateTools, renderAll, commitView, refreshHidden, showInstances, status, ask, designWs, notInDesign } = ctx;
+  const { ST, ui, hist, asmHist, settings, persistSettings, syncPlanes, updateTools, renderAll, commitView, refreshHidden, showInstances, status, ask, designWs, notInDesign, toolRunning } = ctx;
   const list = ui.tools.querySelector('[data-saved-views]');
   const menu = list?.closest('details');
   let openRow = null, drawn = '';
@@ -90,13 +91,31 @@ export function mountNamedViews(ctx) {
     const view = NV.findView(doc(), id);
     if (!view) return;
     if (designWs()) applyHidden(view);   // another workspace keeps what it shows; only the camera moves
-    ST.view.moveTo(view.cam, reducedMotion() ? 0 : MOVE_MS);
+    ST.view.releaseView();   // 0.16 MW.1249: a named view ends a hold, without the turn back
+    ST.view.moveTo(view.cam, reducedMotion() || document.hidden ? 0 : MOVE_MS);   // a tab in the background draws no frames
     status(t('namedviews.status.went', { name: view.name }));
   }
   function goIndex(i) {
     const view = NV.listViews(doc())[i];
     if (!view) { status(t('namedviews.status.none', { n: i + 1 })); return; }
     go(view.id);
+  }
+
+  /**
+   * 0.16 MW.1385: another open part asks for its view to be shown here. reply() is called once with 'shown' (this document
+   * has a view of that name: it is gone to, as on a click), 'camera' (it has none: the same direction and up, fitted to
+   * this shape) or 'busy' (a sketch, a tool or a dialog is open: nothing is touched). Nothing is written to the document.
+   */
+  function receive(name, cam, reply) {
+    if (inAsm() && !ST.asm) return;
+    if (!usable() || ST.mode === 'pick' || toolRunning?.() || document.querySelector('dialog[open], .modal.show')) { reply('busy'); return; }
+    const own = NV.findViewByName(doc(), name);
+    reply(own ? 'shown' : 'camera');
+    if (own) { go(own.id); return; }
+    const f = NV.camFrame(cam);
+    ST.view.releaseView();
+    ST.view.lookFrom(f.dir, f.up, reducedMotion() || document.hidden ? 0 : MOVE_MS);
+    status(t('namedviews.show.got', { name }));
   }
 
   /** One undo step that changes the list only. */
@@ -140,7 +159,7 @@ export function mountNamedViews(ctx) {
     const view = NV.findView(doc(), id);
     if (!view || refuse() || notInDesign()) return;
     const seen = capture(), pic = picture();
-    edit(t('namedviews.undo.update'), () => NV.updateView(doc(), id, seen));
+    edit(t('namedviews.undo.update'), () => { const done = NV.updateView(doc(), id, seen); if (done) followSaved(doc().drawing, NV.findView(doc(), id)); return done; });   // MW.1272: drawing views that follow it
     setThumb(id, pic); status(t('namedviews.status.updated', { name: view.name })); panel.sync();
   }
   function move(id, by) {
@@ -152,8 +171,9 @@ export function mountNamedViews(ctx) {
     const view = NV.findView(doc(), id);
     if (!view || notInDesign()) return;
     openRow = null; setThumb(id, null);
-    edit(t('namedviews.undo.delete'), () => NV.removeView(doc(), id));
-    status(t('namedviews.status.deleted', { name: view.name }));
+    const held = inAsm() && doc().exportSavedView === id;   // MW.1479: the exports chose this view
+    edit(t('namedviews.undo.delete'), () => { const done = NV.removeView(doc(), id); if (done) forgetSaved(doc().drawing, id); return done; });
+    status(t('namedviews.status.deleted', { name: view.name }) + (held ? ' ' + t('mw1479.deleted') : ''));
   }
 
   const close = () => { if (menu) menu.open = false; };
@@ -179,6 +199,7 @@ export function mountNamedViews(ctx) {
         item(t('namedviews.rename'), { dataset: { viewAct: 'rename' } }, () => { close(); openRow = null; sync(); rename(v.id); }),
         item(t('namedviews.update'), { dataset: { viewAct: 'update' }, disabled: !on }, () => { close(); openRow = null; update(v.id); sync(); }),
         item(t('homeview.set'), { dataset: { viewAct: 'home' } }, () => { close(); openRow = null; sync(); ctx.ST.homeView?.setFrom(v.id); }),   // MW.664
+        item(t('namedviews.show'), { dataset: { viewAct: 'show-all' }, title: t('namedviews.show.hint') }, () => { close(); openRow = null; sync(); share.showAll(v.id); }),   // MW.1385
         item(t('namedviews.up'), { dataset: { viewAct: 'up' }, disabled: i === 0 }, () => move(v.id, -1)),
         item(t('namedviews.down'), { dataset: { viewAct: 'down' }, disabled: i === views.length - 1 }, () => move(v.id, 1)),
         item(t('namedviews.delete'), { dataset: { viewAct: 'delete' } }, () => { close(); remove(v.id); }));
@@ -186,8 +207,8 @@ export function mountNamedViews(ctx) {
     }));
   }
 
-  const share = mountViewShare({ ST, doc, status, edit, ask, el, notInDesign, fileBase: (() => (doc()?.name || 'part').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'part') });
-  const panel = mountViewsPanel({ ST, ui, el, doc, usable, ask, thumbOf, actions: { go, rename, update, move, remove } });
+  const share = mountViewShare({ ST, doc, status, edit, ask, el, notInDesign, receive, fileBase: (() => (doc()?.name || 'part').replace(/[^A-Za-z0-9 _.-]+/g, '_').trim().slice(0, 80) || 'part') });
+  const panel = mountViewsPanel({ ST, ui, el, doc, usable, ask, thumbOf, actions: { go, rename, update, move, remove, showAll: share.showAll } });
   sync();
   return { save, go, goIndex, sync, capture, rename, update, move, remove, panel, share, saveFile: share.saveFile, loadFile: share.loadFile, copyFrom: share.copyFrom };
 }

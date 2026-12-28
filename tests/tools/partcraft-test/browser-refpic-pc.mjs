@@ -3,19 +3,120 @@
 /**
  * browser-refpic-pc.mjs: 0.14 MW.206: reference pictures in the real page (/lab/partcraft, headless Chromium, by clicks): add from the
  * Views menu, scale by two clicks and a typed distance, sketch over it and extrude, straighten a slanted sheet by four corners, save and
- * reopen, STL and drawing without the picture, a picture on a picked face, paste, undo. Steps of docs/market-builds/MW.206.md.
+ * reopen, STL and drawing without the picture, a picture on a picked face, paste, undo. Steps of docs/market-builds/MW.206.md, and
+ * (section 9, alone with --tone) brightness and contrast of docs/market-builds/MW.1254.md.
  *   PC_EXACT=0 node tools/partcraft-test/browser-refpic-pc.mjs [--state file] [--out dir]
  *   PC_EXACT=0 PC_ADDON=1 node …     the same with the Exact Solids add-on on
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
+/** MW.1254: Brightness and Contrast under Opacity. A dark picture on the Top plane; the pixels on screen and under a sketch, the file,
+ *  undo, lock and Reset. Starts from a fresh page. */
+export async function tone(h) {
+  const { page, ok, pc, built, shot, OUT } = h;
+  const R = await import(pathToFileURL(path.join(REPO, 'lib/refpic/refpic.js')).href);
+  console.log('\n== 9. brightness and contrast');
+  const fresh = async () => { await h.open(); await page.waitForTimeout(600); await page.locator('dialog[open]').getByRole('button', { name: 'Discard all' }).click({ timeout: 2000 }).catch(() => {}); };
+  await fresh();
+  const dark = path.join(OUT, 'refpic-dark.png');   // two dark halves: (30, 45, 60) left, (90, 105, 120) right
+  fs.writeFileSync(dark, Buffer.from((await pc(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = 'rgb(30,45,60)'; g.fillRect(0, 0, 200, 300); g.fillStyle = 'rgb(90,105,120)'; g.fillRect(200, 0, 200, 300); return c.toDataURL('image/png'); })).split(',')[1], 'base64'));
+  await page.click('[data-views-menu] > summary'); await page.click('[data-cmd="view-refpics"]');
+  await page.waitForSelector('[data-refpic-panel]');
+  await page.setInputFiles('[data-refpic-file]', dark);
+  await page.waitForFunction(() => window.partcraft.refpics.pics().length === 1 && window.partcraft.refpics.group.children[0]?.material.map, null, { timeout: 20000 });
+  const one = () => pc(() => window.partcraft.refpics.pics()[0]);
+  const P0 = await one(), id = P0.id;
+  const sel = (k) => `[data-refpic-row="${id}"] [data-refpic="${k}"]`;
+  const order = await pc(() => [...document.querySelectorAll('[data-refpic-row] [data-refpic]')].map((e) => e.dataset.refpic).join());
+  ok(order.includes('opacity,brightness,contrast,tone-reset,width'), 'Brightness, Contrast and Reset stand under Opacity: ' + order);
+  ok(await page.inputValue(sel('brightness')) === '0' && await page.inputValue(sel('contrast')) === '0' && await page.locator(sel('tone-reset')).isDisabled(), 'both at 0, Reset off');
+  await pc(() => window.partcraft.view.view('top')); await page.mouse.move(1100, 850); await page.waitForTimeout(500);
+  const pts = [R.picToWorld(P0, 80, 230), R.picToWorld(P0, 320, 230)];   // low on the picture: clear of the start card and the panel
+  const view3d = async () => {   // read once two readings in a row agree: the view turns smoothly and a tint fades
+    let last = null;
+    for (let i = 0; i < 20; i++) { await page.waitForTimeout(400); const now = await read3d(); if (JSON.stringify(now) === JSON.stringify(last)) break; last = now; }
+    return last;
+  };
+  const read3d = async () => {   // from a screenshot: what a person sees
+    const at = await pc((pts) => { const v = window.partcraft.view, cam = v.camera; cam.updateMatrixWorld(); const r = v.canvas.getBoundingClientRect(); return pts.map((p) => { const q = cam.position.clone().set(p[0], p[1], p[2]).project(cam); return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height]; }); }, pts);
+    const png = (await page.screenshot()).toString('base64');
+    return pc(async ([b, at]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const k = i.width / window.innerWidth; return at.map(([x, y]) => [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3)); }, [png, at]);
+  };
+  const sketchPx = () => pc((pts) => { const e = window.partcraft.editor, g = e.canvas.getContext('2d'), d = window.devicePixelRatio || 1; return pts.map((w) => { const [x, y] = e.toScreen([w[0], -w[2]]); const all = [[3, 3], [7, 5], [5, 9]].map(([a, b]) => [...g.getImageData(Math.round((x + a) * d), Math.round((y + b) * d), 1, 1).data]); all.sort((m, n) => m[0] - n[0]); return all[1]; }); }, pts);
+  const lum = (c) => c[0] + c[1] + c[2];
+  const sketchOn = async () => { await page.locator('[data-tree]').getByText('Top plane').first().click(); await page.click('.pc-tools [data-cmd="sketch"]'); await page.waitForFunction(() => window.partcraft.mode === 'sketch'); await page.waitForTimeout(500); };
+  await page.waitForTimeout(1500);
+  const before = await view3d();
+  ok(Math.abs(before[0][0] - 109) <= 6 && Math.abs(before[1][0] - 142) <= 6, 'as added: the dark halves on screen ' + JSON.stringify(before));
+  await shot('refpic-9-dark');
+  // while the slider is dragged: shown at once, nothing in the part yet
+  await pc((s) => { const r = document.querySelector(s); r.value = '40'; r.dispatchEvent(new Event('input', { bubbles: true })); }, sel('brightness'));
+  await page.waitForTimeout(400);
+  const during = await view3d();
+  ok(lum(during[0]) > lum(before[0]) + 30 && lum(during[1]) > lum(before[1]) + 30 && !('brightness' in await one()), 'while dragging to 40: lighter in the 3D view, not yet in the part ' + JSON.stringify([before, during]));
+  await pc((s) => document.querySelector(s).dispatchEvent(new Event('change', { bubbles: true })), sel('brightness'));
+  await page.waitForTimeout(300);
+  const after = await view3d();
+  ok((await one()).brightness === 40 && JSON.stringify(after) === JSON.stringify(during), 'let go: 40 is in the part, the view the same');
+  ok(await page.textContent(`[data-refpic-row="${id}"] [data-refpic-value="brightness"]`) === '40', 'the number 40 is shown');
+  await shot('refpic-9-bright40');
+  await sketchOn();
+  const s40 = await sketchPx();
+  ok(Math.abs(s40[0][0] - 81) <= 3 && Math.abs(s40[0][1] - 96) <= 3 && Math.abs(s40[1][2] - 171) <= 3, 'under a sketch: the same 51 levels lighter ' + JSON.stringify(s40));
+  await page.locator(sel('contrast')).fill('-30'); await page.waitForTimeout(500);
+  const s30 = await sketchPx();
+  ok(Math.abs((s30[1][0] - s30[0][0]) - 42) <= 3, 'contrast -30 while sketching: flatter, the halves 42 apart instead of 60 ' + JSON.stringify(s30));
+  await shot('refpic-9-sketch-flat');
+  await pc(() => window.partcraft.exitSketch()); await page.waitForTimeout(400);
+  await page.keyboard.press('Escape'); await pc(() => window.partcraft.view.view('top')); await page.mouse.move(1100, 850); await page.waitForTimeout(1500);
+  const flat = await view3d();
+  ok(Math.abs(flat[1][0] - flat[0][0]) < Math.abs(after[1][0] - after[0][0]), 'and flatter in the 3D view ' + JSON.stringify([after, flat]));
+  ok((await one()).data === P0.data, 'the stored picture data is byte-equal to what was added');
+  const text = await pc(() => window.partcraft.P.toJSON(window.partcraft.part));
+  await fresh();
+  await pc((t) => window.partcraft.openText(t, 'Tone.partcraft.json'), text);
+  await built();
+  await page.waitForFunction(() => window.partcraft.refpics?.group.children[0]?.material.map, null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  const P1 = await one();
+  ok(P1.brightness === 40 && P1.contrast === -30 && P1.data === P0.data, 'saved and opened again: 40 and -30, the data byte-equal');
+  if (!await pc(() => window.partcraft.refpics.open)) { await page.click('[data-views-menu] > summary'); await page.click('[data-cmd="view-refpics"]'); }
+  await page.waitForSelector(sel('brightness'));
+  ok(await page.inputValue(sel('brightness')) === '40' && await page.inputValue(sel('contrast')) === '-30', 'the sliders stand there');
+  await pc(() => window.partcraft.view.view('top')); await page.mouse.move(1100, 850); await page.waitForTimeout(500);
+  const re = await view3d();
+  ok(Math.abs(lum(re[0]) - lum(flat[0])) < 40 && lum(re[0]) > lum(before[0]) + 20, 'and the picture is drawn with them ' + JSON.stringify(re));
+  // two more changes, then undo one at a time
+  await page.locator(sel('brightness')).fill('10'); await page.waitForTimeout(300);
+  await page.locator(sel('contrast')).fill('20'); await page.waitForTimeout(300);
+  const state = async () => { const p = await one(); return [p.brightness || 0, p.contrast || 0].join(); };
+  const undo = async () => { await page.keyboard.press('Control+z'); await page.waitForTimeout(400); };
+  await undo(); const u1 = await state(); await undo(); const u2 = await state();
+  ok(u1 === '10,-30' && u2 === '40,-30', `Ctrl+Z, one slider change a step: ${u1} then ${u2}`);
+  // real mouse on the slider: one step
+  const box = await page.locator(sel('brightness')).boundingBox();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, { steps: 6 }); await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+  const dragged = await state(); await undo();
+  ok(dragged !== '40,-30' && await state() === '40,-30', `a drag with the mouse (${dragged}) is one undo step`);
+  await page.click(sel('lock')); await page.waitForTimeout(300);
+  ok(await page.locator(sel('brightness')).isDisabled() && await page.locator(sel('contrast')).isDisabled() && await page.locator(sel('tone-reset')).isDisabled(), 'locked: both sliders and Reset are off');
+  await shot('refpic-9-locked');
+  await page.click(sel('lock')); await page.waitForTimeout(300);
+  await page.click(sel('tone-reset')); await page.waitForTimeout(400);
+  const zero = await view3d();
+  ok(await state() === '0,0' && !('brightness' in await one()) && JSON.stringify(zero.map(lum)) === JSON.stringify(before.map(lum)), 'Reset: 0 and 0, the picture as it was added ' + JSON.stringify(zero));
+  await undo();
+  ok(await state() === '40,-30', 'undo brings the values back after Reset');
+  await shot('refpic-9-end');
+}
+
 export async function run(h) {
   const { page, ok, pc, built, shot, OUT } = h;
-  const R = await import(path.join(REPO, 'lib/refpic/refpic.js'));
+  const R = await import(pathToFileURL(path.join(REPO, 'lib/refpic/refpic.js')).href);
   const pics = () => pc(() => window.partcraft.refpics.pics().map(({ data, ...p }) => p));
   const screenOf = (p) => pc((p) => { const v = window.partcraft.view, cam = v.camera; cam.updateMatrixWorld(); const q = cam.position.clone().set(p[0], p[1], p[2]).project(cam); const r = v.canvas.getBoundingClientRect(); return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height]; }, p);
   const clickAt = async (w) => { const [x, y] = await screenOf(w); await page.mouse.click(x, y); await page.waitForTimeout(120); };
@@ -258,6 +359,8 @@ export async function run(h) {
     await shot('refpic-8-heic');
   }
 
+  await tone(h);
+
   if (process.env.PC_ADDON === '1') ok(await pc(() => window.partcraft.useExact === true || !!document.querySelector('[data-kernel]')?.textContent), 'kernel chip: ' + await pc(() => document.querySelector('[data-kernel]')?.textContent));
   const errs = h.problems.filter((x) => !/status of 429/.test(x));   // the Library's own rate limit
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
@@ -265,13 +368,17 @@ export async function run(h) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { startHarness, cliArgs } = await import('./browser-harness.mjs');
-  const h = await startHarness(cliArgs());
+  const h = await startHarness({ ...cliArgs(), ...(process.argv.includes('--tone') ? { exact: false } : {}) });   // section 9 needs no exact kernel
   try {
     if (process.env.PC_ADDON === '1') {
       await h.pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), 'exact-solids': true }; localStorage.setItem(k, JSON.stringify(p)); });
       await h.open();
     }
-    await run(h);
+    if (process.argv.includes('--tone')) {   // only section 9
+      await tone(h);
+      const errs = h.problems.filter((x) => !/status of 429/.test(x));
+      h.ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+    } else await run(h);
   } catch (err) { await h.failed(err); }
   await h.finish();
 }

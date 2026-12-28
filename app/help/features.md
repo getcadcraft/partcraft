@@ -27,7 +27,7 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 
 | Setting | Choices | Extrude starts at | Cut starts at |
 |---|---|---|---|
-| Operation | Boss (add material), Cut (remove material), Intersect (keep the overlap), New body (needs the Exact Solids add-on) | Boss | Cut |
+| Operation | Boss (add material), Cut (remove material), Intersect (keep the overlap), New body (needs the Exact Solids add-on), New part (Extrude, in a part opened from an assembly: [Extrude a new part](topic:build-assembly#extrude-a-new-part-from-a-part-you-are-editing)) | Boss | Cut |
 | End | Blind (a depth), Mid-plane (both ways), Through all | Blind | Through all |
 | Depth (mm) | Above 0, up to 1,000,000 | 10 | 10 |
 | Reverse direction | Off / on | Off | Off |
@@ -96,12 +96,12 @@ Buttons: {{ui:Edit sketch}}, {{ui:Export as DXF}}.
 
 ## Fillet and Chamfer
 
-In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners) and, in the lab, on [full round rims](topic:fillet-chamfer-shell#round-rims) and along an [edge in several pieces](topic:fillet-chamfer-shell#edges-in-several-pieces), with one radius. Another curved edge is refused with the reason; where rounded edges meet at a corner they are mitered, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. See [Round, bevel and hollow](topic:fillet-chamfer-shell).
+In this version the mesh kernel builds them on straight edges between two flat faces (outside or inside corners) and, in the lab, on [full round rims](topic:fillet-chamfer-shell#round-rims) and along an [edge in several pieces](topic:fillet-chamfer-shell#edges-in-several-pieces), with one radius. Another curved edge is refused with the reason; where rounded edges meet at a corner they are mitered, and the feature warns "Fillet by the mesh kernel: where rounded edges meet they are mitered, not blended." Chamfer types (equal distance, two distances, distance and angle, with **Flip sides**) all work. Where three or more chamfered edges meet, [choose a mitred or a flat corner](topic:fillet-chamfer-shell#where-chamfered-edges-meet) (in the lab). See [Round, bevel and hollow](topic:fillet-chamfer-shell).
 
 | Setting | Choices | Default |
 |---|---|---|
 | Size by (Fillet) | Radius, or Width (the distance straight across each round) | Radius |
-| Full round (Fillet) | Ticked: click the faces to round; each becomes a half round, radius = half the distance between its two parallel neighbours, worked out ([how](topic:fillet-chamfer-shell#full-round); in the lab) | Off |
+| Full round (Fillet) | Ticked: click the faces to round; each becomes a round that touches it and the flat faces beside it (half round, cylinder or cone), or the rim of a tube (torus), radius worked out ([how](topic:fillet-chamfer-shell#full-round); in the lab) | Off |
 | Radius (mm) (Fillet) | Above 0 | 2 |
 | Width (mm) (Fillet, sized by width) | Above 0; faces at most 170° apart | The width the radius gives at a square corner |
 | Distance (mm) (Chamfer) | Above 0, the same on both faces | 1 |
@@ -166,7 +166,7 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 ## Offset face and Merge faces
 
-{{ui:Offset face}} (Features, More, or right click a flat face) moves one or more flat faces in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
+{{ui:Offset face}} (Features, More, or right click a face) moves one or more flat faces, or the round wall of one hole or boss, in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
 
 ## Split face
 
@@ -211,6 +211,10 @@ Cuts a round hole (dogbone or T-bone) into each inside corner of a pocket or cut
 ## QR code
 
 {{ui:QR code on a face…}} (Features, More) puts a scannable code for a text or a link on a flat face, raised or cut, and refuses one whose squares are too small to print. See [QR code on a part](topic:qr-code).
+
+## Braille
+
+{{ui:Braille on a face…}} (Features, More) writes typed text as raised uncontracted braille dots on a flat face, with an optional backing plate. See [Braille on a part](topic:braille).
 
 ## Gears and knurl
 

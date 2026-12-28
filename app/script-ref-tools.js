@@ -35,6 +35,14 @@ export function partMethods(source) {
   return out;
 }
 
+/** MW.1686: the checks a TypeScript program states itself (cs-ts-types.js PartExpect). */
+export const EXPECT_LINES = [
+  ['part.expect.bodies', 'part.expect.bodies(count)', 'the part has exactly this many bodies, measured after the steps are built (program_run, Script workspace).'],
+  ['part.expect.volume', 'part.expect.volume(min, max, bodyName?)', 'the volume in mm³ of the part, or of the named body, is in the range.'],
+  ['part.expect.size', "part.expect.size('x' | 'y' | 'z', min, max, bodyName?)", 'the box size in mm along that axis (model Y is up) is in the range.'],
+  ['part.expect.noFailedStep', 'part.expect.noFailedStep()', 'no step of the history fails to build.'],
+  ['part.expect.parameter', 'part.expect.parameter(name, min, max)', 'the value of the parameter is in the range.'],
+];
 export async function referenceEntries() {
   const CS = await import('./cs-all.js');
   const entries = CS.builtinList().map((b) => ({ name: b.name, group: b.module, line: clip(`${signatureOf(b.name, b.args)} — ${oneLine(b.doc) || b.name}`) }));
@@ -42,6 +50,7 @@ export async function referenceEntries() {
     const { PART_PY } = await import('./addons/python/partpy.js');
     for (const m of partMethods(PART_PY)) entries.push({ name: m.name, group: 'part', line: clip(`${m.sig} — Python: ${m.doc}`) });
   } catch { /* a build without the Python add-on has no `part` methods */ }
+  for (const [name, sig, doc] of EXPECT_LINES) entries.push({ name, group: 'expect', line: clip(`${sig} — TypeScript: ${doc}`) });   // MW.1686
   return entries;
 }
 export const referenceLines = async () => (await referenceEntries()).map((e) => e.line);
@@ -93,6 +102,21 @@ m = to_body(solid, 0.6);
 show(m, 'name', 'drilled block')
 fprintf('volume %.0f mm^3, the two holes removed %.0f mm^3\\n', field_volume(solid, 0.6), field_volume(block, 0.6) - field_volume(drilled, 0.6));
 ` },
+  { name: 'one-program', title: 'One program instead of many calls', language: 'ts',
+    text: 'Send one program with program_run when the steps follow from each other or from sums: loops, spacing worked out in the program, several steps at once. Use single calls (sketch_add, feature_add) to add one step or to look around first. The report has ok, undone, printed, value, errors (with line and column), checks, steps, bodies and step_errors. State what must be true with part.expect.bodies, volume, size, noFailedStep and parameter: one failed check keeps nothing. preview: true builds, reports and takes it back. Limits: 200 steps and time_limit_s (60 by default, at most 300).',
+    script: `// A plate with a row of holes whose spacing is worked out here. Send this with program_run.
+const w = 80, d = 30, t = 6, holes = 6;
+const sk = part.sketch('top');
+sk.rect(0, 0, w, d);
+const plate = part.extrude(sk, t, { name: 'Plate' });
+const pitch = (w - 12) / (holes - 1);
+const at: [number, number][] = [];
+for (let i = 0; i < holes; i++) at.push([6 + i * pitch, d / 2]);
+part.hole({ on: plate, face: 'end', at, diameter: 5 });
+part.expect.bodies(1);
+part.expect.volume(13000, 14400);
+print('hole spacing', pitch, 'mm');
+` },
   { name: 'check-the-result', title: 'Check the result', language: 'craft',
     text: 'Compare what you built with numbers worked out by hand: the size from meshNodes, the volume from field_volume, and use assert so a wrong result stops with a message. part() is the built solid of the open part (it raises an error when the part has no solid yet); part_describe and measure are the tools for exact figures of the part.',
     script: `% Check a result against numbers worked out by hand, then look at the open part.
@@ -133,7 +157,7 @@ export const SCRIPT_REF_TOOL_DEFS = [
       return { total: hits.length, offset, count: page.length, ...(end < hits.length ? { next: end } : {}), groups, names: page.map((e) => e.name), lines: page.map((e) => e.line) };
     } },
   { name: 'script_guide', group: 'read', title: 'Script technique guides',
-    description: 'Short guides for writing a script: profile and extrude, patterns, holes and rounds, checking the result. With no name it lists them; with a name it returns the advice and a CraftScript that runs with script_run. Changes nothing.',
+    description: 'Short guides for writing a script: profile and extrude, patterns, holes and rounds, one program instead of many calls (program_run), checking the result. With no name it lists them; with a name it returns the advice and a script (CraftScript, or TypeScript for one-program) that runs with script_run. Changes nothing.',
     inputSchema: obj({ name: { type: 'string', maxLength: 60, description: 'The guide, from the list; leave out to list.' } }),
     exec: async (ctx, a = {}) => {
       if (!a.name) return { guides: SCRIPT_GUIDES.map(({ name, title }) => ({ name, title })) };

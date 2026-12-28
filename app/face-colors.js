@@ -12,6 +12,16 @@
  *   withFaceColor(list, faces, indexes, color | null) → a new list with those faces colored (null = no color)
  *   triangleColors(list, faces, mesh) → [color | null] per triangle (mesh.triFace → faces), or null when none shows
  *   dropMissing(list, faces) → the entries that still have a face
+ *
+ * 0.16 MW.1273: a color on a history step (top level `featureColors` = { <step id>: '#rrggbb' }, no file version). It colors the
+ * faces the step makes, found by their names, so it follows the step when it is edited. THE ONE RULE, for every kernel: the steps
+ * named in a face are read in order (the step that made it, then each pattern, mirror or shell that copied it) and the first one
+ * that has a color gives it: copies keep their source's color, and a pattern's own color shows only where the source has none.
+ * A color on a single face lies over it.
+ *
+ *   cleanFeatureColors(raw, ids?) → { id: color }       the only way it gets in from a file (ids: the part's step ids, when known)
+ *   stepColorOf(byStep, faceName) → color | null        by the rule above
+ *   withStepColor(byStep, id, color | null) → a new map
  */
 
 export const LIMIT = 2000;
@@ -24,7 +34,9 @@ function findFace(faces, ref) {
   let best = -1, bd = Infinity;
   faces.forEach((f, i) => {
     if (f.name !== ref.name) return;
-    const d = ref.at && f.at ? Math.hypot(f.at[0] - ref.at[0], f.at[1] - ref.at[1], f.at[2] - ref.at[2]) : 0;
+    // was_at (0.16 MW.1625): where a face was before a wrap moved it, so a color picked then still finds it
+    const far = (p) => Math.hypot(p[0] - ref.at[0], p[1] - ref.at[1], p[2] - ref.at[2]);
+    const d = ref.at && f.at ? Math.min(far(f.at), f.was_at ? far(f.was_at) : Infinity) : 0;
     if (d < bd) { bd = d; best = i; }
   });
   return best;
@@ -58,11 +70,57 @@ export function withFaceColor(list, faces, indexes, color) {
   return out.slice(0, LIMIT);
 }
 
-export function triangleColors(list, faces, mesh) {
-  if (!list?.length || !faces?.length || !mesh?.triFace) return null;
-  const { of } = matchFaces(list, faces);
+const STEP_ID = /^f\d{1,16}$/;
+export function cleanFeatureColors(raw, ids) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, color] of Object.entries(raw).slice(0, LIMIT)) {
+    if (STEP_ID.test(id) && typeof color === 'string' && HEX.test(color) && (!ids || ids.has(id))) out[id] = color.toLowerCase();
+  }
+  return out;
+}
+
+export function withStepColor(byStep, id, color) {
+  const out = { ...(byStep || {}) };
+  if (HEX.test(color || '') && STEP_ID.test(id || '')) out[id] = color.toLowerCase(); else delete out[id];
+  return out;
+}
+
+/** The steps in a face's name, the maker first (part.js nameFeatures; kept here so this file imports nothing). */
+export function stepColorOf(byStep, name) {
+  if (!byStep) return null;
+  const s = String(name || ''), maker = /^(f\d+)\./.exec(s);
+  if (maker && byStep[maker[1]]) return byStep[maker[1]];
+  for (const m of s.matchAll(/[@~](f\d+)/g)) if (byStep[m[1]]) return byStep[m[1]];
+  return null;
+}
+
+export function triangleColors(list, faces, mesh, byStep) {
+  const steps = byStep && Object.keys(byStep).length ? byStep : null;
+  if ((!list?.length && !steps) || !mesh) return null;
+  const { of } = matchFaces(list, faces || []);
+  if (steps) (faces || []).forEach((f, i) => { if (!of[i]) of[i] = stepColorOf(steps, f.name); });
+  let any = false, out;
+  if (faces?.length && mesh.triFace) out = Array.from(mesh.triFace, (f) => { const c = of[f] || null; if (c) any = true; return c; });
+  // a mesh with no named faces: the step each triangle is shown as
+  else if (steps && mesh.triFeature && mesh.featIds) out = Array.from(mesh.triFeature, (k) => { const c = steps[mesh.featIds[k]] || null; if (c) any = true; return c; });
+  return any ? out : null;
+}
+
+/**
+ * MW.1484: the colors an imported part's triangles carry (mesh.styles + mesh.triStyle, from a STEP file) as a copy in an assembly
+ * shows them: every colored triangle, or, on a copy with a color of its own, only those that differ from the part's color `base`.
+ * → [color | null] per triangle, or null when none shows.
+ */
+export function importedColors(mesh, base, copyColored) {
+  if (!mesh?.triStyle || !mesh.styles?.length) return null;
   let any = false;
-  const out = Array.from(mesh.triFace, (f) => { const c = of[f] || null; if (c) any = true; return c; });
+  const out = Array.from(mesh.triStyle, (k) => {
+    const c = mesh.styles[k]?.colour?.toLowerCase() || null;
+    if (!c || (copyColored && c === base)) return null;
+    any = true;
+    return c;
+  });
   return any ? out : null;
 }
 

@@ -66,6 +66,10 @@
  * normal points to) and '<body>@<split>#2' (the other side), so a piece keeps its id over a rebuild. So references survive upstream edits; a body that is gone
  * (merged away, or its feature deleted) fails the feature that names it, saying so.
  */
+import { channelWords } from './cable-path-words.js';   // 0.16 MW.1629
+import { RIB_DRAFT_AT, RIB_DRAFT_MAX } from './rib.js';
+import { wa } from './weld-path-words.js';   // 0.16 MW.1690
+import { WELD_PROCESSES } from './weld-process.js';   // 0.16: the welding process on a Weld step
 import { t } from './i18n.js';
 import { registerParamField, linkOf } from './params-part.js';
 import { referenceImports, usesReferenceImport, addReferenceMeshes, carvedIds, importReferenceIds } from './refimport.js';   // 0.14 MW.248: a mesh file imported as a reference body
@@ -133,41 +137,117 @@ export const WELD_NUMBERS = [['leg', 'ui.bodies.weld.leg', 0.1, 1000], ['width',
 export const WELD_STITCH_NUMBERS = [['stitchLength', 'ui.bodies.weld.stitch_length', 0.1, 1e5], ['stitchPitch', 'ui.bodies.weld.stitch_pitch', 0.1, 1e5]];
 export const WELD_STITCH_DEFAULTS = { stitch: true, stitchLength: 50, stitchPitch: 150, stitchSides: 'chain' };
 export const WELD_MAX_OFF = 1000;
+export const WELD_MAX_PICKS = 200;
+export const WELD_MAX_PASSES = 10;   // 0.16: passes of one fillet weld, each a body of its own (written only when above 1)
+/** 0.16: Spot welds in a row on lapped sheets (written only when `spots` is true): [field, language key, smallest, largest]. */
+export const WELD_SPOT_NUMBERS = [['spotDiameter', 'ui.bodies.weld.spot_diameter', 0.5, 100], ['spotInset', 'ui.bodies.weld.spot_inset', 0, 1000], ['spotPitch', 'ui.bodies.weld.spot_pitch', 0.5, 1e5], ['spotCount', 'ui.bodies.weld.spot_count', 1, 500]];
+export const WELD_SPOT_DEFAULTS = { spots: true, spotDiameter: 6, spotInset: 10, spotBy: 'pitch', spotPitch: 40, spotCount: 5 };
+/** 0.16: a seam weld on lapped sheets (written only when `seam` is true): [field, language key, smallest, largest]. */
+export const WELD_SEAM_NUMBERS = [['seamWidth', 'ui.bodies.weld.seam_width', 0.5, 50], ['seamInset', 'ui.bodies.weld.seam_inset', 0, 1000], ['seamInto', 'ui.bodies.weld.seam_into', 5, 95]];
+export const WELD_SEAM_DEFAULTS = { seam: true, seamWidth: 5, seamInset: 10, seamShow: 'nugget', seamInto: 40 };
+/** 0.16 MW.1313: flare groove welds beside round faces (written only when `flare` is true): [field, language key, smallest, largest]. */
+export const WELD_FLARE_NUMBERS = [['flareFill', 'ui.bodies.weld.flare_fill', 0.5, 500]];
+export const WELD_FLARE_DEFAULTS = { flare: true, flareFill: 6 };
+/** 0.16: projection welds at the points of a sketch (written only when `projections` is true): [field, language key, smallest, largest]. */
+export const WELD_PROJ_NUMBERS = [['projDiameter', 'ui.bodies.weld.proj_diameter', 0.5, 50], ['projRing', 'ui.bodies.weld.proj_ring', 0.2, 25], ['projLength', 'ui.bodies.weld.proj_length', 0.5, 100], ['projWidth', 'ui.bodies.weld.proj_width', 0.5, 50], ['projTurn', 'ui.bodies.weld.proj_turn', -360, 360], ['projInto', 'ui.bodies.weld.proj_into', 5, 95]];
+export const WELD_PROJ_DEFAULTS = { projections: true, projSketch: '', projShape: 'round', projDiameter: 5, projRing: 1.5, projLength: 8, projWidth: 4, projTurn: 0, projInto: 40 };
+export const WELD_PROJ_SHAPES = ['round', 'ring', 'oval'];
+/** 0.16: plug and slot welds (written only when `plug` is true), with studs at the points of a sketch: [field, language key, smallest, largest]. */
+export const WELD_STUD_NUMBERS = [['studDiameter', 'ui.bodies.weld.stud_diameter', 1, 50], ['studLength', 'ui.bodies.weld.stud_length', 1, 500]];
+export const WELD_PLUG_DEFAULTS = { plug: true, studSketch: '', studDiameter: 6, studLength: 20 };
+/** `plugDepth` (mm) is written only while typed: without it the opening is filled to the full thickness of the upper sheet. */
+export const WELD_PLUG_KEYS = [...Object.keys(WELD_PLUG_DEFAULTS), 'plugDepth'];
+/** 0.16: beads along picked edges and sketch lines (written only when `picked` is true). */
+export const WELD_PICK_DEFAULTS = { picked: true, picks: [] };
+/** 0.16 MW.1690: a bead along sketch curves (written only when `along` is there): [field, language key, smallest, largest]. */
+export const WELD_ALONG_NUMBERS = [['alongD', 'mw1690.d', 0.1, 1000], ['alongTurn', 'mw1690.turn', -360, 360]];
+/** `along`: path items { sketch, entities? } as a Sweep's path has them. A Triangular section uses `leg`. */
+export const WELD_ALONG_DEFAULTS = { along: [], alongShape: 'round', alongD: 6, alongTurn: 0 };
+/** Which of the numbers a shape uses. */
+export const projUses = (shape, k) => k === 'projInto' || (k === 'projDiameter' ? shape !== 'oval' : k === 'projRing' ? shape === 'ring' : shape === 'oval');
+const readPick = (p) => {
+  if (!p || typeof p !== 'object') return null;
+  if (typeof p.sketch === 'string') return p.sketch.length <= 64 && typeof p.line === 'string' && p.line.length <= 64 ? { sketch: p.sketch, line: p.line } : null;
+  const e = p.edge, ok = typeof p.body === 'string' && p.body.length <= 200 && e && Array.isArray(e.faces) && e.faces.length === 2 && e.faces.every((x) => typeof x === 'string' && x.length <= 300)
+    && Array.isArray(e.at) && e.at.length === 3 && e.at.every((x) => Number.isFinite(x));
+  return ok ? { body: p.body, edge: { faces: [...e.faces], at: [...e.at], ...(Array.isArray(e.lines) && e.lines.length <= 8 && JSON.stringify(e.lines).length <= 2000 ? { lines: JSON.parse(JSON.stringify(e.lines)) } : {}) } } : null;
+};
+/** Does a Weld step make plug, slot or stud welds, or beads along picked edges? (An older PartCraft would weld found joints instead.) */
+export const usesWeldPlugPicked = (part) => part.features.some((f) => f.type === 'weld' && (f.plug === true || f.picked === true));
+
 /** Is this body a weld bead (made by a Weld feature, or a copy of one)? Beads are never parties of a joint. */
 export const isWeldBody = (part, id) => part.features.find((f) => f.id === bodyFeatures(id)[0])?.type === 'weld';
+/** Does a Weld step run a bead along a path? (An older PartCraft would weld found joints instead.) */
+export const usesWeldAlong = (part) => part.features.some((f) => f.type === 'weld' && f.along !== undefined);
 export const usesWeld = (part) => part.features.some((f) => f.type === 'weld');
+/** Is a welding process said on a Weld step? (An older PartCraft would drop it on the next save, so the file version says so.) */
+export const usesWeldProcess = (part) => part.features.some((f) => f.type === 'weld' && !!f.process);
 /** Does a Weld step make intermittent welds? (An older PartCraft would weld those continuous, so the file version says so.) */
 export const usesWeldStitch = (part) => part.features.some((f) => f.type === 'weld' && f.stitch === true);
+/** Is a fillet laid in several passes? (An older PartCraft would weld one body instead, so the file version says so.) */
+export const usesWeldPasses = (part) => part.features.some((f) => f.type === 'weld' && f.passes > 1);
+/** Does a Weld step make spot welds? (An older PartCraft would weld beads instead, so the file version says so.) */
+export const usesWeldSpots = (part) => part.features.some((f) => f.type === 'weld' && f.spots === true);
+/** Does a Weld step make seam welds? (An older PartCraft would weld beads instead, so the file version says so.) */
+export const usesWeldSeam = (part) => part.features.some((f) => f.type === 'weld' && f.seam === true);
+/** Does a Weld step make projection welds? (An older PartCraft would weld beads instead, so the file version says so.) */
+export const usesWeldProjections = (part) => part.features.some((f) => f.type === 'weld' && f.projections === true);
+/** Does a Weld step make flare groove welds? (An older PartCraft would weld fillets instead, so the file version says so.) */
+export const usesWeldFlare = (part) => part.features.some((f) => f.type === 'weld' && f.flare === true);
 
 // equations may drive these numbers (params-part.js)
 for (const [k, key, min, max] of [...WELD_NUMBERS, ...WELD_STITCH_NUMBERS]) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max, ...(WELD_STITCH_NUMBERS.some((x) => x[0] === k) ? { when: (f) => f.stitch === true } : {}) });
+for (const [k, key, min, max] of WELD_SPOT_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: k === 'spotCount' ? 'count' : 'length', min, max, when: (f) => f.spots === true && (k !== 'spotPitch' || f.spotBy !== 'count') && (k !== 'spotCount' || f.spotBy === 'count') });
+for (const [k, key, min, max] of WELD_ALONG_NUMBERS) registerParamField('weld', k, { get label() { return wa(key); }, kind: k === 'alongTurn' ? 'number' : 'length', min, max, when: (f) => f.along !== undefined && (k === 'alongD' ? f.alongShape !== 'triangle' : f.alongShape === 'triangle') });
+for (const [k, key, min, max] of WELD_FLARE_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max, when: (f) => f.flare === true });
+for (const [k, key, min, max] of WELD_SEAM_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: k === 'seamInto' ? 'number' : 'length', min, max, when: (f) => f.seam === true && (k !== 'seamInto' || f.seamShow !== 'through') });
+registerParamField('weld', 'plugDepth', { get label() { return t('ui.bodies.weld.plug_depth'); }, kind: 'length', min: 0.1, max: 1000, when: (f) => f.plug === true && f.plugDepth !== undefined });
+for (const [k, key, min, max] of WELD_STUD_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: 'length', min, max, when: (f) => f.plug === true && !!f.studSketch });
+for (const [k, key, min, max] of WELD_PROJ_NUMBERS) registerParamField('weld', k, { get label() { return t(key); }, kind: k === 'projTurn' || k === 'projInto' ? 'number' : 'length', min, max, when: (f) => f.projections === true && projUses(f.projShape, k) });
 // 0.15: Offset body's distance and Combine's cut gap
 export const OFFSET_MAX = 10;
 registerParamField('offsetbody', 'd', { get label() { return t('ui.bodies.offset.d'); }, kind: 'length', min: -OFFSET_MAX, max: OFFSET_MAX });
 registerParamField('combine', 'gap', { get label() { return t('ui.bodies.combine.gap'); }, kind: 'length', min: 0, max: OFFSET_MAX, when: (f) => f.op === 'cut' });
 /** The clearance a Combine cuts with (mm), 0 = none. */
 export const cutGap = (f) => (f?.type === 'combine' && f.op === 'cut' && f.gap > 0 ? f.gap : 0);
+/** MW.1443: Offset body, and a Combine's cut gap, may go sideways only: `sides: { axis: 'x'|'y'|'z' }` or `{ ref }` (a flat face,
+ *  a round face, an edge or a reference axis or plane) says which way is height, which is kept. Absent = all faces, as before. */
+export const sidesOf = (f) => (f?.sides && (f.type === 'offsetbody' || cutGap(f) > 0) ? f.sides : null);
+/** An older PartCraft would offset every face instead, so the file version says "newer" (part.js). */
+export const usesOffsetSides = (part) => part.features.some((f) => !!f.sides && (f.type === 'offsetbody' || f.type === 'combine'));
 /** 0.15: an older PartCraft does not know Offset body, and would cut without the gap. */
 export const usesOffsetBody = (part) => part.features.some((f) => f.type === 'offsetbody' || cutGap(f) > 0 || (f.type === 'combine' && !!linkOf(part, f.id + '.gap')));
 /**
- * 0.16 MW.1188: Combine options, `opts = { tol?: mm, merge?: true, each?: true }`, each written only when it is not the default
+ * 0.16 MW.1188: Combine options, `opts = { tol?: mm, merge?: true | 'flat', each?: true }`, each written only when it is not the default
  * (Automatic tolerance, faces not merged, all the tools at once). A file without `opts` builds exactly as before; an older PartCraft
  * would ignore them and build something else, so the file version says "newer" (part.js).
+ * MW.1309: Merge faces has three levels: '' (off), 'flat' (flat faces only) and 'all' (every surface). The file keeps `true` for
+ * 'all', so a part saved by MW.1188 reads as Every surface and is written the same; only 'flat' is a new value.
  */
 export const COMBINE_TOL_MAX = 1000;
 export const COMBINE_OPT_KEYS = ['tol', 'merge', 'each'];
+/** The level of Merge faces a stored or typed value means: '' | 'flat' | 'all'. */
+export const combineMergeLevel = (v) => (v === true || v === 'all' ? 'all' : v === 'flat' ? 'flat' : '');
 export const combineOpts = (f) => {
   const o = f && f.type === 'combine' && f.opts && typeof f.opts === 'object' ? f.opts : {};
-  return { tol: o.tol > 0 ? o.tol : 0, merge: o.merge === true, each: o.each === true };
+  return { tol: o.tol > 0 ? o.tol : 0, merge: combineMergeLevel(o.merge), each: o.each === true };
 };
+/**
+ * 0.16 MW.1468: Shared faces, kept beside the step (not in `opts`): `shared: 'surface' | 'identical'`, absent = worked out in full.
+ * An older PartCraft reads a combine step by the keys it knows and builds the same body in full, so the file version stays.
+ */
+export const sharedFaces = (f) => (f?.type === 'combine' && (f.shared === 'surface' || f.shared === 'identical') ? f.shared : '');
 export const usesCombineOpts = (part) => part.features.some((f) => { const o = combineOpts(f); return o.tol > 0 || o.merge || o.each; });
+/** MW.1309: MW.1188's PartCraft reads `merge` as yes or no only, so Flat faces needs a newer file version. */
+export const usesFlatMerge = (part) => part.features.some((f) => combineOpts(f).merge === 'flat');
 /** The largest tolerance a Combine may take for bodies this big: one hundredth of the largest size (mm). */
 export const combineTolMax = (size) => Math.max(1e-9, 0.01 * size);
 /** The options as the file writes them: only what is set. Returns null when nothing is set. */
 export function cleanCombineOpts(o) {
   const out = {};
   if (o && o.tol > 0) out.tol = o.tol;
-  if (o && o.merge === true) out.merge = true;
+  const level = combineMergeLevel(o && o.merge);
+  if (level) out.merge = level === 'all' ? true : level;
   if (o && o.each === true) out.each = true;
   return Object.keys(out).length ? out : null;
 }
@@ -223,6 +303,9 @@ export function paintRemoved(part, out) {
   return out;
 }
 
+/** MW.1478: a drafted web (an older PartCraft would drop the draft and build it at one thickness). */
+export const usesWebDraft = (part) => part.features.some((f) => f.type === 'web' && f.draft > 0);
+
 // ---------------------------------------------------------------- body ids
 export const BODY_RE = /^f\d{1,16}(:\d{1,4})?(@f\d{1,16}#\d{1,4}){0,24}$/;
 export const goodBody = (id) => typeof id === 'string' && id.length <= 300 && BODY_RE.test(id);
@@ -254,12 +337,18 @@ export function autoBodyLabel(part, id) {
   if (!m[3]) {   // 0.16 MW.904: a wall strap and its stand-off plate
     const hw = part.features.find((f) => f.id === m[1]);
     if (hw && hw.type === 'hardware' && hw.kind === 'clamp' && hw.standoff === true) return t(m[2] ? 'hardware.body.standoff_plate' : 'hardware.body.strap', { name: hw.name });
+    if (hw && hw.type === 'hardware' && hw.kind === 'cablechannel' && hw.fitting === 'path') {   // 0.16 MW.1629: channel and lid, piece by piece
+      const k = m[2] ? +m[2] : 1, per = hw.lid !== false ? 2 : 1, piece = Math.ceil(k / per);
+      const s = channelWords(per === 2 && k % 2 === 0 ? 'hardware.body.channel_lid' : 'hardware.body.channel', { name: hw.name });
+      return piece > 1 ? `${s} (${piece})` : s;
+    }
   }
   if (!m[3] && m[2]) { const dw = part.features.find((f) => f.id === m[1]); if (dw && dw.type === 'split') return t('model.bodies.dowel_n', { i: m[2] }); }   // 0.15 MW.640: a dowel of a Split ('<split>:<n>')
   const kept = keepsRemoved(part.features.find((f) => f.id === m[1]));   // 0.15 MW.680
   let s = (kept ? t('model.bodies.removed', { name: nm(m[1]) }) : nm(m[1])) + (m[2] ? ` (${m[2]})` : '');
   for (const k of m[3].matchAll(/@(f\d+)#(\d+)/g)) {
     const mk = part.features.find((f) => f.id === k[1]);
+    if (mk && mk.type === 'combine' && mk.keepTarget === true && k[2] === '1') { s = t('model.bodies.original_of', { name: bodyLabel(part, id.slice(0, id.length - m[3].length + k.index)) }); continue; }   // MW.1779
     if (mk && mk.type === 'panels') { s = panelWords(mk, k[2], s); continue; }   // 0.14 MW.427: a board is called by its step
     if (mk && mk.type === 'separate') { s += t('model.bodies.separate_n', { i: k[2], name: nm(k[1]) }); continue; }   // 0.16 MW.1207
     s += mk && mk.type === 'cells' ? t('model.bodies.cell_n', { i: k[2], name: nm(k[1]) }) : mk && mk.type === 'split' ? ((mk.tool && mk.tool.kind === 'sketch') || mk.pieces > 1 ? t('model.bodies.piece_n', { i: k[2], name: nm(k[1]) }) : t(k[2] === '1' ? 'model.bodies.piece_positive' : 'model.bodies.piece_negative', { name: nm(k[1]) })) : t('model.bodies.copy_of', { i: k[2], name: nm(k[1]) });   // 0.13 MW.16
@@ -270,7 +359,11 @@ export function autoBodyLabel(part, id) {
 /** Feature ids the body fields of a feature depend on (part.js dependsOn adds the rest). */
 export function bodiesDeps(f) {
   const d = new Set();
-  const ids = [...(Array.isArray(f.bodies) ? f.bodies : []), ...(Array.isArray(f.tools) ? f.tools : []), ...(typeof f.target === 'string' ? [f.target] : []), ...((f.type === 'split' || f.type === 'cells' || f.type === 'panels') && typeof f.body === 'string' ? [f.body] : [])];
+  if (f.type === 'weld' && Array.isArray(f.along)) for (const x of f.along) d.add(x.sketch);
+  if (f.type === 'weld' && f.projections === true && f.projSketch) d.add(f.projSketch);
+  if (f.type === 'weld' && f.plug === true && f.studSketch) d.add(f.studSketch);
+  if (f.type === 'weld' && f.picked === true) for (const p of f.picks || []) { if (p.sketch) d.add(p.sketch); else if (goodBody(p.body)) bodyFeatures(p.body).forEach((x) => d.add(x)); }
+  const ids = [...(Array.isArray(f.bodies) ? f.bodies : []), ...(Array.isArray(f.tools) ? f.tools : []), ...(typeof f.target === 'string' ? [f.target] : []), ...(f.type === 'combine' && Array.isArray(f.targets) ? f.targets : []), ...((f.type === 'split' || f.type === 'cells' || f.type === 'panels') && typeof f.body === 'string' ? [f.body] : [])];
   if (BODY_LABELS[f.type] || f.type === 'lpattern' || f.type === 'cpattern') for (const b of ids) if (goodBody(b)) bodyFeatures(b).forEach((x) => d.add(x));
   for (const tool of f.type === 'split' ? [f.tool] : f.type === 'cells' || f.type === 'boundaryfill' ? (Array.isArray(f.planes) ? f.planes : []) : []) {   // the cutting plane(s): a reference plane, or the feature a face belongs to
     if (!tool || typeof tool !== 'object') continue;
@@ -279,6 +372,7 @@ export function bodiesDeps(f) {
     if (tool.kind === 'face') { d.add(tool.feature); for (const k of String(tool.name || '').match(/f\d+/g) || []) d.add(k); }
   }
   if (f.type === 'slidepocket') for (const x of moveRefDeps([f.dir?.kind === 'face' ? f.dir.face : f.dir?.kind === 'edge' ? f.dir.edge : f.dir])) d.add(x);   // 0.15 MW.735
+  if (f.sides?.ref) for (const x of moveRefDeps(f.sides.ref)) d.add(x);   // MW.1443: the height direction's face, edge or axis
   if (f.type === 'movebody') for (const x of moveRefDeps([f.fromFrame, f.toFrame, f.lines, f.mode === 'space' ? f.edge : null])) d.add(x);
   if (f.type === 'scalebody') for (const x of moveRefDeps([f.match, f.fixed])) d.add(x);   // 0.14 MW.555
   if (f.type === 'movebody' || f.type === 'scalebody') {
@@ -286,6 +380,7 @@ export function bodiesDeps(f) {
       if (!r || typeof r !== 'object') continue;
       if (r.kind === 'ref' || r.kind === 'axis') d.add(r.feature);
       if (r.kind === 'line' || r.kind === 'sketch') d.add(r.sketch);
+      if (r.kind === 'mark') { for (const x of moveRefDeps([r.edge, r.face])) d.add(x); for (const b of r.bodies || []) bodyFeatures(b).forEach((x) => d.add(x)); }   // 0.16 MW.1327
       if (r.kind === 'vertex' && r.edge && Array.isArray(r.edge.faces)) for (const n of r.edge.faces) for (const k of String(n).match(/f\d+/g) || []) d.add(k);
     }
   }
@@ -302,6 +397,36 @@ function moveRefDeps(v, out = new Set()) {
   for (const x of Object.values(v)) if (x && typeof x === 'object') moveRefDeps(x, out);
   return out;
 }
+
+// MW.1779: Combine keeps the original target (`keepTarget: true`) and takes several target bodies (`targets: [ids]` beside `target`).
+// Both are written only when set, so an older file and script read the same.
+/** Every target of a Combine, the main one first (no repeats); [] when none is picked. */
+export const combineTargets = (f) => (f?.type === 'combine' && f.target ? [...new Set([f.target, ...(Array.isArray(f.targets) ? f.targets : [])])] : []);
+/** The body id of the untouched copy of a target a Combine with "Keep the original target" leaves. */
+export const keptOriginalId = (f, target) => `${target}@${f.id}#1`;
+export const usesCombineTargets = (part) => part.features.some((f) => f.type === 'combine' && (f.keepTarget === true || (Array.isArray(f.targets) && f.targets.length > 0)));
+/**
+ * The kept originals take the target's material, lock, see-through state and face colors when they are first made (part.bodyInfo and
+ * part.faceColors are keyed by body and face names). `ids` = the originals that are new with this edit; `regen` = the build before it
+ * (for the face colors; may be absent). The name is not copied: the label follows the target's (autoBodyLabel).
+ */
+export function copyTargetLook(part, f, ids, regen = null) {
+  for (const target of ids) {
+    const to = keptOriginalId(f, target), from = part.bodyInfo?.[target];
+    if (from && !part.bodyInfo[to]) {
+      const e = {};
+      for (const k of ['material', 'shapeLocked', 'opacity', 'ref']) if (from[k] !== undefined) e[k] = structuredClone(from[k]);
+      if (Object.keys(e).length) part.bodyInfo[to] = e;
+    }
+    if (part.faceColors?.length && regen?.faces && regen.faceBody) {
+      const names = new Set(regen.faces.filter((x, i) => regen.faceBody[i] === target).map((x) => x.name));
+      const more = part.faceColors.filter((c) => names.has(c.name)).map((c) => ({ ...c, name: `${c.name}@${f.id}#1` })).filter((c) => !part.faceColors.some((x) => x.name === c.name));
+      if (more.length) part.faceColors = [...part.faceColors, ...more];
+    }
+  }
+}
+/** The originals `after` leaves that `before` (the same feature before the edit, or null) did not. */
+export const newOriginals = (before, after) => (after?.keepTarget === true ? combineTargets(after).filter((id) => !(before?.keepTarget === true && combineTargets(before).includes(id))) : []);
 
 // ---------------------------------------------------------------- reading untrusted files
 /** A sketch as the cutting tool: { kind: 'sketch', sketch: <id of a sketch of the file> }. */
@@ -347,16 +472,31 @@ export function readBodies(f, g, c, R) {
   const body = (b) => { if (!goodBody(b) || !bodyFeatures(b).every((x) => c.ids.has(x))) throw new Error(t('model.bodies.bad_ref')); return b; };
   const bodies = (v, max = 500) => { need(Array.isArray(v) && v.length <= max, 'model.file.bad.its_body_list'); return wrap(() => v.map(body), 'model.file.in.its_bodies'); };
   const opt = (v, fn, what) => (v === null || v === undefined ? null : wrap(() => fn(v), what));
+  const readSides = () => {   // MW.1443
+    if (f.sides === undefined || f.sides === null) return;
+    need(typeof f.sides === 'object' && !Array.isArray(f.sides) && Object.keys(f.sides).length === 1 && (['x', 'y', 'z'].includes(f.sides.axis) || (f.sides.ref && typeof f.sides.ref === 'object')), 'model.file.bad.field', { field: 'sides' });
+    const r = f.sides.ref;
+    g.sides = f.sides.axis ? { axis: f.sides.axis } : { ref: wrap(() => (r.kind === 'face' ? { kind: 'face', face: R.faceRef(r.face) } : r.kind === 'edge' ? { kind: 'edge', edge: R.edgeRef(r.edge) } : c.readDir(r, c.ids, c.types)), 'model.file.in.its_axis') };
+  };
   switch (f.type) {
     case 'combine':
       need(COMBINE_OPS.includes(f.op), 'model.file.bad.the_operation');
       Object.assign(g, { op: f.op, target: f.target === null || f.target === undefined ? null : wrap(() => body(f.target), 'model.file.in.its_target'), tools: bodies(f.tools), keep: f.keep === true });
+      if (f.keepTarget === true) g.keepTarget = true;   // MW.1779
+      if (f.targets !== undefined && f.targets !== null) {   // a script may list every target under `targets` with no `target` line
+        const more = [...new Set(bodies(f.targets))].filter((id) => id !== g.target);
+        if (!g.target && more.length) g.target = more.shift();
+        if (more.length) g.targets = more;
+      }
       if (f.keepRemoved === true && f.op === 'cut') g.keepRemoved = true;
       if (f.gap !== undefined && f.gap !== 0) { need(num(f.gap, 0, OFFSET_MAX), 'model.file.bad.field', { field: 'gap' }); if (f.op === 'cut') g.gap = f.gap; }   // 0.15
+      if (g.gap > 0) readSides();   // MW.1443
+      if (f.shared === 'surface' || f.shared === 'identical') g.shared = f.shared;   // 0.16 MW.1468: any other value is read as 'in full'
       if (f.opts !== undefined && f.opts !== null) {   // 0.16 MW.1188: tolerance, merge faces, one tool at a time
         need(typeof f.opts === 'object' && !Array.isArray(f.opts) && Object.keys(f.opts).every((k) => COMBINE_OPT_KEYS.includes(k)), 'model.file.bad.field', { field: 'opts' });
         if (f.opts.tol !== undefined) need(num(f.opts.tol, 1e-9, COMBINE_TOL_MAX) && f.opts.tol > 0, 'model.file.bad.field', { field: 'opts.tol' });
-        for (const k of ['merge', 'each']) if (f.opts[k] !== undefined) need(typeof f.opts[k] === 'boolean', 'model.file.bad.field', { field: 'opts.' + k });
+        if (f.opts.merge !== undefined) need(typeof f.opts.merge === 'boolean' || f.opts.merge === 'flat' || f.opts.merge === 'all', 'model.file.bad.field', { field: 'opts.merge' });
+        if (f.opts.each !== undefined) need(typeof f.opts.each === 'boolean', 'model.file.bad.field', { field: 'opts.each' });
         const o = cleanCombineOpts(f.opts);
         if (o) g.opts = o;
       }
@@ -389,6 +529,11 @@ export function readBodies(f, g, c, R) {
         need(num(v, -lim, lim), 'model.file.bad.field', { field: k });
         g[k] = v;
       }
+      if (f.offset !== undefined && f.offset !== null) {   // 0.16 MW.1498
+        need(Array.isArray(f.offset) && f.offset.length === 3 && f.offset.every((v) => num(v, -1e6, 1e6)), 'model.file.bad.field', { field: 'offset' });
+        g.offset = [...f.offset];
+      }
+      if (f.slide === true) g.slide = true;   // 0.16 MW.1327: after the faces or lines are matched, From slides to To (written only when used)
       if (f.byPoints === true) g.byPoints = true;   // 0.14 MW.328: Turn about the line through the From and To points (written only when used)
       if (f.gap !== undefined) { need(num(f.gap, -1e6, 1e6), 'model.file.bad.field', { field: 'gap' }); g.gap = f.gap; }
       if (f.align !== undefined) { need(f.align === 'line' || f.align === 'edgeface', 'model.file.bad.field', { field: 'align' }); g.align = f.align; }
@@ -431,6 +576,7 @@ export function readBodies(f, g, c, R) {
     case 'offsetbody':   // 0.15
       need(num(f.d, -OFFSET_MAX, OFFSET_MAX), 'model.file.bad.field', { field: 'd' });
       Object.assign(g, { bodies: bodies(f.bodies ?? []), d: f.d });
+      readSides();   // MW.1443
       return true;
     case 'removebody':   // 0.13 ORS4.28
       Object.assign(g, { bodies: bodies(f.bodies) });
@@ -441,6 +587,11 @@ export function readBodies(f, g, c, R) {
     case 'web':   // 0.13 ORS4.28
       need(c.ids.has(f.sketch) && c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_sketch'); need(num(f.t, 1e-4, 1e5), 'model.file.bad.its_thickness'); need(['mid', 'left', 'right', 'both'].includes(f.side), 'model.file.bad.its_side');
       Object.assign(g, { sketch: f.sketch, t: f.t, side: f.side, join: f.join !== false });
+      if (f.draft !== undefined) {   // MW.1478: written only when set (rib.js: the same two fields)
+        need(num(f.draft, 0, RIB_DRAFT_MAX) && f.draft > 0 && (f.draftAt === undefined || RIB_DRAFT_AT.includes(f.draftAt)), 'model.file.bad.its_draft');
+        g.draft = f.draft;
+        if (f.draftAt !== undefined) g.draftAt = f.draftAt;
+      }
       return true;
     case 'cells':   // 0.13 ORS4.28
       need(Array.isArray(f.planes) && f.planes.length <= 10, 'model.file.bad.the_planes');
@@ -465,10 +616,61 @@ export function readBodies(f, g, c, R) {
       for (const [k, , min, max] of WELD_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
       need(Array.isArray(f.off) && f.off.length <= WELD_MAX_OFF && f.off.every((k) => typeof k === 'string' && k.length <= 700), 'model.file.bad.field', { field: 'off' });
       Object.assign(g, { bodies: bodies(f.bodies ?? []), off: [...f.off], leg: f.leg, width: f.width, height: f.height, tacks: f.tacks === true, tackLength: f.tackLength, pitch: f.pitch, gap: f.gap });
+      if (f.order !== undefined) {   // 0.16: the welding order (weld-order.js), written only once a person has moved a joint
+        need(Array.isArray(f.order) && f.order.length <= WELD_MAX_OFF && f.order.every((k) => typeof k === 'string' && k.length <= 700), 'model.file.bad.field', { field: 'order' });
+        g.order = [...f.order];
+      }
+      if (f.process !== undefined && f.process !== '') {   // 0.16: the welding process; the surface tick is kept only when off
+        need(WELD_PROCESSES.includes(f.process), 'model.file.bad.field', { field: 'process' });
+        g.process = f.process;
+        if (f.surface === false) g.surface = false;
+      }
+      if (f.passes !== undefined) {   // 0.16: a fillet laid in several passes
+        need(Number.isInteger(f.passes) && f.passes >= 1 && f.passes <= WELD_MAX_PASSES, 'model.file.bad.field', { field: 'passes' });
+        if (f.passes > 1 && f.spots !== true && f.seam !== true && f.flare !== true && f.projections !== true) g.passes = f.passes;
+      }
       if (f.stitch === true) {   // 0.16: intermittent welds
         for (const [k, , min, max] of WELD_STITCH_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
         need(f.stitchPitch >= f.stitchLength && ['chain', 'staggered'].includes(f.stitchSides) && f.tacks !== true, 'model.file.bad.field', { field: 'stitch' });
         Object.assign(g, { stitch: true, stitchLength: f.stitchLength, stitchPitch: f.stitchPitch, stitchSides: f.stitchSides });
+      }
+      if (f.spots === true) {   // 0.16: spot welds in a row
+        for (const [k, , min, max] of WELD_SPOT_NUMBERS) need(num(f[k], min, max) && (k !== 'spotCount' || Number.isInteger(f[k])), 'model.file.bad.field', { field: k });
+        need(['pitch', 'count'].includes(f.spotBy) && f.tacks !== true && f.stitch !== true, 'model.file.bad.field', { field: 'spots' });
+        Object.assign(g, { spots: true, spotDiameter: f.spotDiameter, spotInset: f.spotInset, spotBy: f.spotBy, spotPitch: f.spotPitch, spotCount: f.spotCount });
+      }
+      if (f.seam === true) {   // 0.16: seam welds
+        for (const [k, , min, max] of WELD_SEAM_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        need(['nugget', 'through'].includes(f.seamShow) && f.spots !== true && f.tacks !== true && f.stitch !== true, 'model.file.bad.field', { field: 'seam' });
+        Object.assign(g, { seam: true, seamWidth: f.seamWidth, seamInset: f.seamInset, seamShow: f.seamShow, seamInto: f.seamInto });
+      }
+      if (f.flare === true) {   // 0.16 MW.1313: flare groove welds
+        for (const [k, , min, max] of WELD_FLARE_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        need(f.spots !== true && f.seam !== true, 'model.file.bad.field', { field: 'flare' });
+        Object.assign(g, { flare: true, flareFill: f.flareFill });
+      }
+      if (f.projections === true) {   // 0.16: projection welds at sketch points
+        for (const [k, , min, max] of WELD_PROJ_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        need(typeof f.projSketch === 'string' && f.projSketch.length <= 64 && WELD_PROJ_SHAPES.includes(f.projShape) && f.spots !== true && f.seam !== true && f.flare !== true && f.tacks !== true && f.stitch !== true, 'model.file.bad.field', { field: 'projections' });
+        Object.assign(g, { projections: true, projSketch: f.projSketch, projShape: f.projShape, ...Object.fromEntries(WELD_PROJ_NUMBERS.map(([k]) => [k, f[k]])) });
+      }
+      if (f.plug === true) {   // 0.16: plug and slot welds, studs
+        for (const [k, , min, max] of WELD_STUD_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        need(typeof f.studSketch === 'string' && f.studSketch.length <= 64 && (f.plugDepth === undefined || num(f.plugDepth, 0.1, 1000)) && ![f.spots, f.seam, f.flare, f.projections, f.tacks, f.stitch, f.picked].includes(true), 'model.file.bad.field', { field: 'plug' });
+        Object.assign(g, { plug: true, studSketch: f.studSketch, studDiameter: f.studDiameter, studLength: f.studLength, ...(f.plugDepth === undefined ? {} : { plugDepth: f.plugDepth }) });
+      }
+      if (f.along !== undefined) {   // 0.16 MW.1690: a free bead along sketch curves
+        for (const [k, , min, max] of WELD_ALONG_NUMBERS) need(num(f[k], min, max), 'model.file.bad.field', { field: k });
+        const id = (x) => typeof x === 'string' && x.length <= 64;
+        need(Array.isArray(f.along) && f.along.length <= WELD_MAX_PICKS && f.along.every((x) => x && id(x.sketch) && (x.entities === undefined || (Array.isArray(x.entities) && x.entities.length <= 2000 && x.entities.every(id))))
+          && ['round', 'triangle'].includes(f.alongShape) && ![f.spots, f.seam, f.flare, f.projections, f.plug, f.picked].includes(true), 'model.file.bad.field', { field: 'along' });
+        Object.assign(g, { along: f.along.map((x) => ({ sketch: x.sketch, ...(x.entities ? { entities: [...x.entities] } : {}) })), alongShape: f.alongShape, alongD: f.alongD, alongTurn: f.alongTurn });
+      }
+      if (f.picked === true) {   // 0.16: beads along picked edges
+        need(Array.isArray(f.picks) && f.picks.length <= WELD_MAX_PICKS && ![f.spots, f.seam, f.flare, f.projections].includes(true), 'model.file.bad.field', { field: 'picks' });
+        const picks = f.picks.map(readPick);
+        need(picks.every(Boolean), 'model.file.bad.field', { field: 'picks' });
+        Object.assign(g, { picked: true, picks });
       }
       return true;
     case 'envelope':   // 0.13 ORS4.28
@@ -593,7 +795,7 @@ export function setBodyDisplay(part, id, key, value) {
 /** Does the part panel list the bodies one by one? (Else the three display switches are the whole part's.) */
 export const bodiesListed = (regen) => { const bs = regen?.bodies || []; return bs.length >= 2 || bs.some((b) => b.colour || b.name); };
 /** The bodies (ids) the list's switches apply to now, or [WHOLE_PART]; [] when the list cannot offer them (no face-to-body table). */
-export const displayIds = (regen) => (!bodiesListed(regen) ? [WHOLE_PART] : regen.faceBody ? regen.bodies.map((b) => b.id) : []);
+export const displayIds = (regen) => (!bodiesListed(regen) ? [WHOLE_PART] : regen.faceBody || regen.importFaceBody ? regen.bodies.map((b) => b.id) : []);
 export const hasDisplay = (e) => !!e && (e.opacity !== undefined || e.nopick === true || e.wire === true);
 /** Take every see-through / not pickable / triangles setting off these entries. */
 export function resetBodyDisplay(part, ids) {
@@ -628,7 +830,7 @@ export function bodyLook(part, regen, focus = null) {
     const e = part.bodyInfo?.[WHOLE_PART];
     return hasDisplay(e) ? { clear: e.opacity !== undefined ? [{ opacity: e.opacity, faces: null }] : [], nopick: e.nopick ? 'all' : null, noEdges: null, wire: e.wire ? 'all' : null } : null;
   }
-  const fb = regen?.faceBody;
+  const fb = regen?.faceBody || regen?.importFaceBody;   // MW.1549: imported solids on the mesh kernel
   if (!fb || !regen.faces) return null;
   const of = (id) => {
     const e = part.bodyInfo?.[id] || {};
@@ -655,9 +857,9 @@ export function bodyLook(part, regen, focus = null) {
  * What the view hides for these bodies: exact face indices (regen.faceBody) and exact edges whose every face is hidden.
  * → { faces: Set, edges: Set } or null when nothing is hidden among the built bodies.
  */
-export function hiddenGeometry(part, regen, shown = null) {   // shown: a hidden body drawn all the same (the one in focus while stepping)
-  if (!part.bodyInfo || !regen?.faceBody || !regen.faces) return null;
-  const hid = new Set((regen.bodies || []).map((b) => b.id).filter((id) => id !== shown && isBodyHidden(part, id)));
+export function hiddenGeometry(part, regen, shown = null, ids = null) {   // shown: a hidden body drawn all the same (the one in focus while stepping); ids (MW.1272): these bodies, in place of the ones hidden on screen
+  if (!(part.bodyInfo || ids) || !regen?.faceBody || !regen.faces) return null;
+  const hid = new Set((regen.bodies || []).map((b) => b.id).filter((id) => id !== shown && (ids ? ids.includes(id) : isBodyHidden(part, id))));
   if (!hid.size) return null;
   // a split face keeps its name on both pieces, but no name is in two bodies (brep-bodies.js), so edges go by name
   const faces = new Set(), names = new Set();
@@ -779,6 +981,11 @@ export const usesSplit = (part) => part.exportVisibleOnly === true || part.featu
  * list of bodies and the other exports are the same either way.
  */
 export const hiddenIds = (part, regen) => (part.exportVisibleOnly === true ? (regen?.bodies || []).map((b) => b.id).filter((id) => isBodyHidden(part, id)) : []);
+/**
+ * MW.1272: the saved view whose bodies an export holds: `id` (an export asked for that view), else part.exportSavedView, the
+ * choice beside "Leave hidden bodies out"; null when there is none or the view is gone.
+ */
+export const exportView = (part, id = undefined) => (part.savedViews || []).find((v) => v.id === (id === undefined ? part.exportSavedView : id)) || null;
 // ---------------------------------------------------------------- reference bodies (0.14 MW.248)
 export const REF_OPACITY = 0.35;
 export const isReferenceBody = (part, id) => part?.bodyInfo?.[id]?.ref === true || importReferenceIds(part).has(id);   // (an imported one is kept apart from the solid: refimport.js)
@@ -797,7 +1004,7 @@ export function bodyJoins(part, regen) {
   for (const f of part?.features || []) {
     const r = regen?.results?.get(f.id);
     if (!r || r.status !== 'ok' || !Array.isArray(r.bodies)) continue;
-    if (f.type === 'combine') { if (f.op === 'join' && f.target) out.push({ feature: f.id, into: f.target, from: [f.target, ...f.tools] }); }
+    if (f.type === 'combine') { if (f.op === 'join' && f.target) out.push({ feature: f.id, into: f.target, from: [...combineTargets(f), ...f.tools] }); }
     else if (!NOT_A_JOIN.has(f.type)) {
       const gone = before.filter((id) => !r.bodies.includes(id));
       const taken = new Map();
@@ -859,6 +1066,7 @@ export function referenceMesh(part, regen) {
   const ref = new Set(referenceIds(part, regen)), m = regen?.mesh, fb = regen?.faceBody, imps = referenceImports(part);
   let out = null;
   if (ref.size && m?.triFace && fb) { out = meshWhere(m, fb, (id) => ref.has(id)); if (!out.indices.length) out = null; }
+  for (let i = imps.length - 1; i >= 0; i--) if (imps[i].layer) imps.splice(i, 1);   // MW.1345: a board's copper and mask are the board, not phantom lines
   return imps.length ? addReferenceMeshes(out, imps) : out;   // imported reference bodies (refimport.js) are drawn too
 }
 /**
@@ -869,15 +1077,18 @@ export function referenceMesh(part, regen) {
  *     kept, or null), bbox (or null), kept: [bodies], none (nothing is left to write),
  *     unsplit (a reference body was built, but this kernel keeps one solid, so nothing could be left out) }
  */
-export function exportBodies(part, regen, { includeReference = false, hidden = true } = {}) {   // hidden: false = reference bodies only (mass, the print check, the parts list, drawings and the files that always held hidden bodies)
+export function exportBodies(part, regen, { includeReference = false, hidden = true, savedView = undefined, only = null } = {}) {   // only (MW.1281): the picked body ids; they win over the hidden rule and nothing else is written   // savedView (MW.1272): a saved view's hidden bodies stay out, in place of the screen's   // hidden: false = reference bodies only (mass, the print check, the parts list, drawings and the files that always held hidden bodies)
   const all = regen?.bodies || [], m = regen?.mesh, fb = regen?.faceBody;
   const split = !!(m?.triFace && fb && fb.length);
-  const hid = new Set(hidden ? hiddenIds(part, regen) : []);
+  const picked = only?.length && split ? new Set(only) : null;
+  const view = hidden && !picked ? exportView(part, savedView) : null;
+  const hid = new Set(picked ? all.map((b) => b.id).filter((id) => !picked.has(id)) : view ? all.map((b) => b.id).filter((id) => view.hide.bodies.includes(id)) : hidden ? hiddenIds(part, regen) : []);
   const ref = new Set(includeReference || !split ? [] : referenceIds(part, regen));
   const skip = new Set(split ? [...hid, ...ref] : []);
   const carved = carvedIds(part);   // solids of an import kept apart as reference bodies: never in regen.mesh, so never listed as kept
   const kept = all.filter((b) => !skip.has(b.id) && !carved.has(b.id));
-  const imps = referenceImports(part);   // MW.248: a file imported as a reference body is never in regen.mesh: it comes back only with includeReference
+  const apart = referenceImports(part);   // MW.248: a file imported as a reference body is never in regen.mesh: it comes back only with includeReference
+  const imps = apart.filter((b) => !b.layer && (!picked || picked.has(b.id))), layers = apart.filter((b) => b.layer && (!picked || picked.has(b.id)));   // MW.1345: a board's shown copper and mask layers always leave with it
   let mesh = !skip.size || !m ? m : meshWhere(m, fb, (id) => !skip.has(id));
   const unsplit = !split && !includeReference && !!m && usesReferenceBodies(part) && Object.keys(part.bodyInfo || {}).some((id) => part.bodyInfo[id].ref === true && !carved.has(id) && regen.results?.get(bodyFeatures(id)[0])?.status === 'ok');
   let volume = regen?.stats?.volume ?? null, bbox = regen?.stats?.bbox ?? null;
@@ -892,7 +1103,13 @@ export function exportBodies(part, regen, { includeReference = false, hidden = t
     const boxes = [...(bbox ? [bbox] : []), ...imps.map((b) => b.bbox)];
     bbox = { min: [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k]))) };
   }
-  return { mesh, skip: [...skip], reference: ref.size + leftImps, hidden: hid.size, volume, bbox, kept, none: (skip.size > 0 || leftImps > 0) && (!mesh || !mesh.indices.length), unsplit, extra: includeReference ? imps.length : 0 };
+  if (layers.length) {   // last in the mesh (export-mesh.js threeMfObjects makes each an object of its own)
+    mesh = addReferenceMeshes(mesh, layers);
+    if (volume !== null) volume += layers.reduce((a, b) => a + b.volume, 0);
+    const boxes = [...(bbox ? [bbox] : []), ...layers.map((b) => b.bbox)];
+    bbox = { min: [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k]))) };
+  }
+  return { mesh, skip: [...skip], reference: ref.size + leftImps, hidden: picked ? 0 : hid.size, volume, bbox, kept, none: (skip.size > 0 || leftImps > 0) && (!mesh || !mesh.indices.length), unsplit, extra: (includeReference ? imps.length : 0) + layers.length };
 }
 /** The rebuild as the writers that take a whole rebuild (STEP, FBX, USD, IFC) should see it: the same object when nothing is left out. */
 export function exportRegen(part, regen, opts) {
@@ -1146,6 +1363,17 @@ export const alongX = (d) => rigid(minimalRotation(mul(d, 1 / len(d)), [1, 0, 0]
 export const unmove = (M, p) => { const q = [p[0] - M[12], p[1] - M[13], p[2] - M[14]]; return [M[0] * q[0] + M[1] * q[1] + M[2] * q[2], M[4] * q[0] + M[5] * q[1] + M[6] * q[2], M[8] * q[0] + M[9] * q[1] + M[10] * q[2]]; };
 
 /** 0.14 MW.183: a Move body an older reader would refuse or, worse, build without its gap or its lines (the file then says so). */
+/** 0.16 MW.1327: an older PartCraft refuses a snap mark, and would not slide an Align to its To point. */
+/** 0.16 MW.1498: a Move body dragged by the body keeps its free move apart from what its mode says: `offset`, added after it (translate writes
+ *  dx, dy, dz instead; Space evenly has none). → the column-major 4 x 4 with it. */
+export function withOffset(f, M4) {
+  if (!f.offset || f.mode === 'translate' || f.mode === 'space') return M4;
+  const out = [...M4];
+  for (let k = 0; k < 3; k++) out[12 + k] += f.offset[k];
+  return out;
+}
+export const usesMoveOffset = (part) => part.features.some((f) => f.type === 'movebody' && !!f.offset);   // an older PartCraft would drop it and leave the body where it was
+export const usesSnapMarks = (part) => part.features.some((f) => (f.type === 'movebody' && f.slide === true) || [f.from, f.to].some((r) => r?.kind === 'mark'));
 export const usesPathLength = (part) => part.features.some((f) => f.type === 'pathpattern' && f.spacing === 'length');   // 0.14 MW.544: an older PartCraft would spread the copies to the end of the path
 export const usesPathChord = (part) => part.features.some((f) => f.type === 'pathpattern' && f.spacing === 'chord');   // MW.1020: an older PartCraft refuses the word
 export const usesMoveFrames = (part) => part.features.some((f) => (f.type === 'scalebody' && !!f.match) || f.type === 'movebody' && (f.mode === 'frames' || f.mode === 'space' || f.align !== undefined || !!f.gap || !!f.fromFrame || !!f.toFrame || !!f.lines));

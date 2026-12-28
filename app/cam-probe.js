@@ -6,11 +6,11 @@
  *   What is picked decides the cycle, one per face, in the order picked:
  *     a flat face that looks up the tool axis        z       one touch going down; the face's height is the answer
  *     a flat face square to work X or to work Y      x | y   one touch going at the face; its position is the answer
- *     a full round face along the tool axis          centre  four touches (+X, −X, +Y, −Y), inside a hole or outside a boss;
+ *     a full round face along the tool axis          center  four touches (+X, −X, +Y, −Y), inside a hole or outside a boss;
  *                                                            the middle of each pair is the answer
  *   moves  the usual rapids and feeds (positioning; the feed moves are at 10 × the probing feed, 1000 mm/min at most), and
  *          {k: 'probe', p (how far the touch may go), f, axis 'x'|'y'|'z', n (1–4)}   a move that stops when the probe trips
- *          {k: 'probeset', kind z|x|y|centre, action set|measure, expect, cx, cy}     what to do with what was found
+ *          {k: 'probeset', kind z|x|y|center, action set|measure, expect, cx, cy}     what to do with what was found
  *   p is the bottom of the stylus ball (where a ball end mill's tip would be), so in X and Y it is the ball's centre.
  *   `expect` is where p should be at the touch if the part is where the model says: the face's height (z), or the face's
  *   position plus the ball's radius towards the probe (x, y); cx, cy the centre of the round face.
@@ -33,7 +33,8 @@ export function opProbe(op, ctx, P) {
   if (tool.kind !== 'probe') throw new Error(t('mfg.probe.tool'));
   if (!op.geo.faces.length) throw new Error(t('mfg.probe.pick'));
   const rb = tool.d / 2, st = model.stock.max[2];
-  const clearance = st + p.clearance, retract = Math.min(clearance, st + p.retract);
+  let clearance = st + p.clearance, retract = Math.min(clearance, st + p.retract);
+  if (ctx.clampZ !== undefined) { clearance = Math.max(clearance, ctx.clampZ); retract = Math.max(retract, ctx.clampZ); }   // 0.16 MW.1753
   const pos = sp.feed > 0 ? Math.min(1000, sp.feed * 10) : 500;
   const I = model.mesh.indices, V = model.mesh.positions, tf = model.mesh.triFace;
   const zRange = (fi) => {
@@ -100,8 +101,8 @@ export function opProbe(op, ctx, P) {
           P.feed(sx, sy, z, pos);
         });
       }
-      set({ kind: 'centre', cx, cy });
-      cycles.push('centre');
+      set({ kind: 'center', cx, cy });
+      cycles.push('center');
     } else throw new Error(t('mfg.probe.kinds'));
   }
   P.rapidZ(clearance);

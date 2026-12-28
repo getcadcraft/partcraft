@@ -10,6 +10,10 @@
  * its last place). A file key `notes`; an older reader builds the part from the keys it knows and ignores it (no version change).
  * Save as script leaves notes out. Limits: text 2,000 characters, 2,000 notes.
  *
+ * 0.16 MW.1710: a sketch note may be on a 3D sketch (item P1, L2, A1, O1, S4, S1:2) and, on a curve, keeps `t` in its ref: the
+ * share of the curve's length. After a rebuild it moves with its item, plane sketches too (note-curves.js). Older readers
+ * ignore `t` (no version change); they show a note on a 3D sketch as lost.
+ *
  * 0.14 MW.251, both optional and absent when unused (so an older note reads and writes as before, no version change):
  * `ai: true` the note is ticked For the assistant; `replies: [{ text, by, date }]` answers under it (20 at most, 2,000 characters
  * each; `date` is a UTC time "2026-12-07T14:03:00Z"). The assistant's tools are note-tools.js.
@@ -25,6 +29,8 @@
 import * as TR from './topo-refs.js';
 import { ORIGIN } from './sketch.js';
 import { t } from './i18n.js';
+import { itemCurve, itemExists } from './note-curves.js';
+import { nw } from './note-s3d-words.js';
 
 export const MAX_TEXT = 2000;
 export const MAX_NOTES = 2000;
@@ -67,7 +73,8 @@ export function cleanOn(on) {
   if (on.kind === 'param') return typeof on.ref.name === 'string' && PARAM_NAME.test(on.ref.name) ? { kind: 'param', ref: { name: on.ref.name } } : null;
   if (on.kind === 'sketch') {
     if (typeof on.ref.feature !== 'string' || !/^f\d+$/.test(on.ref.feature)) return null;
-    const out = { kind: 'sketch', ref: { feature: on.ref.feature, ...(typeof on.ref.item === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(on.ref.item) ? { item: on.ref.item } : {}) } };
+    const out = { kind: 'sketch', ref: { feature: on.ref.feature, ...(typeof on.ref.item === 'string' && /^[A-Za-z0-9_.-]{1,40}(:\d{1,4})?$/.test(on.ref.item) ? { item: on.ref.item } : {}),
+      ...(typeof on.ref.t === 'number' && on.ref.t >= 0 && on.ref.t <= 1 ? { t: +on.ref.t.toFixed(9) } : {}) } };   // 0.16 MW.1710: the place along the curve
     if (typeof on.inst === 'string') out.inst = on.inst.slice(0, 40);
     return out;
   }
@@ -221,13 +228,29 @@ export function nearestOn(kind, rec, p) {
   return [a[0] + u * ab[0], a[1] + u * ab[1], a[2] + u * ab[2]];
 }
 
-/** 0.14 MW.65 lane 2: a sketch note holds while its sketch step is there and, when it names an item, the item is in the sketch. */
+/** 0.14 MW.65 lane 2: a sketch note holds while its sketch step is there and, when it names an item, the item is in the sketch.
+ *  0.16 MW.1710: a 3D sketch too. */
 export function sketchHolds(part, ref) {
-  const f = part.features.find((g) => g.id === ref.feature && g.type === 'sketch');
+  const f = part.features.find((g) => g.id === ref.feature && (g.type === 'sketch' || g.type === 'sketch3d'));
   if (!f) return false;
   if (!ref.item || ref.item === ORIGIN) return true;
-  const sk = f.sketch;
-  return !sk || !Array.isArray(sk.entities) || sk.entities.some((e) => e.id === ref.item) || (sk.texts || []).some((e) => e.id === ref.item);
+  return itemExists(f, ref.item);
+}
+
+/**
+ * 0.16 MW.1710: a sketch note follows its item: `at` is the point, or the curve's point at `t`. A note with no `t` takes the
+ * place of the curve nearest its old `at` once and keeps that `t`. An item that cannot be placed now (the sketch is not built)
+ * leaves the note where it was. → true when something changed.
+ */
+function followSketch(part, nt, regen) {
+  const c = itemCurve(part, nt.on.ref, regen);
+  if (!c || !nt.at) return false;
+  let moved = false;
+  if (!c.point && nt.on.ref.t === undefined) { nt.on.ref = { ...nt.on.ref, t: +c.nearest(nt.at).toFixed(9) }; moved = true; }
+  const at = (c.point || c.at(nt.on.ref.t)).map(r6);
+  if (!pt3(at) || dist(at, nt.at) <= 1e-9) return moved;
+  nt.at = at;
+  return true;
 }
 
 /**
@@ -249,7 +272,8 @@ export function resolveItems(part, own, regen, only = null) {
   for (const nt of (only || own)) {
     if (nt.on.kind === 'sketch') {
       const lost = !sketchHolds(part, nt.on.ref);
-      if (lost !== nt.lost) { nt.lost = lost; changed++; }
+      const moved = !lost && followSketch(part, nt, regen);
+      if (lost !== nt.lost || moved) { nt.lost = lost; changed++; }
       continue;
     }
     if (NO_AT.includes(nt.on.kind)) {   // 0.16 MW.1148: held by the feature id, the body id or the parameter name; the whole part is never judged
@@ -298,7 +322,11 @@ export function resolveAsmNotes(asm, buildOf, only = null) {
   for (const nt of (only || list(asm))) {
     const b = nt.on.inst ? buildOf(nt.on.inst) : null;
     if (!b) { if (!nt.lost) { nt.lost = true; changed++; } continue; }
-    if (nt.on.kind === 'sketch') { const lost = !sketchHolds(b.part, nt.on.ref); if (lost !== nt.lost) { nt.lost = lost; changed++; } continue; }
+    if (nt.on.kind === 'sketch') {
+      const lost = !sketchHolds(b.part, nt.on.ref), moved = !lost && followSketch(b.part, nt, b.regen);
+      if (lost !== nt.lost || moved) { nt.lost = lost; changed++; }
+      continue;
+    }
     const tbl = TR.tables(b.regen || { faces: [], edges: [] });
     if (!tbl.faces.length) continue;
     const kind = REF_KIND[nt.on.kind];
@@ -335,7 +363,11 @@ export function onLabel(part, note, nameOf = null) {
   if (o.kind === 'feature') return t('notes.on.feature', { name: featName(o.ref.feature) });
   if (o.kind === 'param') return t('notes.on.param', { name: o.ref.name });
   if (o.kind === 'body') return t('notes.on.body', { name: nameOf ? nameOf(o.ref.body) : bodyWords(part, o.ref.body, featName) });
-  if (o.kind === 'sketch') return t('notes.on.sketch', { feature: featName(o.ref.feature) });
+  if (o.kind === 'sketch') {
+    const f = (part.features || []).find((x) => x.id === o.ref.feature);
+    const words = f?.type === 'sketch3d' ? itemWords(f.sketch3d, o.ref.item) : '';   // 0.16 MW.1710: "3D sketch 2, arc A1"
+    return words ? featName(o.ref.feature) + ', ' + words : t('notes.on.sketch', { feature: featName(o.ref.feature) });
+  }
   const ref = o.ref;
   if (o.kind === 'point') return t('notes.on.point', { feature: featName(TR.featuresOf(ref.name)[0] || '') });
   if (o.kind === 'edge') {
@@ -343,6 +375,15 @@ export function onLabel(part, note, nameOf = null) {
     return t('notes.on.edge', { feature: featName(f[0] || '') });
   }
   return t('notes.on.face', { feature: featName(TR.featuresOf(ref.name)[0] || '') });
+}
+
+/** 0.16 MW.1710: "arc A1", "side 2 of spline S1" for an item of a 3D sketch; '' for none. */
+export function itemWords(sk, id) {
+  if (!id) return '';
+  const side = /^(S\d+):(\d+)$/.exec(id);
+  if (side) return nw('notes.item.side', { n: Number(side[2]) + 1, id: side[1] });
+  const kind = { P: 'point', L: 'line', S: 'spline', A: 'arc', O: 'circle' }[String(id)[0]];
+  return kind ? nw('notes.item.' + kind, { id }) : String(id);
 }
 
 /** A body's name: its own (part.bodyInfo), else the name of the feature that made it. */

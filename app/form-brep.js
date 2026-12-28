@@ -23,12 +23,22 @@ import { t } from './i18n.js';
 class FormError extends Error {}
 const fail = (m) => { throw new FormError(m); };
 
-/** One bicubic Bézier patch as a Geom_BSplineSurface (registered in T). */
+/**
+ * One bicubic Bézier patch as a Geom_BSplineSurface (registered in T). Control points (w x, w y, w z, w) — a cage
+ * with point weights, MW.1632 — give a rational surface.
+ */
 export function bezierSurface(oc, T, b) {
   const poles = T(new oc.NCollection_Array2_gp_Pnt(1, 4, 1, 4));
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) poles.SetValue(i + 1, j + 1, T(new oc.gp_Pnt(b[i][j][0], b[i][j][1], b[i][j][2])));
+  const rational = b[0][0].length === 4;
+  const weights = rational ? T(new oc.NCollection_Array2_double(1, 4, 1, 4)) : null;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const p = b[i][j], w = rational ? p[3] : 1;
+    poles.SetValue(i + 1, j + 1, T(new oc.gp_Pnt(p[0] / w, p[1] / w, p[2] / w)));
+    if (rational) weights.SetValue(i + 1, j + 1, w);
+  }
   const knots = T(new oc.NCollection_Array1_double(1, 2)); knots.SetValue(1, 0); knots.SetValue(2, 1);
   const mults = T(new oc.NCollection_Array1_int(1, 2)); mults.SetValue(1, 4); mults.SetValue(2, 4);
+  if (rational) return T(new oc.Geom_BSplineSurface(poles, weights, knots, knots, mults, mults, 3, 3, false, false));
   return T(new oc.Geom_BSplineSurface(poles, knots, knots, mults, mults, 3, 3, false, false));
 }
 

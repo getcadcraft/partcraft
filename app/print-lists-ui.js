@@ -51,10 +51,10 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
     shape: mk('select', { className: 'field-cc', dataset: { plField: 'shape' } }, opt('rect', t('pl.shape.rect')), opt('round', t('pl.shape.round'))),
     origin: mk('select', { className: 'field-cc', dataset: { plField: 'origin' } }, opt('frontleft', t('pl.origin.frontleft')), opt('centre', t('pl.origin.centre'))),
     kind: mk('select', { className: 'field-cc', dataset: { plField: 'kind' } }, opt('filament', t('pl.kind.filament')), opt('resin', t('pl.kind.resin'))),
-    nozzles: input('text', 'nozzles', '8rem', { placeholder: '0.4, 0.6' }), nozzle: input('number', 'nozzle', '4.5rem', { min: 0.1, max: 2, step: 0.05 }) };
+    nozzles: input('text', 'nozzles', '8rem', { placeholder: '0.4, 0.6' }), nozzle: input('number', 'nozzle', '4.5rem', { min: 0.1, max: 2, step: 0.05 }), suffix: input('text', 'suffix', '8rem', { maxLength: 60 }) };
   const saveHand = btn(t('pl.add_hand'), { plAddHand: '' }, () => {
     const nozzles = listParts(f.nozzles.value, /[;,\s]+/).filter(Boolean).map(Number);   // MW.1746
-    const e = { name: f.name.value, bed: [num(f.x.value), num(f.y.value), num(f.z.value)], shape: f.shape.value, origin: f.origin.value, nozzles: nozzles.length ? nozzles : [0.4], kind: f.kind.value };
+    const e = { name: f.name.value, bed: [num(f.x.value), num(f.y.value), num(f.z.value)], shape: f.shape.value, origin: f.origin.value, nozzles: nozzles.length ? nozzles : [0.4], kind: f.kind.value, suffix: f.suffix.value };
     if (num(f.nozzle.value) > 0) e.nozzle = num(f.nozzle.value);
     const clean = L.cleanPrinter(e);
     if (!clean) { say(t('pl.printer_bad')); return; }
@@ -66,7 +66,7 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
   });
   const edit = (p) => {
     f.name.value = p.name; [f.x.value, f.y.value, f.z.value] = p.bed.map(String); f.shape.value = p.shape; f.origin.value = p.origin; f.kind.value = p.kind;
-    f.nozzles.value = p.nozzles.join(', '); f.nozzle.value = p.nozzle === undefined ? '' : String(p.nozzle);
+    f.nozzles.value = p.nozzles.join(', '); f.nozzle.value = p.nozzle === undefined ? '' : String(p.nozzle); f.suffix.value = p.suffix || '';
     f.name.focus();
   };
   // ---- materials
@@ -81,9 +81,10 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
   });
   const g = { name: input('text', 'mname', '9rem', { maxLength: 60 }), kind: mk('select', { className: 'field-cc', dataset: { plField: 'mkind' } }, ...L.KINDS.map((k) => opt(k, k))),
     density: input('number', 'density', '5.5rem', { min: 100, max: 30000, step: 1 }), price: input('number', 'price', '5rem', { min: 0, step: 0.5 }),
-    shrink: input('number', 'shrink', '4.5rem', { min: 0, max: 20, step: 0.1 }), wall: input('number', 'wall', '4.5rem', { min: 0.1, max: 10, step: 0.1 }) };
+    shrink: input('number', 'shrink', '4.5rem', { min: 0, max: 20, step: 0.1 }), wall: input('number', 'wall', '4.5rem', { min: 0.1, max: 10, step: 0.1 }),
+    prusa: input('text', 'mpreset-prusa', '12rem', { maxLength: 60 }), orca: input('text', 'mpreset-orca', '12rem', { maxLength: 60 }) };   // MW.1359: the material's preset name in each slicer
   const saveMHand = btn(t('pl.add_hand'), { plAddMHand: '' }, () => {
-    const e = { name: g.name.value, kind: g.kind.value, density: num(g.density.value), price: Math.max(0, num(g.price.value) || 0), shrink: Math.max(0, num(g.shrink.value) || 0), wall: num(g.wall.value) || 0.8 };
+    const e = { name: g.name.value, kind: g.kind.value, density: num(g.density.value), price: Math.max(0, num(g.price.value) || 0), shrink: Math.max(0, num(g.shrink.value) || 0), wall: num(g.wall.value) || 0.8, preset: { prusa: g.prusa.value, orca: g.orca.value } };
     const clean = L.cleanMaterial(e);
     if (!clean) { say(t('pl.material_bad')); return; }
     const had = lists.materials.some((x) => x.name.toLowerCase() === clean.name.toLowerCase());
@@ -91,7 +92,7 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
     if (!next) { say(t('pl.list_full', { n: L.MAX })); return; }
     keep({ ...lists, materials: next }, t(had ? 'pl.changed' : 'pl.added', { name: clean.name }));
   });
-  const editM = (m) => { g.name.value = m.name; g.kind.value = m.kind; g.density.value = String(m.density); g.price.value = String(m.price); g.shrink.value = String(m.shrink); g.wall.value = String(m.wall); g.name.focus(); };
+  const editM = (m) => { g.name.value = m.name; g.kind.value = m.kind; g.density.value = String(m.density); g.price.value = String(m.price); g.shrink.value = String(m.shrink); g.wall.value = String(m.wall); g.prusa.value = m.preset?.prusa || ''; g.orca.value = m.preset?.orca || ''; g.name.focus(); };
 
   // ---- file
   const fileIn = mk('input', { type: 'file', accept: '.json,application/json', hidden: true, dataset: { plFile: '' } });
@@ -121,11 +122,13 @@ export function mountPrintLists({ dlg, t, storage, status, download, getBed, set
     mk('p', { className: 'shell-hint-text' }, t('pl.starter.hint')),
     row(field(t('pl.name'), f.name), field(t('pl.bed_x'), f.x), field(t('pl.bed_y'), f.y), field(t('pl.bed_z'), f.z)),
     row(field(t('pl.shape'), f.shape), field(t('pl.origin'), f.origin), field(t('pl.kind'), f.kind)),
-    row(field(says(t('pl.nozzles')), f.nozzles), field(t('pl.nozzle_default'), f.nozzle), saveHand),
+    row(field(says(t('pl.nozzles')), f.nozzles), field(t('pl.nozzle_default'), f.nozzle), field(t('pl.suffix'), f.suffix), saveHand),
     mk('h4', { className: 'pc-h' }, t('pl.materials')), mList,
     row(field(t('pl.starter'), mStarterSel), addMStarter),
     row(field(t('pl.name'), g.name), field(t('pl.kind'), g.kind), field(t('pl.density'), g.density), field(t('pl.price'), g.price)),
     row(field(t('pl.shrink'), g.shrink), field(t('pl.wall'), g.wall), saveMHand),
+    row(field(t('pl.preset_prusa'), g.prusa), field(t('pl.preset_orca'), g.orca)),
+    mk('p', { className: 'shell-hint-text' }, t('pl.preset.hint')),
     mk('h4', { className: 'pc-h' }, t('pl.file')),
     row(saveFile, readFile, clearAll, fileIn),
     mk('p', { className: 'shell-hint-text' }, t('pl.effects')),

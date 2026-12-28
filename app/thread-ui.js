@@ -5,7 +5,7 @@
  *   panel(f, grid, out)   the Thread feature's right-panel rows (its faces are listed by partcraft.js refList)
  *   holeExtra(f, grid)    a tapped hole's "Modelled" switch and clearance
  */
-import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, TAPER_FORMS, CUSTOM_FORMS, MAX_STARTS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel, startsOf } from './threads.js';
+import { THREAD_TABLES, THREAD_FORMS, INCH_FORMS, TAPER_FORMS, CUSTOM_FORMS, MAX_STARTS, THREAD_HANDS, THREAD_SOURCES, DEFAULT_CLEARANCE, threadDims, sizeLabel, startsOf, CHAMFER_ENDS, CHAMFER_ANGLES, chamferStart } from './threads.js';
 // host.part(): the part, for its Print clearance (0.14 MW.176)
 import { t } from './i18n.js';
 import { readSize } from './typed-size.js';
@@ -17,11 +17,18 @@ export const THREAD_TYPES = new Set(['thread']);
 export const THREAD_ICONS = { thread: 'nut' };
 export const THREAD_MENU = ['thread'];
 
+const fmt3 = (v) => String(+Number(v).toFixed(3));
+/** The sizes of a table form as the size list shows them: [[key, label]]. Also used by File › Standard part (0.16 MW.1171). */
+export function sizeOptions(form) {
+  return Object.keys(THREAD_TABLES[form]).map((k) => { const g = threadDims(form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, form === 'photo' ? k : form === 'tr' ? sizeLabel(form, k) : form === 'bsw' || form === 'g' || form === 'r' || form === 'rc' || form === 'rp' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt3(25.4 / g.p) }) : INCH_FORMS.includes(form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt3(g.p) })]; });
+}
+
 export function installThreadUI(host) {
   const { el } = host;
   const set = (f, label, fn) => host.setFeature(f.id, label, fn);
   const fmt = (v) => String(+Number(v).toFixed(3));
   const startOf = new Map();   // feature id → the last starting values seen (0.14 MW.412)
+  const chamferOf = new Map();   // the same for end chamfers (0.16 MW.1455)
 
   /** The modelled switch and its clearance, with the line saying what it does. */
   function modelledRows(f, grid) {
@@ -82,6 +89,34 @@ export function installThreadUI(host) {
       grid.push(...host.field(t(label), i));
     }
     grid.push(el('span', { className: 'span pc-muted', dataset: { threadReliefNote: '1' } }, t('thread.ui.relief_note')));
+  }
+
+  /**
+   * 0.16 MW.1455: which ends of the thread are chamfered and, when any, the chamfer's size and angle. Left empty they take our
+   * starting values (shown as the placeholders, worked out from the size as built).
+   */
+  function chamferRows(f, grid) {
+    const ends = f.chamfer?.ends || '';
+    grid.push(...host.field(t('thread.ui.chamfer'), host.selectInput([['', t('thread.ui.chamfer.none')], ...CHAMFER_ENDS.map((k) => [k, t('thread.ui.chamfer.' + k)])], ends, (v) => set(f, t('thread.ui.undo.chamfer'), (g) => { if (v) g.chamfer = { ...(g.chamfer || {}), ends: v }; else delete g.chamfer; }))));
+    if (!f.chamfer) return;
+    // from the thread as built, else from the typed size; the last one is kept while a build fails
+    const x = host.regen?.threads?.get?.(f.id)?.list?.[0], typedSize = !CUSTOM_FORMS.includes(f.form) && f.size !== 'auto' ? threadDims(f.form, f.size) : null;
+    if (x) chamferOf.set(f.id, chamferStart({ d: x.major, d1: x.minor, p: x.pitch }));
+    const shown = chamferOf.get(f.id) || (typedSize ? chamferStart(typedSize) : null);
+    for (const [key, label, undo, lo, hi] of [['size', 'thread.ui.chamfer_size', 'thread.ui.undo.chamfer_size', 0.01, 1000], ['angle', 'thread.ui.chamfer_angle', 'thread.ui.undo.chamfer_angle', ...CHAMFER_ANGLES]]) {
+      const typed = f.chamfer[key];
+      const i = el('input', { type: 'text', className: 'pc-input', id: `pc-thread-chamfer-${key}`, value: typed === undefined ? '' : fmt(typed), placeholder: key === 'angle' ? '45' : shown ? fmt(shown.size) : '', inputMode: 'decimal', autocomplete: 'off', spellcheck: false, dataset: { threadChamfer: key } });
+      i.addEventListener('change', () => {
+        const text = i.value.trim();
+        if (!text) return set(f, t(undo), (g) => { if (g.chamfer) delete g.chamfer[key]; });
+        const plain = /^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text;
+        const r = key === 'angle' ? { ok: Number.isFinite(Number(plain)), value: Number(plain), why: t('app.input.number_from_to', { min: lo, max: hi }) } : readSize(plain);   // an angle is in degrees, never a length unit
+        if (!r.ok || !(r.value >= lo && r.value <= hi)) { host.status(r.ok ? t('app.input.number_from_to', { min: lo, max: hi }) : r.why); i.value = typed === undefined ? '' : fmt(typed); return undefined; }
+        return set(f, t(undo), (g) => { if (g.chamfer) g.chamfer = { ...g.chamfer, [key]: r.value }; });
+      });
+      grid.push(...host.field(t(label), i));
+    }
+    grid.push(el('span', { className: 'span pc-muted', dataset: { threadChamferNote: '1' } }, t('thread.ui.chamfer_note')));
   }
 
   /** Starts, with the lead they make (from the thread as built, or the typed pitch). */
@@ -151,7 +186,8 @@ export function installThreadUI(host) {
       if (f.form === 'p90') p90Rows(f, grid);
       if (f.form === 'buttress') grid.push(host.check(t('thread.ui.flip_flank'), !!f.flipFlank, (v) => set(f, t('thread.ui.undo.flip_flank'), (g) => { if (v) g.flipFlank = true; else delete g.flipFlank; })));
     } else {
-      const sizes = Object.keys(THREAD_TABLES[f.form]).map((k) => { const g = threadDims(f.form, k); const mine = USER_SIZES.get(k); if (mine && mine.form === f.form) return [k, t(mine.where === 'part' ? 'thread.ui.size_in_part' : 'thread.ui.size_yours', { size: k })]; return [k, f.form === 'photo' ? k : f.form === 'tr' ? sizeLabel(f.form, k) : f.form === 'bsw' || f.form === 'g' || f.form === 'r' || f.form === 'rc' ? t('thread.ui.size_option_tpi', { size: k, tpi: fmt(25.4 / g.p) }) : INCH_FORMS.includes(f.form) ? k : t('thread.ui.size_option', { size: k, pitch: fmt(g.p) })]; });
+      const sizes = sizeOptions(f.form);
+      if (f.size !== 'auto' && threadDims(f.form, f.size) && !sizes.some(([k]) => k === f.size)) sizes.push([f.size, f.size]);   // 0.16 MW.1171: a fine metric size from a standard part
       grid.push(...host.field(t('thread.ui.size'), host.selectInput([['auto', t('thread.ui.size_auto')], ...sizes], f.size, (v) => set(f, t('thread.ui.undo.size'), (g) => {
         g.size = v;
         const mine = USER_SIZES.get(v);   // 0.14 MW.508: a size of your own brings its starts
@@ -169,7 +205,7 @@ export function installThreadUI(host) {
       for (const pair of pairs) { const [major, minor] = pair.split('|'); grid.push(el('span', { className: 'span pc-muted', dataset: { threadStart: major, threadStartMinor: minor } }, t('thread.ui.start_dia', { major, minor }))); }
       grid.push(el('span', { className: 'span pc-muted', dataset: { threadTaper: '1' } }, t('thread.ui.taper_note')));
     }
-    if (f.form === 'g') {   // 0.15 MW.730: the size's name is not a diameter, so the diameter to turn or bore to is shown
+    if (f.form === 'g' || f.form === 'rp') {   // 0.15 MW.730 (rp MW.1754): the size's name is not a diameter, so the diameter to turn or bore to is shown
       const built = (host.regen?.threads?.get?.(f.id)?.list || []).map((x) => x.minor).filter((v) => v > 0);
       const minors = [...new Set((built.length ? built : f.size !== 'auto' ? [threadDims(f.form, f.size).d1] : []).map(fmt))];
       if (minors.length) grid.push(el('span', { className: 'span pc-muted', dataset: { threadMinor: minors.join(',') } }, t('thread.ui.minor', { d: minors.join(', ') })));
@@ -180,6 +216,7 @@ export function installThreadUI(host) {
     grid.push(host.check(t('thread.ui.flip'), f.flip, (v) => set(f, t('thread.ui.undo.flip'), (g) => { g.flip = v; })));
     grid.push(...host.field(t('thread.ui.hand'), host.selectInput(THREAD_HANDS.map((k) => [k, t('thread.ui.hand.' + k)]), f.hand, (v) => set(f, t('thread.ui.undo.hand'), (g) => { g.hand = v; }))));
     reliefRows(f, grid);
+    chamferRows(f, grid);
     modelledRows(f, grid);
     if (f.form === 'iso') classRows(f, grid);
     if (f.modelled && (f.form === 'sq' || f.form === 'buttress')) grid.push(el('span', { className: 'span pc-muted' }, t('thread.ui.axial_note')));

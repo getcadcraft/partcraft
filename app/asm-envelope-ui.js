@@ -7,6 +7,7 @@
  *   createEnvelope(ctx) → { active, open(), close(), toggle(), refresh(), offer(inAssembly) }
  *   ctx = createSimplify's, plus { THREE, view, commit(label, fn), reshow() (the parts drawn again), selected() → copy id | null }
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import * as SP from './asm-simplify.js';
 import * as E from './asm-envelope.js';
 import { readInstances } from './asm-simplify-ui.js';
@@ -134,8 +135,8 @@ export function createEnvelope(ctx) {
     if (!mesh) return;
     const base = (ctx.asm()?.name || ctx.fileBase() || 'assembly').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_') + '-envelope';
     const list = [{ name: base, color: HEX, positions: mesh.positions, indices: mesh.indices }], file = base + '.' + (kind === 'step' ? 'step' : kind);
-    if (kind === 'stl') ctx.download(stlBinary(mesh, base), file, 'model/stl');
-    else if (kind === '3mf') ctx.download(threeMf(null, base, { objects: list }), file, 'model/3mf');
+    if (kind === 'stl') ctx.download(stlBinary(mesh, base, { unit: meshUnitPref.get() }), file, 'model/stl');
+    else if (kind === '3mf') ctx.download(threeMf(null, base, { objects: list, unit: meshUnitPref.get() }), file, 'model/3mf');
     else ctx.download(inStepUnit(stepFaceted(null, base, { solids: list }).text, ctx.asm()), file, 'model/step');
     ctx.status(t('asm.env.saved', { file }));
   }

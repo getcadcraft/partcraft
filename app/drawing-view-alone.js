@@ -23,13 +23,13 @@ export function viewAlone(sheet, viewId, { title = '' } = {}) {
   if (map.breaks?.length) throw new Error(t('draw.alone.broken'));
   const s = map.s;
   if (!(s > 0)) throw new Error(t('draw.alone.no_view', { view: viewId }));
-  const tangentPen = (sheet.strokes || []).find((p) => p.tangent && !p.run);
+  const tangentPen = (sheet.strokes || []).find((p) => p.tangent && !p.run && !p.choice);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const have = [];
   for (const q of parts || []) {
     const pen = q.pen === 'phantom' ? tangentPen : q.pen;
     if (!pen || !q.segs.length) continue;
-    have.push({ pen, segs: q.segs, phantom: q.pen === 'phantom' });
+    have.push({ pen, segs: q.segs, phantom: q.pen === 'phantom' || (pen.choice && pen.tangent) });
     for (const g of q.segs) for (const [x, y] of [[g[0], g[1]], [g[2], g[3]]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   }
   if (!have.length) throw new Error(t('draw.alone.no_lines'));
@@ -63,6 +63,18 @@ export async function withViewOverrides(d, viewId, { hiddenLines, tangent } = {}
 }
 
 export const VIEW_FORMATS = ['svg', 'dxf', 'dwg'];
+
+/**
+ * MW.1765: a drawing of one free view in the frame the 3D view looks in, for "Current view as flat lines". It is made for one
+ * file and never kept. tangent 'off' (default) | 'thin' | 'on'; hidden = draw the hidden edges (default off).
+ */
+export function currentViewDrawing(frame, { tangent = 'off', hidden = false } = {}) {
+  const off = { hidden: true };
+  return { section: null, detail: null, notes: [], rings: true, noOverall: true,
+    views: [{ id: CURRENT_VIEW, type: 'standard', std: 'free', frame: { right: [...frame.right], up: [...frame.up], dir: [...frame.dir] } }],
+    layout: { front: off, top: off, right: off, iso: off, [CURRENT_VIEW]: { hiddenEdges: hidden ? 'on' : 'off', tangent } } };
+}
+export const CURRENT_VIEW = 'v1';
 
 /** The one-view file: viewAlone handed to the same writers a whole sheet goes to. → { bytes: Uint8Array, mime, ext } */
 export async function viewFile(sheet, viewId, format, { title = '' } = {}) {

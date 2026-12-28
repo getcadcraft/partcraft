@@ -77,6 +77,27 @@ ok(F.picsOf(doc)[0].cx === 15, 'redo moves it again');
 F.setPics(doc, []);
 ok(!('refpics' in doc) && !('refpicData' in doc) && P.fileVersion(doc) === 2, 'the last picture removed: both keys go, version 2 again');
 
+console.log('== brightness and contrast (MW.1254)');
+{
+  const q = P.newPart('B');
+  F.setPics(q, [mk('r1', 'i1')]);
+  const plain = P.toJSON(q);
+  ok(!/brightness|contrast/.test(plain), 'untouched sliders are not written: the file is as before');
+  const hist = new P.History();
+  hist.push(q, 'picture brightness');
+  F.setPics(q, F.picsOf(q).map((p) => R.setBrightness(p, 40)));
+  hist.push(q, 'picture contrast');
+  F.setPics(q, F.picsOf(q).map((p) => R.setContrast(p, -30)));
+  hist.settle(q);
+  ok(hist.bytes < 5000, 'two slider steps cost little: the picture is not copied (' + hist.bytes + ' bytes)');
+  const re = F.picsOf(P.readPart(P.toJSON(q)))[0];
+  ok(re.brightness === 40 && re.contrast === -30 && re.data === png, 'saved and opened: 40 and -30, the picture data byte-equal');
+  hist.undo(q);
+  ok(F.picsOf(q)[0].brightness === 40 && !('contrast' in F.picsOf(q)[0]), 'one undo takes the contrast back');
+  hist.undo(q);
+  ok(P.toJSON(q) === plain, 'a second one the brightness: the file is as it was');
+}
+
 console.log('== scale from a known distance, on the Top plane');
 const pic = mk('r9', 'i9');
 const A = R.picToWorld(pic, 100, 150), B = R.picToWorld(pic, 300, 150);

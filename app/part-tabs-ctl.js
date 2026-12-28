@@ -47,18 +47,69 @@ export function mountPartTabsCtl(mc) {
   ctl.anyParkedDirty = () => tabs.anyParkedDirty();
   ctl.count = () => tabs.count;
 
+  // MW.1406: an Ask question the engine is working on keeps its part in front. Read from the box itself, so an answer, a failure, Stop or
+  // a new box can never leave a stale mark behind. A question that waits for a connected assistant does not count: its calls use expect_part.
+  const asking = () => !!window.ccAsk?.box?.questions().some((q) => q.route === 'engine' && q.state === 'working');
+  let toolsRunning = 0;   // change tools an assistant has in flight (also the one still running just after Stop)
+  const assistantWhy = () => (asking() || toolsRunning || ST.tabBusy ? t('ptabs.assistant') : '');
   /** A rebuild or a write in flight: never park a half-built part. Returns the words, or ''. */
-  const busyWhy = () => (ST.inflight || ST.again ? t('ptabs.busy') : ST.tabBusy ? t('ptabs.busy') : '');
+  const busyWhy = () => assistantWhy() || (ST.inflight || ST.again ? t('ptabs.busy') : '');
+  /** Says why and returns true when the assistant holds the front part (Open checks this before it leaves any mode). */
+  ctl.refuse = () => { const why = embedded ? '' : assistantWhy(); if (why) status(why, true); return !!why; };
+  /** A change tool starts; returns what to call when it has ended. */
+  ctl.toolStart = () => { toolsRunning++; let done = false; return () => { if (!done) { done = true; toolsRunning--; } }; };
+  /** The id of the file in front; with no tab yet, the id its tab will get. */
+  ctl.frontId = () => tabs.active || 't' + (tabs.seq + 1);
+  /** The open files, for the assistants' parts_open: the one file when no second one is open. */
+  ctl.parts = () => {
+    const row = (id, name, front, unsaved, kind) => ({ id, name, front, unsaved, kind });
+    const frontRow = () => row(ctl.frontId(), ST.dfile ? ST.dfile.doc.name : frontName(), true, !!(ST.dirty || ST.asmDirty), ST.dfile ? 'drawing' : frontKind());
+    if (!tabs.count) return [frontRow()];
+    return tabs.list.map((e) => (e.id === tabs.active ? frontRow() : row(e.id, info(e).name, false, info(e).dirty, e.parked?.dfile ? 'drawing' : e.kind)));
+  };
 
   const live = () => {
     const asm = frontKind() === 'assembly';
     return { kind: asm ? 'assembly' : 'part', obj: asm ? ST.asm : ST.part, history: asm ? asmHist.h : hist.h, cam: ST.view.camState(), dirty: asm ? ST.asmDirty : ST.dirty,
-      saveTarget: ST.saveTarget, docFile: ST.docFile, asmFile: ST.asmFile, vaultRef: ST.vaultRef, name: frontName() };
+      saveTarget: ST.saveTarget, docFile: ST.docFile, asmFile: ST.asmFile, vaultRef: ST.vaultRef, name: frontName(), ...(ST.dfile ? { dfile: ST.dfile, name: ST.dfile.doc.name } : {}) };   // MW.1433
   };
   let freshName = null;   // the name of a part File > New just made: the shell marks it changed (it starts the part's details), which is not work of the person's
   ctl.markFresh = () => { freshName = ST.part?.name || null; };
   const state = () => ({ kind: frontKind(), fresh: freshName !== null && ST.mode !== 'assembly' && ST.part?.name === freshName, dirty: ST.dirty || ST.asmDirty, saveTarget: ST.saveTarget, docFile: ST.docFile, vaultRef: ST.vaultRef, features: ST.part?.features?.length || 0, undoSteps: hist.undoStack.length });
-  const isPristine = () => pristine(state());
+  const isPristine = () => !tabs.front()?.kept && pristine(state());
+
+  // 0.16 MW.1556: several files opened at once. A tab remembers the file it came from (`source`), so the same file is not opened twice.
+  let loneSource = null;   // the source of the one file when there is no tab yet
+  ctl.isPristine = isPristine;
+  ctl.setSource = (hf) => { const s = hf && (hf.handle || hf.path) ? hf : null, e = tabs.front(); if (e) e.source = s; else loneSource = s; };
+  /** The front file came from a list: it is never taken for the untouched new part, even when it holds nothing. */
+  ctl.keep = () => { const e = tabs.front(); if (e) e.kept = true; };
+  const same = async (a, b) => {
+    if (a.path && b.path) return a.path === b.path;
+    if (a.handle?.isSameEntry && b.handle) { try { return await a.handle.isSameEntry(b.handle); } catch { return false; } }
+    return false;
+  };
+  /** The id of the open tab that holds this file (by handle or path only), or null. */
+  ctl.find = async (hf) => {
+    if (!hf || !(hf.handle || hf.path)) return null;
+    const rows = tabs.count ? tabs.list.map((e) => {
+      const front = e.id === tabs.active, p = e.parked;
+      return { id: e.id, at: (front ? frontFile() : (p?.kind === 'assembly' ? p.asmFile : p?.docFile) || p?.saveTarget) || e.source };
+    }) : [{ id: ctl.frontId(), at: frontFile() || loneSource }];
+    for (const r of rows) if (r.at && await same(r.at, hf)) return r.id;
+    return null;
+  };
+  /** Whether one more file fits (an untouched new part is reused, so it does not take a place). */
+  ctl.room = () => Math.max(tabs.count, 1) - (isPristine() ? 1 : 0) < MAX_TABS;
+  /** A tab made for a file that then could not be read: taken away without a question, and the tab `back` returns. */
+  ctl.drop = (back) => serial(async () => {
+    const e = tabs.front(), to = tabs.get(back);
+    if (!e || !to || !to.parked || e === to) return false;
+    tabs.remove(e.id);
+    ST.dirty = false; ST.asmDirty = false; ST.saveTarget = null; ST.docFile = null; ST.asmFile = null;
+    await bring(to, false);
+    return true;
+  });
 
   /** Leave sketch, picking, a drawing sheet and a part opened inside an assembly the way opening a file does. */
   function leaveModes() {
@@ -73,14 +124,19 @@ export function mountPartTabsCtl(mc) {
     e.rec = autosave.doc({ id: 'tab-' + e.id, name: e.parked.name, snapshot: async () => {
       const p = e.parked;
       if (!p) return null;
+      if (p.dfile) return { data: { kind: 'drawing', text: ST.drawfile.parkedText(p) }, meta: { docKind: 'drawing', name: p.name + '.partcraft-drawing.json' } };   // MW.1433
       return { data: { kind: p.kind, text: p.kind === 'assembly' ? A.toJSON(p.obj) : P.toJSON(p.obj) }, meta: { docKind: p.kind, name: p.name + (p.kind === 'assembly' ? '.partcraft-asm.json' : '.partcraft.json') } };
     } });
   }
   function parkFront() {
+    ST.talk?.flush();   // 0.16 MW.1447: waiting steps stay with their part
     let e = tabs.front();
-    if (!e) { e = tabs.add(frontKind(), frontName()); }
+    if (!e) { e = tabs.add(frontKind(), frontName()); e.source = loneSource; }
+    loneSource = null;
     e.kind = frontKind();
-    e.parked = park(live());
+    const now = live();
+    e.parked = park(now);
+    if (now.dfile) { e.parked.dfile = now.dfile; e.parked.text = ST.drawfile.snapshotText(); ST.drawfile.leave(); }   // MW.1433
     e.name = e.parked.name;
     if (e.parked.dirty) { snapshotDoc(e); e.rec.rename(e.parked.name); e.rec.changed(); autosave?.flush().catch(() => {}); }
     ST.dirty = false; ST.asmDirty = false;   // what the next file shows is its own; the old one's mark is in its tab
@@ -96,7 +152,7 @@ export function mountPartTabsCtl(mc) {
     const why = busyWhy();
     if (why) { status(why, true); return false; }
     leaveModes();
-    if (isPristine()) { freshName = null; const f = tabs.front(); if (f) tabs.remove(f.id); refresh(); return true; }   // an untouched new part is reused, not given a neighbor
+    if (isPristine()) { freshName = null; const f = tabs.front(); if (f) tabs.remove(f.id); else tabs.seq++; /* MW.1406: the next file gets a new id */ refresh(); return true; }   // an untouched new part is reused, not given a neighbor
     if (tabs.full && !tabs.front()) { status(t('ptabs.full', { n: MAX_TABS }), true); return false; }
     if (tabs.count >= MAX_TABS) { status(t('ptabs.full', { n: MAX_TABS }), true); return false; }
     freshName = null;
@@ -106,6 +162,7 @@ export function mountPartTabsCtl(mc) {
   };
   /** The new file is on screen: it gets its tab (in front). */
   ctl.enter = (kind, name) => {
+    loneSource = null;
     if (!ctl.on() || ctl.working) return;
     const e = tabs.add(kind, name || '');
     if (!e) return;
@@ -151,11 +208,12 @@ export function mountPartTabsCtl(mc) {
 
   /** Close a tab (the one in front when no id): asks about unsaved changes with the words Close uses. */
   ctl.close = (id) => serial(async () => {
+    if ((!id || id === tabs.active) && ctl.refuse()) return false;   // MW.1406: the front file is not closed under the assistant
     const e = tabs.get(id || tabs.active);
     if (!e) {   // one file only, no strip: File > Close as it always was
       if (tabs.count) return false;
       ctl.closing = true;
-      try { return (await newPart(true)) !== false; } finally { ctl.closing = false; }
+      try { const r = (await newPart(true)) !== false; if (r) tabs.seq++; return r; } finally { ctl.closing = false; }   // a new empty part: a new id
     }
     if (e.id !== tabs.active) {   // a parked tab is brought to the front first: its question and its Save are the ones of the file in front
       const why = busyWhy();
@@ -164,7 +222,7 @@ export function mountPartTabsCtl(mc) {
     }
     ctl.closing = true;
     try {
-      if (tabs.count <= 1) { const r = await newPart(true); if (r !== false) { const f = tabs.front(); if (f) { f.kind = 'part'; f.parked = null; } refresh(); } return r !== false; }
+      if (tabs.count <= 1) { const r = await newPart(true); if (r !== false) { const f = tabs.front(); if (f) { f.kind = 'part'; f.parked = null; f.source = null; f.kept = false; f.id = 't' + (++tabs.seq); tabs.active = f.id; } refresh(); } return r !== false; }
       if (frontKind() === 'assembly') { if (!(await closeAssembly())) return false; }
       else if (!(await mc.confirmDiscard())) return false;
     } finally { ctl.closing = false; }

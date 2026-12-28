@@ -1,0 +1,22 @@
+--- a/source/SMLib/src/SmBrep.cpp	2026-12-25 19:29:18.576501571 +0000
++++ b/source/SMLib/src/SmBrep.cpp	2026-12-25 19:29:18.656501153 +0000
+@@ -26250,11 +26250,15 @@
+ 
+       // If make it to here we have an edge with coincident surfaces or same surface
+       // on either side, The SurfToKeep->Faces have updated UVDomains and the Edge is a Tolerant edge.
++      // Modified by CadCraft: DeleteEdge can end by keeping the other surface and freeing pSurfToKeep, which was then read
++      // (use after free). The surviving face is looked up among the two; when neither holds the surface, the step is an error.
++      SmFace * apBeside[2] = { sEdgeuses[0]->GetFace(), sEdgeuses[2]->GetFace() } ;
+       SER( DeleteEdge( pEdge, pSurfToKeep ));
+-
+-      // DeleteEdge may swap surfaces through SetSurface(), resetting the face
+-      // domain to the whole surface. Restore the mapped union for the next merge.
+-      pSurfToKeep->GetFace()->SetUVDomain(sMergedFaceDomain);
++      SM_PTR_ARRAY(sLive, SmFace, 128) ; GetFaces(sLive) ;
++      SmFace * pKept = NULL ; ULONG lAt ;
++      for(int kk=0;kk<2;kk++) { if(apBeside[kk] != NULL && sLive.FindElement(apBeside[kk], lAt) && apBeside[kk]->GetSurface() == pSurfToKeep) { pKept = apBeside[kk] ; } }
++      if(pKept == NULL) { SER( SM_ERR ) ; }
++      pKept->SetUVDomain(sMergedFaceDomain);
+ 
+   } // end for all Edges in Brep.
+ 

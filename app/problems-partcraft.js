@@ -81,6 +81,13 @@ export function pcProblems(part, regen, { labelOf = null } = {}) {
       source: { kind: 'check', name: SRC_ID },
     });
   }
+  // 0.16 MW.1419: variables that had a row in the parameter form and were deleted: said once, until the form is set up again
+  if (part.paramForm?.lost?.length) out.push({
+    id: SRC_ID + ':paramform.lost', code: 'paramform.lost', severity: 'warning',
+    msg: { key: 'pform.problem.lost', vars: { n: part.paramForm.lost.length, names: part.paramForm.lost.join(', ') } },
+    about: [{ kind: 'paramform', id: 'form', label: part.paramForm.title || 'Form' }],   // i18n-ignore: never shown, the line's words come from msg
+    source: { kind: 'check', name: SRC_ID },
+  });
   // 0.14 MW.277: a sheet metal rip or corner seam asked for a gap under the narrowest it is built with
   for (const f of part.features) {
     if ((f.type !== 'sheetrip' && f.type !== 'sheetseam') || f.suppressed) continue;

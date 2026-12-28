@@ -8,13 +8,18 @@
  *     divider          thickness of the walls between them (start: the box wall)
  *     lids             'one' (start) | 'each' (one lid for each compartment) | 'group' (one for every `lidGroup` along the length)
  *     lidGroup         2 to 12 (start 2), only with lids 'group'; the last group may be smaller
+ *   0.16 MW.1606: lids 'doors' is two lids, cut along the middle of the box parallel to the long walls whatever the compartments are,
+ *   each hinged on its own long wall (lidHinge must be on).
+ *     doorGap          the space between the two doors, 0.2 to 3 mm (start LID_GAP), only with lids 'doors'
  *
  * The box frame is the one of boxlid-mesh.js: its centre at (0, 0), x along the length. A lid of a group covers `lidGroup` compartments
  * along the length by one across the width. Its footprint ends LID_GAP / 2 short of the divider's middle on each inner side and at the
  * outside of the box on each outer side.
  */
-export const BOXLID_LIDS = ['one', 'each', 'group'];
-export const CELL_KEYS = ['cellsL', 'cellsW', 'divider', 'lids', 'lidGroup'];
+export const BOXLID_LIDS = ['one', 'each', 'group', 'doors'];
+export const CELL_KEYS = ['cellsL', 'cellsW', 'divider', 'lids', 'lidGroup', 'doorGap'];
+/** 0.16 MW.1606: the range of the gap between two doors, mm. */
+export const DOOR_GAP_MIN = 0.2, DOOR_GAP_MAX = 3;
 export const CELLS_MAX = 12;
 /** The space between two neighbouring lids, mm. */
 export const LID_GAP = 0.3;
@@ -26,11 +31,12 @@ export const LEAST_ROW_GAP = 0.1;
 /** The compartment settings with their start values filled in, and the inside size [iL, iW] of one compartment. */
 export function cellsOf(f) {
   const nL = f.cellsL ?? 1, nW = f.cellsW ?? 1, d = f.divider ?? f.wall, lids = f.lids ?? 'one';
-  return { nL, nW, d, lids, group: lids === 'group' ? (f.lidGroup ?? 2) : 1,
+  return { nL, nW, d, lids, gap: lids === 'doors' ? (f.doorGap ?? LID_GAP) : LID_GAP, group: lids === 'group' ? (f.lidGroup ?? 2) : 1,
     iL: (f.length - 2 * f.wall - (nL - 1) * d) / nL, iW: (f.width - 2 * f.wall - (nW - 1) * d) / nW };
 }
 export const hasDividers = (f) => f.mode !== 'opening' && ((f.cellsL ?? 1) > 1 || (f.cellsW ?? 1) > 1);
 export const separateLids = (f) => f.mode !== 'opening' && (f.lids ?? 'one') !== 'one';
+export const isDoors = (f) => f.mode !== 'opening' && f.lids === 'doors';   // 0.16 MW.1606
 
 /** The span [from, to] of compartment i of n (inside, between the walls), on an axis of length `outer`. */
 const span = (i, inner, d, outer, wall) => { const a = -outer / 2 + wall + i * (inner + d); return [a, a + inner]; };
@@ -50,6 +56,10 @@ export function dividerRects(f, over = 0) {
 export function lidPieces(f) {
   if (!separateLids(f)) return [];
   const c = cellsOf(f), step = c.lids === 'group' ? c.group : 1, out = [];
+  if (c.lids === 'doors') {   // 0.16 MW.1606: the -y door, then the +y door; each half of the outside, half the gap short of the middle
+    const hx = f.length / 2, hy = f.width / 2, ix = hx - f.wall, iy = hy - f.wall, g = c.gap / 2;
+    return [{ foot: [-hx, hx, -hy, -g], cells: [[-ix, ix, -iy, -g]] }, { foot: [-hx, hx, g, hy], cells: [[-ix, ix, g, iy]] }];
+  }
   for (let i0 = 0; i0 < c.nL; i0 += step) {
     const i1 = Math.min(i0 + step, c.nL) - 1;
     for (let j = 0; j < c.nW; j++) {
@@ -95,6 +105,7 @@ export function cellsProblem(f, posts) {
   const count = (v, lo) => Number.isInteger(v) && v >= lo && v <= CELLS_MAX;
   if (!(count(c.nL, 1) && count(c.nW, 1) && BOXLID_LIDS.includes(c.lids))) return ['boxlid.err.cells_count', { max: CELLS_MAX }];
   if (c.lids === 'group' && !(count(c.group, 2) && c.group <= c.nL)) return ['boxlid.err.lid_group', { max: c.nL }];
+  if (c.lids === 'doors' && !(c.gap >= DOOR_GAP_MIN - 1e-9 && c.gap <= DOOR_GAP_MAX + 1e-9)) return ['boxlid.err.doors_gap_range', { min: DOOR_GAP_MIN, max: DOOR_GAP_MAX }];
   const walls = hasDividers(f);
   if (!walls && c.lids === 'one') return null;
   if (walls) {

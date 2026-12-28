@@ -7,7 +7,7 @@
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import { rivetNut, RIVET_SIZES, gripText } from './rivet-nut.js';
-import { ALL_SIZES, ADDED_SIZES, isInch, FITS, SCREW_KINDS, FIT_KINDS, screwValues, isTyped, applyScrew, setScrew, backToTable, typeOver, THIN_NUT } from './screw-sizes.js';
+import { ALL_SIZES, ADDED_SIZES, isInch, FITS, SCREW_KINDS, FIT_KINDS, screwValues, isTyped, applyScrew, setScrew, backToTable, typeOver, THIN_NUT, CLEAR_KINDS, INCH_CLEARANCE_TABLE, INCH_FLAT_HEAD_TABLE } from './screw-sizes.js';
 
 const STARTING = ['insert', 'selftap', 'rivetnut'];
 const NAMES = { d: 'app.hole.diameter_mm', depth: 'app.props.depth_mm', cboreD: 'app.hole.cbore_d', cboreDepth: 'app.hole.cbore_depth', csinkD: 'ui.design.csink_d', csinkAngle: 'ui.design.csink_angle', nutAF: 'app.hole.nut_width', nutDepth: 'app.hole.nut_depth' };
@@ -36,6 +36,14 @@ export function screwRows(f, grid, { field, selectInput, set }) {
     const fit = selectInput(FITS.map((k) => [k, t('app.hole.fit.' + k)]), f.fit || 'normal', (v) => set(t('app.hole.fit'), (g) => { g.fit = v; applyScrew(g); }));
     fit.dataset.holeFit = '';
     grid.push(...field(t('app.hole.fit'), fit));
+  }
+  if (isInch(f.screw) && CLEAR_KINDS.includes(f.kind)) {   // 0.17 MW.1173
+    const table = f.clearFrom === 'table';
+    const from = selectInput(['table', 'rule'].map((k) => [k, t('app.hole.clear_from.' + k)]), table ? 'table' : 'rule', (v) => set(t('app.hole.clear_from'), (g) => { if (v === 'table') g.clearFrom = 'table'; else delete g.clearFrom; applyScrew(g); }));
+    from.dataset.holeClearFrom = '';
+    grid.push(...field(t('app.hole.clear_from'), from));
+    const missing = !table ? null : !INCH_CLEARANCE_TABLE[f.screw] ? 'app.hole.clear_unlisted' : f.kind === 'csink' && !INCH_FLAT_HEAD_TABLE[f.screw] ? 'app.hole.clear_no_head' : null;
+    if (missing) grid.push(el('span', { className: 'span pc-muted', dataset: { holeClearNote: '' } }, t(missing, { size: f.screw })));
   }
   const rn = f.kind === 'rivetnut' && rivetNut(f.screw);
   if (rn) {   // 0.15 MW.734: the range follows the wall unless one is picked here

@@ -7,12 +7,14 @@
 import { t } from './i18n.js';
 import { el } from './ui-util.js';
 import { patternPoints } from './pattern-points.js';   // 0.14 MW.540
+import { mountPatternMoved } from './pattern-moved-ui.js';   // 0.16 MW.1263: move a single copy
 import { copyTotal, activeSkips, cleanSkip, copyOfName, formatSkip, hasSkip, parseSkip, setSkipped } from './pattern-skip.js';
 
 const LIST_MAX = 60;   // one tick box per copy up to this many; past it the typed list is the way
 
 export function mountPatternSkip({ setFeature, field, check, textInput, status, btn, getRegen, getSel, getPart, renderProps }) {
   let armed = null;   // the pattern feature id whose copies a click in the view skips
+  const moved = mountPatternMoved({ setFeature, field, status, btn, renderProps });
 
   /** A Point pattern has as many places as its sketch has points: the pattern as the skip list reads it (count = the places). */
   const eff = (f) => {
@@ -47,6 +49,7 @@ export function mountPatternSkip({ setFeature, field, check, textInput, status, 
     const hidden = kept.filter((n) => n >= copyTotal(f));
     grid.push(el('span', { className: 'span pc-muted', dataset: { skipNote: f.id } },
       hasSkip(f) ? t('skip.note', { made: Math.max(0, copyTotal(f) - 1 - live.size), skipped: live.size }) + (hidden.length ? ' ' + t('skip.beyond', { list: formatSkip(hidden) }) : '') : t('skip.none')));
+    moved.rows(f0, grid, copyTotal(f));
   }
 
   /** A click in the view: true when it was a copy of the armed pattern and is now skipped. */

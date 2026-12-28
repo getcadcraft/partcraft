@@ -4,17 +4,31 @@
  * mountDrawingExport(ctx) is called once by init(); ctx carries what the closure shared with this code: values by name, and
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
+import { END_KINDS } from './drawing-ends.js';   // MW.1725
+import { ew } from './drawing-ends-words.js';
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
+import { uw } from './mesh-unit-words.js';
+import { tp } from './import-place-words.js';   // 0.16 MW.1648
+import { bornNow } from './file-info.js';   // 0.16 MW.1490
+import { busy } from './app-busy.js';
+import { orStopped, throwIfStopped } from './open-stop.js';
 import { nameStepSolids, applyStepNames, ownNamed } from './step-names.js';   // MW.922
-import { orderBends, SHEET_STARTS } from './sheetmetal.js';   // MW.399
+import { orderBends, startsSheet } from './sheetmetal.js';   // MW.399
 import { loadWords, wordsFor, readDefaults } from './drawing-lang.js';   // MW.385
-import { partHoles, meshViews, composeSheet, nextRevision, toPdf as drawingPdf, scaleLabel, addReferenceLines, SHEET_MARGIN } from './drawing.js';
+import { meshDrawingData, partComposeOpts, numberedFlat, sheetDwgFiles, sheetDxfFiles } from './drawing-files.js';   // MW.1511
+import { mountDrawingLines } from './drawing-lines-ui.js';   // MW.1765
+import { meshWithout, viewsByBody, meshViews, partHoles, composeSheet, nextRevision, toPdf as drawingPdf, scaleLabel, SHEET_MARGIN } from './drawing.js';
 import { REV_KEYS, REV_HEAD_MAX, REV_W_MIN, REV_W_MAX, revColumns } from './drawing-revtable.js';   // 0.16 MW.1016
 import { mountDrawingPrint } from './drawing-print-ui.js';
+import { shopDocs } from './shop-docs.js';   // 0.17 FX.1325
+import { mountShopDocs } from './shop-docs-ui.js';
 import { mountDrawingViews, VIEW_TOOLS } from './drawing-views-ui.js';   // ORS4.12: sheets and views
 import { wrongSideViews } from './drawing-view-side.js';   // MW.897
 import { mountDrawingDims, DIM_TOOLS, DIM_ACTIONS } from './drawing-dims-ui.js';   // ORS4.11 dimensions, ORS4.15 following the part
 import { mountDrawingItems, ITEM_TOOLS, ITEM_ACTIONS } from './drawing-items-ui.js';   // ORS4.13 sheet things and symbols, ORS4.14 balloons and parts list
 import * as DM from './drawing-model.js';
+import * as SET from './drawing-set.js';   // ORS4.42: several drawings
+import { viewShape } from './drawing-file.js';   // MW.1433
 import { autoTableItem } from './drawing-config-table.js';   // MW.1136
 import { addItem as addSheetItem } from './drawing-items.js';
 import { textWidth as tableTextWidth } from './drawing-items-draw.js';
@@ -22,11 +36,12 @@ import * as FAVMOD from './drawing-favorites.js';
 import { mountFavorites } from './drawing-favorites-ui.js';   // 0.14 MW.330
 import { mountTemplates } from './drawing-template-ui.js';   // MW.663
 import * as DU from './drawing-units.js';   // 0.14 MW.464
+import { frameFromCamera } from './drawing-views.js';   // MW.1765
 import { withFaces } from './drawing-views.js';   // 0.14 MW.193
 import { mountDrawingColors } from './drawing-color-ui.js';   // MW.178
 import { mountDrawingCut } from './drawing-cut-ui.js';   // MW.178
 import { hatchOf, uncutFor, compactMesh, bodyPlace } from './drawing-cut.js';   // MW.554
-import { bodyLabel } from './bodies.js';
+import { bodyLabel, setBodyDisplay } from './bodies.js';
 import { shadeProvider } from './drawing-shade-ui.js';   // 0.16 MW.1051
 import { triangleColors } from './face-colors.js';
 import { idsNow, startColors, blackSheet } from './drawing-color.js';
@@ -36,6 +51,9 @@ import { setPrintClearance } from './threads.js';   // 0.14 MW.176
 import { nfcPauseWords, nfcMetalWords } from './nfc-pocket.js';   // 0.15 MW.671
 import * as PLM from './print-lists.js';   // 0.14 MW.369: printers and print materials
 import { t, locale } from './i18n.js';
+import { stepWord } from './print-step-words.js';   // MW.1603
+import { ww } from './weld-std-words.js';   // MW.1605
+import { readBitmap, FILE_ACCEPT } from './picture-kind.js';   // ORS4.42: a title block logo
 import { SheetView } from './sheetview.js';
 import { statusPanel } from './drawing-status-ui.js';   // MW.131
 import { partMass, asmMass, massText } from './drawing-mass.js';   // 0.14 MW.464
@@ -56,8 +74,12 @@ import { pickIfcSchema, finishIfc } from './ifc-pick.js';
 import { evaluateVars, NOZZLE, nozzleOf } from './params.js';
 import { faceLoops2D, loopCircles } from './faces.js';
 import * as MI from './meshimport.js';
+import { carded, isStopped } from './open-read.js';   // 0.16
 import { addStepMaterial } from './step-material.js';   // MW.722
 import { asAp203, stepSchemaOf } from './step-ap203.js';
+import { finishStep, setProductIds, partIds, applyStepOpacity, fillPartIds } from './step-body-products.js';   // MW.1549
+import { colorPlan } from './step-part-colors.js';   // MW.1517
+import { facePref, faceNames, nameList, facesIn, nameByPlace, fileFaces, colorByPlace } from './step-face-names.js';   // MW.1378
 import { inStepUnit, inUnit, stepUnitOf, unitWords } from './step-unit.js';   // MW.1740
 import { MATERIALS as PRESET_MATERIALS, readMaterial } from './bom.js';
 import { loadCards, shelf } from './own-materials.js';
@@ -67,6 +89,7 @@ import { flatFromRegen } from './sheet-unfold.js';   // ORS4.3
 import { getHost } from './host.js';
 import { krnAddon, krnStep, krnBrep } from './krn-host.js';
 import { upWords, upSay } from './mesh-up.js';   // 0.16 MW.1142
+import { askUsdUp } from './usd-up-words.js';   // MW.1695
 import { chordPref, chordShape, chordWords, cleanChord, firstRolled } from './export-chord.js';   // 0.15 MW.856
 import { bodyMesh, exportMesh as bodiesMesh, exportBodies, exportRegen, referenceMesh, referenceIds } from './bodies.js';
 import { askReference, referenceNote } from './refbody-ui.js';   // 0.14 MW.248: reference bodies are left out   // 0.13 ORS4.45: exports may leave hidden bodies out   // 0.12 KRN.1 phase 3: Export › STEP from the exact solid (the Exact Solids add-on)
@@ -76,9 +99,10 @@ export function mountDrawingExport(ctx) {
 
   // 0.14 MW.304: made when first needed (it reads helpers defined further down)
   let STAMP = null;
-  const stamp = () => (STAMP ||= mountStamp({ ctx, el, status, root: document.querySelector('[data-partcraft]'), settings, drawingOf: (p) => drawingOf(p), drawingViewsNow: (d) => drawingViewsNow(d), built, composeOpts: (d) => composeOpts(d), DV, viewWord: (k) => viewWord(k), followStamp: stampOf }));
+  const stamp = () => (STAMP ||= mountStamp({ ctx, el, status, root: document.querySelector('[data-partcraft]'), settings, drawingOf: (p) => drawingOf(p), drawingViewsNow: (d) => drawingViewsNow(d), built, composeOpts: (d) => composeOpts(d), DV, viewWord: (k) => viewWord(k) }));
   const drawingOf =(p = ctx.part) => p.drawing || { section: null, detail: null, notes: [], rings: true, ...readDefaults() };   // MW.385: a new drawing starts with the person's defaults   // MW.165: a new drawing makes bolt circles
 
+  const LUI = mountDrawingLines({ ctx, ui, btn: (...q) => btn(...q), status: (...q) => status(...q), commitDrawing: (...q) => commitDrawing(...q), drawingOf: () => drawingOf(), composeShow: () => composeShow(), renderProps: () => renderProps(), updateTools: () => updateTools(), viewWord: (k) => DV.viewName(k) });   // MW.1765
   /** The part's holes for the drawing's hole table (drawing.js partHoles; 0.4 P23); null with the mesh kernel. */
   const drawingHoles = () => (ctx.asm ? null : partHoles(ctx.part, ctx.regen));   // ORS4.14: an assembly drawing has no hole table
   /** A sheet view's name in words (front, top, right, section, iso, detail, an added view). */
@@ -88,11 +112,12 @@ export function mountDrawingExport(ctx) {
     ctx, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), composeShow: () => composeShow(), status, keepFocus, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg,
     drawingRefresh: () => drawingRefresh(),   // MW.737
     viewsOf: (d) => drawingViewsNow(d),   // MW.803: asked before a change that may not be possible
-    flatPattern: () => (ctx.useExact ? exact.call('sheetFlat', { part: ctx.part }) : built().then(() => flatFromRegen(ctx.part, ctx.regen))).then((fl) => (fl?.bends ? { ...fl, bends: orderBends(fl.bends, ctx.part.features.find((f) => SHEET_STARTS.includes(f.type) && !f.suppressed)?.bendOrder) } : fl)),   // MW.399: the bends carry their numbers, in the order the person set;   // ORS4.3: the same shape from the mesh kernel (sheet-unfold.js)
+    flatPattern: () => (ctx.useExact ? exact.call('sheetFlat', { part: ctx.part }) : built().then(() => flatFromRegen(ctx.part, ctx.regen))).then((fl) => numberedFlat(ctx.part, fl)),   // MW.399: the bends carry their numbers, in the order the person set;   // ORS4.3: the same shape from the mesh kernel (sheet-unfold.js)
   });
 
   // ORS4.11 / ORS4.15: dimensions, Update drawing, Check drawing, Replace model (drawing-dims-ui.js)
   const DDU = mountDrawingDims({
+    viewAt: (x, y) => viewAt(x, y), sheetClick: (x, y) => drawingClick(x, y),   // MW.1579
     ctx, drawingOf: () => drawingOf(), commitDrawing: (...a) => commitDrawing(...a), composeShow: () => composeShow(), status, renderProps, updateTools, field, numInput, textInput, selectInput, check, btn, msg,
     composeOpts: (d) => composeOpts(d), composeOne: (d, sheetId) => composeSheet(ctx.drawingState.data, { ...composeOpts(d), sheetId }),
     viewName: (k) => DV.viewName(k), showSheet: (id) => DV.showSheet(id), selectView: (id) => DV.selectView(id), ask, commit, built, drawingRefresh: () => drawingRefresh(),
@@ -175,6 +200,31 @@ export function mountDrawingExport(ctx) {
     return { ...r, pdfBytes: made.bytes, pages: (part.drawing.sheets?.length || 0) + 1 };
   }
 
+  /** 0.17 FX.1325: the sheets a shop needs (shop-docs.js). → the sheets, or null when it has said why not. */
+  async function makeShopDocs() {
+    if (ctx.asm || ctx.mode === 'assembly') { status(t('shop.part_only')); return null; }
+    if (notInDesign()) return null;
+    if (ctx.mode === 'sketch') exitSketch();
+    if (ctx.mode === 'pick') endPick();
+    await built();
+    if (!ctx.regen?.mesh) { status(t('app.drawing.build_first')); return null; }
+    try {
+      const docs = shopDocs(ctx.part, ctx.regen, { annotate: G.annotateWith(ctx.part), M: ctx.M });
+      if (!docs) status(t('shop.none'), true);
+      return docs;
+    } catch (err) { console.error(err); status(t('shop.failed', { error: err.message }), true); return null; }
+  }
+  let shopUi = null;
+  async function openShopDocs() {
+    status(t('shop.working'), true);
+    const docs = await makeShopDocs();
+    if (!docs) return null;
+    shopUi ||= mountShopDocs({ status, download });
+    await shopUi.show(docs, { name: ctx.part.name || t('shop.piece') });
+    status(t('shop.done', { n: docs.sheets.length }), true);
+    return docs;
+  }
+
   /** ORS4.14: the open assembly's drawing in the sheet editor (made the first time: one assembly undo step). */
   async function openAsmDrawing() {
     const session = ctx.asmSession;
@@ -189,6 +239,7 @@ export function mountDrawingExport(ctx) {
   }
 
   async function openSheet() {
+    ctx.isolate?.off(true);   // MW.1274: a drawing starts from the file's own visibility
     if (!ctx.asm) ctx.mode = 'drawing';   // ORS4.14: an assembly drawing leaves the app in the assembly
     ctx.drawingState = { data: null, key: null, sheet: null, tool: null, sel: null, drag: null, sheetId: 's1', view: null, pts: null, viewDrag: null };
     // 0.14 MW.193: a face selected on the part is kept for Add view › Auxiliary view
@@ -198,7 +249,8 @@ export function mountDrawingExport(ctx) {
     if (!ctx.sheetView) ctx.sheetView = new SheetView(ui.sheet, {
       isPad: (e) => looksLikePad(e),   // 0.8 D7.56: a trackpad swipe pans the sheet
       onClick: (x, y, e) => drawingClick(x, y, e),
-      onMove: (x, y) => { if (ctx.drawingState?.tool) DDU.ord.move(x, y); },   // MW.188
+      onMove: (x, y) => { if (LUI.on()) { LUI.move(x, y); return; } if (ctx.drawingState?.tool) { DDU.ord.move(x, y); DDU.move(x, y); } },   // MW.188
+      boxTool: () => LUI.on(),   // MW.1765
       toolOn: () => !!ctx.drawingState?.tool,   // ORS4.11
       onNoteMenu: (id, e) => { if (id.startsWith('dg:')) return; if (DIU.labelMenu(id, e)) { ctx.drawingState.view = null; ctx.drawingState.tool = null; composeShow(); renderAll(); return; } favMenu(id, e); },   // MW.439: right-click a view's label
       boxDrag: () => ctx.drawingState?.tool === 'detail' && DV.detailShape() === 'rect' && !ctx.drawingState.pts,   // MW.661: a detail rectangle may be dragged out
@@ -211,10 +263,10 @@ export function mountDrawingExport(ctx) {
       onViewDrop: (id, dx, dy) => DV.viewDrop(id, dx, dy),
       onNoteDrag: (id, dx, dy) => { if (id.startsWith('dg:')) { DV.gripDrag(id, dx, dy); return; } ctx.drawingState.drag = { id, dx, dy }; composeShow(); },
       onNoteDrop: (id, dx, dy) => { if (id.startsWith('dg:')) { DV.gripDrop(id, dx, dy); return; } ctx.drawingState.drag = null; if (!dx && !dy) { composeShow(); return; } DIU.drop(id, dx, dy); },   // ORS4.11: a dimension's figure drags too; ORS4.13: every added thing, and several at once
-      onBoxSelect: (a, b, add) => DIU.selectBox(a, b, add),   // MW.737: a box dragged on empty paper
+      onBoxSelect: (a, b, add) => (LUI.on() ? LUI.box(a, b, add) : DIU.selectBox(a, b, add)),   // MW.737: a box dragged on empty paper
       onHover: (id) => { if (ctx.drawingState && ctx.drawingState.hover !== id) { ctx.drawingState.hover = id; composeShow(); } },
     });
-    ctx.sheetView.setLook({ thin: settings.thinLines, readable: settings.readableNotes });   // 0.14 MW.311
+    ctx.sheetView.setLook({ thin: settings.thinLines, readable: settings.readableNotes, hold: settings.holdWidths });   // 0.14 MW.311
     ui.sheet.hidden = false;
     renderAll();
     status(t('app.drawing.making_views'), true);
@@ -226,6 +278,7 @@ export function mountDrawingExport(ctx) {
 
   function leaveDrawing() {
     if (ctx.mode !== 'drawing') return;
+    if (ctx.asm && ctx.drawingFileOpen?.()) { status(t('mw1433.only_sheets'), true); return; }   // MW.1433
     if (ctx.asm) ctx.asmSession.active = false; else ctx.mode = 'model';   // ORS4.14: an assembly drawing closes back to the assembly
     ctx.drawingState = null;
     ui.sheet.hidden = true;
@@ -238,23 +291,36 @@ export function mountDrawingExport(ctx) {
     const data = await made;
     const part = ctx.part, regen = ctx.regen;
     let shown = null;
-    const meshNow = () => (shown ||= exportBodies(part, regen, { hidden: false }).mesh);
+    const whole = () => (shown ||= exportBodies(part, regen, { hidden: false }).mesh);
+    const without = new Map();   // MW.1580: one mesh for each set of bodies a view leaves out
+    const meshNow = (hide = null) => {
+      if (!hide?.size) return whole();
+      const key = [...hide].sort().join('\n');
+      if (!without.has(key)) without.set(key, meshWithout(whole(), hide, regen?.faceBody));
+      return without.get(key);
+    };
     const hex = () => { try { return '#' + ctx.view.bodyColor.getHexString(); } catch { return '#c8ced6'; } };
-    data.shadePic = shadeProvider({ mesh: meshNow, faceColors: () => triangleColors(part.faceColors, regen?.faces, meshNow()), faceKey: () => JSON.stringify(part.faceColors || []), bodyHex: hex });
+    data.shadePic = shadeProvider({ mesh: meshNow, faceColors: (hide) => triangleColors(part.faceColors, regen?.faces, meshNow(hide), part.featureColors), faceKey: () => JSON.stringify([part.faceColors || [], part.featureColors || {}]), bodyHex: hex });
     return data;
   };
   async function drawingViewsNow(d) {
     if (ctx.asm) return ctx.asm.views(d);   // ORS4.14: the placed parts, on the mesh kernel
-    if (ctx.useExact) return withShade(DV.withFlat(d, await exact.call('drawing', { part: ctx.part, drawing: { section: d.section, views: withFaces(d, ctx.regen?.faces).views, breakouts: d.breakouts, ...(d.cut ? { cut: d.cut } : {}) } })));
+    if (ctx.useExact) {
+      const data = await exact.call('drawing', { part: ctx.part, drawing: { section: d.section, views: withFaces(d, ctx.regen?.faces).views, breakouts: d.breakouts, ...(d.cut ? { cut: d.cut } : {}) } });
+      // MW.1272: the exact kernel's lines do not say whose they are: a view that asks body by body is made on the mesh kernel
+      const mine = viewsByBody(d);
+      if (mine.length) {
+        await built();
+        const own = meshViews(exportBodies(ctx.part, ctx.regen, { hidden: false }).mesh, { M: ctx.M, section: d.section, drawing: d, faces: ctx.regen.faces, faceBody: ctx.regen.faceBody });
+        for (const id of mine) if (own.views[id]) data.views[id] = own.views[id];
+        if (own.detailViews) data.detailViews = own.detailViews;   // MW.1580
+        for (const b of d.breakouts || []) if (mine.includes(b.of) && own.breakouts?.[b.id]) (data.breakouts ||= {})[b.id] = own.breakouts[b.id];
+        if (own.tangents) data.tangents = true;
+      }
+      return withShade(DV.withFlat(d, data));
+    }
     await built();
-    // MW.248: the views are of the part without its reference bodies; their edges ride along for the views that ask
-    const shown = exportBodies(ctx.part, ctx.regen, { hidden: false });
-    // 0.14 MW.554: a part of several bodies whose drawing says how each is cut: each body is a piece of its own (the part's body ids are the keys)
-    const pieces = d.cut && shown.kept.length >= 2 ? shown.kept.map((b) => { const bm = bodyMesh(ctx.regen, b.id); return bm && { ...compactMesh(bm), part: b.id }; }).filter(Boolean) : [];
-    const bodyWise = pieces.length >= 2;
-    const mesh = bodyWise ? { ...shown.mesh, pieces, cut: (viewId) => uncutFor(d.cut, viewId) } : shown.mesh;
-    const data = meshViews(mesh, { M: ctx.M, section: d.section, drawing: d, faces: ctx.regen.faces });
-    return withShade(DV.withFlat(d, { ...addReferenceLines(data, referenceMesh(ctx.part, ctx.regen)), ...(bodyWise ? { bodies: pieces.map((p) => ({ id: p.part, place: bodyPlace(p.part) })) } : {}), threads: threadNotes(ctx.regen.threads) }));   // the mesh kernel's own section view (0.4 K.3); thread callouts (0.5 WL.29); added views (ORS4.12)
+    return withShade(DV.withFlat(d, meshDrawingData({ part: ctx.part, regen: ctx.regen, M: ctx.M, drawing: d })));   // drawing-files.js (MW.1511)
   }
 
   async function drawingRefresh() {
@@ -279,19 +345,21 @@ export function mountDrawingExport(ctx) {
   /** 0.14 MW.554: the hatch of a body of a part drawing (null when its section is not cut body by body) */
   const bodyHatch = (d) => { const bs = ctx.drawingState?.data?.bodies; if (!bs || !d.cut) return null; return (id) => hatchOf(d.cut, id, bodyPlace(id)); };
   const massOfAsm = (d) => asmMass(ctx.asm.info(d).bom);   // MW.464: the parts list's totals (reference bodies are out of them); a part with no material sets '>='
-  const composeOpts = (d) => (ctx.asm ? { name: ctx.part.name, drawing: d, annotate: G.annotationGeometry, material: '', holes: null, model: null, asm: ctx.asm.info(d), mass: massOfAsm(d) }   // ORS4.14
-    : { name: ctx.part.name, drawing: d, annotate: G.annotationGeometry, material: ctx.part.material?.name, holes: drawingHoles(), model: DDU.model(), mass: partMass(ctx.part, ctx.regen, exportBodies), hatchFor: bodyHatch(d) });   // model: ORS4.11
+  const composeOpts = (d) => (ctx.asm ? { name: ctx.part.name, drawing: d, annotate: G.annotateWith(ctx.part), material: '', holes: null, model: null, asm: ctx.asm.info(d), mass: massOfAsm(d) }   // ORS4.14
+    : partComposeOpts({ part: ctx.part, regen: ctx.regen, drawing: d, holes: drawingHoles(), model: DDU.model(), hatchFor: bodyHatch(d) }));   // model: ORS4.11
   /** The sheet `sheetId` composed from the drawing `d` as it is now (for the alignment lines). */
   const composeFor = (d, sheetId) => composeSheet(ctx.drawingState.data, { ...composeOpts(d), sheetId });
   function composeShow() {
-    if (!ctx.drawingState?.data) return;
+    if (!ctx.drawingState?.data || ctx.drawingState.look) return;   // 0.16 MW.1512: looking at the sheet before a step
     const d = DV.withDrag(drawingOf());
     if (d.language && !wordsFor(d.language)) loadWords(d.language).then((got) => { if (got) composeShow(); });   // MW.385: the words of the drawing's language, then once more
     const dr = ctx.drawingState.drag;
     ctx.drawingState.sheetId = DV.sheetNow(d);
-    ctx.drawingState.sheet = composeSheet(ctx.drawingState.data, { ...composeOpts(dr ? DIU.preview(d, dr) : d), sheetId: ctx.drawingState.sheetId });   // ORS4.13: what is being dragged, whatever it is
+    ctx.drawingState.sheet = composeSheet(ctx.drawingState.data, { ...composeOpts(dr ? DIU.preview(d, dr) : d), sheetId: ctx.drawingState.sheetId, ...LUI.composeOpts() });   // ORS4.13: what is being dragged, whatever it is
+    ctx.asm?.mark(ctx.drawingState.sheet);   // MW.1433: "out of date" on a drawing file drawn from its snapshot
     if (!dr) ctx.drawingState.baseSheet = ctx.drawingState.sheet;
-    ctx.sheetView.show(ctx.drawingState.sheet, { grid: DM.gridStep(d), selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), grips: DV.grips(ctx.drawingState.sheet, d), points: DIU.picked() || (ctx.asm ? pickedPoints() : DDU.picked() || pickedPoints()), sideWarns: wrongSideViews(d, ctx.drawingState.sheet).map((f) => f.view), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
+    ctx.sheetView.show(ctx.drawingState.sheet, { grid: DM.gridStep(d), selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), grips: DV.grips(ctx.drawingState.sheet, d), points: DIU.picked() || (ctx.asm ? pickedPoints() : DDU.picked() || pickedPoints()), sideWarns: wrongSideViews(d, ctx.drawingState.sheet).map((f) => f.view), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine() || DDU.dirLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
+    LUI.after();   // MW.1765: the marks of Edit lines
   }
 
   /** The points already clicked for a section line or a break, in sheet millimetres. */
@@ -308,6 +376,11 @@ export function mountDrawingExport(ctx) {
   }
 
   function commitDrawing(label, fn, { refetch = false, asIs = false, noTable = false } = {}) {
+    if (ctx.asm?.isFrozen && ctx.part.drawing) {   // MW.1433: without the assembly notes and the title block can be edited, views cannot
+      const trial = JSON.parse(JSON.stringify(ctx.part.drawing));
+      const after = JSON.parse(JSON.stringify(trial)); fn(after);
+      if (viewShape(after) !== viewShape(trial)) { status(t('mw1433.views_off'), true); composeShow(); return; }
+    }
     hist.push(ctx.part, label);
     const hadDrawing = !!ctx.part.drawing;
     if (!ctx.part.drawing) ctx.part.drawing = { section: null, detail: null, notes: [], rings: true, ...readDefaults() };
@@ -327,6 +400,7 @@ export function mountDrawingExport(ctx) {
     if (tool === 'flat') { DV.addFlat(); return; }
     if (tool === 'from3d') { DV.addFrom3d(); return; }   // MW.674
     if (tool === 'addsheet') { DV.addSheet(); return; }
+    if (ctx.asm?.isFrozen && (ITEM_ACTIONS.includes(tool) || VIEW_TOOLS.includes(tool) || tool === 'balloon' || tool === 'addsheet')) { status(t('mw1433.views_off'), true); return; }   // MW.1433
     if (ITEM_ACTIONS.includes(tool)) { DIU.action(tool); return; }   // ORS4.13 / ORS4.14
     if (ctx.asm && (DIM_TOOLS.includes(tool) || DIM_ACTIONS.includes(tool) || tool === 'flat')) { status(t('draw.asm.not_on_asm')); return; }
     if (tool === 'aux' && ctx.drawingState.face) { DV.addFaceView(); return; }   // MW.193
@@ -382,6 +456,8 @@ export function mountDrawingExport(ctx) {
   function drawingClick(x, y, e = null) {
     const tool = ctx.drawingState.tool;
     if (!tool) { if (ctx.drawingState.sel || ctx.drawingState.view) { ctx.drawingState.sel = null; ctx.drawingState.also = []; ctx.drawingState.view = null; composeShow(); renderProps(); } return; }
+    if (tool === 'editlines') { LUI.click(x, y, e); return; }   // MW.1765
+    if (DDU.holding()) return;   // MW.1579: a held click opened the list; its release places nothing
     if (ITEM_TOOLS.includes(tool)) { DIU.click(tool, x, y, e); return; }   // ORS4.13: on a view or on empty paper
     if (DIM_TOOLS.includes(tool) || tool === 'attach') { DDU.click(tool, x, y); return; }   // ORS4.11: the last click is off the view
     const hit = DV.hitOn(x, y) || viewAt(x, y);   // MW.193: a line or outline being drawn stays on its view, also outside it
@@ -392,7 +468,7 @@ export function mountDrawingExport(ctx) {
       if (hit.kind === 'detail' || hit.kind === 'iso' || hit.kind === 'flat') { status(t('draw.err.not_from', { view: viewWord(hit.view) }), true); return; }
       const b = ctx.drawingState.sheet.place[hit.view].box;
       const r = +(Math.max(b.u1 - b.u0, b.v1 - b.v0) / 8).toFixed(2);
-      commitDrawing(t('app.undo.detail_view'), (d) => { d.detail = { of: hit.view, at: hit.at, r, scale: 2 }; });
+      commitDrawing(t('app.undo.detail_view'), (d) => { d.detail = { of: hit.view, at: hit.at, r, scale: 2 }; DM.setHideBodies(d, 'detail', DM.ownHidden(d, hit.view)); });
       ctx.drawingState.tool = null; updateTools();
       status(t('app.drawing.detail_taken', { view: viewWord(hit.view) }));
       return;
@@ -425,13 +501,14 @@ export function mountDrawingExport(ctx) {
     let viewOut = null, dimOut = null;
     let head = t('app.drawing.head');
     const d = drawingOf();
+    if (LUI.on() && ctx.drawingState.sheet) { const p = LUI.panel(); ui.propsH.textContent = p.head; swapChildren(ui.props, p.out); return; }   // MW.1765
     const several = ctx.drawingState ? DIU.selected().length > 1 : false;
     const n = ctx.drawingState?.sel && !several ? d.notes.find((q) => q.id === ctx.drawingState.sel) : null;
     const setN = (label, fn) => commitDrawing(label, (dd) => { const q = dd.notes.find((x) => x.id === n.id); if (q) fn(q); });
     const itemOut = ctx.drawingState?.sheet && !n ? DIU.itemPanel(d) : null;   // ORS4.13 / ORS4.14: an added thing, the parts list, or several things
     if (itemOut) {
       head = itemOut.head;
-      out.push(...itemOut.out);
+      out.push(...itemOut.out, DIU.symbolsPanel());
       { const sq = FAV.selectedItemNow(); if (sq && (sq.kind === 'note' || sq.kind === 'leader')) out.push(FAV.selectedBlock(sq), FAV.panel()); }   // MW.330
     } else if (n) {
       head = n.kind === 'datum' ? t('app.gdt.datum_head', { letter: n.letter }) : n.kind === 'fcf' ? t('app.gdt.fcf_head') : n.kind === 'weld' ? t('draw.weld.head') : n.kind === 'edge' ? t('draw.edge.head') : t('app.gdt.finish_head');
@@ -536,19 +613,54 @@ export function mountDrawingExport(ctx) {
           });
           type.dataset.weld = side;
           grid.push(...field(t('draw.weld.' + side), type));
-          if (w) for (const k of ['size', 'length']) grid.push(...field(t('draw.weld.' + side + '_' + k), textInput(w[k], (v) => setN(t('draw.weld.undo.change'), (q) => { q[side][k] = v.slice(0, 12); }), { max: 12, attrs: { 'data-weld-field': side + '-' + k } })));
+          if (w) {
+            const std = ctx.part.weldStandard || '';   // MW.1605: the fields the design's standard uses
+            const weldText = (k, label, keep) => grid.push(...field(label, textInput(w[k] || '', (v) => setN(t('draw.weld.undo.change'), (q) => { let s = v.slice(0, 12); if (k === 'count') s = s.replace(/\D/g, '').slice(0, 4); if (s || keep) q[side][k] = s; else delete q[side][k]; }), { max: 12, attrs: { 'data-weld-field': side + '-' + k } })));
+            if (std === 'iso' && w.type === 'fillet') {
+              const kind = selectInput([['a', ww('mw1605.size_a')], ['z', ww('mw1605.size_z')]], w.sizeKind || 'a', (v) => setN(t('draw.weld.undo.change'), (q) => { if (v === 'a') delete q[side].sizeKind; else q[side].sizeKind = v; }));
+              kind.dataset.weldField = side + '-sizeKind';
+              grid.push(...field(ww('mw1605.' + side + '_size_kind'), kind));
+            }
+            weldText('size', t('draw.weld.' + side + '_size'), true);
+            if (std === 'iso') weldText('count', ww('mw1605.' + side + '_count'));
+            weldText('length', t('draw.weld.' + side + '_length'), true);
+            if (std) weldText('pitch', ww('mw1605.' + side + (std === 'iso' ? '_gap' : '_pitch')));
+          }
         }
         for (const k of ['around', 'field']) grid.push(check(t('draw.weld.' + k), !!n[k], (v) => setN(t('draw.weld.undo.change'), (q) => { q[k] = v; })));
         grid.push(...field(t('draw.weld.tail'), textInput(n.tail, (v) => setN(t('draw.weld.undo.change'), (q) => { q.tail = v.slice(0, 40); }), { max: 40, attrs: { 'data-weld-field': 'tail' } })));
+        if (ctx.part.weldStandard === 'iso') {   // MW.1605
+          const dash = selectInput([['below', ww('mw1605.dash_below')], ['above', ww('mw1605.dash_above')]], n.dash || 'below', (v) => setN(t('draw.weld.undo.change'), (q) => { if (v === 'above') q.dash = v; else delete q.dash; }));
+          dash.dataset.weldField = 'dash';
+          grid.push(...field(ww('mw1605.dash'), dash));
+        }
+        out.push(el('p', { className: 'pc-note', dataset: { weldStandardLine: ctx.part.weldStandard || 'none' } }, ww('mw1605.uses_' + (ctx.part.weldStandard || 'none'))));
         out.push(el('p', { className: 'pc-note' }, t('draw.weld.not_checked')));
+      }
+      if (n.kind !== 'datum' && n.dim === undefined && !(n.kind === 'edge' && n.general)) {   // MW.1755: a frame on a dimension has no leader; MW.1725: how this symbol's leader ends (a datum keeps its triangle)
+        const lead = selectInput([['', ew('mw1725.as_sheet')], ...END_KINDS.map((k) => [k, ew('mw1725.end.' + k)])], n.head || '', (v) => setN(ew('mw1725.undo_leader'), (q) => { if (v) q.head = v; else delete q.head; }));
+        lead.dataset.end = 'symbol-leader';
+        grid.push(...field(ew('mw1725.leader_ends'), lead));
       }
       out.push(el('div', { className: 'pc-props' }, ...grid));
       const dl = el('dl', { className: 'pc-dl' });
       fillDl(dl, [[t('app.gdt.reads'), G.describe(n)], [t('app.gdt.on'), n.kind === 'edge' && n.general ? t('draw.edge.on_sheet') : t('app.gdt.on_view', { view: viewWord(n.view) })]]);
       out.push(el('div', { className: 'pc-block' }, dl));
-      out.push(el('p', { className: 'pc-note' }, t(n.kind === 'edge' && n.general ? 'draw.edge.drag_general' : 'app.gdt.drag_note')));
+      out.push(el('p', { className: 'pc-note' }, t(n.dim !== undefined ? 'mw1755.frame_drag' : n.kind === 'edge' && n.general ? 'draw.edge.drag_general' : 'app.gdt.drag_note')));
+      if (n.kind === 'fcf' && !ctx.asm && ctx.drawingState.sheet) {   // MW.1755: the frame may hang on a dimension of its view
+        const dims = DDU.frameDims(n.view);
+        if (n.dim !== undefined) {
+          const on = dims.find(([k]) => k === n.dim);
+          out.push(el('div', { className: 'pc-block pc-actions', dataset: { frameOn: n.dim } }, el('span', { className: 'grow' }, t('mw1755.frame_on', { dim: on ? on[1] : n.dim })),
+            btn(t('mw1755.detach'), () => DDU.detachFrame(n.id), 'pc-btn btn-line btn-xs-cc', { dataset: { frameDetach: '1' } })));
+        } else if (dims.length) {
+          const pick = selectInput([['', '—'], ...dims], '', (v) => { if (v) DDU.attachFrame(n.id, v); });
+          pick.dataset.frameAttach = '1';
+          out.push(el('div', { className: 'pc-props' }, ...field(t('mw1755.attach_dim'), pick)));
+        }
+      }
       out.push(FAV.selectedBlock(n), FAV.panel());   // MW.330
-      const canHold = !ctx.asm && !(n.kind === 'edge' && n.general), nowN = (ctx.drawingState.sheet?.notes || []).find((q) => q.id === n.id);   // MW.1056
+      const canHold = !ctx.asm && n.dim === undefined && !(n.kind === 'edge' && n.general), nowN = (ctx.drawingState.sheet?.notes || []).find((q) => q.id === n.id);   // MW.1056
       if (nowN?.lost) out.push(el('p', { className: 'pc-msg is-error', dataset: { noteLost: '1' } }, t('draw.note.lost')));
       out.push(el('div', { className: 'pc-block pc-actions' }, ...(canHold ? [btn(t('draw.dim.panel.attach'), () => DDU.attach(n.id), nowN?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { attach: '1' } })] : []), btn(t('draw.item.copy'), () => DIU.action('copy'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemCopy: '1' } }), btn(t('draw.item.duplicate'), () => DIU.action('duplicate'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemDuplicate: '1' } }), btn(t('app.btn.delete'), () => deleteNote(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'), btn(t('app.btn.done'), () => { ctx.drawingState.sel = null; composeShow(); renderProps(); })));
     } else if (ctx.drawingState?.sheet && !ctx.asm && (dimOut = DDU.itemPanel(d))) {   // ORS4.11: the selected dimension or center mark
@@ -557,7 +669,7 @@ export function mountDrawingExport(ctx) {
     } else if (ctx.drawingState?.view && ctx.drawingState.sheet && (viewOut = DV.viewPanel(d))) {   // ORS4.12: the selected view
       head = t('draw.panel.view_head');
       const cutView = (ctx.asm || ctx.drawingState?.data?.bodies) ? DCU.viewBlock(d, ctx.drawingState.view) : null;   // MW.178
-      out.push(...viewOut, ...(cutView ? [cutView] : []), viewAloneBlock(), ...DV.sheetMessages(d, ctx.drawingState.sheet, ctx.drawingState.view));
+      out.push(...viewOut, ...(cutView ? [cutView] : []), LUI.viewBlock(ctx.drawingState.view), viewAloneBlock(), ...DV.sheetMessages(d, ctx.drawingState.sheet, ctx.drawingState.view));
     } else {
       const drawingNow = ctx.drawingState?.sheet ? DV.toolPanel() : null;   // MW.193
       if (drawingNow) out.push(drawingNow);
@@ -565,7 +677,7 @@ export function mountDrawingExport(ctx) {
       const grid = [];
       grid.push(...field(t('app.drawing.section_aa'), selectInput([['', t('app.drawing.none')], ['front', t('app.drawing.of_front')], ['top', t('app.drawing.of_top')], ['right', t('app.drawing.of_right')]], d.section ? d.section.of : '', (v) => {
         commitDrawing(t('app.undo.section_view'), (dd) => {
-          dd.section = v ? { of: v } : null; if (!v && dd.detail?.of === 'section') { dd.detail = null; DM.setViewName(dd, 'detail', ''); }
+          dd.section = v ? { of: v } : null; if (v) DM.setHideBodies(dd, 'section', DM.ownHidden(dd, v));   /* MW.1580 */ if (!v && dd.detail?.of === 'section') { dd.detail = null; DM.setViewName(dd, 'detail', ''); }
           if (!v) DM.setViewName(dd, 'section', '');   // MW.829: a section made later starts with its automatic name
           if (!v) for (const q of (dd.views || []).filter((x) => x.of === 'section')) DM.removeView(dd, q.id);   // ORS4.12: views taken from it go with it
         }, { refetch: true });
@@ -582,7 +694,7 @@ export function mountDrawingExport(ctx) {
       if (d.holeTable && ctx.drawingState?.sheet?.holeTable) { const ht = ctx.drawingState.sheet.holeTable; grid.push(el('span', { className: 'k' }, ''), el('span', { className: 'v pc-muted', dataset: { holeCount: String(ht.rows.length) } }, t('drawing.holes.count', { n: ht.rows.length }) + (ht.skipped ? ' ' + t('drawing.holes.skipped', { n: ht.skipped }) : ''))); }
       else if (d.holeTable && !named()) grid.push(el('span', { className: 'k' }, ''), el('span', { className: 'v pc-muted' }, t('drawing.holes.exact')));
       out.push(el('div', { className: 'pc-props' }, ...grid));
-      out.push(titleBlockPanel(d), revisionsPanel(d), TPL.panel(d));
+      out.push(drawingSetPanel(), DIU.symbolsPanel(), titleBlockPanel(d), revisionsPanel(d), TPL.panel(d));
       const sh = ctx.drawingState?.sheet;
       out.push(...DV.sheetMessages(d, sh));
       if (sh && ctx.asm) out.push(el('p', { className: 'pc-note' }, t('draw.asm.mesh_note')));
@@ -627,10 +739,54 @@ export function mountDrawingExport(ctx) {
       }
       grid.push(...field(t('drawing.panel.' + k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())), inp));
     }
+    // ORS4.42: a logo in the company cell of the built-in title block
+    const logoBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { titleLogo: '1' }, onclick: chooseLogo }, t(tt.logo ? 'drawing.logo.replace' : 'drawing.logo.choose'));
+    const logoOff = tt.logo ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { titleLogoOff: '1' }, onclick: () => commitDrawing(t('drawing.logo.undo_remove'), (dd) => { if (dd.title) delete dd.title.logo; }) }, t('drawing.logo.remove')) : null;
+    grid.push(...field(t('drawing.logo.label'), el('span', { className: 'pc-row-inline' }, logoBtn, logoOff)));
     const state = ctx.asm ? null : statusPanel(d, { el, field, selectInput, textInput, check, commitDrawing, status, renderProps });   // MW.131 (part drawings)
     if (state) grid.push(...state.rows);
     const mat = el('p', { className: 'pc-note' }, ctx.part.material ? t('drawing.panel.material_is', { name: ctx.part.material.name }) : t('drawing.panel.material_none'));
     return el('div', { className: 'pc-block', dataset: { titleBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('drawing.panel.title_block')), el('div', { className: 'pc-props' }, ...grid), mat, ...(state ? [state.note] : []));
+  }
+  /** ORS4.42: the drawings of this part or assembly: choose, add, rename, delete. Each change is one undo step. */
+  function drawingSetPanel() {
+    const first = t('drawing.set.default'), list = SET.drawingList(ctx.part, first), at = list.findIndex((e) => e.current);
+    const change = (label, fn) => {
+      let ok = true;
+      ctx.drawingState.sel = null; ctx.drawingState.view = null; ctx.drawingState.sheetId = 's1';
+      commitDrawing(label, () => { ok = fn(); }, { asIs: true, refetch: true });
+      if (ok === false) status(t('drawing.set.full', { n: SET.MAX_DRAWINGS }), true);
+    };
+    const pick = selectInput(list.map((e, i) => [String(i), e.name]), String(at), (v) => change(t('drawing.set.undo_open'), () => SET.openDrawing(ctx.part, +v)));
+    pick.dataset.drawingSet = '1';
+    const name = textInput(list[at].name, (v) => { if (SET.cleanName(v) && SET.cleanName(v) !== list[at].name) change(t('drawing.set.undo_rename'), () => SET.renameDrawing(ctx.part, first, v)); });
+    name.dataset.drawingName = '1';
+    const add = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', dataset: { drawingNew: '1' }, onclick: () => change(t('drawing.set.undo_new'), () => SET.addDrawing(ctx.part, first, SET.freeName(ctx.part, first), ctx.asm ? ctx.asmSession.fresh() : { section: null, detail: null, notes: [], rings: true, ...readDefaults() })) }, t('drawing.set.new'));
+    const del = el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', dataset: { drawingDelete: '1' }, disabled: list.length < 2, onclick: () => change(t('drawing.set.undo_delete'), () => SET.removeDrawing(ctx.part)) }, t('drawing.set.delete'));
+    return el('div', { className: 'pc-block', dataset: { drawingSetBlock: '1' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('drawing.set.heading')),
+      el('div', { className: 'pc-props' }, ...field(t('drawing.set.showing'), pick), ...field(t('drawing.set.name'), name)), el('div', { className: 'pc-row-inline' }, add, del));
+  }
+  /** A picture file → a small JPEG on white for the title block. */
+  function chooseLogo() {
+    const input = el('input', { type: 'file', accept: FILE_ACCEPT, hidden: true, dataset: { logoFile: '1' } });
+    input.addEventListener('change', async () => {
+      const f = input.files?.[0];
+      input.remove();
+      if (!f) return;
+      try {
+        const { bitmap } = await readBitmap(f);
+        const k = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bitmap.width * k)); c.height = Math.max(1, Math.round(bitmap.height * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
+        const logo = { data: c.toDataURL('image/jpeg', 0.9), px: c.width, py: c.height };
+        commitDrawing(t('drawing.logo.undo_add'), (dd) => { dd.title = { ...(dd.title || {}), logo }; });
+      } catch (e) { status(t('draw.item.err.picture', { error: e.code ? t(e.code, e.vars || {}) : e.message }), true); }
+    });
+    for (const old of document.querySelectorAll('input[data-logo-file]')) old.remove();
+    document.body.append(input);
+    input.click();
   }
   /** The revision list (part.drawing.revisions, oldest first): add one with the next letter and today's date, edit, delete. */
   function revisionsPanel(d) {
@@ -655,7 +811,8 @@ export function mountDrawingExport(ctx) {
     const own = d.revTable?.cols || REV_KEYS.map((k) => ({ k }));
     const all = [...own.map((c) => ({ ...c, on: true })), ...REV_KEYS.filter((k) => !own.some((c) => c.k === k)).map((k) => ({ k, on: false }))];
     const sheetW = ctx.drawingState?.sheet?.w || 420;
-    const now = revColumns(d.revTable, sheetW, SHEET_MARGIN);
+    const fm = ctx.drawingState?.sheet?.frame;   // MW.1253: the sheet's own margins
+    const now = revColumns(d.revTable, sheetW, fm ? (fm.l + fm.r) / 2 : SHEET_MARGIN);
     const mm = (v) => String(+v.toFixed(1));
     // the list as it is to be written; a list that says nothing of its own takes the key out, so the table is today's again
     const write = (list, focus) => {
@@ -712,8 +869,9 @@ export function mountDrawingExport(ctx) {
   async function exportMesh(kind, given = null) {
     if (ctx.mode === 'sketch') exitSketch();
     if (!ctx.regen?.mesh) { status(t('app.export.no_solid')); return; }
-    const choice = await refChoice(given);
+    let choice = await refChoice(given);
     if (!choice) return;
+    if (!given) { const only = ctx.exportOnly?.(); if (only === false) return; if (only) choice = { ...choice, only }; }   // MW.1281: Picked only
     // cosmetic threads cut in the file only: the file is written from a threaded copy, the open part stays as it is (export-threads-ui.js)
     let src = await ctx.threadExport.source();
     if (!src) return;
@@ -725,34 +883,75 @@ export function mountDrawingExport(ctx) {
         src = { ...src, part: r.part, regen: r.regen, note: src.note + ' ' + chordWords(tol, r) };
       } catch (e) { status(t('app.export.failed', { error: e && e.message ? e.message : String(e) }), true); return; }
     }
+    // from Check for 3D printing with a kept way to lie: the file is written turned, as it was checked
+    // bodies with ways of their own (MW.1437): a file with an object per body turns each its own way; the whole-part turn is not used then
+    const PB = ['3mf', 'amf', 'wrl'].includes(kind) ? await import('./print-bodies.js') : null;
+    const ways = PB?.bodyWays(ctx.part) || null, eachWay = !!ways && !!src.regen?.mesh?.triFace && Object.keys(ways).some((id) => src.regen.bodies?.some((b) => b.id === id));
+    const OR = given?.down && !eachWay ? await import('./print-orient.js') : null;
+    // MW.1603: the print is set down on the lowest point of what the file holds, not of a reference body it leaves out
+    const held = OR ? exportBodies(src.part, src.regen, choice).mesh : null;
+    if (OR) src = { ...src, regen: { ...src.regen, mesh: OR.turnedForFile(src.regen.mesh, given.down, held) }, note: src.note + ' ' + t('app.print3d.lay.file') };
     const out = exportBodies(src.part, src.regen, kind === 'fbx' ? { ...choice, hidden: false } : choice);
     if (out.none) { status(t('refbody.nothing'), true); return; }
     const name = ctx.fileBase(), outMesh = out.mesh, left = out.hidden, refSaid = referenceNote(out) ? ' ' + referenceNote(out) : '';
-    const note = (left ? ' ' + t('app.export.hidden_left_out', { n: left }) : '') + refSaid + src.note;
-    const inlays = inlaysOf(src.part, src.regen), inlayNote = inlays.length ? ' ' + t(kind === '3mf' || kind === 'obj' || kind === 'glb' || kind === 'wrl' || kind === 'amf' || kind === 'scad' ? 'emboss.export.two_pieces' : 'emboss.export.stl_no_inlay') : '';   // 0.14 MW.414: a Flush Emboss's fill
-    const note2 = kind === 'fbx' || kind === 'ply' ? note : note + inlayNote;
-    if (kind === 'stl') { download(X.stlBinary(outMesh, name), name + '.stl', 'model/stl'); status(t('app.export.stl', { file: name + '.stl', n: outMesh.indices.length / 3 }) + ' ' + upWords('stl') + note2); window.ccLessons?.emit('print.export'); }
+    const note = (left ? ' ' + t('app.export.hidden_left_out', { n: left }) : '') + (choice.only ? ' ' + t('mw1281.export.done_picked', { n: choice.only.length }) : '') + refSaid + src.note;
+    let inlays = choice.only ? [] : inlaysOf(src.part, src.regen);   // MW.1281: an inlay is not known by its body
+    if (OR && inlays.length) {   // turned by the same turn and set down on the same point as the body
+      const body = ctx.regen.mesh.positions, all = [body, ...inlays.map((q) => q.positions)], joined = new Float32Array(all.reduce((s, a) => s + a.length, 0));
+      all.reduce((o, a) => { joined.set(a, o); return o + a.length; }, 0);
+      const turned = OR.turnedForFile({ positions: joined }, given.down, held).positions;
+      let o = body.length;
+      inlays = inlays.map((q) => ({ ...q, positions: turned.slice(o, o += q.positions.length) }));
+    }
+    const inlayNote = inlays.length ? ' ' + t(kind === '3mf' || kind === 'obj' || kind === 'glb' || kind === 'gltf' || kind === 'wrl' || kind === 'amf' || kind === 'scad' ? 'emboss.export.two_pieces' : 'emboss.export.stl_no_inlay') : '';   // 0.14 MW.414: a Flush Emboss's fill
+    let note2 = kind === 'fbx' || kind === 'ply' ? note : note + inlayNote;
+    const eachBody = (m) => {
+      if (!eachWay) return null;
+      const bed = PLM.effectiveBed(ctx.part.printChoice || null) || (Array.isArray(settings.bed) ? settings.bed : null);
+      const r = PB.arrangeBodies(m, src.regen.faceBody, { ways, partDown: ctx.part.print?.down || null, bed: bed ? [bed[0], bed[1]] : undefined, extra: inlays });
+      if (r) { inlays = r.extra; note2 += ' ' + t('mw1437.file.each'); }
+      return r;
+    };
+    if (kind === 'stl') { const unit = meshUnitPref.get(); download(X.stlBinary(outMesh, name, { unit }), name + '.stl', 'model/stl'); status((unit === 'mm' ? t('app.export.stl', { file: name + '.stl', n: outMesh.indices.length / 3 }) : uw('mw1714.done.stl', { file: name + '.stl', n: outMesh.indices.length / 3, unit: t('mw1087.unit.' + unit) })) + ' ' + upWords('stl') + note2); window.ccLessons?.emit('print.export'); }
     else if (kind === 'bdf') {   // NASTRAN bulk data: the body's triangles as shell elements (nas-part.js)
       const r = (await import('./nas-part.js')).surfaceBdf(outMesh, name);
       download(r.text, name + '.bdf', 'text/plain'); status(t('nas.saved', { file: name + '.bdf', nodes: r.nodes, elements: r.elements }) + note2);
     }
     else if (kind === '3mf') {
-      const { threeMfObjects } = await import('./export-mesh.js');   // 0.14 MW.319: the one gathering (inlays, a body each, the finish color)
+      const { threeMfBodies: threeMfObjects } = await import('./export-mesh.js');   // 0.14 MW.319: the one gathering (inlays, a body each, the finish color)
       const { partColors3mf } = await import('./print-colors-choice.js');   // 0.14 MW.319: colors kept (names, merged) or one color
-      const picked = await partColors3mf({ ask, el, t, mesh: outMesh, name, objects: threeMfObjects(src.part, src.regen, outMesh, name, inlays), quiet: !!ctx.ST?.capture,
+      const own = (await import('./threemf-part.js')).part3mf(src.part, src.regen, outMesh);   // MW.1359: support marks, kept slicer settings
+      const laidEach = eachBody(own.mesh), mesh3 = laidEach ? laidEach.mesh : own.mesh;
+      const picked = await partColors3mf({ ask, el, t, mesh: mesh3, name, objects: threeMfObjects({ ...src.part, printObjects: undefined }, src.regen, mesh3, name, inlays, !!laidEach), bodies: () => threeMfObjects(src.part, src.regen, mesh3, name, inlays, true), rows: own.rows(el, t), quiet: !!ctx.ST?.capture,
+        together: laidEach ? null : { get: () => ctx.part.printObjects, set: (c) => { hist.push(ctx.part, t('mw1302.undo')); if (c) ctx.part.printObjects = c; else delete ctx.part.printObjects; ctx.dirty = true; updateTools(); } },   // MW.1302: bodies laid each its own way are never one object
         design: { get: () => ctx.part.filaments, set: (map) => { hist.push(ctx.part, t('app.export.3mf.colors.undo')); if (Object.keys(map).length) ctx.part.filaments = map; else delete ctx.part.filaments; ctx.dirty = true; updateTools(); } } });   // 0.15 MW.796
       if (!picked) return;
-      download(X.threeMf(outMesh, name, picked), name + '.3mf', 'model/3mf'); status(t('app.export.3mf', { file: name + '.3mf' }) + ' ' + upWords('3mf') + note2); window.ccLessons?.emit('print.export');
+      const opts = own.options();
+      if (laidEach && opts.marks) opts.marks = { ...opts.marks, mesh: mesh3 };   // the support marks ride on the turned triangles
+      const unit = meshUnitPref.get();   // 0.16 MW.1714
+      download(X.threeMf(mesh3, name, { ...picked, ...opts, unit }), name + '.3mf', 'model/3mf'); status((unit === 'mm' ? t('app.export.3mf', { file: name + '.3mf' }) : uw('mw1714.done.3mf', { file: name + '.3mf', unit: t('mw1087.unit.' + unit) })) + ' ' + upWords('3mf') + note2); window.ccLessons?.emit('print.export');
     }
     else if (kind === 'fbx') {   // 0.13 ORS5.2: names, normals and a material, in millimeters, Y up (fbx-partcraft.js over lib/fbx)
       import('./fbx-partcraft.js').then(({ partFbx }) => { const r = partFbx(src.part, exportRegen(src.part, src.regen, { ...choice, hidden: false }), { name }); download(r.bytes, name + '.fbx', 'application/octet-stream'); status(t('app.export.fbx', { file: name + '.fbx', n: r.report.triangles }) + refSaid + src.note); })
         .catch((e) => status(t('app.export.failed', { error: e && e.message ? e.message : String(e) })));
     }
-    else if (kind === 'obj' || kind === 'glb' || kind === 'ply' || kind === 'wrl' || kind === 'amf' || kind === 'scad') {   // 0.14 MW.169: the part's name and color (export-mesh.js); 0.16 MW.1087: VRML and AMF, one object per body
-      import('./export-mesh.js').then(({ partScene, bodyScene, writeMesh }) => { const solo = kind === 'wrl' || kind === 'amf' || kind === 'scad', r = writeMesh(kind, solo ? bodyScene(src.part, src.regen, outMesh, name, inlays) : partScene(src.part, outMesh, name, kind === 'ply' ? [] : inlays), name), file = name + '.' + r.ext; download(r.data, file, r.mime); status((solo ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + upSay(kind) + note2); })
+    else if (kind === 'obj' || kind === 'glb' || kind === 'gltf' || kind === 'ply' || kind === 'wrl' || kind === 'amf' || kind === 'scad') {   // 0.14 MW.169: the part's name and color (export-mesh.js); 0.16 MW.1087: VRML and AMF, one object per body
+      import('./export-mesh.js').then(({ partScene, bodyScene, splitScene, writeMesh }) => { const solo = kind === 'wrl' || kind === 'amf' || kind === 'scad', laidEach = eachBody(outMesh), r = writeMesh(kind, solo ? bodyScene(src.part, src.regen, laidEach?.mesh || outMesh, name, inlays) : kind === 'ply' ? partScene(src.part, outMesh, name, []) : splitScene(src.part, src.regen, laidEach?.mesh || outMesh, name, inlays), name), file = name + '.' + r.ext; download(r.data, file, r.mime); status((solo ? t(kind === 'wrl' && r.up === 'z' ? 'mw1142.done.wrl' : 'mw1087.done.' + kind, { file, n: r.triangles, objects: r.objects, unit: t('mw1087.unit.' + r.unit) }) : kind === 'gltf' || (r.unit && r.unit !== (kind === 'glb' ? 'm' : 'mm')) ? uw('mw1714.done.mesh', { file, n: r.triangles, unit: t('mw1087.unit.' + r.unit) }) : t(kind === 'glb' ? 'mw169.done.glb' : 'mw169.done.mm', { file, n: r.triangles })) + upSay(kind) + note2); })
         .catch((e) => status(t('app.export.failed', { error: e && e.message ? e.message : String(e) })));
     }
-    else { const s = X.stepFaceted(outMesh, name, { schema: stepSchemaOf(kind) }); download(inStepUnit(s.text, ctx.part), name + '.step', 'model/step'); status(t('app.export.step_faceted', { file: name + '.step', n: s.counts.faces }) + note2); }
+    else {
+      const names = facePref.get().names && !OR ? faceNames(src.part, src.regen) : null;   // MW.1378
+      const schema = stepSchemaOf(kind), plan = colorPlan(src.part, { ...src.regen, mesh: outMesh }), paint = schema === 'AP203' ? null : plan;   // MW.1517: AP203 carries no colors
+      const s = X.stepFaceted(paint ? paint.regen.mesh : outMesh, name, { schema, faceNames: names ? (paint ? paint.names(names.labels) : names.labels) : null, faceGroups: paint?.groups || null });
+      let asProducts = false;   // MW.1549: the same question and the same text pass as the exact export
+      if (exportBodiesCount(src.part, src.regen, choice) > 1) { asProducts = await askProducts(schema, given); if (asProducts === null) return; }
+      const done = finishStep(paint ? paint.apply(s.text, s.groupIds) : s.text, { part: src.part, regen: exportRegen(src.part, src.regen, choice), bodiesAsProducts: asProducts, material: ctx.part.material || null });
+      download(inStepUnit(schema === 'AP203' ? asAp203(done.text) : done.text, ctx.part), name + '.step', 'model/step');   // MW.1740: in the part's unit
+      if (done.bodies) note2 += ' ' + t('mw1549.done.products', { n: done.bodies });
+      if (done.clear && schema === 'AP203') note2 += ' ' + t('mw1549.done.clear_grey');
+      const namesLine = names ? saveFaceList({ names, regen: src.regen, held: facesIn(outMesh) }, src.part, name + '.step', (p) => p) : '';
+      status((plan && !paint ? t('mw1484.ask.no_colors') + ' ' : '') + t('app.export.step_faceted', { file: name + '.step', n: s.counts.faces }) + note2 + namesLine, !!namesLine || !!(plan && !paint));
+    }
   }
 
   /**
@@ -760,7 +959,8 @@ export function mountDrawingExport(ctx) {
    * 3MF exports write it — through print3d.js: closed, faces the right way, not passing through itself; size against
    * the bed in Settings, volume, base, overhangs. Then the usual STL or 3MF export.
    */
-  async function checkPrint() {
+  async function checkPrint(kept = null) {
+    const picked = kept?.kind === 'face' ? kept : ctx.pick || null;   // Measured object goes on the face that was picked when the check was opened
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     const asmMode = ctx.mode === 'assembly';
@@ -793,13 +993,16 @@ export function mountDrawingExport(ctx) {
     const PR = await import('./print3d.js');
     status(t('app.print3d.checking'), true);
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    const S = src.positions, n = S.length / 3, pos = new Float64Array(S.length);
-    for (let i = 0; i < n; i++) { pos[i * 3] = S[i * 3]; pos[i * 3 + 1] = -S[i * 3 + 2]; pos[i * 3 + 2] = S[i * 3 + 1]; }   // Y up → Z up, as the exports
-    const rep = PR.printCheck({ positions: pos, indices: src.indices, colors: null }, { bed: keptNow()?.printer ? null : settings.bed });   // 0.14 MW.369: with a kept printer its own line names it
+    const OR = await import('./print-orient.js');   // 0.16: the part's kept way to lie on the bed (Lay it down)
+    const laid = !asmMode ? ctx.part?.print?.down || null : null;
+    const { pos, toView, dirView } = OR.placeForCheck(src.positions, laid);   // Y up → Z up, as the exports
+    const SU = await import('./print-support-ui.js');   // the support angle, the colored faces, Blocking only and the bed-edge chamfer
+    let rep = PR.printCheck({ positions: pos, indices: src.indices, colors: null }, { bed: keptNow()?.printer ? null : settings.bed, overhang: SU.angleOf(asmMode ? null : ctx.part), faces: true });   // 0.14 MW.369: with a kept printer its own line names it
     const mm = (v) => (Math.round(v * 10) / 10).toLocaleString(locale() === 'en-XA' ? 'en' : locale());
     const line = (k, x) => el('li', {}, t(k, x));
     const problems = rep.problems.map((p) => line('app.print3d.p.' + p.kind, { n: p.n }));
-    const warnings = rep.warnings.map((w) => line('app.print3d.w.' + w.kind, { n: w.n || 0, share: Math.max(1, Math.round((w.share || 0) * 100)), angle: w.angle || 45, x: mm(w.bed?.[0] || 0), y: mm(w.bed?.[1] || 0), z: mm(w.bed?.[2] || 0) }));
+    const warningLine = (w) => line('app.print3d.w.' + w.kind, { n: w.n || 0, share: Math.max(1, Math.round((w.share || 0) * 100)), angle: mm(w.angle || 45), x: mm(w.bed?.[0] || 0), y: mm(w.bed?.[1] || 0), z: mm(w.bed?.[2] || 0) });
+    const warnings = [];   // the lines beside the check's own (tipping, NFC metal); the check's are drawn afresh at another support angle
     // 0.14 MW.204: standing as it prints (Z up), a part that tips under 10° gets one line of advice (stability.js)
     if (rep.triangles && !rep.problems.some((p) => ['empty', 'open', 'nonmanifold', 'flipped', 'inverted'].includes(p.kind))) {
       const [ME, ST] = await Promise.all([import('./measure.js'), import('./stability.js')]);
@@ -810,10 +1013,13 @@ export function mountDrawingExport(ctx) {
     const nfc = asmMode ? [] : (ctx.part?.features || []).map((f) => ({ f, i: ctx.regen?.results.get(f.id)?.info?.nfc })).filter((x) => x.i?.pause);
     for (const { f, i } of nfc) { const words = nfcMetalWords(i); if (words.length) warnings.push(el('li', { dataset: { printNfcMetal: f.id } }, f.name + ': ' + words.join(' '))); }
     const F_state = () => { const n = ctx.part?.studies?.fit; return n ? (n.pending || !n.state ? 'untested' : n.state) : 'none'; };
+    const warnBox = el('div', { className: 'pc-print-warnbox' });
+    const drawWarnings = () => SU.drawWarnings({ el, t, box: warnBox, blockOnly: !!settings.printBlockOnly, list: [...rep.warnings.map((w) => ({ kind: w.kind, li: warningLine(w) })), ...warnings.map((li) => ({ kind: 'more', li }))] });
+    drawWarnings();
     const body = el('div', { className: 'pc-print' },
       el('p', { className: 'pc-print-verdict', dataset: { printOk: rep.ok ? '1' : '0' } }, t(rep.ok ? 'app.print3d.ready' : 'app.print3d.notready')),
       problems.length ? el('ul', { className: 'pc-print-problems', dataset: { printProblems: '' } }, ...problems) : null,
-      warnings.length ? el('ul', { className: 'pc-print-warnings', dataset: { printWarnings: '' } }, ...warnings) : null,
+      warnBox,
       el('ul', { className: 'pc-print-facts' },
         el('li', {}, t(asmMode ? 'app.print3d.what.asm' : 'app.print3d.what.part')),
         ...nfc.map(({ f, i }) => el('li', { dataset: { printNfc: f.id } }, f.name + ': ' + nfcPauseWords(i.pause))),
@@ -830,6 +1036,23 @@ export function mountDrawingExport(ctx) {
       if ((ctx.part.printClearance ?? null) === v) return;
       commit(t('pgap.undo'), () => setPrintClearance(ctx.part, v));
     } }));
+    // Fit against the object (print-object-fit-ui.js): only a part with a reference body has the line; Measured object makes one
+    let objFit = null, objNext = null;
+    if (!asmMode) try {
+      const [PRR, OF, MW] = await Promise.all([import('./print-report.js'), import('./print-object-fit-ui.js'), import('./object-fit-words.js')]);
+      const refs = PRR.objectReferences(ctx.part, ctx.regen);
+      const measured = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', title: MW.fitWords('measured.button.tip'), dataset: { measuredOpen: '' } }, MW.fitWords('measured.button'));
+      const closeFor = (next) => { objNext = next; body.closest('dialog')?.querySelector('button[data-key="cancel"]')?.click(); };
+      measured.addEventListener('click', () => closeFor('measured'));
+      if (refs.length) {
+        objFit = OF.objectFitSection({ el, settings, refs, own: src, manifold: ctx.M, clearance: () => ctx.part.printClearance, loc: () => (locale() === 'en-XA' ? 'en' : locale()) });
+        objFit.box.addEventListener('objfit-show', () => closeFor('show'));
+        objFit.box.append(el('p', {}, measured));
+        body.append(objFit.box);
+        objFit.run();
+      } else body.append(el('p', {}, measured));
+      objFit = { ...(objFit || {}), next: () => objNext };
+    } catch (e) { body.append(el('p', { className: 'pc-muted', dataset: { fitState: 'error' } }, String(e && e.message || e))); }
     // 0.14 MW.369: the printer, nozzle and material this is meant for; the bed line names the printer (a part only: an assembly's choice is made in Parts for printing)
     const CU = await import('./print-choice-ui.js');
     const choice = CU.choiceBox({ el, lists: () => PLM.loadLists(), kept: () => keptNow(), size: rep.size || null, volume: rep.volume ?? null,
@@ -858,9 +1081,11 @@ export function mountDrawingExport(ctx) {
     const closedOk = rep.triangles > 0 && !rep.problems.some((p) => ['empty', 'open', 'nonmanifold', 'flipped', 'inverted'].includes(p.kind));
     let wallsSeq = 0, WM = null, welded = null;
     const paintOff = () => { if (!asmMode) ctx.view.setFaceColors(null); };
+    // one painter for the faces that need support and the walls' thin ones: a tick, the angle or the wall limit paints both again
+    const paint = SU.painter({ ctx, settings, asmMode, paintFaces, paintOff, keptTris, faces: () => rep.overhangFaces || [] });
     const showAt = (g) => {   // printer mm (Z up) → the view's coordinates, then centre the camera there
       const V = ctx.view, c = V.controls, cam = V.camera;
-      const p = { x: g.at[0], y: g.at[2], z: -g.at[1] };
+      const [px, py, pz] = toView(g.at), p = { x: px, y: py, z: pz };
       const ext = Math.max(g.hi[0] - g.lo[0], g.hi[1] - g.lo[1], g.hi[2] - g.lo[2], 1) * 1.5;
       const off = cam.position.clone().sub(c.target);
       c.target.set(p.x, p.y, p.z); cam.position.set(p.x, p.y, p.z).add(off);
@@ -879,15 +1104,11 @@ export function mountDrawingExport(ctx) {
       const near = [];
       for (let i = 0; i < r.values.length; i++) if (r.values[i] >= min && r.values[i] < min * 1.5) near.push(i);
       if (mapped) {
-        const nt = r.values.length, col = new Float32Array(nt * 9), base = ctx.view.bodyColor;
-        const tok = (name) => { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(), m = /^#?([0-9a-f]{6})$/i.exec(v), n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-        const red = tok('--layer-red'), ochre = tok('--layer-ochre'), cl = (c) => c;
-        const B = [base.r, base.g, base.b], R = cl(red), O = cl(ochre), kind = new Uint8Array(nt);
+        const kind = new Uint8Array(r.values.length);
         for (const i of r.thin) kind[i] = 1;
         for (const i of near) kind[i] = 2;
-        for (let i = 0; i < nt; i++) { const c = kind[i] === 1 ? R : kind[i] === 2 ? O : B; for (let k = 0; k < 3; k++) col.set(c, i * 9 + k * 3); }
-        paintFaces(col);
-      } else paintOff();
+        paint.walls(kind);
+      } else paint.walls(null);
       const nameOf = (g) => {
         if (!mapped) return null;
         const cnt = new Map();
@@ -931,10 +1152,21 @@ export function mountDrawingExport(ctx) {
       nozzleRow = el('div', {}, el('label', {}, t('slider.nozzle') + ' ', nz), ' ', two, saidNz);
     }
     try { if (rep.triangles) { wallsBox.append(el('h3', { className: 'pc-h' }, t('app.print3d.walls.h')), ...(nozzleRow ? [nozzleRow] : []), el('label', {}, t('app.print3d.walls.min') + ' ', limit), wallsOut); body.append(wallsBox); await runWalls(); } } catch (e) { wallsOut.replaceChildren(el('p', { className: 'pc-muted' }, String(e && e.message || e))); }
+    // 0.16: gaps too narrow to print, under the wall check (print-narrow-ui.js); its number goes into the status line
+    let gaps = null;
+    if (rep.triangles) try {
+      const NU = await import('./print-narrow-ui.js');
+      gaps = NU.narrowSection({ el, t, settings, part: asmMode ? null : ctx.part, closed: closedOk, showAt, loc: () => (locale() === 'en-XA' ? 'en' : locale()),
+        mesh: () => (welded ||= PR.weld({ positions: pos, indices: src.indices, colors: null })),
+        paint: (tris) => paint.gaps(!asmMode && src.triFeature && welded?.indices.length === src.indices.length ? tris : null),
+        counted: () => said() });
+      body.append(gaps.box);
+      gaps.run();
+    } catch (e) { body.append(el('p', { className: 'pc-muted', dataset: { gapsState: 'error' } }, String(e && e.message || e))); }
     // 0.14 MW.239: the same check layer by layer, under the wall check (print-layers-ui.js)
     if (rep.triangles) try {
       const LU = await import('./print-layers-ui.js');
-      const layers = LU.layersSection({ el, mesh: welded || PR.weld({ positions: pos, indices: src.indices, colors: null }), paintMesh: { positions: pos, indices: src.indices }, bodies: rep.shells, closed: closedOk, view: paintView, paintable: !asmMode,
+      const layers = LU.layersSection({ el, mesh: welded || PR.weld({ positions: pos, indices: src.indices, colors: null }), paintMesh: { positions: pos, indices: src.indices }, bodies: rep.shells, closed: closedOk, view: paintView, paintable: !asmMode, toView, dirView,
         keep: asmMode ? null : { read: () => ctx.part.printFindings || null, write: (rec) => {
           if (JSON.stringify(ctx.part.printFindings || null) === JSON.stringify(rec)) return;
           hist.push(ctx.part, t('mw239.undo')); if (rec) ctx.part.printFindings = rec; else delete ctx.part.printFindings; ctx.dirty = true;
@@ -942,16 +1174,82 @@ export function mountDrawingExport(ctx) {
       body.append(layers.box);
       layers.run();
     } catch (e) { body.append(el('p', { className: 'pc-muted', dataset: { layersState: 'error' } }, String(e && e.message || e))); }
-    status(t(rep.ok ? 'app.print3d.ready' : 'app.print3d.notready'));
+    // MW.1641: Warp estimate, under the layer check (print-warp-ui.js)
+    let warp = null;
+    if (rep.triangles) try {
+      const [{ warpSection }, { warpWords }] = await Promise.all([import('./print-warp-ui.js'), import('./print-warp-words.js')]);
+      warp = warpSection({ el, ask, key: asmMode ? 'assembly' : ctx.part.name || 'part', closed: closedOk, laid: laid ? laid.join(',') : null,
+        mesh: () => ({ positions: pos, indices: src.indices }),
+        material: () => (asmMode ? null : keptNow()?.material || null),
+        keepOwn: (figures) => {   // a person's own figures stay with their print material: in the list and in the part's copy
+          const name = keptNow()?.material?.name;
+          if (asmMode || !name) return;
+          const lists = PLM.loadLists(), at = lists.materials.find((m) => m.name === name);
+          if (at) PLM.saveLists({ ...lists, materials: PLM.changeEntry(lists.materials, { ...at, warp: figures }, 'materials') || lists.materials });
+          hist.push(ctx.part, warpWords('mw1641.undo'));
+          ctx.part.printChoice.material = { ...ctx.part.printChoice.material, warp: figures }; ctx.dirty = true;
+        },
+        loc: () => (locale() === 'en-XA' ? 'en' : locale()) });
+      body.append(warp.box);
+    } catch (e) { body.append(el('p', { className: 'pc-muted', dataset: { warpState: 'error' } }, String(e && e.message || e))); }
+    // the support angle, the two ticks and the bed-edge chamfer, under the warnings they are about
+    const said = () => status([t(rep.ok ? 'app.print3d.ready' : 'app.print3d.notready'), gaps?.count() ? t('app.print3d.gap.status', { n: gaps.count() }) : '', paint.on() ? paint.words(t) : ''].filter(Boolean).join(' '));
+    // 0.16: Lay it down (print-orient-ui.js): the ways to lie on the bed, a preview, Use this
+    let lay = null, again = false;
+    if (rep.triangles && !asmMode) try {
+      const OU = await import('./print-orient-ui.js');
+      // MW.1437: a part with several bodies can lay each on its own
+      let bodies = null;
+      if (refOut?.mesh && ctx.regen.faceBody) {
+        const [B, { compactMesh }] = await Promise.all([import('./bodies.js'), import('./export.js')]);
+        const list = (refOut.kept || []).map((b) => ({ id: b.id, name: B.bodyLabel(ctx.part, b.id), mesh: B.bodyMesh(ctx.regen, b.id) }))
+          .filter((b) => b.mesh).map((b) => ({ ...b, mesh: compactMesh(b.mesh) }));
+        if (list.length > 1) bodies = { list, partDown: laid, read: () => ctx.part.print?.bodies || null, write: (map) => {
+          hist.push(ctx.part, t('mw1437.undo'));
+          SU.keepPrint(ctx.part, 'bodies', map);
+          ctx.dirty = true; updateTools();
+        } };
+      }
+      lay = OU.laySection({ bodies, el, t, view: ctx.view, mesh: { positions: src.positions, indices: src.indices }, angle: SU.angleOf(ctx.part), current: laid, bed: bedNow(),
+        loc: () => (locale() === 'en-XA' ? 'en' : locale()),
+        aside: (on) => body.closest('dialog')?.classList.toggle('pc-dialog-aside', on || paint.on()),
+        use: (down) => {
+          hist.push(ctx.part, t('app.print3d.lay.undo'));
+          SU.keepPrint(ctx.part, 'down', down);
+          ctx.dirty = true; updateTools();
+          again = true;
+          body.closest('dialog')?.querySelector('button[data-key="cancel"]')?.click();
+        } });
+      body.append(lay.box);
+    } catch (e) { body.append(el('p', { className: 'pc-muted', dataset: { layState: 'error' } }, String(e && e.message || e))); }
+    if (rep.triangles) warnBox.after(SU.controls({ el, t, ctx, settings, asmMode, hist, commit, status, built, paint,
+      skip: refOut?.skip || null,
+      angle: (a) => { rep = PR.supportOf(rep, a); drawWarnings(); paint.all(); said(); lay?.angle(a); },
+      blockOnly: () => drawWarnings(), colors: () => { paint.all(); said(); },
+      close: () => body.closest('dialog')?.querySelector('button[data-key="cancel"]')?.click() }));
+    paint.all();
+    said();
     window.ccLessons?.emit('print.check');   // MW.223: the "Get ready to print" lesson
     if (!rep.triangles) { await ask({ title: t('app.print3d.title'), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
-    const key = await ask({ title: t('app.print3d.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...(fitCtx ? [['fit', t('pfit.button'), 'pc-btn btn-line btn-xs-cc']] : []), ['gap', t('pgap.button'), 'pc-btn btn-line btn-xs-cc'], ['stl', t('app.print3d.stl'), 'pc-btn btn-line btn-xs-cc'], ['3mf', t('app.print3d.3mf'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
-    wallsSeq++; paintOff();   // the colours go with the window
+    const key = await ask({ title: t('app.print3d.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...(fitCtx ? [['fit', t('pfit.button'), 'pc-btn btn-line btn-xs-cc']] : []), ['gap', t('pgap.button'), 'pc-btn btn-line btn-xs-cc'], ...(asmMode ? [] : [['step', stepWord('mw1603.btn'), 'pc-btn btn-line btn-xs-cc', stepWord(laid || ctx.part.print?.bodies ? 'mw1603.hint.turned' : 'mw1603.hint.drawn')]]), ['stl', t('app.print3d.stl'), 'pc-btn btn-line btn-xs-cc'], ['3mf', t('app.print3d.3mf'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    wallsSeq++; paintOff(); lay?.end();   // the colours and the preview go with the window
+    warp?.end();   // MW.1641: a calculation still running stops with the window
+    if (again) return checkPrint();   // Use this: the check runs again, the part laid the new way
+    if (objFit?.next?.() === 'measured') { await built(); if (await ctx.measuredObject(picked)) { await built(); return checkPrint(); } return; }
+    if (objFit?.next?.() === 'show' && objFit.last()) {
+      const OF = await import('./print-object-fit-ui.js'), found = objFit.last();
+      const then = await OF.openObjectFitWindow({ el, ask, view: ctx.view, loc: () => (locale() === 'en-XA' ? 'en' : locale()) }, found, { testPiece: !!fitCtx });
+      if (then !== 'testpiece') return;
+      const place = found.result.overlap.places[0] || found.result.tight[0];
+      await built();
+      return FU.openFitDialog({ ...fitCtx, pickedFace: () => ({ point: [...place.on], normal: [...place.normal], half: 6 }), onlyPicked: true });
+    }
     window.ccLessons?.emit('print.read');
     if (key === 'gap') return GU.openGapLadder(gapCtx);
     if (!asmMode) await built();   // a Print clearance changed in the window rebuilds the part first
     if (key === 'fit' && fitCtx) return FU.openFitDialog(fitCtx);
-    if (key === 'stl' || key === '3mf') return asmMode ? ctx.asmTools.exportCmd('export-' + key) : exportMesh(key, { includeReference: false });   // MW.248: the files hold what was checked
+    if (key === 'step') return exportStep('AP242', { choice: { includeReference: false }, lay: { down: laid } });   // MW.1603
+    if (key === 'stl' || key === '3mf') return asmMode ? ctx.asmTools.exportCmd('export-' + key) : exportMesh(key, { includeReference: false, down: laid });   // MW.248: the files hold what was checked
   }
 
   /** IFC4 with every property: geometry, part properties, parameters, title block, quantities (ifc-export.js; 0.5 WL.32). */
@@ -979,11 +1277,13 @@ export function mountDrawingExport(ctx) {
     if (!choice) return;
     const refs = exportBodies(ctx.part, ctx.regen, { ...choice, hidden: false });
     if (refs.none) { status(t('refbody.nothing'), true); return; }
+    const up = await askUsdUp({ ask, el });   // MW.1695: the axis the file gets, changeable for this save
+    if (!up) return;
     const name = ctx.fileBase();
     const { partUsd } = await import('./usd-partcraft.js');
-    const r = partUsd(ctx.part, exportRegen(ctx.part, ctx.regen, { ...choice, hidden: false }), { format: 'usdz', name: name + '.usdz' });
+    const r = partUsd(ctx.part, exportRegen(ctx.part, ctx.regen, { ...choice, hidden: false }), { format: 'usdz', name: name + '.usdz', up });
     download(new Blob([r.data], { type: 'model/vnd.usdz+zip' }), name + '.usdz', 'model/vnd.usdz+zip');
-    status(t('usd.done', { name: name + '.usdz', n: 1 }) + (referenceNote(refs) ? ' ' + referenceNote(refs) : ''));
+    status(t('usd.done', { name: name + '.usdz', n: 1 }) + ' ' + t('mw1142.up.said', { axis: up.toUpperCase() }) + (referenceNote(refs) ? ' ' + referenceNote(refs) : ''));
   }
 
   /** The drawing with the project's title block laid over its own (SC.7; `tb` = { use, project, client, drawnBy, revision, date, labels }): with `use` the project's values take the
@@ -1037,6 +1337,7 @@ export function mountDrawingExport(ctx) {
     const made = DV.sheetsForPdf(data, composeOpts(drawingWith(drawingOf(), tb)));
     // MW.654: the stamp and the sheet numbers are made from every sheet, then the ticked ones are taken. A PDF of some of them carries the stamp of its first page
     const some = !!pick && pick.ids.length < made.length;
+    ctx.asm?.mark(made);   // MW.1433
     return stamp().apply(ctx.drawingState?.black ? made.map(blackSheet) : made, data, some && format === 'pdf' ? 'svg' : format);
   }
   const fileStem = (revName = '') => {
@@ -1057,7 +1358,16 @@ export function mountDrawingExport(ctx) {
     const pdf = await drawingPdf(sheets);
     return { bytes: pdf.bytes, name: fileStem() + '.pdf', sheets };
   }
-  let printUi = null;
+  /** MW.1175: every sheet as the DWG (or, MW.1511, the DXF) that Save as DWG writes, without saving it, asking anything or leaving a sketch. → [{ bytes, name, sheet }] */
+  async function drawingSheetDwgs(format = 'dwg') {
+    await built();
+    await loadWords(drawingOf().language);
+    if (!ctx.regen?.mesh) throw new Error(t('app.drawing.no_solid'));
+    const data = await dataForFile();
+    const sheets = data ? composedSheets(data, null, format) : [];
+    const write = format === 'dxf' ? sheetDxfFiles : sheetDwgFiles;
+    return write(sheets, { title: ctx.part.name || '', stem: fileStem(), drawing: drawingOf() });
+  }
   const printDrawing = () => (printUi ||= mountDrawingPrint({ ctx, status, ask, download, pdfNow: drawingPdfNow, openAsmDrawing })).print();
 
   /**
@@ -1065,6 +1375,7 @@ export function mountDrawingExport(ctx) {
    * format 'pdf' (every sheet, one file) | 'svg' | 'dxf' | 'dwg' (one file for the sheet `sheetId`). → [{ name, bytes, mime }]
    */
   async function drawingFiles(format = 'pdf', sheetId = 's1', one = null) {   // one (MW.1131) { view, hiddenLines, tangent }: that view alone, at true size
+    if (one?.view === 'current') return [await currentViewFile(format, one)];   // MW.1765
     await built();
     await loadWords(drawingOf().language);
     if (!ctx.regen?.mesh) throw new Error(t('app.drawing.no_solid'));
@@ -1081,7 +1392,9 @@ export function mountDrawingExport(ctx) {
       return [{ name: ctx.fileBase() + ' - ' + viewWord(one.view) + '.' + f.ext, bytes: f.bytes, mime: f.mime, w: f.w, h: f.h }];   // i18n-ignore: a file name
     }
     const d = d0;
-    const sheets = stamp().apply(DV.sheetsForPdf(data, composeOpts(d)), data, format);
+    const composed = DV.sheetsForPdf(data, composeOpts(d));
+    ctx.asm?.mark(composed);   // MW.1433
+    const sheets = stamp().apply(composed, data, format);
     const stem = ctx.fileBase() + ' - drawing';   // i18n-ignore: a file name
     if (format === 'pdf') { const pdf = await drawingPdf(sheets); return [{ name: stem + '.pdf', bytes: pdf.bytes, mime: 'application/pdf' }]; }
     const q = sheets.find((x) => x.sheetId === sheetId);
@@ -1169,6 +1482,37 @@ export function mountDrawingExport(ctx) {
     if (pick) await exportDrawing(null, '', pick.format, pick);
   }
 
+  /** MW.1765: the 3D view as it is turned now, as flat lines at true size. Nothing is added to the part. → { name, bytes, mime, w, h } */
+  async function currentViewFile(format, { hiddenLines = false, tangent = 'off' } = {}) {
+    await built();
+    if (!ctx.regen?.mesh) throw new Error(t('app.drawing.no_solid'));
+    const A = await import('./drawing-view-alone.js');
+    if (!A.VIEW_FORMATS.includes(format)) throw new Error(t('draw.alone.format'));
+    const d = A.currentViewDrawing(frameFromCamera(ctx.view.camState()), { tangent, hidden: hiddenLines === true });
+    const sheet = composeSheet(await drawingViewsNow(d), composeOpts(d));
+    const f = await A.viewFile(sheet, A.CURRENT_VIEW, format, { title: ctx.part.name || '' });
+    return { name: ctx.fileBase() + ' - ' + t('mw1765.current.file') + '.' + f.ext, bytes: f.bytes, mime: f.mime, w: f.w, h: f.h };
+  }
+  /** MW.1765: Export › Current view as flat lines. */
+  async function exportViewLines() {
+    const pick = (opts, name) => { const s = el('select', { className: 'pc-select', dataset: { viewLines: name } }, ...opts.map(([v, l]) => el('option', { value: v }, l))); return s; };
+    const row = (label, input) => el('label', { className: 'pc-field' }, el('span', {}, label), input);
+    const format = pick([['dxf', 'DXF'], ['svg', 'SVG'], ['dwg', 'DWG']], 'format');   // i18n-ignore: format names
+    const tangent = pick([['off', t('mw1765.current.tan_off')], ['thin', t('mw1765.current.tan_thin')], ['on', t('mw1765.current.tan_full')]], 'tangent');
+    const hidden = el('input', { type: 'checkbox', dataset: { viewLines: 'hidden' } });
+    const body = el('div', { className: 'pc-form', dataset: { viewLinesForm: '1' } },
+      el('p', { className: 'pc-note' }, t('mw1765.current.note')),
+      row(t('outline.format'), format), row(t('mw1765.current.tangent'), tangent),
+      el('label', { className: 'pc-check' }, hidden, t('mw1765.current.hidden')));
+    const key = await ask({ title: t('mw1765.current.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['save', t('outline.save'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    if (key !== 'save') return;
+    try {
+      const f = await currentViewFile(format.value, { tangent: tangent.value, hiddenLines: hidden.checked });
+      download(f.bytes, f.name, f.mime);
+      status(t('draw.alone.saved', { file: f.name, w: Math.round(f.w * 1000) / 1000, h: Math.round(f.h * 1000) / 1000 }), true);
+    } catch (err) { status(t('app.export.failed', { error: err.message })); }
+  }
+
   /** MW.1131: Save this view, in the panel of the selected view. */
   const viewAloneBlock = () => el('div', { className: 'pc-block', dataset: { viewAloneBlock: '1' } },
     el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('draw.alone.save')),
@@ -1230,34 +1574,112 @@ export function mountDrawingExport(ctx) {
     if (pickd === 'step') getStep();
   }
 
-  async function exportStep(schema, { sink = null, choice: given = null } = {}) {   // sink: 0.14 CVT.1, the STEP text goes to the IGES export instead of a download
-    let wrote = 'mm', kept = '';   // MW.1740: the unit the saved file is in, and what kept it in millimeters
-    const save = (text, file) => { const r = inUnit(text, stepUnitOf(ctx.part)); wrote = r.unit || 'mm'; kept = r.unit === 'mm' ? r.why || '' : ''; return download(r.text, file, 'model/step'); };   // the last thing done to it
-    const put = (text, file) => { const named = src ? nameStepSolids(text, src.part, src.regen) : text; return sink ? sink(named) : save(named, file); };   // MW.922: a renamed body's name on its solid
-    const said = (line, ...a) => { if (!sink) status(unitWords(line, wrote) + (kept ? ' ' + t('app.export.step_mm_kept', { why: kept }) : ''), ...a); };
+  /** MW.1378: what was named, and the list of names beside the file when its tick is on → the words added to the export's line. */
+  function saveFaceList({ names, regen, held }, part, file, map) {
+    const n = names.faces.filter((g) => g.ids.some((i) => held.has(i))).length;
+    let line = ' ' + t('mw1378.done', { n });
+    if (names.numbered) line += ' ' + t('mw1378.numbered', { n: names.numbered });
+    if (facePref.get().list) {
+      const csv = file.replace(/\.step$/i, '') + '-faces.csv';
+      download(nameList(part, regen, names, { used: held, map }), csv, 'text/csv', false);
+      line += ' ' + t('mw1378.list_saved', { file: csv });
+    }
+    return line;
+  }
+
+  /** MW.1549: One product (as before) or A product for each body; `given` = choices made by a caller. → true / false, null = cancelled. */
+  async function askProducts(schema, given) {
+    if (given) return given.bodiesAsProducts === true;
+    const how = await ask({ title: t('mw1549.ask.title', { schema }), text: t('mw1549.ask.text'), buttons: [['one', t('mw1549.ask.one'), 'pc-btn btn-plot btn-xs-cc is-primary'], ['each', t('mw1549.ask.each'), 'pc-btn btn-line btn-xs-cc'], ['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc']] });
+    return how === 'one' ? false : how === 'each' ? true : null;
+  }
+  /** MW.1549: how many bodies the file will hold. */
+  const exportBodiesCount = (part, regen, choice) => (exportRegen(part, regen, choice).bodies || []).length;
+
+  async function exportStep(schema, { sink = null, choice: given = null, lay = null } = {}) {   // lay (MW.1603): { down }, from the print check: the file is turned as its STL is   // sink: 0.14 CVT.1, the STEP text goes to the IGES export instead of a download
+    let painted = false, noColors = '';   // MW.1517: the writer put the colors in itself; said when AP203 leaves colors out
+    let data = false, dataLine = '', ids = null;   // MW.1365: tolerances and dimensions as data; ids = { faceIds, edgeIds, regen } when the app's writer made the file
+    let PO = null, POU = null;
+    const wantNames = !sink && facePref.get().names;   // MW.1378: Name the faces (a STEP file a person gets; not the text a converter reads)
+    let faceNamed = null;   // { names, regen, held } once the faces of this file have their names
+    let turn = null;   // MW.1603: print-step.js: the move into the file, and the rebuild's mesh where the file has it
+    let unitWrote = 'mm', kept = '';   // MW.1740: the unit the saved file is in, and what kept it in millimeters
+    const save = (text, file) => { const r = inUnit(text, stepUnitOf(ctx.part)); unitWrote = r.unit || 'mm'; kept = r.unit === 'mm' ? r.why || '' : ''; return download(r.text, file, 'model/step'); };   // the last thing done to it
+    const put = (text, file) => {
+      let named = src ? nameStepSolids(text, src.part, turn?.placed || src.regen) : text;   // MW.922: a renamed body's name on its solid
+      if (wantNames && !faceNamed) {   // the Exact Solids and OpenCascade writers: each face of the written file is found by where it lies
+        const names = faceNames(src.part, src.regen);
+        named = nameByPlace(named, turn?.placed || src.regen, names.labels).text;
+        faceNamed = { names, regen: src.regen, held: facesIn(exportRegen(src.part, src.regen, choice).mesh) };
+      }
+      if (!sink && src && !painted) {   // 0.17 ORS4.33 face and step colors, MW.1517 the colors read from the file
+        const built = turn?.placed || exportRegen(src.part, src.regen, choice), plan = colorPlan(src.part, built);
+        if (plan && schema === 'AP203') noColors = t('mw1484.ask.no_colors') + ' ';   // first: the end of a long line is cut off
+        else if (plan?.fromFile) named = plan.place(named);
+        else if (plan) { const per = triangleColors(src.part.faceColors, built.faces, built.mesh, src.part.featureColors), labels = []; per?.forEach((c, t) => { if (c) labels[built.mesh.triFace[t]] = c; }); named = colorByPlace(named, built, Array.from(labels, (c) => c || null)).text; }
+      }
+      if (data) {
+        try {
+          const got = PO.writePmi(named, { part: src.part, regen: ids?.regen || src.regen, faceIds: ids?.faceIds, edgeIds: ids?.edgeIds, at: turn?.placed || null });
+          if (got.text) named = got.text;
+          dataLine = POU.dataSaid(src.part, got);
+        } catch (err) { dataLine = ' ' + t('mw1365.why.failed') + ' ' + (err && err.message ? err.message : ''); }
+      }
+      if (sink) return sink(named);
+      if (src) {   // MW.1549: part number, revision, see-through bodies, a product for each body
+        const built = turn?.placed || exportRegen(src.part, src.regen, choice), done = finishStep(named, { part: src.part, regen: built, bodiesAsProducts: asProducts, material: ctx.part.material || null });
+        named = schema === 'AP203' ? asAp203(done.text) : done.text;
+        if (done.bodies) bodiesLine += ' ' + t('mw1549.done.products', { n: done.bodies });
+        if (done.clear && schema === 'AP203') bodiesLine += ' ' + t('mw1549.done.clear_grey');
+      }
+      save(named, file);
+      if (faceNamed && turn) dataLine += saveFaceList({ ...faceNamed, names: { ...faceNamed.names, faces: faceNamed.names.faces.map((g) => ({ ...g, at: turn.map(g.ids[0])(g.at) })) } }, src.part, file, (p) => p);
+      else if (faceNamed) dataLine += saveFaceList(faceNamed, src.part, file, (p) => [p[0], -p[2], p[1]]);
+      return undefined;
+    };
+    let asProducts = false, bodiesLine = '';   // MW.1549
+    const said = (msg, ...a) => { if (!sink) status(noColors + unitWords(msg, unitWrote) + (kept ? ' ' + t('app.export.step_mm_kept', { why: kept }) : '') + bodiesLine + dataLine, ...(dataLine || noColors || bodiesLine ? [true] : a)); };
     if (ctx.mode === 'sketch') exitSketch();
     await built();
-    if (!sink) {   // 0.16 MW.1189: Solid as: Faces (as today) / Shapes and combines, for a part with Shape or Combine steps
+    if (!sink && !lay) {   // 0.16 MW.1189: Solid as: Faces (as today) / Shapes and combines, for a part with Shape or Combine steps
       const U = await import('./step-tree-ui.js'), how = await U.askSolidAs({ ask, el }, ctx.part);
       if (how === null) return;
       if (how === 'shapes') {
         const out = (await import('./step-tree.js')).stepTree(ctx.part, ctx.part.name || ctx.fileBase(), { schema });
         if (!out.text) { status(t('step.out.shapes_off', { why: t(out.why, out.vars || {}) }), true); return; }
         const name = ctx.fileBase();
-        save(out.text, name + '.step');
-        said(t('step.out.shapes_done', { file: name + '.step', shapes: out.counts.shapes, combines: out.counts.combines }), true);
+        save(setProductIds(out.text, partIds(ctx.part)), name + '.step');
+        status(unitWords(t('step.out.shapes_done', { file: name + '.step', shapes: out.counts.shapes, combines: out.counts.combines }), unitWrote) + (kept ? ' ' + t('app.export.step_mm_kept', { why: kept }) : '') + (ctx.part.annotations?.length ? ' ' + t('mw1365.ask.tree') : ''), true);
         return;
       }
     }
     if (!ctx.regen?.mesh) { status(t('app.export.no_solid')); return; }
     let src = null;
-    const choice = await refChoice(given);   // MW.248
+    let choice = await refChoice(given);   // MW.248
     if (!choice) return;
+    if (!given && !sink) { const only = ctx.exportOnly?.(); if (only === false) return; if (only) choice = { ...choice, only }; }   // MW.1281: Picked only
     src = sink ? { part: ctx.part, regen: ctx.regen, cut: 0, note: '' } : await ctx.threadExport.source();   // cosmetic threads cut in the file only (STEP files; not the converters)
     if (!src) return;
     const refs = exportBodies(src.part, src.regen, choice);
     if (refs.none) { status(t('refbody.nothing'), true); return; }
-    const refSaid = (referenceNote(refs) ? ' ' + referenceNote(refs) : '') + src.note;
+    let refSaid = (choice.only ? ' ' + t('mw1281.export.done_picked', { n: choice.only.length }) : '') + (referenceNote(refs) ? ' ' + referenceNote(refs) : '') + src.note;
+    if (lay) {   // MW.1603: turned as the print check's STL and 3MF are (each body its own way where it has one)
+      const PS = await import('./print-step.js');
+      const bed = PLM.effectiveBed(ctx.part.printChoice || null) || (Array.isArray(settings.bed) ? settings.bed : null);
+      turn = PS.printStepMotions(src.part, exportRegen(src.part, src.regen, choice), { down: lay.down, bed: bed ? [bed[0], bed[1]] : undefined });
+      if (turn) refSaid += ' ' + t(turn.motions ? 'mw1437.file.each' : 'app.print3d.lay.file');
+    }
+    if (!sink && exportBodiesCount(src.part, src.regen, choice) > 1) {   // MW.1549: One product (as before) / A product for each body
+      asProducts = await askProducts(schema, given);
+      if (asProducts === null) return;
+    }
+    if (!sink && src.part.annotations?.length && asProducts) bodiesLine += ' ' + t('mw1549.done.no_data');
+    else if (!sink && src.part.annotations?.length) {   // MW.1365: Export STEP asks whether the tolerances and dimensions go with it
+      [PO, POU] = await Promise.all([import('./part-pmi-out.js'), import('./pmi-out-ui.js')]);
+      const want = given ? schema === 'AP242' : await POU.askData({ ask, el }, schema);
+      if (want === null) return;
+      data = want;
+    }
     status(t('app.export.writing_step'), true);
     const material = sink ? null : ctx.part.material || null;   // MW.722: written into the file a person gets (not into the STEP a converter reads)
     const materialSaid = (m) => (m ? ' ' + t('app.export.step_material', { name: m.name }) : '');
@@ -1268,7 +1690,7 @@ export function mountDrawingExport(ctx) {
     const X = !src.cut && !ctx.useExact && (schema === 'AP242' || schema === 'AP203') && ctx.regen.krn && !ctx.regen.krn.fallback ? krnAddon() : null;
     if (X) {
       try {
-        const r = await krnStep(ctx.part, ctx.part.name || ctx.fileBase(), null, refs.skip);
+        const r = await krnStep(ctx.part, ctx.part.name || ctx.fileBase(), null, refs.skip, turn);
         if (r.ok) {
           const name = ctx.fileBase(), c = (re) => (r.text.match(re) || []).length;
           const withMat = addStepMaterial(r.text, material);
@@ -1285,19 +1707,41 @@ export function mountDrawingExport(ctx) {
       try {
         const SE = await import('./step-exact.js');
         const name = ctx.fileBase();
-        const out = SE.stepExact(exportRegen(src.part, src.regen, choice), ctx.part.name || name, { schema, segments: ctx.part.resolution || 64, material });
-        put(out.text, name + '.step');
+        const built = exportRegen(src.part, src.regen, choice);
+        const names = wantNames ? faceNames(src.part, built) : null;   // MW.1378
+        const plan = sink ? null : colorPlan(src.part, built), paint = plan?.fromFile && schema !== 'AP203' ? plan : null;   // MW.1517: colors read from the file
+        const out = SE.stepExact(paint ? paint.regen : built, ctx.part.name || name, { schema, segments: ctx.part.resolution || 64, material, faceNames: names ? (paint ? paint.names(names.labels) : names.labels) : null, faceGroups: paint?.groups || null, ...(turn?.motions ? { mapOf: (f) => turn.map(paint ? paint.orig[f] : f) } : turn ? { map: turn.map(0) } : {}) });
+        if (names) faceNamed = { names, regen: built, held: facesIn(built.mesh) };
+        ids = { regen: built, ...(paint ? paint.unsplit(out) : { faceIds: out.faceIds, edgeIds: out.edgeIds }) };
+        painted = !!paint;
+        put(paint ? paint.apply(out.text, out.groupIds) : out.text, name + '.step');
         const c = out.counts;
         said((krnSaid ? krnSaid + ' ' : '') + t(c.faceted ? 'app.export.step_exact_part' : 'app.export.step_exact_mesh', { file: name + '.step', schema, faces: c.faces, exact: c.exact, faceted: c.faceted, cyl: c.cylinder, cone: c.cone, sphere: c.sphere, torus: c.torus, curves: c.spline }) + (out.check && out.check.demoted ? ' ' + t('app.export.step_checked', { n: out.check.demoted }) : '') + materialSaid(out.material) + refSaid, !!krnSaid);   // 2026-12-02: said only when the writer's check of its own output had to write a body as facets
       } catch (err) { status(t('app.export.step_failed', { error: err.code === 'open' ? t('app.export.step_open') : err.code === 'no_solid' ? t('app.export.no_solid') : err.code === 'too_big' ? t('app.export.step_too_big', { n: Number(err.detail).toLocaleString('en') }) : err.message })); }
       return;
     }
+    // MW.1281: the exact kernel writes one body or all of them: the picked ones are written one exact file each
+    if (choice.only) {
+      try {
+        const base = ctx.fileBase(), files = [];
+        for (const id of choice.only.filter((x) => !refs.skip.includes(x))) {
+          const file = (base + ' - ' + bodyLabel(src.part, id)).replace(/[^A-Za-z0-9 _.,-]+/g, '_').slice(0, 120) + '.step';
+          put(addStepMaterial((await exact.call('step', { part: ctx.part, schema, body: id })).text, material).text, file);
+          files.push(file);
+        }
+        said(t('mw1281.export.step_each', { n: files.length, files: files.join(', ') }) + src.note, true);
+      } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
+      return;
+    }
     try {
-      const { text, material: wrote } = addStepMaterial((await exact.call('step', { part: ctx.part, schema })).text, material);
+      // MW.1603: from the print check, reference bodies stay out and each body moves as the STL or 3MF has it (the developer kernel builds body by body then)
+      const oneByOne = lay && (turn?.motions || refs.skip.length);
+      const move = oneByOne ? { bodies: (exportRegen(src.part, src.regen, choice).bodies || []).map((b) => b.id).filter(Boolean), motion: turn?.motion || null, motions: turn?.motions || null } : turn ? { motion: turn.motion } : null;
+      const { text, material: wrote } = addStepMaterial((await exact.call('step', { part: ctx.part, schema, ...(move ? { lay: move } : {}) })).text, material);
       const name = ctx.fileBase();
       put(schema === 'AP203' ? asAp203(text) : text, name + '.step');
       const c = (re) => (text.match(re) || []).length;
-      said(t('app.export.step_exact', { file: name + '.step', schema, faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g), spline: c(/B_SPLINE_SURFACE/g) }) + materialSaid(wrote));
+      said(t('app.export.step_exact', { file: name + '.step', schema, faces: c(/ADVANCED_FACE\(/g), cyl: c(/CYLINDRICAL_SURFACE\(/g), cone: c(/CONICAL_SURFACE\(/g), torus: c(/TOROIDAL_SURFACE\(/g), spline: c(/B_SPLINE_SURFACE/g) }) + materialSaid(wrote) + (lay ? refSaid : ''));
     } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
   }
 
@@ -1341,20 +1785,31 @@ export function mountDrawingExport(ctx) {
       const O = await import('./3dm-out.js');
       // the part's material or chosen finish is its object color
       const color = ctx.part.material || ctx.part.studies?.render ? (await import('./render-finishes.js')).resolveAppearance(ctx.part).color : '';
+      // 0.16 MW.1340: the user text that came with the part's .3dm file(s) goes back out
+      const U = await import('./3dm-text.js');
+      const said = U.partText(ctx.part);
+      const apart = refs.skip && refs.skip.size ? null : U.apartObjects(ctx.part, MI, title);
+      if (apart) {   // the body is still just the opened file(s): each object is written by itself, with its name, layer and text
+        download(O.parts3dm({ parts: apart.parts, layers: apart.layers, color, docText: said.doc }).bytes, file, 'application/octet-stream');
+        status(t('ccdm.part.saved_apart', { file, n: apart.parts.length }) + refSaid, true);
+        return;
+      }
+      const text = { userText: said.all, docText: said.doc };
+      const textSaid = said.objects > 1 ? ' ' + t('ccdm.part.saved_merged', { n: said.objects }) : '';
       let done = null, why = '';
       try {
-        if (ctx.useExact) done = O.step3dm({ text: (await exact.call('step', { part: ctx.part, schema: 'AP242' })).text, name: title, color });
+        if (ctx.useExact) done = O.step3dm({ text: (await exact.call('step', { part: ctx.part, schema: 'AP242' })).text, name: title, color, ...text });
         else {
           const X = ctx.regen.krn && !ctx.regen.krn.fallback ? krnAddon() : null;
           if (X) {
             try {
               const r = await krnBrep(ctx.part, refs.skip);
-              if (r.ok) done = O.part3dm({ model: (await import('./brep-file/from-topo.js')).modelFromTopo(r.topo), name: title, color });
+              if (r.ok) done = O.part3dm({ model: (await import('./brep-file/from-topo.js')).modelFromTopo(r.topo), name: title, color, ...text });
             } catch { /* the mesh kernel's exact faces write the file, as without the add-on */ }
           }
           if (!done) {
             const out = (await import('./step-exact.js')).stepExact(exportRegen(ctx.part, ctx.regen, choice), title, { model: true, segments: ctx.part.resolution || 64 });
-            if (out.counts.faceted <= 1000) done = O.part3dm({ model: out.model, name: title, color });   // beyond that it is a triangle mesh, and is written as one
+            if (out.counts.faceted <= 1000) done = O.part3dm({ model: out.model, name: title, color, ...text });   // beyond that it is a triangle mesh, and is written as one
           }
         }
       } catch (err) { why = err && err.message ? err.message : String(err); }
@@ -1362,13 +1817,13 @@ export function mountDrawingExport(ctx) {
         const m = bodiesMesh(ctx.part, ctx.regen, choice);
         const pos = new Float64Array(m.positions.length);   // the app's Y up turned Z up
         for (let i = 0; i < pos.length; i += 3) { pos[i] = m.positions[i]; pos[i + 1] = -m.positions[i + 2]; pos[i + 2] = m.positions[i + 1]; }
-        download(O.mesh3dm({ positions: pos, indices: m.indices, name: title, color }).bytes, file, 'application/octet-stream');
-        status(t('app.export.3dm_mesh', { file }) + (why ? ' ' + t('app.export.3dm_why', { why }) : '') + refSaid, true);
+        download(O.mesh3dm({ positions: pos, indices: m.indices, name: title, color, ...text }).bytes, file, 'application/octet-stream');
+        status(t('app.export.3dm_mesh', { file }) + (why ? ' ' + t('app.export.3dm_why', { why }) : '') + textSaid + refSaid, true);
         return;
       }
       download(done.bytes, file, 'application/octet-stream');
       const c = done.counts;
-      status(t('app.export.3dm_done', { file, solids: c.solids, faces: c.faces }) + (c.unsealed ? ' ' + t('app.export.3dm_open', { n: c.unsealed }) : '') + refSaid, true);
+      status(t('app.export.3dm_done', { file, solids: c.solids, faces: c.faces }) + (c.unsealed ? ' ' + t('app.export.3dm_open', { n: c.unsealed }) : '') + textSaid + refSaid, true);
     } catch (err) { status(t('app.export.3dm_failed', { error: err && err.message ? err.message : String(err) })); }
   }
 
@@ -1461,7 +1916,7 @@ export function mountDrawingExport(ctx) {
       const group = ctx.view.planarGroups().groups[ctx.pick.group], mesh = ctx.regen.mesh, faces = ctx.regen.faces;
       sources.push({ id: 'face', label: t('tpl.src.face'), outline: () => { const fl = faceLoops2D(mesh, group); return TP.outlineOfLoops(fl.loops, loopCircles(fl.frame, fl.loops, faces)); } });
     }
-    if (ctx.part.features.some((x) => x.type === 'sheetbase' && !x.suppressed)) sources.push({ id: 'flat', label: t('tpl.src.flat'), outline: async () => TP.outlineOfFlat(ctx.useExact ? await exact.call('sheetFlat', { part: ctx.part }) : await built().then(() => flatFromRegen(ctx.part, ctx.regen))) });
+    if (ctx.part.features.some((x) => startsSheet(x) && !x.suppressed)) sources.push({ id: 'flat', label: t('tpl.src.flat'), outline: async () => TP.outlineOfFlat(ctx.useExact ? await exact.call('sheetFlat', { part: ctx.part }) : await built().then(() => flatFromRegen(ctx.part, ctx.regen))) });
     await TP.openTemplateDialog({ ask, el, status, download, name: () => ctx.part.name || ctx.fileBase(), file: ctx.fileBase, sources });
   }
   /**
@@ -1506,17 +1961,30 @@ export function mountDrawingExport(ctx) {
     { const imp = window.ccAddons?.importerFor?.(f.name); if (imp) { await importMesh(f, { step: true, addon: imp }); return; } }   // 0.12: an add-on that reads STEP files (api.files.importer, e.g. Steel shop files) is asked before this app's own readers; none → everything below is unchanged
     const text = await f.text();
     if (!/^\s*ISO-10303-21;/.test(text)) { status(t('app.step.not_step', { name: f.name })); await refuse(); return; }
+    if (exactOff()) { await importMesh(f, { step: true, shapes: true }); return; }   // no exact kernel in this build: read as triangles (D7.26); 0.16: MW.1189's shapes are looked for by the same read
     if (await openStepShapes(f, new TextEncoder().encode(text))) return;   // 0.16 MW.1189: a solid the file gives as shapes and combines opens as steps
-    if (exactOff()) { await importMesh(f, { step: true }); return; }   // no exact kernel in this build: read as triangles (D7.26)
     if (exact.state !== 'ready') {
       ui.busy.hidden = false; ui.busyText.textContent = t('app.step.loading_exact');
       try { await exact.start(); } catch { ui.busy.hidden = true; await importMesh(f, { step: true }); return; } finally { ui.busy.hidden = true; }
     }
+    // MW.1170: a file that holds an assembly asks "Open as" here (read as triangles, importMesh's box asks it); null = not one
+    const asked = await (await import('./step-open-as-ui.js')).askStepOpenAs({ ask, ctx }, f);
+    if (asked === 'done') return;
     let info;
-    try { info = await exact.call('stepInfo', { text }); } catch (err) { await refuse(); await ask({ title: t('app.step.cannot_import', { name: f.name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
-    let into = 'new';
+    try {
+      info = await busy({ title: t('app.open.h', { name: f.name }), delayMs: (f.size || 0) < 1048576 ? 1500 : 300 }, async (job) => {
+        job.stage(t('app.open.reading'));
+        job.signal.addEventListener('abort', () => exact.stop(), { once: true });
+        const got = await exact.call('stepInfo', { text });
+        throwIfStopped(job);
+        return got;
+      });
+    } catch (err) {
+      if (isStopped(err)) { status(t('app.open.stopped', { name: f.name }), true); return; } await refuse(); await ask({ title: t('app.step.cannot_import', { name: f.name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
+    let into = asked || 'new';   // MW.1170: the Open as box already asked where one part goes
     const stepMat = (await import('./step/read.js')).readStepMaterial(new TextEncoder().encode(text)).material;   // MW.722
-    if (ctx.part.features.length) {
+    if (asked === 'new' && ctx.part.features.length && !(await confirmDiscard())) return;
+    if (!asked && ctx.part.features.length) {
       into = await ask({ title: t('app.step.import_title', { name: f.name }), text: t('app.step.import_text', { n: info.solids, faces: info.faces, part: ctx.part.name }) + (stepMat ? ' ' + fileMaterial(stepMat, true).line : ''), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (into === 'cancel') return;
       if (into === 'new' && !(await confirmDiscard())) return;
@@ -1525,7 +1993,7 @@ export function mountDrawingExport(ctx) {
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
     if (into === 'new') {
-      ctx.part = P.newPart(f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported');   // i18n-ignore: a default part name saved in the file (data)
+      ctx.part = bornNow(P.newPart(f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported'));   // i18n-ignore: a default part name saved in the file (data)
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
     }
     const fromFile = fileMaterial(stepMat, into === 'add');
@@ -1539,8 +2007,17 @@ export function mountDrawingExport(ctx) {
     }
     ctx.sel = { kind: 'feature', id: g.id };
     ctx.view.setPlanesVisible(false);
+    ctx.threadFind?.offer();   // 0.16 MW.1427: a line in the status area when the file holds modelled threads
     await built();
     applyStepNames(ctx.part, ctx.regen, text);   // MW.922: a solid's own name names its body
+    {   // MW.1549: see-through solids, and a new part's number and revision
+      const bytes = new TextEncoder().encode(text);
+      try {
+        const STB = await import('./step-batch.js'), RD = await import('./step/read.js');
+        applyStepOpacity(ctx.part, ctx.regen, RD.readStep(bytes).solids, setBodyDisplay);
+        if (into === 'new') fillPartIds(ctx.part, STB.productIds(STB.scanProducts(bytes).top, bytes));
+      } catch { /* a file this app's own reader cannot read keeps what the kernel gave */ }
+    }
     renderAll(); ctx.view.view('iso');
     const r = ctx.regen.results.get(g.id);
     status(r?.status === 'ok' ? t('app.step.imported', { name: f.name, n: info.solids, faces: info.faces, vol: ctx.f3(info.volume) }) + (fromFile ? ' ' + fromFile.line : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
@@ -1551,33 +2028,123 @@ export function mountDrawingExport(ctx) {
    *  stays open, then the first feature of a new part or a body added to (cut from, intersected with) this one. `step`: a STEP
    *  file read as triangles by cc-step (step/read.js, D7.26) when there is no exact kernel; its solids become one mesh in mm. */
   /** File › Open a .kicad_pcb (0.8 SU.897): the board and its parts as boxes with a height each (Parameters › h_<reference>). */
-  async function importKicadBoard(f) {
+  async function importKicadBoard(f, { project = null } = {}) {   // project: MW.1423, a whole board project (kicad-project-ui.js)
     let made;
     try {
-      const text = f.text ? await f.text() : await f.arrayBuffer().then((b) => new TextDecoder().decode(b));
-      made = (await import('./kicad.js')).importKicad(text, f.name);
+      made = (await carded(t, f, 'kicad')).out.made;   // 0.16: read off the page under the card, with Stop
     } catch (err) {
+      if (isStopped(err)) { status(t('app.open.stopped', { name: f.name }), true); return; }
       await getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-      await ask({ title: t('app.kicad.cannot_open', { name: f.name }), text: String(err && err.message ? err.message : err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      await ask({ log: 'error', title: t('app.kicad.cannot_open', { name: f.name }), text: String(err && err.message ? err.message : err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       return;
     }
-    await openText(P.toJSON(made.part), made.part.name);
+    // MW.1644: as an assembly (the start value) or as one part
+    const BA = await import('./kicad-asm-ui.js');
+    const as = await BA.askOpenAs({ ask }, f.name);
+    if (!as) return;
+    if (as === 'asm') { await openBoardAsAssembly(BA, f, made, project); return; }
+    if (project) { if (!(await project.build(made))) return; }   // the board with its models, as one Undo step
+    else { await built(); await openText(P.toJSON(made.part), made.part.name); }
     ctx.dirty = true;   // a new part made from the board, not a file on disk yet
     status(t('app.kicad.opened', { name: f.name, parts: made.board.parts.length }));
-    await ask({ title: t('app.kicad.report', { name: f.name }), text: made.report.join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    const boardText = f.text ? await f.text() : await f.arrayBuffer().then((b) => new TextDecoder().decode(b));
+    await offerKicadLayers(f, boardText, made, project && project.models);
     {   // 0.15 MW.391: the same facts as one Open report, kept with the part
       const n = made.board.parts.length;
       await (await import('./open-report-ui.js')).keepOpenReport({ ST: { part: ctx.part, mode: ctx.mode, view: ctx.view, regen: ctx.regen }, ask, download, status },
         OR.reportFromLists({ format: 'KiCad', name: f.name, size: f.size || 0, unit: 'mm' }, { counts: { parts: n }, notes: made.report, noCheck: true }));
     }
-    if (made.board.parts.some((p) => (p.models || []).some((m) => !m.hidden))) await offerKicadModels(f, made.board);
+    if (project) await project.report(made);   // the project's files are the model set: no second question
+    else if (made.board.parts.some((p) => (p.models || []).some((m) => !m.hidden))) await offerKicadModels(f, made.board);
+  }
+
+  /** MW.1644: models picked for a board already open as an assembly: placed (one Undo step), then the same report and VRML unit choice. */
+  async function assemblyModels(f, board, asm, picked) {
+    const KM = await import('./kicad-models.js');
+    const why = (b) => b.ref + ' (' + t(b.why.key, b.why.vars || {}) + ')';
+    const unitKeys = { 2.54: 'app.kicad.models.unit_254', 1: 'app.kicad.models.unit_1', 25.4: 'app.kicad.models.unit_254b' };
+    let got;
+    try { got = await asm.models({ files: picked }); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); return; }
+    for (;;) {
+      status(t('app.kicad.models.done_kinds', { name: f.name, step: got.byKind.step, vrml: got.byKind.vrml, boxes: got.boxes.length }), true);
+      const hasV = got.byKind.vrml > 0 || got.notes.some((n) => /vrml|too_/.test(n.key));
+      const text = [t('app.kicad.models.report_kinds', { step: got.byKind.step, vrml: got.byKind.vrml, boxes: got.boxes.length, files: got.files, list: got.boxes.map(why).join('; ') || '-' }), ...got.notes.map((n) => t(n.key, n.vars || {})), ...(hasV ? [t('app.kicad.models.unit_text', { mm: asm.unit })] : [])].join(' ');
+      const unitBtns = hasV ? KM.VRML_UNITS.filter((u) => u !== asm.unit).map((u) => ['unit' + u, t(unitKeys[u]), 'pc-btn btn-line btn-xs-cc']) : [];
+      const a = await ask({ title: t('app.kicad.models.report_title', { name: f.name }), text, buttons: [...unitBtns, ['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      const u = typeof a === 'string' && /^unit/.test(a) ? Number(a.slice(4)) : 0;
+      if (!u) break;
+      try { got = await asm.models(null, u); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); break; }
+    }
+  }
+
+  /** MW.1644: the board as an assembly: a Board part, one part per model file, boxes for the rest; then the same layers choice and model report. */
+  async function openBoardAsAssembly(BA, f, made, project) {
+    const name = made.part.name;
+    made.report = made.report.filter((l) => l !== t('kicad.note.no_models'));
+    const host = ctx.boardHost();
+    const asm = BA.boardAssembly(host, made.board, name, project ? { files: project.files, resolve: project.resolve, missingKey: 'kicad.project.why.missing' } : null);
+    made.report.push(...asm.limits());
+    if (!(await asm.open())) return;
+    status(t('app.kicad.opened', { name: f.name, parts: made.board.parts.length }));
+    const boardText = f.text ? await f.text() : await f.arrayBuffer().then((b) => new TextDecoder().decode(b));
+    await offerKicadLayers(f, boardText, made, null, () => asm.layers(t('kicad.layers.undo_add')));
+    if (project) await project.reportAssembly(asm, made);
+    else if (made.board.parts.some((p) => (p.models || []).some((m) => !m.hidden))) await offerKicadModels(f, made.board, asm);
+  }
+
+  /** MW.1345: the board's report, with the choice to add the outer copper and the solder mask as thin layers (off). Adding them is one Undo step. */
+  async function offerKicadLayers(f, text, made, modelsFor = null, rebuildBoard = null) {   // modelsFor: MW.1423, the project's part models at the new thickness; rebuildBoard: MW.1644, the assembly's
+    const K = await import('./kicad.js');
+    const tick = (key, on, id) => { const i = el('input', { type: 'checkbox', checked: on, dataset: { [id]: '1' } }); return { i, row: el('label', { className: 'pc-check d-block' }, i, ' ' + t(key)) }; };
+    const all = tick('kicad.layers.both', false, 'kicadLayers'), cu = tick('kicad.layers.copper', true, 'kicadLayersCopper'), mk = tick('kicad.layers.mask', true, 'kicadLayersMask');
+    const note = el('p', { className: 'pc-note', dataset: { kicadLayersNote: '1' } });
+    const sub = el('div', { className: 'ps-3' }, cu.row, mk.row, note);
+    let flat = null;   // the joined shapes are worked out on the first tick (big boards take a moment)
+    const show = async () => {
+      sub.hidden = !all.i.checked; cu.i.disabled = mk.i.disabled = !all.i.checked;
+      if (!all.i.checked || flat) return;
+      note.textContent = t('kicad.layers.counting');
+      await new Promise((r) => setTimeout(r, 0));
+      try {
+        const M = ctx.M || (await (await import('./cs-lib-io.js')).loadSolids());
+        flat = { M, board: K.readBoard(text, { M }) };
+        note.textContent = t('kicad.layers.count', { top: flat.board.outlines.F, bottom: flat.board.outlines.B });
+      } catch (err) { note.textContent = t('kicad.layers.failed', { error: String(err && err.message ? err.message : err).slice(0, 120) }); }
+    };
+    all.i.addEventListener('change', show);
+    sub.hidden = true; cu.i.disabled = mk.i.disabled = true;
+    const body = el('div', { dataset: { kicadReport: '' } }, el('p', {}, made.report.join(' ')), all.row, sub);
+    await ask({ title: t('app.kicad.report', { name: f.name }), body, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    if (!all.i.checked || !(cu.i.checked || mk.i.checked)) return;
+    const t0 = performance.now();
+    ui.busy.hidden = false; ui.busyText.textContent = t('kicad.layers.making');
+    await new Promise((r) => setTimeout(r, 30));
+    let lines;
+    try {
+      if (!flat) { const M = ctx.M || (await (await import('./cs-lib-io.js')).loadSolids()); flat = { M, board: K.readBoard(text, { M }) }; }
+      lines = K.addLayers(flat.M, flat.board, { copper: cu.i.checked, mask: mk.i.checked });
+      made.board.layers = flat.board.layers;
+      for (const k of ['tCopper', 'tMask', 'tBoard', 'maskColor', 'vias']) made.board[k] = flat.board[k];
+      if (rebuildBoard) await rebuildBoard();
+      else {
+      const np = K.boardPart(made.board, { name: ctx.part.name, ...(modelsFor ? { models: await modelsFor(made.board) } : {}) });
+      commit(t('kicad.layers.undo_add'), () => { ctx.part.features = np.features; ctx.part.params = np.params; ctx.part.seq = np.seq; ctx.part.rollback = null; ctx.sel = null; ctx.pick = null; });
+      await built();
+      }
+    } catch (err) { ui.busy.hidden = true; made.board.layers = null; status(t('kicad.layers.failed', { error: String(err && err.message ? err.message : err).slice(0, 120) }), true); return; } finally { ui.busy.hidden = true; }
+    renderAll(); ctx.view.view('iso');
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    console.info('[kicad] layers made in ' + secs + ' s');   // i18n-ignore: developer log line
+    made.report.push(...lines);
+    status(t('kicad.layers.done', { name: f.name, seconds: secs }), true);
+    await ask({ title: t('app.kicad.report', { name: f.name }), text: lines.join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   }
 
   /** 0.15: after a board opens, the person may pick the folder (or files) of the parts' STEP models. Skip (the default) keeps the boxes. One Undo puts the boxes back. */
-  async function offerKicadModels(f, board) {
+  async function offerKicadModels(f, board, asm = null) {   // asm: MW.1644, the board is an assembly
     const { filePicker } = await import('./file-pick.js');
     let picked = null;
-    const pick = filePicker({ accept: '.step,.stp,.wrl', keep: (n) => /\.(step|stp|wrl)$/i.test(n), folderId: 'kicad-models', recurse: () => true,
+    const pick = filePicker({ accept: '.step,.stp,.wrl,.x3d', keep: (n) => /\.(step|stp|wrl|x3d)$/i.test(n), folderId: 'kicad-models', recurse: () => true,
       buttons: { files: t('app.kicad.models.files'), folder: t('app.kicad.models.folder') },
       dataset: { files: 'kicadFiles', folder: 'kicadFolder', filesInput: 'kicadFilesInput', folderInput: 'kicadFolderInput' },
       host: () => getHost({ app: 'partcraft' }),
@@ -1588,11 +2155,13 @@ export function mountDrawingExport(ctx) {
     await ask({ title: t('app.kicad.models.title', { name: f.name }), body, buttons: [['cancel', t('app.kicad.models.skip'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (!picked) return;
     if (!picked.length) { status(t('app.kicad.models.no_files')); return; }
+    if (asm) { await assemblyModels(f, board, asm, picked); return; }
     const KM = await import('./kicad-models.js');
     ui.busy.hidden = false; ui.busyText.textContent = t('app.kicad.models.reading');
     let got;
     let unit = KM.VRML_UNITS[0];
-    try { got = await KM.loadModels(board, picked, { vrmlUnit: unit }); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); return; } finally { ui.busy.hidden = true; }
+    const thick = board.layers ? board.tBoard + 2 * board.tCopper : board.thickness;   // MW.1345: the back face with layers
+    try { got = await KM.loadModels(board, picked, { vrmlUnit: unit, thickness: thick }); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); return; } finally { ui.busy.hidden = true; }
     const why = (b) => b.ref + ' (' + t(b.why.key, b.why.vars || {}) + ')';
     const lines = [...got.notes.map((n) => t(n.key, n.vars || {}))];
     if (!got.placed.length) { await ask({ title: t('app.kicad.models.report_title', { name: f.name }), text: [t('app.kicad.models.none_placed', { list: got.boxes.map(why).join('; ') }), ...lines].join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
@@ -1614,7 +2183,7 @@ export function mountDrawingExport(ctx) {
       const u = typeof a === 'string' && /^unit/.test(a) ? Number(a.slice(4)) : 0;
       if (!u) break;
       ui.busy.hidden = false; ui.busyText.textContent = t('app.kicad.models.reading');
-      try { got = await KM.loadModels(board, picked, { vrmlUnit: u }); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); break; } finally { ui.busy.hidden = true; }
+      try { got = await KM.loadModels(board, picked, { vrmlUnit: u, thickness: thick }); } catch (err) { ui.busy.hidden = true; status(String(err && err.message ? err.message : err), true); break; } finally { ui.busy.hidden = true; }
       unit = u;
       place(t('app.undo.kicad_models_unit'), got.models);
       await built();
@@ -1632,7 +2201,7 @@ export function mountDrawingExport(ctx) {
     if (plan.kind === 'none') return false;
     ui.busy.hidden = true;
     if (plan.kind === 'stopped') {
-      await ask({ title: t('app.mesh.cannot_open', { name: f.name }), text: plan.text, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      await ask({ log: 'error', title: t('app.mesh.cannot_open', { name: f.name }), text: plan.text, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       await getHost({ app: 'partcraft' }).recent.refused(f);
       return true;
     }
@@ -1688,10 +2257,14 @@ export function mountDrawingExport(ctx) {
     }
     return true;
   }
-  async function importMesh(f, { step = false, threedm = false, addon = null, brep = false, nas = false, healed = null } = {}) {   // brep: 0.13 MW.3, OpenCASCADE's text B-rep (brep-file/read.js, the STEP reader's tessellator and answer)
+  async function importMesh(f, { step = false, threedm = false, addon = null, brep = false, nas = false, healed = null, shapes = false } = {}) {   // brep: 0.13 MW.3, OpenCASCADE's text B-rep (brep-file/read.js, the STEP reader's tessellator and answer)
     if (!step && !brep && f.size > MI.MAX_BYTES) { status(t('mesh.err.too_big', { mb: Math.round(MI.MAX_BYTES / 1048576) }), true); await getHost({ app: 'partcraft' }).recent.refused(f); return; }   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    ui.busy.hidden = !!(addon && addon.cue); ui.busyText.textContent = t(step ? 'app.step.reading' : brep ? 'app.brep.reading' : threedm ? 'ccdm.part.reading' : 'app.mesh.reading', { name: f.name });
-    let read, fixed, noteTexts = [], styles = null, stepMat = null;   // stepMat: MW.722, the material a STEP file names
+    // 0.16: STL, OBJ, PLY and 3MF are read and repaired in a worker under the shared card (with Stop), not under the plain cover
+    const meshRead = !step && !brep && !threedm && !nas && !addon && /\.(stl|obj|ply|3mf)$/i.test(f.name);
+    // 0.16: STEP, BREP, .3dm and NASTRAN too (open-read.js); Heal on the box's click still works on the page
+    const solidRead = !meshRead && !addon && !healed && (step || brep || threedm || nas);
+    ui.busy.hidden = !!(addon && addon.cue) || meshRead || solidRead; ui.busyText.textContent = t(step ? 'app.step.reading' : brep ? 'app.brep.reading' : threedm ? 'ccdm.part.reading' : 'app.mesh.reading', { name: f.name });
+    let read, fixed, noteTexts = [], styles = null, stepMat = null, seeBodies = null;   // stepMat: MW.722, the material a STEP file names
     let raw3dm = null;   // MW.947: kept for "With exact surfaces"
     let stepBytes = null;   // MW.952: read again for the tolerances it stores
     let native = '';   // MW.953: 'inventor' | 'creo' when the conversion engine read such a part
@@ -1713,10 +2286,10 @@ export function mountDrawingExport(ctx) {
           if (!got.ok) { said = t(got.error.key, got.error.vars); bad = true; }
         }
       } catch (err) { said = err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err); bad = true; } finally { ui.busy.hidden = true; }
-      if (bad) await ask({ title: t('app.mesh.cannot_open', { name: f.name }), text: said, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      if (bad) await ask({ log: 'error', title: t('app.mesh.cannot_open', { name: f.name }), text: said, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       else status(said, true);
     };
-    const exactButton = () => ['exact', t('ccdm.part.exact'), 'pc-btn btn-line btn-xs-cc'];
+    const exactButton = (primary = false) => ['exact', t('ccdm.part.exact'), primary ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc'];
     // MW.1210: an IGES or STEP file with exact surfaces: the conversion engine (and our STEP reader) give the faces on their true surfaces, the Surfaces workspace takes them in one undo step
     const engineExact = !threedm && !brep && !nas && /\.(igs|iges|step|stp)$/i.test(f.name) && !!window.partcraft?.surfaces;
     const openEngineExact = async () => {   // -> true when the file was handled (opened or stopped), false when it could not be read (the message was shown, the triangle body is offered)
@@ -1743,7 +2316,7 @@ export function mountDrawingExport(ctx) {
         bad = err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err);
       }
       if (!bad) return true;
-      const pick = await ask({ title: t('app.mesh.cannot_open', { name: f.name }), text: bad, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-line btn-xs-cc'], ...(fixedCloses ? [['tri', t('app.mesh.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] : [])] });
+      const pick = await ask({ log: 'error', title: t('app.mesh.cannot_open', { name: f.name }), text: bad, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-line btn-xs-cc'], ...(fixedCloses ? [['tri', t('app.mesh.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] : [])] });
       return pick === 'tri' ? 'tri' : true;
     };
     let fixedCloses = false;   // set when the triangle body of this file closes, so the failure message can still offer it
@@ -1767,6 +2340,25 @@ export function mountDrawingExport(ctx) {
         if (step) stepMat = (await import('./step/read.js')).readStepMaterial(f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer())).material;   // MW.722: from the file itself
         styles = MI.stepStyles(read.step);   // 0.12: the names and colours the add-on's reader gave each solid (kept with the import feature)
         if (styles && styles.solids.reduce((n, x) => n + x.tris, 0) !== fixed.indices.length / 3) styles = null;
+      } else if (meshRead) {
+        ({ read, fixed } = await busy({ title: t('app.open.h', { name: f.name }), detail: f.size ? (f.size / 1048576).toFixed(1) + ' MB' : '', delayMs: f.size < 1048576 ? 1500 : 300 }, async (job) => {
+          job.stage(t('app.open.reading'));
+          const bytes = await orStopped(job, f.bytes ? f.bytes() : f.arrayBuffer().then((b) => new Uint8Array(b)));
+          return (await import('./mesh-read-async.js')).readMeshAsync(bytes, f.name, { signal: job.signal,
+            onStage: () => job.stage(t('app.open.repairing')),
+            onPage: () => { job.canStop(false); job.stage(t('app.open.on_page')); } });
+        }));
+      } else if (solidRead) {
+        const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());
+        if (threedm) raw3dm = bytes;
+        if (step) stepBytes = bytes;
+        const fmt3 = brep ? 'brep' : step ? 'step' : threedm ? '3dm' : 'nas';
+        let { out } = await carded(t, f, 'solid', { fmt: fmt3, skipTrees: !shapes }, { bytes });
+        if (out.trees) {   // a tree of shapes: the page's own dialog (Open as); "faces" or nothing to do reads on
+          if (await openStepShapes(f, bytes)) return;
+          ({ out } = await carded(t, f, 'solid', { fmt: fmt3, skipTrees: true }, { bytes }));
+        }
+        ({ read, fixed, styles, stepMat } = out);
       } else {
       const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());   // a host file (host.js) or a File
       if (threedm) raw3dm = bytes;
@@ -1787,10 +2379,18 @@ export function mountDrawingExport(ctx) {
         if (kept && kept.solids.reduce((n, x) => n + x.tris, 0) === fixed.indices.length / 3) styles = kept;
       }
       }
+      if (read.see) {   // MW.1761: a 3MF's see-through: objects that differ become bodies of their own
+        const see = MI.meshSeeThrough(read.see, fixed);
+        if (see) { fixed = see.fixed; seeBodies = see; }
+        else read.notes.push({ key: 'mesh.note.3mf_see_many', vars: { max: MI.SEE_BODIES_MAX } });
+      }
+      if (read.colours) styles = MI.meshColourRuns(read.colours, fixed);   // 0.16 MW.1540: a 3MF's standard colors, carried as a STEP file's are
+      if (seeBodies?.sizes) styles = { solids: seeBodies.sizes.map((tris) => ({ name: '', tris })), ...(styles?.fcol ? { fcol: styles.fcol } : {}) };
     } catch (err) {
       ui.busy.hidden = true;
       addon?.cue?.close();
       if (err && err.cancelled) { status(t('convert.cue.stopped'), true); return; }   // 0.14 CVT.1: Cancel on the conversion cue
+      if (isStopped(err) && (meshRead || solidRead)) { status(t('app.open.stopped', { name: f.name }), true); return; }   // 0.16: Stop on the card: nothing was touched
       // 0.13 CVT.1: a STEP or .3dm this app's own reader refused is tried by the conversion engine before the refusal is shown
       if (step && !addon && !(err && err.code === 'step.err.not_step') && stepBytes && await openCurves(f, stepBytes)) return;   // 0.16 MW.1187: a file of curves only: Heal joins them into closed outlines
       if (!addon && (step || threedm) && !(err && err.code === 'step.err.not_step') && ctx.engineOpen && await ctx.engineOpen(f, { fallback: true })) return;
@@ -1800,7 +2400,7 @@ export function mountDrawingExport(ctx) {
       }
       await getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
       const why = (err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err)) + (err?.also ? ' ' + err.also : '');   // MW.953: also = a refused Creo part's tolerances
-      await ask({ title: t('app.mesh.cannot_open', { name: f.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+      await ask({ log: 'error', title: t('app.mesh.cannot_open', { name: f.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       return;
     } finally { ui.busy.hidden = true; }
     const rep = fixed.report, fmt = read.format.toUpperCase();
@@ -1812,7 +2412,7 @@ export function mountDrawingExport(ctx) {
       const made = OR.reportFromImport({ name: f.name, size: f.size || 0, read, rep, lines: MI.reportLines(rep, read.notes).filter((l) => !((step || brep) && l.key === 'mesh.rep.welded')), extraTexts: NP ? [] : noteTexts, box: [0, 1, 2].map((k) => hi[k] - lo[k]), mmPerUnit: read.unit || step || brep ? s : null, where, t });
       return NP ? NP.addNasReport(made, read.nas, t) : made;
     };
-    const named = styles ? styles.solids.filter((x) => x.name).length : 0, tinted = styles ? read.step.counts.coloured || 0 : 0;
+    const named = styles ? styles.solids.filter((x) => x.name).length : 0, tinted = styles && read.step ? read.step.counts.coloured || 0 : 0;
     const lines = [...(healInfo ? HE.healLines(healInfo).map((l) => t(l.key, l.vars)) : []), ...MI.reportLines(rep, read.notes).filter((l) => !((step || brep) && l.key === 'mesh.rep.welded')).map((l) => t(l.key, l.vars)), ...noteTexts, ...(named ? [t('app.step.names_kept', { n: named })] : []), ...(tinted ? [t('app.step.colours_kept', { n: tinted })] : [])];   // a STEP's faces always share their edge points: joining them is no repair
     // the size here, with the units and up axis picked below
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -1876,8 +2476,12 @@ export function mountDrawingExport(ctx) {
       await ask({ title: t('app.heal.exact.title'), body: msg, wide: true, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       return;
     };
+    // MW.1534: a file above the measured size says so, with the times measured, and offers a lighter copy (a plain mesh only:
+    // a file whose faces keep names, colors or exact surfaces is opened as it is)
+    let large = null;
+    if (rep.closed && rep.triangles > 100000 && !styles && !fixed.round) { const L = await import('./mesh-large.js'); if (rep.triangles > L.MEASURED.tris) large = { L, ...L.largeRows({ t, el, triangles: rep.triangles }) }; }
     const body = el('div', { className: 'pc-mesh', dataset: { meshImport: '' } },
-      st ? el('p', { dataset: { stepFacts: '' } }, t('app.step.read_facts', { n: st.counts.solids, solids: st.counts.solids, faces: st.counts.faces, schema: st.schema === 'other' ? 'STEP' : st.schema })) : null,
+      st ? el('p', { dataset: { stepFacts: '' } }, t(engineExact ? 'app.step.read_facts_exact' : 'app.step.read_facts', { n: st.counts.solids, solids: st.counts.solids, faces: st.counts.faces, schema: st.schema === 'other' ? 'STEP' : st.schema })) : null,
       fromFile ? el('p', { dataset: { stepMaterial: '' } }, fromFile.line) : null,
       read.threedm ? el('p', { dataset: { threedmFacts: '' } }, t('ccdm.part.facts', { n: read.threedm.objects, cached: read.threedm.cached, ours: read.threedm.ours })) : null,
       exactHere ? el('p', { dataset: { threedmExact: '' } }, t('ccdm.part.exact_note')) : null,
@@ -1888,22 +2492,54 @@ export function mountDrawingExport(ctx) {
       el('p', { className: 'pc-mesh-verdict', dataset: { meshClosed: rep.closed ? '1' : '0' } }, t(rep.closed ? 'app.mesh.closed' : 'app.mesh.not_closed')),
       openings,
       healJoin,
+      large ? large.node : null,
       rep.closed ? el('div', { className: 'pc-mesh-picks' },
         pickRow(t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)]), 'units', read.unit ? el('small', {}, t('app.mesh.units_from_file')) : null),
         pickRow(t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]], 'up'),
         adding ? pickRow(t('app.mesh.op'), ['add', 'cut', 'intersect'].map((o) => [o, t('app.mesh.op.' + o)]), 'op') : null,
         refRow,
         el('ul', { className: 'pc-mesh-size' }, sizeLine)) : null);
+    // MW.1170: a STEP file that holds an assembly has "Open as" in this box
+    const openAs = step && !healed ? await (await import('./step-open-as-ui.js')).openAsSection(f, { hasPart: adding }) : null;
+    if (openAs) body.prepend(openAs.node);
+    const askBox = async (opts) => {
+      const answered = ask(opts);
+      openAs?.mount();
+      const what = await answered;
+      if (!openAs || what === 'cancel') return what;
+      openAs.keep();
+      if (!openAs.isAssembly()) return what;
+      await openAs.open();
+      return 'assembly';
+    };
+    // 2026-12-22 (s-3233): with Exact Solids on, a STEP file's main button is With exact surfaces; the triangle body stays beside it
+    const exactFirst = engineExact && step && !!krnAddon();
+    const mainOr = exactFirst ? 'pc-btn btn-line btn-xs-cc' : 'pc-btn btn-plot btn-xs-cc is-primary';
+    let asScan = false, scanAdd = false;   // MW.1648: an open scan added to the part that is open
+    let plateLike = false;   // offered only for a mesh that reads as a flat plate, or nearly (an incomplete or rough scan of one)
+    if (!rep.closed && rep.triangles > 8 && rep.triangles < 600000 && !step) {
+      const seen = (await import('./plate-read.js')).readPlate({ positions: read.positions, indices: read.indices });
+      plateLike = seen.ok || ['half', 'hole_odd', 'outline', 'apart'].includes(seen.why);
+    }
+    // MW.1648: any mesh that does not close can be kept as a reference to model from, with its units and up axis asked
+    const keepOpen = !rep.closed && !step && rep.triangles > 0 && !plateLike;
+    if (!rep.closed && !step && rep.triangles > 0) body.append(el('div', { className: 'pc-mesh-picks', dataset: { scanPicks: '' } },
+      el('p', { dataset: { scanKeepNote: '' } }, tp('mw1648.keep_note')),
+      pickRow(t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)]), 'units', read.unit ? el('small', {}, t('app.mesh.units_from_file')) : null),
+      pickRow(t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]], 'up'),
+      el('ul', { className: 'pc-mesh-size' }, sizeLine)));
     if (!rep.closed) {
-      const what = await ask({ title: t('app.mesh.title', { name: f.name }), body, buttons: [['cancel', t('app.btn.close'), 'pc-btn btn-plot btn-xs-cc is-primary'], ...(healJoin ? [['heal', t('app.heal.exact.go'), 'pc-btn btn-line btn-xs-cc']] : []), ...(exactHere || engineExact ? [exactButton()] : [])] });
+      const what = await askBox({ title: t('app.mesh.title', { name: f.name }), body, buttons: [['cancel', t('app.btn.close'), mainOr], ...(healJoin ? [['heal', t('app.heal.exact.go'), 'pc-btn btn-line btn-xs-cc']] : []), ...(exactHere || engineExact ? [exactButton(exactFirst)] : []), ...(adding && !step && rep.triangles > 0 ? [['scanadd', tp('mw1648.keep_scan_add'), 'pc-btn btn-line btn-xs-cc']] : []), ...(plateLike ? [['scan', t('plate.open_scan'), 'pc-btn btn-line btn-xs-cc']] : keepOpen ? [['scan', tp('mw1648.keep_scan'), 'pc-btn btn-line btn-xs-cc']] : [])] });   // MW.1524: an open scan of a plate comes in as a reference body to read
+      if (what === 'assembly') return;
       if (what === 'heal') { await healClick(); return; }
-      if (what === 'exact') { if (engineExact) await openEngineExact(); else await openExact(); return; } { const r0 = makeReport(); if (needsWindow(r0) || NP) await showOpenReport({ ask, el, download, view: ctx.view, status }, r0); } return; }
+      if (what === 'exact') { if (engineExact) await openEngineExact(); else await openExact(); return; }
+      if (what === 'scan' || what === 'scanadd') { choice.reference = true; asScan = true; scanAdd = what === 'scanadd'; } else { const r0 = makeReport(); if (needsWindow(r0) || NP) await showOpenReport({ ask, el, download, view: ctx.view, status }, r0); return; } }
     const healBtn = healJoin ? [['heal', t('app.heal.exact.go'), 'pc-btn btn-line btn-xs-cc']] : [];
     fixedCloses = true;
-    let into = await ask({ title: t('app.mesh.title', { name: f.name }), body, buttons: adding
-      ? [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...healBtn, ...(exactHere || engineExact ? [exactButton()] : []), ['new', t('app.step.new_part'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-plot btn-xs-cc is-primary']]
-      : [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...healBtn, ...(exactHere || engineExact ? [exactButton()] : []), ['new', t('app.mesh.open'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
-    if (into === 'cancel') return;
+    let into = !rep.closed ? (scanAdd ? 'add' : 'new') : await askBox({ title: t('app.mesh.title', { name: f.name }), body, buttons: adding
+      ? [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...healBtn, ...(exactHere || engineExact ? [exactButton(exactFirst)] : []), ['new', t('app.step.new_part'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), mainOr]]
+      : [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ...healBtn, ...(exactHere || engineExact ? [exactButton(exactFirst)] : []), ['new', t('app.mesh.open'), mainOr]] });
+    if (into === 'cancel' || into === 'assembly') return;
     if (into === 'heal') { await healClick(); return; }   // 0.16 MW.1187
     if (into === 'exact') {
       if (!engineExact) { await openExact(); return; }
@@ -1915,12 +2551,50 @@ export function mountDrawingExport(ctx) {
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
     if (into === 'new') {
-      ctx.part = P.newPart(f.name.replace(/\.(stl|obj|3mf|step|stp|brep|3dm|nas|bdf|dat)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported');   // i18n-ignore: a default part name saved in the file (data)
+      ctx.part = bornNow(P.newPart(f.name.replace(/\.(stl|obj|3mf|step|stp|brep|3dm|nas|bdf|dat)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported'));   // i18n-ignore: a default part name saved in the file (data)
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
       choice.op = 'add';
     }
     const asRef = choice.reference === true && choice.op === 'add';
-    const g = commit(t('app.undo.import_mesh'), () => { if (fromFile?.set && !ctx.part.material && choice.op === 'add' && !asRef) ctx.part.material = fromFile.set; return P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), mesh: MI.encodeMesh(fixed), units: choice.units, up: choice.up, op: choice.op, ...(asRef ? { reference: true } : {}), report: rep, ...(healInfo ? { healExact: healInfo } : {}), ...(read.threedm && read.threedm.userText.length ? { userText: read.threedm.userText } : {}), ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) }); });
+    const faceNamesRead = step && read.step && choice.units === 'mm' ? fileFaces(read.step.solids) : null;   // MW.1378: kept with a body read as facets
+    // FX.1391: a STEP file's solids of analytic faces also come as exact topology, for the exact kernel
+    // 0.17: kept only when the exact reading passes its own check and agrees with these triangles (place and volume); the status
+    // line says which it was, and why not
+    let exactRead = null;
+    if (step && read.step && !healInfo && !asRef && rep.closed) {
+      // read in slices with the count of faces shown: a file of thousands of faces takes seconds
+      const base = t('app.step.reading', { name: f.name });
+      ui.busy.hidden = false; ui.busyText.textContent = base;
+      try { exactRead = await (await import('./import-topo.js')).stepExactAsync(await f.text(), fixed.positions, fixed.indices, { onProgress: (done, total, phase) => { if (phase === 'faces' && total > 200) ui.busyText.textContent = base + ' ' + done.toLocaleString() + ' / ' + total.toLocaleString(); } }); } finally { ui.busy.hidden = true; }
+    }
+    const topo = exactRead ? exactRead.topos : null;
+    const exactSaid = !exactRead ? '' : topo ? t('app.step.exact_kept', { n: topo.length, pct: Number((100 * (exactRead.rel || 0)).toPrecision(2)) }) : t('app.step.exact_not.' + exactRead.why, exactRead.why === 'volume' ? { exact: ctx.f3(exactRead.exact.volume), tri: ctx.f3(exactRead.triangles.volume) } : {});
+    let kept = asScan ? read : fixed, reducedSaid = '';
+    if (large?.reduce() && !asScan) {   // MW.1534: the person ticked "Open with fewer triangles"
+      try {
+        const r = await large.L.reduceMesh({ t, positions: fixed.positions, indices: fixed.indices });
+        reducedSaid = t('app.mesh.reduced', { n: (r.indices.length / 3).toLocaleString(), all: rep.triangles.toLocaleString(), d: ctx.f3(r.moved * (MI.UNITS[choice.units] || 1)) });
+        kept = { ...fixed, positions: r.positions, indices: r.indices };
+        rep.triangles = r.indices.length / 3; rep.vertices = r.positions.length / 3;
+      } catch (err) { status(isStopped(err) ? t('app.open.stopped', { name: f.name }) : String(err?.message || err), true); return; }
+    }
+    // MW.1549: the file's see-through solids stay see-through; opened as a new part, its number and revision are filled in
+    const STB = step && read.step ? await import('./step-batch.js') : null;
+    const seeThrough = seeBodies ? await import('./step-batch.js') : null;
+    let fileIds = null;
+    if (STB && into === 'new' && stepBytes) { try { fileIds = STB.productIds(STB.scanProducts(stepBytes).top, stepBytes); } catch { fileIds = null; } }
+    const breathe = () => (kept.indices.length > 900000 ? new Promise((done) => setTimeout(done)) : null);   // MW.1534: a large mesh: the page draws and answers between writing it and building it
+    await breathe();
+    const meshData = MI.encodeMesh(kept);   // MW.1524: a scan opened to read a plate keeps its own points (repair would close its holes by moving them)
+    await breathe();
+    const g = commit(t('app.undo.import_mesh'), () => { if (fromFile?.set && !ctx.part.material && choice.op === 'add' && !asRef) ctx.part.material = fromFile.set; if (read.kept && !asRef) ctx.part.print3mfKept = { from: f.name.slice(0, 200), files: read.kept };   /* MW.1359: the slicer's settings stay with the part */ const made = P.addFeature(ctx.part, 'import', { file: f.name.slice(0, 200), mesh: meshData, ...(topo ? { topo, topoKey: P.meshKey(meshData) } : {}), units: choice.units, up: choice.up, op: choice.op, ...(asRef ? { reference: true } : {}), report: rep, ...(faceNamesRead && faceNamesRead.length ? { faceNames: faceNamesRead } : {}), ...(healInfo ? { healExact: healInfo } : {}), ...(read.threedm && read.threedm.userText.length ? { userText: read.threedm.userText } : {}), ...(read.threedm && read.threedm.docText.length ? { docText: read.threedm.docText } : {}), ...(read.threedm && !fixed.report.degenerate && !fixed.report.duplicates && !fixed.report.holesFilled && read.threedm.parts.reduce((n, x) => n + x.tris, 0) === fixed.indices.length / 3 ? { userParts: read.threedm.parts } : {}), ...(styles ? { solids: styles.solids, ...(styles.fcol ? { fcol: styles.fcol } : {}) } : {}) });
+      if (STB && choice.units === 'mm' && !asRef) STB.keepOpacity(ctx.part, made, read.step.solids, kept.indices.length / 3, { whole: into === 'new' });   // MW.1549: before the build the commit starts
+      if (seeThrough && seeBodies && choice.op === 'add' && !asRef) {   // MW.1761: a triangle count that changed since (fewer triangles, a scan) loses which is which
+        const nt = kept.indices.length / 3, sizes = seeBodies.sizes || [nt];
+        seeThrough.keepOpacity(ctx.part, made, sizes.map((n, k) => ({ alpha: seeBodies.alphas[k], indices: { length: n * 3 } })), nt, { whole: into === 'new' });
+      }
+      if (fileIds) fillPartIds(ctx.part, fileIds);
+      return made; });
     const openReport = makeReport(); ctx.part.openReport = openReport; ctx.view.setOverlay?.('openreport', null);   // 0.14 MW.391: kept with the part, saved in the file
     ctx.sel = { kind: 'feature', id: g.id };
     ctx.view.setPlanesVisible(false);
@@ -1941,10 +2615,12 @@ export function mountDrawingExport(ctx) {
       if (pmiSaid) { ctx.ST?.annot?.refresh(); renderAll(); }
     }
     const flats = ctx.regen.faces ? new Set(ctx.regen.faces.filter((x) => (x.name || '').startsWith(g.id + '.flat:')).map((x) => x.name)).size : 0;
-    if (needsWindow(openReport) || NP) { status(t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.391: a warning opens the report by itself
+    if (asRef) ctx.scanOffer?.(g.id);   // 0.16 MW.1648: Place a scan, offered once
+    if (needsWindow(openReport) || NP) { status(t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); ctx.threadFind?.offer(); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.1427: the threads line first; MW.391: a warning opens the report by itself
     if (asRef && r?.status === 'ok') { status(t('refbody.import.done', { name: f.name }), true); return; }   // shown, not in the solid: no volume to report
-    status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) + (pmiSaid ? ' ' + pmiSaid : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
+    status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) + (pmiSaid ? ' ' + pmiSaid : '') + (reducedSaid ? ' ' + reducedSaid : '') + (exactSaid ? ' ' + exactSaid : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
+    ctx.threadFind?.offer();   // 0.16 MW.1427: a line in the status area when the file holds modelled threads
   }
 
-  return { printDrawing, drawingPdfNow, drawingFiles, drawingCompose, oneStepDrawing, enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, checkExport: () => stamp().openCheck(), exportForSw, exportStep, exportIges, exportCad, exportBrep, exportDxf, exportTemplate, exportOutline, exportSet, importStep, importKicadBoard, importMesh, viewKey: (e) => DDU.ord.key(e) || DIU.key(e) || DV.key(e), drawingEdit: (cmd) => (cmd === 'delete' && /^o\d+$/.test(ctx.drawingState?.sel || '') && DIU.selected().length === 1 ? deleteNote() : DIU.edit(cmd)), drawingNudge: (dx, dy) => DIU.nudge(dx, dy), openAsmDrawing };   // ORS4.13 / ORS4.14
+  return { printDrawing, drawingPdfNow, drawingSheetDwgs, drawingFiles, drawingCompose, oneStepDrawing, openShopDocs, makeShopDocs, enterDrawing, leaveDrawing, drawingRefresh, composeShow, commitDrawing, drawingTool, drawingClick, renderDrawingProps, deleteNote, exportMesh, checkPrint, exportIfc, exportUsd, exportDrawing, checkExport: () => stamp().openCheck(), exportForSw, exportStep, exportIges, exportCad, exportBrep, exportDxf, exportTemplate, exportOutline, exportViewLines, exportSet, importStep, importKicadBoard, importMesh, viewKey: (e) => LUI.key(e) || DDU.stackKey(e) || DDU.ord.key(e) || DIU.key(e) || DV.key(e), drawingEdit: (cmd) => (cmd === 'delete' && /^o\d+$/.test(ctx.drawingState?.sel || '') && DIU.selected().length === 1 ? deleteNote() : DIU.edit(cmd)), drawingNudge: (dx, dy) => DIU.nudge(dx, dy), openAsmDrawing };   // ORS4.13 / ORS4.14
 }

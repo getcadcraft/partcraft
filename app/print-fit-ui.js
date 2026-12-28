@@ -79,7 +79,7 @@ export async function openFitDialog(ctx) {
     cut = F.fitPieces(ctx.manifold, mesh, places, { margin, maxHeight });
     ticks.clear();
     const rows = places.map((p, i) => {
-      const left = cut.left.find((l) => l.place === p), box = el('input', { type: 'checkbox', checked: prev.has(p.id) ? prev.get(p.id) : !left, disabled: !!left, dataset: { fitPlace: p.id } });
+      const left = cut.left.find((l) => l.place === p), box = el('input', { type: 'checkbox', checked: prev.has(p.id) ? prev.get(p.id) : !left && (!ctx.onlyPicked || p.kind === 'face'), disabled: !!left, dataset: { fitPlace: p.id } });
       ticks.set(p.id, box);
       box.addEventListener('change', redraw);
       return el('li', { dataset: { fitKind: p.kind } }, el('label', { className: 'pc-check' }, box, `${i + 1}. ${p.label}`), ' ',

@@ -27,7 +27,7 @@ export const zUp = (p) => [p[0], -p[2], p[1]];
 export function collectMembers(part, results) {
   const out = [];
   for (const f of part?.features || []) {
-    if (f.type !== 'member' || f.suppressed === true || isSlot(f.section)) continue;   // 0.14 MW.453: slotted aluminium has no strength check
+    if (f.type !== 'member' || f.suppressed === true || f.own || isSlot(f.section)) continue;   // 0.17 ORS4.39: an own profile has no table values either;   // 0.14 MW.453: slotted aluminium has no strength check
     const info = results?.get?.(f.id)?.info;
     if (!info || !Array.isArray(info.members)) continue;
     for (const m of info.members) {

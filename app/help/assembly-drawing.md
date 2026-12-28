@@ -10,11 +10,51 @@ In an assembly choose {{ui:Drawing sheet}} (in the toolbar, or in the **Bill of 
 
 The views are made from the parts' facets (the mesh kernel), so round edges are drawn as short straight lines. Nothing on an assembly drawing is exact.
 
+## A drawing file of its own
+
+In the lab. The drawing of an assembly can also be a file of its own (`.partcraft-drawing.json`). It holds the sheets, a link to the assembly file and a copy of what was last drawn. It holds no parts, and it never writes the assembly.
+
+### Make one
+
+- With the assembly open, choose {{ui:New drawing file…}} among the drawing tools. It starts with one sheet, the isometric view and the parts list; add the views you want. The assembly is saved first if it has changes, because the drawing links to the file.
+- Or choose {{ui:Drawing of an assembly…}} in the File group and pick the assembly file.
+- A drawing file kept from before opens with {{ui:Open}} (or {{key:Mod+O}}).
+
+Only the sheets are offered in a drawing file. The panel on the left lists them and shows the linked assembly and its state: **up to date**, **changed**, **missing** or **not read yet**. Views, balloons, the parts list, notes and PDF, SVG, DXF and DWG work as on an assembly's own drawing. {{ui:Save drawing file}} saves it.
+
+### When the assembly is saved
+
+With **Redraw by itself** (the usual choice) the drawing is drawn again; with **Ask** a bar offers {{ui:Redraw}}. The sheet and the zoom stay, a redraw is one step of {{ui:Undo}}, and it waits while you drag or type. Balloons stay on their parts; one whose part is gone stays on the sheet, marked, and the status line says how many.
+
+How the drawing learns of a save:
+
+- Saved in PartCraft in the same browser, in another tab or window: at once.
+- Changed some other way (a shared folder, another program): where PartCraft can read the file again without asking, it looks every few seconds and when the window comes to the front.
+- Where the browser allows a file to be read only when you pick it, press {{ui:Update}}, or {{ui:Point to the file…}} and choose it.
+
+### When the assembly file is not there
+
+The drawing opens from its copy, and every sheet says **Out of date**. Notes and the title block can be edited and PDF saved, with that mark; views wait for the assembly. {{ui:Point to the file…}} links it again. Linking to a different assembly asks first and rebuilds the parts list.
+
+### Templates
+
+{{ui:Save as a drawing template}} keeps the sheets, title block, view places, scales and parts list columns, without the link. {{ui:New drawing file…}} then offers it and fills it from the assembly, with balloons on the views that had them. Templates are kept in this browser.
+
+### Move sheets out, bring sheets in
+
+{{ui:Move the sheets out…}} on an assembly with a drawing makes a drawing file with those sheets and removes them from the assembly, in one step of {{ui:Undo}}. {{ui:Bring sheets in…}} takes a drawing file of the open assembly and adds its drawings to the assembly; the file is left as it was. A drawing kept inside the assembly works as before.
+
 ## Views
 
 Use the same tools as on a part's drawing: add standard views, more sheets, detail, auxiliary, section, broken-out and break views, drag views and set their scales ([Make a drawing](topic:drawing-pdf)). A section cuts the parts and hatches each one its own way (below). If the assembly has an exploded view, **Isometric view shows** lets the isometric view show it, with chain lines from where each part sits. The views follow the assembly: move a part, and the drawing is drawn again.
 
 Notes, tables, hatching, pictures, symbols and free lines work as on a part: [Notes, tables, hatching, pictures and symbols](topic:drawing-notes).
+
+## Hidden and tangent edges part by part
+
+Select a view and open {{ui:Per part}}: each placed copy has its own {{ui:Hidden lines}} and {{ui:Tangent edges}} choice. {{ui:Reset}} puts them back. See [Drawings](topic:drawing-pdf).
+
+Each row also has an eye (in the lab): close it to leave that placed copy out of this view only, and {{ui:Show all}} to bring every copy back. The last shown copy cannot be closed. Balloons and leaders on a hidden copy are not drawn in that view and come back with it. The parts list counts the whole assembly, so closing an eye does not change it.
 
 ## Hatching in a section: one hatch per part, and parts left uncut
 
@@ -97,7 +137,6 @@ Select a view and tick a saved state under {{ui:Also show these saved states in 
 ## Limits
 
 - No dimensions, hole table, flat pattern or Check drawing on an assembly drawing.
-- The assembly STEP needs an exact kernel.
 - A large assembly takes longer to open as a drawing: every view is worked out from all the facets.
 - An assembly saved with a drawing needs this PartCraft or newer to open.
 

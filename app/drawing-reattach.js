@@ -12,6 +12,7 @@
 import * as A from './drawing-anchors.js';
 import * as V from './vec.js';
 import { resolveRefs, measureDim } from './drawing-dims.js';
+import { dropFramesOf } from './drawing-dim-store.js';   // MW.1755
 
 const dist = (a, b) => V.len(V.sub(a, b));
 const parallel = (u, v) => Math.abs(V.dot(V.norm(u), V.norm(v))) > 0.9999;
@@ -53,7 +54,8 @@ export function findAnchor(ix, a, tol = 0.1, viewDir = null) {
  */
 function holders(drawing, all = false) {
   const out = [];
-  for (const item of drawing.dims || []) out.push({ id: item.id, item, list: 'dims', view: item.view, model: item.type === 'model', get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
+  // MW.1253: the edge of an 'along' dimension is one more thing it holds, after its points (a dimension whose edge was never read has none to search for)
+  for (const item of drawing.dims || []) out.push({ id: item.id, item, list: 'dims', view: item.view, model: item.type === 'model', get: () => (item.type === 'along' && item.dir.ref ? [...item.refs, item.dir.ref] : item.refs), set: (i, a) => { if (i < item.refs.length) item.refs[i] = a; else item.dir.ref = a; } });
   for (const item of drawing.marks || []) out.push({ id: item.id, item, list: 'marks', view: item.view, get: () => item.refs, set: (i, a) => { item.refs[i] = a; } });
   for (const s of drawing.ordinates || []) out.push({ id: s.id, item: s, list: 'ordinates', view: s.view, get: () => [s.origin, ...s.points], set: (i, a) => { if (i === 0) s.origin = a; else s.points[i - 1] = a; } });
   for (const n of drawing.notes || []) if (n.ref || (all && n.view && !(n.kind === 'edge' && n.general))) out.push({ id: n.id, item: n, list: 'notes', view: n.view, get: () => [n.ref], set: (i, a, at) => { n.ref = a; if (at) n.at = at; else delete n.at; } });
@@ -95,5 +97,6 @@ export function removeLost(drawing, data, model, maps) {
   }
   let removed = 0;
   for (const [k, set] of Object.entries(gone)) if (set.size && drawing[k]) { drawing[k] = drawing[k].filter((q) => !set.has(q)); if (!drawing[k].length) delete drawing[k]; removed += set.size; }
+  dropFramesOf(drawing);   // MW.1755: the frames on the dimensions just removed
   return { removed };
 }

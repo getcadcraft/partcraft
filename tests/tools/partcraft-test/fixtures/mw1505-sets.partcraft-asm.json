@@ -1,0 +1,2889 @@
+{
+ "format": "partcraft-assembly",
+ "version": 27,
+ "name": "Code sets",
+ "seq": 42,
+ "parts": {
+  "p1": {
+   "name": "Plate",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Plate",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 6,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Sketch1",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 3,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c2",
+         "type": "circle",
+         "c": "p1",
+         "r": 60
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     },
+     {
+      "id": "f3",
+      "type": "sketch",
+      "name": "Sketch2",
+      "plane": {
+       "kind": "face",
+       "feature": "f2",
+       "face": "end"
+      },
+      "sketch": {
+       "seq": 2,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 45,
+         "y": 0
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f4",
+      "type": "hole",
+      "name": "Hole1",
+      "sketch": "f3",
+      "kind": "simple",
+      "d": 9,
+      "depth": 10,
+      "through": true,
+      "cboreD": 11,
+      "cboreDepth": 6,
+      "reverse": false
+     },
+     {
+      "id": "f5",
+      "type": "cpattern",
+      "name": "CirPattern1",
+      "seeds": [
+       "f4"
+      ],
+      "axis": {
+       "kind": "world",
+       "axis": "y"
+      },
+      "count": 4,
+      "angle": 360,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3
+   }
+  },
+  "p3": {
+   "name": "Arm",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Arm",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Base",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "p2",
+         "type": "point",
+         "x": 30,
+         "y": 0
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 30,
+         "y": 20
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 0,
+         "y": 20
+        },
+        {
+         "id": "l1",
+         "type": "line",
+         "p1": "p1",
+         "p2": "p2"
+        },
+        {
+         "id": "l2",
+         "type": "line",
+         "p1": "p2",
+         "p2": "p3"
+        },
+        {
+         "id": "l3",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "l4",
+         "type": "line",
+         "p1": "p4",
+         "p2": "p1"
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3
+   }
+  },
+  "p5": {
+   "name": "Bolt",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Bolt",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Base",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "p2",
+         "type": "point",
+         "x": 8,
+         "y": 0
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 8,
+         "y": 8
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 0,
+         "y": 8
+        },
+        {
+         "id": "l1",
+         "type": "line",
+         "p1": "p1",
+         "p2": "p2"
+        },
+        {
+         "id": "l2",
+         "type": "line",
+         "p1": "p2",
+         "p2": "p3"
+        },
+        {
+         "id": "l3",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "l4",
+         "type": "line",
+         "p1": "p4",
+         "p2": "p1"
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3
+   }
+  },
+  "p7": {
+   "name": "Pin",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Pin",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Base",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "p2",
+         "type": "point",
+         "x": 6,
+         "y": 0
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 6,
+         "y": 6
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 0,
+         "y": 6
+        },
+        {
+         "id": "l1",
+         "type": "line",
+         "p1": "p1",
+         "p2": "p2"
+        },
+        {
+         "id": "l2",
+         "type": "line",
+         "p1": "p2",
+         "p2": "p3"
+        },
+        {
+         "id": "l3",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "l4",
+         "type": "line",
+         "p1": "p4",
+         "p2": "p1"
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3
+   }
+  },
+  "p11": {
+   "name": "Gear",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Gear",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Base",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "p2",
+         "type": "point",
+         "x": 20,
+         "y": 0
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 20,
+         "y": 20
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 0,
+         "y": 20
+        },
+        {
+         "id": "l1",
+         "type": "line",
+         "p1": "p1",
+         "p2": "p2"
+        },
+        {
+         "id": "l2",
+         "type": "line",
+         "p1": "p2",
+         "p2": "p3"
+        },
+        {
+         "id": "l3",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "l4",
+         "type": "line",
+         "p1": "p4",
+         "p2": "p1"
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3
+   }
+  },
+  "p19": {
+   "name": "Arm (mirrored)",
+   "part": {
+    "format": "partcraft",
+    "version": 2,
+    "name": "Arm (mirrored)",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Base",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "p2",
+         "type": "point",
+         "x": 30,
+         "y": 0
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 30,
+         "y": 20
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 0,
+         "y": 20
+        },
+        {
+         "id": "l1",
+         "type": "line",
+         "p1": "p1",
+         "p2": "p2"
+        },
+        {
+         "id": "l2",
+         "type": "line",
+         "p1": "p2",
+         "p2": "p3"
+        },
+        {
+         "id": "l3",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "l4",
+         "type": "line",
+         "p1": "p4",
+         "p2": "p1"
+        }
+       ],
+       "constraints": []
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 10,
+      "reverse": false
+     }
+    ],
+    "formatVersion": 3,
+    "mirrored": true
+   },
+   "handedOf": "p3"
+  },
+  "p23": {
+   "name": "ISO 7089 8",
+   "part": {
+    "format": "partcraft",
+    "version": 3,
+    "name": "ISO 7089 8",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Sketch1",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 9,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c3",
+         "type": "circle",
+         "c": "p1",
+         "r": 8
+        },
+        {
+         "id": "p5",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c7",
+         "type": "circle",
+         "c": "p5",
+         "r": 4.2
+        }
+       ],
+       "constraints": [
+        {
+         "id": "k2",
+         "type": "coincident",
+         "refs": [
+          "p1",
+          "O"
+         ]
+        },
+        {
+         "id": "k4",
+         "type": "diameter",
+         "refs": [
+          "c3"
+         ],
+         "value": 16
+        },
+        {
+         "id": "k6",
+         "type": "coincident",
+         "refs": [
+          "p5",
+          "O"
+         ]
+        },
+        {
+         "id": "k8",
+         "type": "diameter",
+         "refs": [
+          "c7"
+         ],
+         "value": 8.4
+        }
+       ]
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 1.6,
+      "reverse": false
+     }
+    ],
+    "material": {
+     "name": "Steel",
+     "density": 7.85
+    },
+    "mate": {
+     "into": "hole",
+     "face": {
+      "kind": "fixed",
+      "o": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       -1,
+       0
+      ]
+     },
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dmin": 7.999,
+     "dmax": 9.999,
+     "joint": "rigid",
+     "angle": 0,
+     "offset": 0
+    },
+    "stdPart": {
+     "family": "iso7089",
+     "size": "8"
+    },
+    "params": {
+     "vars": [
+      {
+       "name": "d1",
+       "expr": "8.4"
+      },
+      {
+       "name": "d2",
+       "expr": "16"
+      },
+      {
+       "name": "h",
+       "expr": "1.6"
+      }
+     ],
+     "links": [
+      {
+       "target": "f1.k4",
+       "expr": "d2"
+      },
+      {
+       "target": "f1.k8",
+       "expr": "d1"
+      },
+      {
+       "target": "f2.depth",
+       "expr": "h"
+      }
+     ]
+    },
+    "configs": {
+     "rows": [
+      {
+       "name": "5",
+       "values": {
+        "d1": 5.3,
+        "d2": 10,
+        "h": 1
+       }
+      },
+      {
+       "name": "6",
+       "values": {
+        "d1": 6.4,
+        "d2": 12,
+        "h": 1.6
+       }
+      },
+      {
+       "name": "8",
+       "values": {
+        "d1": 8.4,
+        "d2": 16,
+        "h": 1.6
+       }
+      },
+      {
+       "name": "10",
+       "values": {
+        "d1": 10.5,
+        "d2": 20,
+        "h": 2
+       }
+      },
+      {
+       "name": "12",
+       "values": {
+        "d1": 13,
+        "d2": 24,
+        "h": 2.5
+       }
+      },
+      {
+       "name": "16",
+       "values": {
+        "d1": 17,
+        "d2": 30,
+        "h": 3
+       }
+      },
+      {
+       "name": "20",
+       "values": {
+        "d1": 21,
+        "d2": 37,
+        "h": 3
+       }
+      },
+      {
+       "name": "24",
+       "values": {
+        "d1": 25,
+        "d2": 44,
+        "h": 4
+       }
+      },
+      {
+       "name": "30",
+       "values": {
+        "d1": 31,
+        "d2": 56,
+        "h": 4
+       }
+      },
+      {
+       "name": "36",
+       "values": {
+        "d1": 37,
+        "d2": 66,
+        "h": 5
+       }
+      }
+     ],
+     "active": "8"
+    },
+    "formatVersion": 3
+   },
+   "number": "ISO 7089 8",
+   "material": {
+    "name": "Steel",
+    "density": 7.85
+   }
+  },
+  "p25": {
+   "name": "ISO 4017 M8 × 25",
+   "part": {
+    "format": "partcraft",
+    "version": 3,
+    "name": "ISO 4017 M8 × 25",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 6,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Sketch1",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 41,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c2",
+         "type": "circle",
+         "c": "p1",
+         "r": 7.505553499465135,
+         "construction": true
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 7.505553499465135,
+         "y": 0
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": 6.5
+        },
+        {
+         "id": "l5",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "p6",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": 6.5
+        },
+        {
+         "id": "p7",
+         "type": "point",
+         "x": -3.7527767497325657,
+         "y": 6.500000000000001
+        },
+        {
+         "id": "l8",
+         "type": "line",
+         "p1": "p6",
+         "p2": "p7"
+        },
+        {
+         "id": "p9",
+         "type": "point",
+         "x": -3.7527767497325657,
+         "y": 6.500000000000001
+        },
+        {
+         "id": "p10",
+         "type": "point",
+         "x": -7.505553499465135,
+         "y": 9.191652068949194e-16
+        },
+        {
+         "id": "l11",
+         "type": "line",
+         "p1": "p9",
+         "p2": "p10"
+        },
+        {
+         "id": "p12",
+         "type": "point",
+         "x": -7.505553499465135,
+         "y": 9.191652068949194e-16
+        },
+        {
+         "id": "p13",
+         "type": "point",
+         "x": -3.752776749732571,
+         "y": -6.499999999999999
+        },
+        {
+         "id": "l14",
+         "type": "line",
+         "p1": "p12",
+         "p2": "p13"
+        },
+        {
+         "id": "p15",
+         "type": "point",
+         "x": -3.752776749732571,
+         "y": -6.499999999999999
+        },
+        {
+         "id": "p16",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": -6.5
+        },
+        {
+         "id": "l17",
+         "type": "line",
+         "p1": "p15",
+         "p2": "p16"
+        },
+        {
+         "id": "p18",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": -6.5
+        },
+        {
+         "id": "p19",
+         "type": "point",
+         "x": 7.505553499465135,
+         "y": 0
+        },
+        {
+         "id": "l20",
+         "type": "line",
+         "p1": "p18",
+         "p2": "p19"
+        }
+       ],
+       "constraints": [
+        {
+         "id": "k21",
+         "type": "coincident",
+         "refs": [
+          "p4",
+          "p6"
+         ]
+        },
+        {
+         "id": "k22",
+         "type": "coincident",
+         "refs": [
+          "p3",
+          "c2"
+         ]
+        },
+        {
+         "id": "k23",
+         "type": "coincident",
+         "refs": [
+          "p7",
+          "p9"
+         ]
+        },
+        {
+         "id": "k24",
+         "type": "coincident",
+         "refs": [
+          "p6",
+          "c2"
+         ]
+        },
+        {
+         "id": "k25",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l8"
+         ]
+        },
+        {
+         "id": "k26",
+         "type": "coincident",
+         "refs": [
+          "p10",
+          "p12"
+         ]
+        },
+        {
+         "id": "k27",
+         "type": "coincident",
+         "refs": [
+          "p9",
+          "c2"
+         ]
+        },
+        {
+         "id": "k28",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l11"
+         ]
+        },
+        {
+         "id": "k29",
+         "type": "coincident",
+         "refs": [
+          "p13",
+          "p15"
+         ]
+        },
+        {
+         "id": "k30",
+         "type": "coincident",
+         "refs": [
+          "p12",
+          "c2"
+         ]
+        },
+        {
+         "id": "k31",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l14"
+         ]
+        },
+        {
+         "id": "k32",
+         "type": "coincident",
+         "refs": [
+          "p16",
+          "p18"
+         ]
+        },
+        {
+         "id": "k33",
+         "type": "coincident",
+         "refs": [
+          "p15",
+          "c2"
+         ]
+        },
+        {
+         "id": "k34",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l17"
+         ]
+        },
+        {
+         "id": "k35",
+         "type": "coincident",
+         "refs": [
+          "p19",
+          "p3"
+         ]
+        },
+        {
+         "id": "k36",
+         "type": "coincident",
+         "refs": [
+          "p18",
+          "c2"
+         ]
+        },
+        {
+         "id": "k37",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l20"
+         ]
+        },
+        {
+         "id": "k38",
+         "type": "coincident",
+         "refs": [
+          "p1",
+          "O"
+         ]
+        },
+        {
+         "id": "k39",
+         "type": "horizontal",
+         "refs": [
+          "l8"
+         ]
+        },
+        {
+         "id": "k40",
+         "type": "distance",
+         "refs": [
+          "l8",
+          "l17"
+         ],
+         "sign": 1,
+         "value": 13
+        }
+       ]
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 5.3,
+      "reverse": false
+     },
+     {
+      "id": "f3",
+      "type": "sketch",
+      "name": "Sketch2",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 5,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c3",
+         "type": "circle",
+         "c": "p1",
+         "r": 4
+        }
+       ],
+       "constraints": [
+        {
+         "id": "k2",
+         "type": "coincident",
+         "refs": [
+          "p1",
+          "O"
+         ]
+        },
+        {
+         "id": "k4",
+         "type": "diameter",
+         "refs": [
+          "c3"
+         ],
+         "value": 8
+        }
+       ]
+      }
+     },
+     {
+      "id": "f4",
+      "type": "extrude",
+      "name": "Extrude2",
+      "sketch": "f3",
+      "op": "add",
+      "end": "blind",
+      "depth": 25,
+      "reverse": true
+     },
+     {
+      "id": "f5",
+      "type": "thread",
+      "name": "Thread1",
+      "faces": [
+       {
+        "name": "f4.side:c3"
+       }
+      ],
+      "form": "iso",
+      "size": "M8",
+      "length": null,
+      "flip": false,
+      "modelled": false,
+      "clearance": 0.1,
+      "hand": "right"
+     }
+    ],
+    "material": {
+     "name": "Steel",
+     "density": 7.85
+    },
+    "mate": {
+     "into": "hole",
+     "face": {
+      "kind": "fixed",
+      "o": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       -1,
+       0
+      ]
+     },
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dmin": 7.999,
+     "dmax": 9.999,
+     "joint": "rigid",
+     "angle": 0,
+     "offset": 0,
+     "thread": 8
+    },
+    "stdPart": {
+     "family": "iso4017",
+     "size": "M8",
+     "length": 25
+    },
+    "params": {
+     "vars": [
+      {
+       "name": "d",
+       "expr": "8"
+      },
+      {
+       "name": "s",
+       "expr": "13"
+      },
+      {
+       "name": "k",
+       "expr": "5.3"
+      },
+      {
+       "name": "l",
+       "expr": "25"
+      }
+     ],
+     "links": [
+      {
+       "target": "f1.k40",
+       "expr": "s"
+      },
+      {
+       "target": "f2.depth",
+       "expr": "k"
+      },
+      {
+       "target": "f3.k4",
+       "expr": "d"
+      },
+      {
+       "target": "f4.depth",
+       "expr": "l"
+      }
+     ]
+    },
+    "formatVersion": 3
+   },
+   "number": "ISO 4017 M8 × 25",
+   "material": {
+    "name": "Steel",
+    "density": 7.85
+   }
+  },
+  "p28": {
+   "name": "ISO 4032 M8",
+   "part": {
+    "format": "partcraft",
+    "version": 3,
+    "name": "ISO 4032 M8",
+    "units": "mm",
+    "resolution": 64,
+    "seq": 3,
+    "rollback": null,
+    "features": [
+     {
+      "id": "f1",
+      "type": "sketch",
+      "name": "Sketch1",
+      "plane": {
+       "kind": "base",
+       "name": "top"
+      },
+      "sketch": {
+       "seq": 45,
+       "entities": [
+        {
+         "id": "p1",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c2",
+         "type": "circle",
+         "c": "p1",
+         "r": 7.505553499465135,
+         "construction": true
+        },
+        {
+         "id": "p3",
+         "type": "point",
+         "x": 7.505553499465135,
+         "y": 0
+        },
+        {
+         "id": "p4",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": 6.5
+        },
+        {
+         "id": "l5",
+         "type": "line",
+         "p1": "p3",
+         "p2": "p4"
+        },
+        {
+         "id": "p6",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": 6.5
+        },
+        {
+         "id": "p7",
+         "type": "point",
+         "x": -3.7527767497325657,
+         "y": 6.500000000000001
+        },
+        {
+         "id": "l8",
+         "type": "line",
+         "p1": "p6",
+         "p2": "p7"
+        },
+        {
+         "id": "p9",
+         "type": "point",
+         "x": -3.7527767497325657,
+         "y": 6.500000000000001
+        },
+        {
+         "id": "p10",
+         "type": "point",
+         "x": -7.505553499465135,
+         "y": 9.191652068949194e-16
+        },
+        {
+         "id": "l11",
+         "type": "line",
+         "p1": "p9",
+         "p2": "p10"
+        },
+        {
+         "id": "p12",
+         "type": "point",
+         "x": -7.505553499465135,
+         "y": 9.191652068949194e-16
+        },
+        {
+         "id": "p13",
+         "type": "point",
+         "x": -3.752776749732571,
+         "y": -6.499999999999999
+        },
+        {
+         "id": "l14",
+         "type": "line",
+         "p1": "p12",
+         "p2": "p13"
+        },
+        {
+         "id": "p15",
+         "type": "point",
+         "x": -3.752776749732571,
+         "y": -6.499999999999999
+        },
+        {
+         "id": "p16",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": -6.5
+        },
+        {
+         "id": "l17",
+         "type": "line",
+         "p1": "p15",
+         "p2": "p16"
+        },
+        {
+         "id": "p18",
+         "type": "point",
+         "x": 3.7527767497325684,
+         "y": -6.5
+        },
+        {
+         "id": "p19",
+         "type": "point",
+         "x": 7.505553499465135,
+         "y": 0
+        },
+        {
+         "id": "l20",
+         "type": "line",
+         "p1": "p18",
+         "p2": "p19"
+        },
+        {
+         "id": "p41",
+         "type": "point",
+         "x": 0,
+         "y": 0
+        },
+        {
+         "id": "c43",
+         "type": "circle",
+         "c": "p41",
+         "r": 4
+        }
+       ],
+       "constraints": [
+        {
+         "id": "k21",
+         "type": "coincident",
+         "refs": [
+          "p4",
+          "p6"
+         ]
+        },
+        {
+         "id": "k22",
+         "type": "coincident",
+         "refs": [
+          "p3",
+          "c2"
+         ]
+        },
+        {
+         "id": "k23",
+         "type": "coincident",
+         "refs": [
+          "p7",
+          "p9"
+         ]
+        },
+        {
+         "id": "k24",
+         "type": "coincident",
+         "refs": [
+          "p6",
+          "c2"
+         ]
+        },
+        {
+         "id": "k25",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l8"
+         ]
+        },
+        {
+         "id": "k26",
+         "type": "coincident",
+         "refs": [
+          "p10",
+          "p12"
+         ]
+        },
+        {
+         "id": "k27",
+         "type": "coincident",
+         "refs": [
+          "p9",
+          "c2"
+         ]
+        },
+        {
+         "id": "k28",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l11"
+         ]
+        },
+        {
+         "id": "k29",
+         "type": "coincident",
+         "refs": [
+          "p13",
+          "p15"
+         ]
+        },
+        {
+         "id": "k30",
+         "type": "coincident",
+         "refs": [
+          "p12",
+          "c2"
+         ]
+        },
+        {
+         "id": "k31",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l14"
+         ]
+        },
+        {
+         "id": "k32",
+         "type": "coincident",
+         "refs": [
+          "p16",
+          "p18"
+         ]
+        },
+        {
+         "id": "k33",
+         "type": "coincident",
+         "refs": [
+          "p15",
+          "c2"
+         ]
+        },
+        {
+         "id": "k34",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l17"
+         ]
+        },
+        {
+         "id": "k35",
+         "type": "coincident",
+         "refs": [
+          "p19",
+          "p3"
+         ]
+        },
+        {
+         "id": "k36",
+         "type": "coincident",
+         "refs": [
+          "p18",
+          "c2"
+         ]
+        },
+        {
+         "id": "k37",
+         "type": "equal",
+         "refs": [
+          "l5",
+          "l20"
+         ]
+        },
+        {
+         "id": "k38",
+         "type": "coincident",
+         "refs": [
+          "p1",
+          "O"
+         ]
+        },
+        {
+         "id": "k39",
+         "type": "horizontal",
+         "refs": [
+          "l8"
+         ]
+        },
+        {
+         "id": "k40",
+         "type": "distance",
+         "refs": [
+          "l8",
+          "l17"
+         ],
+         "sign": 1,
+         "value": 13
+        },
+        {
+         "id": "k42",
+         "type": "coincident",
+         "refs": [
+          "p41",
+          "O"
+         ]
+        },
+        {
+         "id": "k44",
+         "type": "diameter",
+         "refs": [
+          "c43"
+         ],
+         "value": 8
+        }
+       ]
+      }
+     },
+     {
+      "id": "f2",
+      "type": "extrude",
+      "name": "Extrude1",
+      "sketch": "f1",
+      "op": "add",
+      "end": "blind",
+      "depth": 6.8,
+      "reverse": false
+     }
+    ],
+    "material": {
+     "name": "Steel",
+     "density": 7.85
+    },
+    "mate": {
+     "into": "shaft",
+     "face": {
+      "kind": "fixed",
+      "o": [
+       0,
+       0,
+       0
+      ],
+      "n": [
+       0,
+       -1,
+       0
+      ]
+     },
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "dmin": 7.95,
+     "dmax": 8.05,
+     "joint": "rigid",
+     "angle": 0,
+     "offset": 0
+    },
+    "stdPart": {
+     "family": "iso4032",
+     "size": "M8"
+    },
+    "params": {
+     "vars": [
+      {
+       "name": "d",
+       "expr": "8"
+      },
+      {
+       "name": "s",
+       "expr": "13"
+      },
+      {
+       "name": "height",
+       "expr": "6.8"
+      }
+     ],
+     "links": [
+      {
+       "target": "f1.k40",
+       "expr": "s"
+      },
+      {
+       "target": "f1.k44",
+       "expr": "d"
+      },
+      {
+       "target": "f2.depth",
+       "expr": "height"
+      }
+     ]
+    },
+    "configs": {
+     "rows": [
+      {
+       "name": "M5",
+       "values": {
+        "d": 5,
+        "s": 8,
+        "height": 4.7
+       }
+      },
+      {
+       "name": "M6",
+       "values": {
+        "d": 6,
+        "s": 10,
+        "height": 5.2
+       }
+      },
+      {
+       "name": "M8",
+       "values": {
+        "d": 8,
+        "s": 13,
+        "height": 6.8
+       }
+      },
+      {
+       "name": "M10",
+       "values": {
+        "d": 10,
+        "s": 16,
+        "height": 8.4
+       }
+      },
+      {
+       "name": "M12",
+       "values": {
+        "d": 12,
+        "s": 18,
+        "height": 10.8
+       }
+      },
+      {
+       "name": "M16",
+       "values": {
+        "d": 16,
+        "s": 24,
+        "height": 14.8
+       }
+      },
+      {
+       "name": "M20",
+       "values": {
+        "d": 20,
+        "s": 30,
+        "height": 18
+       }
+      },
+      {
+       "name": "M24",
+       "values": {
+        "d": 24,
+        "s": 36,
+        "height": 21.5
+       }
+      },
+      {
+       "name": "M30",
+       "values": {
+        "d": 30,
+        "s": 46,
+        "height": 25.6
+       }
+      },
+      {
+       "name": "M36",
+       "values": {
+        "d": 36,
+        "s": 55,
+        "height": 31
+       }
+      }
+     ],
+     "active": "M8"
+    },
+    "formatVersion": 3
+   },
+   "number": "ISO 4032 M8",
+   "material": {
+    "name": "Steel",
+    "density": 7.85
+   }
+  }
+ },
+ "instances": [
+  {
+   "id": "i2",
+   "part": "p1",
+   "name": "Plate",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "i4",
+   "part": "p3",
+   "name": "Arm",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "i6",
+   "part": "p5",
+   "name": "Bolt",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -90,
+    0,
+    110,
+    1
+   ]
+  },
+  {
+   "id": "i8",
+   "part": "p7",
+   "name": "Pin",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    150,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "i12",
+   "part": "p11",
+   "name": "Gearbox<1> / Gear<1>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -140,
+    1
+   ],
+   "sub": "g10"
+  },
+  {
+   "id": "i13",
+   "part": "p11",
+   "name": "Gearbox<1> / Gear<2>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    40,
+    0,
+    -140,
+    1
+   ],
+   "sub": "g10"
+  },
+  {
+   "id": "i16",
+   "part": "p5",
+   "name": "Bolt #2",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -65,
+    0,
+    110,
+    1
+   ],
+   "pat": "a15"
+  },
+  {
+   "id": "i17",
+   "part": "p5",
+   "name": "Bolt #3",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -40,
+    0,
+    110,
+    1
+   ],
+   "pat": "a15"
+  },
+  {
+   "id": "i18",
+   "part": "p5",
+   "name": "Bolt #4",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -15,
+    0,
+    110,
+    1
+   ],
+   "pat": "a15"
+  },
+  {
+   "id": "i20",
+   "part": "p19",
+   "name": "Arm (mirrored)<1>",
+   "place": [
+    -1,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    110,
+    -10,
+    0,
+    1
+   ],
+   "mir": "m21"
+  },
+  {
+   "id": "i24",
+   "part": "p23",
+   "name": "ISO 7089 8<1>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    45,
+    10,
+    0,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i26",
+   "part": "p25",
+   "name": "ISO 4017 M8 × 25<1>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    45,
+    11.6,
+    0,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i27",
+   "part": "p23",
+   "name": "ISO 7089 8<2>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    45,
+    -1.6000000000000014,
+    0,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i29",
+   "part": "p28",
+   "name": "ISO 4032 M8<1>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    45,
+    -8.400000000000002,
+    0,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i30",
+   "part": "p23",
+   "name": "ISO 7089 8<3>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2.7554552980815448e-15,
+    10,
+    -45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i31",
+   "part": "p25",
+   "name": "ISO 4017 M8 × 25<2>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2.7554552980815448e-15,
+    11.6,
+    -45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i32",
+   "part": "p23",
+   "name": "ISO 7089 8<4>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2.7554552980815448e-15,
+    -1.5999999999999996,
+    -45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i33",
+   "part": "p28",
+   "name": "ISO 4032 M8<2>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    2.7554552980815448e-15,
+    -8.399999999999999,
+    -45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i34",
+   "part": "p23",
+   "name": "ISO 7089 8<5>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -45,
+    10,
+    -5.5109105961630896e-15,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i35",
+   "part": "p25",
+   "name": "ISO 4017 M8 × 25<3>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -45,
+    11.6,
+    -5.5109105961630896e-15,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i36",
+   "part": "p23",
+   "name": "ISO 7089 8<6>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -45,
+    -1.5999999999999996,
+    -5.5109105961630896e-15,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i37",
+   "part": "p28",
+   "name": "ISO 4032 M8<3>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -45,
+    -8.399999999999999,
+    -5.5109105961630896e-15,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i38",
+   "part": "p23",
+   "name": "ISO 7089 8<7>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -8.266365894244634e-15,
+    10,
+    45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i39",
+   "part": "p25",
+   "name": "ISO 4017 M8 × 25<4>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -8.266365894244634e-15,
+    11.6,
+    45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i40",
+   "part": "p23",
+   "name": "ISO 7089 8<8>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -8.266365894244634e-15,
+    -1.5999999999999996,
+    45,
+    1
+   ],
+   "hs": "h22"
+  },
+  {
+   "id": "i41",
+   "part": "p28",
+   "name": "ISO 4032 M8<4>",
+   "place": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -8.266365894244634e-15,
+    -8.399999999999999,
+    45,
+    1
+   ],
+   "hs": "h22"
+  }
+ ],
+ "joints": [
+  {
+   "id": "j9",
+   "name": "Revolute1",
+   "type": "revolute",
+   "a": {
+    "inst": "i2",
+    "plane": {
+     "kind": "face",
+     "feature": "f2",
+     "face": "end"
+    }
+   },
+   "b": {
+    "inst": "i4",
+    "plane": {
+     "kind": "face",
+     "feature": "f2",
+     "face": "start"
+    }
+   },
+   "angle": 0,
+   "offset": 0,
+   "ox": 110
+  }
+ ],
+ "views": [],
+ "subs": [
+  {
+   "id": "g10",
+   "name": "Gearbox<1>",
+   "parent": null,
+   "root": "i12",
+   "ties": {
+    "i13": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     40,
+     0,
+     0,
+     1
+    ]
+   },
+   "source": {
+    "name": "Gearbox",
+    "hash": "bb27aa6a32caeb59",
+    "linked": true,
+    "file": "gearbox.partcraft-asm.json",
+    "parts": "18219f50b798b6b0"
+   },
+   "map": {
+    "insts": {
+     "i2": "i12",
+     "i3": "i13"
+    },
+    "joints": {},
+    "subs": {}
+   }
+  }
+ ],
+ "emptySubs": [
+  {
+   "id": "g14",
+   "name": "Spare",
+   "parent": null
+  }
+ ],
+ "patterns": [
+  {
+   "id": "a15",
+   "name": "Row1",
+   "source": "i6",
+   "kind": "linear",
+   "count": 4,
+   "copies": [
+    "i16",
+    "i17",
+    "i18"
+   ],
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "spacing": 25
+  }
+ ],
+ "mirrors": [
+  {
+   "id": "m21",
+   "source": "i4",
+   "copy": "i20",
+   "plane": {
+    "kind": "face",
+    "inst": "i2",
+    "plane": {
+     "kind": "face",
+     "feature": "f2",
+     "face": "start"
+    }
+   },
+   "mode": "hand"
+  }
+ ],
+ "holeSets": [
+  {
+   "id": "h22",
+   "name": "H1",
+   "inst": "i2",
+   "seed": {
+    "key": "f4.wall:p1",
+    "at": [
+     45,
+     10,
+     0
+    ],
+    "n": [
+     0,
+     1,
+     0
+    ]
+   },
+   "holes": "pattern",
+   "off": [],
+   "opts": {
+    "series": "metric",
+    "screw": null,
+    "size": null,
+    "length": null,
+    "headWasher": true,
+    "nutWasher": true,
+    "past": 2,
+    "engage": 1,
+    "thread": false,
+    "clearance": 0.2
+   },
+   "items": [
+    {
+     "key": "f4.wall:p1",
+     "sig": "washer-head,iso7089,8,,,;screw,iso4017,M8,25,,;washer-nut,iso7089,8,,,;nut,iso4032,M8,,,",
+     "insts": [
+      "i24",
+      "i26",
+      "i27",
+      "i29"
+     ],
+     "rel": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       45,
+       10,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       45,
+       11.6,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       45,
+       -1.6000000000000014,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       45,
+       -8.400000000000002,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "key": "f4.wall:p1@f5#1",
+     "sig": "washer-head,iso7089,8,,,;screw,iso4017,M8,25,,;washer-nut,iso7089,8,,,;nut,iso4032,M8,,,",
+     "insts": [
+      "i30",
+      "i31",
+      "i32",
+      "i33"
+     ],
+     "rel": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       2.7554552980815448e-15,
+       10,
+       -45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       2.7554552980815448e-15,
+       11.6,
+       -45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       2.7554552980815448e-15,
+       -1.5999999999999996,
+       -45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       2.7554552980815448e-15,
+       -8.399999999999999,
+       -45,
+       1
+      ]
+     ]
+    },
+    {
+     "key": "f4.wall:p1@f5#2",
+     "sig": "washer-head,iso7089,8,,,;screw,iso4017,M8,25,,;washer-nut,iso7089,8,,,;nut,iso4032,M8,,,",
+     "insts": [
+      "i34",
+      "i35",
+      "i36",
+      "i37"
+     ],
+     "rel": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -45,
+       10,
+       -5.5109105961630896e-15,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -45,
+       11.6,
+       -5.5109105961630896e-15,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -45,
+       -1.5999999999999996,
+       -5.5109105961630896e-15,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -45,
+       -8.399999999999999,
+       -5.5109105961630896e-15,
+       1
+      ]
+     ]
+    },
+    {
+     "key": "f4.wall:p1@f5#3",
+     "sig": "washer-head,iso7089,8,,,;screw,iso4017,M8,25,,;washer-nut,iso7089,8,,,;nut,iso4032,M8,,,",
+     "insts": [
+      "i38",
+      "i39",
+      "i40",
+      "i41"
+     ],
+     "rel": [
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -8.266365894244634e-15,
+       10,
+       45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -8.266365894244634e-15,
+       11.6,
+       45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -8.266365894244634e-15,
+       -1.5999999999999996,
+       45,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       -8.266365894244634e-15,
+       -8.399999999999999,
+       45,
+       1
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

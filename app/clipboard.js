@@ -106,6 +106,7 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
     if (n.type === 'point') { n.x += dx; n.y += dy; }
     for (const k of S.POINT_KEYS) if (typeof n[k] === 'string' && n.type !== 'point') n[k] = map.get(n[k]);
     delete n.proj;   // ORS4.20: a pasted copy does not follow a model edge
+    if (n.src?.sketch) delete n.src;   // MW.1250: nor a curve of another sketch
     if (n.type === 'spline') n.pts = n.pts.map((p) => map.get(p));
     sk.entities.push(n);
     ids.push(n.id);
@@ -114,6 +115,11 @@ export function pasteSketch(sk, clip, d = [0, 0]) {
   for (const x of src.texts || []) {   // 0.13 MW.7: a pasted text keeps its outlines, moved with the rest
     const n = clone(x);
     n.id = S.newId(sk, 'text'); n.x += dx; n.y += dy;
+    if (n.path) {   // 0.16 MW.1275: pasted with its curve it follows the copy of the curve, without it it is plain text
+      const curves = (n.path.curves || [n.path.curve]).map((id) => map.get(id));   // 0.16 MW.1620: all of a chain, or plain text
+      if (curves.every(Boolean)) { if (n.path.curves) n.path.curves = curves; else n.path.curve = curves[0]; n.placed = (n.placed || []).map((l) => l.map((v, i) => v + (i % 2 ? dy : dx))); }
+      else { delete n.path; delete n.glyphs; delete n.placed; }
+    }
     (sk.texts ||= []).push(n);
     ids.push(n.id);
   }
@@ -180,7 +186,7 @@ function takeOutside(c, inGroup) {
     if (!off(c[k])) continue;
     if (c.type === 'extrude') { hold('dir', 'depthSq'); delete c.dir; delete c.depthSq; } else { hold(k); c[k] = { kind: 'world', axis }; }
   }
-  if (off(c.layerDir)) { hold('layerDir'); delete c.layerDir; }   // MW.1020: back to the automatic layer direction
+  if (off(c.layerDir)) { hold('layerDir', 'layerDirOwn'); delete c.layerDir; delete c.layerDirOwn; }   // MW.1020, MW.1319: back to the automatic layer direction
   if (off(c.axis)) { hold('axis'); c.axis = c.type === 'cpattern' ? { kind: 'world', axis: 'y' } : null; }
   for (const s of ['', '2']) {
     for (const k of ['upto' + s, 'vertex' + s]) {
@@ -210,6 +216,7 @@ export function copyFeatures(part, ids) {
       if (!P.featureById(part, f.sketch)) throw new Error(t('xch.clip.no_sketch', { name: f.name }));
       take.add(f.sketch);
     }
+    if (f.bounds?.sketch && P.featureById(part, f.bounds.sketch)) take.add(f.bounds.sketch);   // 0.16 MW.1242: the outline goes along
   }
   if (!take.size) throw new Error(t('xch.clip.select_feature'));
   if (take.size > MAX_STEPS) throw new Error(t('xch.clip.too_many', { n: MAX_STEPS }));
@@ -227,8 +234,9 @@ export function copyFeatures(part, ids) {
   const note = (v) => { for (const x of refIds(v)) { const g = !take.has(x) && P.featureById(part, x); if (g) ext[x] = print(part, g); } };
   list.forEach((f, i) => {
     const c = clone(f);
+    delete c.linked; delete c.linkGone;   // 0.16: a copy of a linked sketch or plane is an ordinary one
     if (c.type === 'sketch') {
-      for (const e of c.sketch.entities) { delete e.proj; delete e.broken; delete e.spot; }   // a copy follows no edge and no named spot of the old part
+      for (const e of c.sketch.entities) { delete e.proj; delete e.broken; delete e.spot; if (e.src?.sketch) delete e.src; }   // a copy follows no edge and no named spot of the old part
       note(c.plane);
     } else {
       // edge and face names are of the old part's solid: the paste asks for new ones
@@ -271,7 +279,7 @@ function pasteInto(part, clip, restore) {
   clip.features.forEach((src, i) => {
     const props = clone(src);
     delete props.id; delete props.name; delete props.type;
-    if (src.type === 'sketch') for (const e of props.sketch.entities) { delete e.proj; delete e.spot; }
+    if (src.type === 'sketch') for (const e of props.sketch.entities) { delete e.proj; delete e.spot; if (e.src?.sketch) delete e.src; }
     if ((src.type === 'sketch' || src.type === 'mirror') && props.plane && !fits(props.plane)) {
       const name = src.type === 'sketch' ? 'front' : 'right';
       props.plane = { kind: 'base', name };
@@ -367,7 +375,7 @@ export function readClip(raw) {
 
 const ID = /^f\d{1,16}$/;
 /** The keys a reference taken off a copy may put back. */
-const HELD_KEYS = new Set(['dir', 'dir2', 'layerDir', 'depthSq', 'axis', 'end', 'upto', 'vertex', 'upto2', 'vertex2', 'extent', 'extent2', 'start', 'startFace', 'nutSlot']);
+const HELD_KEYS = new Set(['dir', 'dir2', 'layerDir', 'layerDirOwn', 'depthSq', 'axis', 'end', 'upto', 'vertex', 'upto2', 'vertex2', 'extent', 'extent2', 'start', 'startFace', 'nutSlot']);
 
 /** A features clip read back: the steps are checked by the part reader, their links must stay inside the clip. */
 function readFeatureClip(j) {
@@ -378,6 +386,7 @@ function readFeatureClip(j) {
     if (!x || !COPYABLE.has(x.type) || typeof x.id !== 'string' || !ID.test(x.id) || ids.has(x.id)) throw bad();
     if (NEEDS_SKETCH.has(x.type) && !ids.has(x.sketch)) throw bad();
     if (x.type === 'pointpattern' && x.sketch != null && !ids.has(x.sketch)) throw bad();
+    if (x.bounds !== undefined && !ids.has(x.bounds?.sketch)) throw bad();
     if (PATTERNS.has(x.type) && x.seeds !== 'body' && !(Array.isArray(x.seeds) && x.seeds.every((s) => ids.has(s)))) throw bad();
     if ((x.edges?.length || 0) + (x.faces?.length || 0) + (x.corners?.length || 0) || x.edgeRule !== undefined || x.faceRule !== undefined) throw bad();
     ids.add(x.id);

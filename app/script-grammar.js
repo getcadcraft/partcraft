@@ -24,14 +24,16 @@ import { EXPECT_KINDS } from './expect.js';
 import { t } from './i18n.js';
 import { CHAIN_SHAPES } from './script-chain.js';
 
-/** Feature types, each a statement `<type> <name>`. */
+/** Feature types, each a statement `<type> <name>`.
+ *  A loft's `sections json [...]` entry may hold `"through": true` (the loft crosses that inner section square to it) and
+ *  `"throughStrength"` (0.1 to 3). */
 export const GRAMMAR_FEATURES = Object.freeze([
   'sketch', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'import', 'addonfeature',
-  'plane', 'axis', 'point', 'sweep', 'pipe', 'loft', 'draft', 'form', 'patch', 'surfloft', 'stitch', 'thicken', 'offsetsurf', 'extendsurf',
+  'plane', 'axis', 'point', 'sweep', 'pipe', 'loft', 'draft', 'form', 'formfill', 'patch', 'surfloft', 'stitch', 'thicken', 'offsetsurf', 'extendsurf',
   'trimsurf', 'gordon', 'combine', 'offsetbody', 'slidepocket', 'movebody', 'scalebody', 'pathpattern', 'split', 'separate', 'removebody', 'envelope', 'cells', 'boundaryfill', 'web', 'panels', 'weld',
-  'sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert',
-  'rib', 'thread', 'helix', 'coil', 'defeature', 'cornerrelief', 'shape', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole', 'deform', 'boxlid', 'cutter', 'hardware', 'cellgrid', 'kerfbend', 'lipgroove', 'tabslot',
-  'gear', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'member', 'generated',
+  'sheetbase', 'sheetloft', 'sheetflange', 'sheetcontour', 'sheetroll', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetgusset', 'sheetconvert', 'sheetflatcut', 'sheetprojcut',
+  'rib', 'thread', 'helix', 'coil', 'defeature', 'reblend', 'cornerrelief', 'shape', 'dome', 'scaleface', 'moveface', 'splitface', 'offsetface', 'mergefaces', 'resizehole', 'plainthread', 'deform', 'boxlid', 'cutter', 'hardware', 'cellgrid', 'kerfbend', 'lipgroove', 'tabslot',
+  'gear', 'knurl', 'edgeprofile', 'emboss', 'qrcode', 'braille', 'member', 'generated',
 ]);
 /** Statements that are not features. */
 export const GRAMMAR_TOP = Object.freeze(['pcscript', 'kernel', 'part', 'param', 'expect', 'rollback', 'drawing', 'study', 'material', 'configs', 'rules', 'props', 'component', 'use', 'end']);
@@ -184,7 +186,7 @@ function gbnfText() {
   rule('fix-mod', 'rel-mod | "value" sp exprlist');
   rule('along-mod', 'rel-mod | "along" sp expr');
   rule('dim-mods', 'ws "[" ws dim-mod (ws ";" ws dim-mod)* ws "]"');
-  rule('dim-mod', 'rel-mod | "driven"');
+  rule('dim-mod', 'rel-mod | "driven" | ("plus" | "minus" | "upper" | "lower" | "decimals") sp expr');
   out.push('');
 
   // ---- lines, names, numbers, expressions, JSON
@@ -278,7 +280,7 @@ function schemaObject() {
   const common = { refs: ids(1), label: ref('ident'), side: { enum: [1, -1] } };
   defs.relation = obj({ type: { enum: GRAMMAR_RELATIONS.filter((k) => k !== 'offsetlink') }, ...common }, ['type', 'refs']);
   defs.relation_offsetlink = obj({ type: { const: 'offsetlink' }, ...common, of: ref('ident') }, ['type', 'refs', 'of']);
-  defs.dimension = obj({ type: { enum: [...GRAMMAR_DIMENSIONS] }, ...common, value: { type: 'number', minimum: 0 }, expr: ref('expr'), driven: { type: 'boolean' } }, ['type', 'refs']);
+  defs.dimension = obj({ type: { enum: [...GRAMMAR_DIMENSIONS] }, ...common, value: { type: 'number', minimum: 0 }, expr: ref('expr'), driven: { type: 'boolean' }, plus: { type: 'number' }, minus: { type: 'number' }, upper: { type: 'number' }, lower: { type: 'number' }, decimals: { type: 'integer', minimum: 0, maximum: 4 } }, ['type', 'refs']);
 
   const base = { id: str('^f[0-9]{1,16}$'), suppressed: { type: 'boolean' } };
   defs.feature_sketch = statement('sketch', ref('name'), obj({
@@ -395,6 +397,7 @@ export function scriptFromJson(obj) {
       if (c.side === 1 || c.side === -1) mods.push(`side ${c.side}`);   // i18n-ignore: script file text
       if (c.type === 'offsetlink') mods.push(`of ${ident(c.of)}`);   // i18n-ignore: script file text
       if (dim && c.driven) mods.push('driven');
+      if (dim) for (const k of ['plus', 'minus', 'upper', 'lower', 'decimals']) if (c[k] !== undefined) { if (typeof c[k] !== 'number' || !Number.isFinite(c[k])) throw bad(c[k]); mods.push(`${k} ${c[k]}`); }   // i18n-ignore: script file text (MW.1169)
       out.push(`  ${line}${mods.length ? ` [${mods.join('; ')}]` : ''}`);
     }
   };

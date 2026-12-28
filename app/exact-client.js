@@ -156,14 +156,18 @@ export class ExactKernel {
    *  opts: { onProgress(v) (an op's ctx.progress), transfer: [ArrayBuffer] moved to the worker } */
   async call(op, args, opts) {
     if (this.state === 'ready' && this.heap > this.maxHeap && !this.pending.size) this.restart();
+    const e = this.ended || 0;
     await this.start();
+    if (e !== (this.ended || 0)) { const err = new Error(t('ui.combine.stopped')); err.stopped = true; throw err; }   // 0.16 MW.1349: Stop while it was starting
     return this.send(op, args, opts);
   }
 
   /** 0.16 MW.1188: Stop. Ends the worker at once (a boolean cannot be interrupted part-way) and rejects every request waiting on it with an
    *  error that has `stopped: true`; the next call starts the worker again and loads what it needs. Does nothing unless the kernel is ready. */
   stop() {
+    if (this.state === 'loading') { this.ended = (this.ended || 0) + 1; return true; }   // the engine goes on loading; the waiting request is not sent
     if (this.state !== 'ready') return false;
+    this.ended = (this.ended || 0) + 1;
     const err = new Error(t('ui.combine.stopped')); err.stopped = true;
     const waiting = [...this.pending.values()];
     this.pending.clear();

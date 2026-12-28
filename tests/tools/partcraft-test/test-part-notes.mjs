@@ -274,5 +274,83 @@ if (oldArg > 0) {
   let oa = null, oe = null; try { oa = OA.readAssembly(JSON.parse(A2.toJSON(aa))); } catch (e) { oe = e; }
   ok(oa && !oe && oa.instances.length === 1 && !('notes' in oa), 'the older release opens an assembly file with notes and ignores the key' + (oe ? ' (' + oe.message + ')' : ''));
 } else console.log('  (no --old given: older reader not run)');
+console.log('== MW.1710: notes on a 3D sketch, notes following their sketch item');
+{
+  const S3 = await import(DEV + 'sketch3d.js'), K = await import(DEV + 'kernel.js'), NC = await import(DEV + 'note-curves.js'), A = await import(DEV + 'assembly.js');
+  const { default: Module } = await import('../../public_html/assets/vendor/manifold-3d/current/manifold.js');
+  const M = await Module(); M.setup();
+  const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - (b[2] || 0));
+  const sk = S3.newSketch3d();
+  const pt = (x, y, z) => S3.addPoint(sk, [x, y, z]);
+  const P1 = pt(0, 0, 0), P2 = pt(40, 0, 0), L1 = S3.addLine(sk, P1, P2);
+  const C = pt(0, 30, 0), a0 = pt(10, 30, 0), a1 = pt(0, 40, 0), A1 = S3.addArc(sk, C, a0, a1, [0, 0, 1]);
+  const S1 = S3.addSpline(sk, [pt(0, 0, 20), pt(10, 5, 25), pt(20, -5, 20), pt(30, 0, 30)]);
+  const O1 = S3.addCircle(sk, pt(60, 0, 0), 8, [0, 1, 0]);
+  const P9 = pt(5, 6, 7);
+  ok(!!(L1 && A1 && S1 && O1), 'a 3D sketch with a line, an arc, a spline, a circle and a point');
+  const part = P.newPart('n3'); const f = P.addFeature(part, 'sketch3d', { sketch3d: sk });
+  const build = () => K.regenerate(part, M, { checkpoints: false });
+  let r = build();
+  const place = (item, t) => { const c = NC.itemCurve(part, { feature: f.id, item }, r); return c.point || c.at(t); };
+  const notes = {};
+  for (const [item, t] of [[L1, 0.25], [A1, 0.5], [S1, 0.7], [O1, 0.1], [P9, undefined], ['S1:1', 0.5]]) notes[item] = N.addNote(part, { text: 'n ' + item, on: { kind: 'sketch', ref: { feature: f.id, item, ...(t === undefined ? {} : { t }) } }, at: place(item, t) });
+  ok(Object.values(notes).every((n) => n.on.ref.item) && notes['S1:1'].on.ref.item === 'S1:1' && notes[L1].on.ref.t === 0.25, 'item ids (a spline side too) and t are kept');
+  N.resolveNotes(part, r);
+  ok(part.notes.every((n) => !n.lost), '(a) rebuild: none lost');
+  ok(d3(notes[L1].at, [10, 0, 0]) < 1e-6 && d3(notes[P9].at, [5, 6, 7]) < 1e-9 && Math.abs(d3(notes[A1].at, [0, 30, 0]) - 10) < 1e-6, 'markers on the items');
+  // (b) the line's end and the arc's radius change
+  S3.byId(f.sketch3d, P2).x = 80; for (const id of [a0, a1]) { const q = S3.byId(f.sketch3d, id); q.x *= 2; q.y = 30 + (q.y - 30) * 2; }
+  r = build(); N.resolveNotes(part, r);
+  ok(notes[L1].on.ref.t === 0.25 && d3(notes[L1].at, [20, 0, 0]) < 1e-6, '(b) line note keeps its share and moved: ' + notes[L1].at);
+  ok(Math.abs(d3(notes[A1].at, [0, 30, 0]) - 20) < 1e-6 && Math.abs(notes[A1].at[0] - 20 * Math.SQRT1_2) < 1e-6, '(b) arc note stays on the arc at its share: ' + notes[A1].at);
+  ok(N.onLabel(part, notes[A1]) === f.name + ', arc A1' && N.onLabel(part, notes['S1:1']) === f.name + ', side 2 of spline S1' && N.onLabel(part, notes[P9]).endsWith('point ' + P9), 'the list names the item: ' + N.onLabel(part, notes[A1]));
+  // spline: the place at t is on the curve and at that share of its length
+  const c = S3.splineCurve(f.sketch3d, S3.byId(f.sketch3d, S1)), CRV = await import(DEV + 'nurbs/curve.js');
+  const near = CRV.closestParam(c, notes[S1].at);
+  ok(near.d < 1e-5 && Math.abs(CRV.arcLength(c, CRV.domain(c)[0], near.u) / CRV.arcLength(c) - 0.7) < 1e-4, 'spline note on the curve at 0.7 of its length');
+  // (c) delete the spline, undo
+  const before = JSON.stringify(f.sketch3d);
+  S3.remove(f.sketch3d, [S1]);
+  r = build(); N.resolveNotes(part, r);
+  ok(notes[S1].lost && notes['S1:1'].lost && !notes[L1].lost && part.notes.length === 6, '(c) spline deleted: its notes are lost, not removed');
+  f.sketch3d = JSON.parse(before); r = build(); N.resolveNotes(part, r);
+  ok(!notes[S1].lost && !notes['S1:1'].lost && notes[S1].on.ref.t === 0.7, '(c) undone: pinned again');
+  // (f) file
+  const back = P.readPart(JSON.parse(P.toJSON(part)));
+  ok(JSON.stringify(back.notes) === JSON.stringify(part.notes), '(f) save and read keeps them all');
+  ok(N.cleanOn({ kind: 'sketch', ref: { feature: 'f1', item: 'L1', t: 7 } }).ref.t === undefined, 'a t outside 0 to 1 is dropped');
+  // assembly: the placed part's own 3D sketch note
+  const asm = A.newAssembly('A'); A.insertPart(asm, back);
+  const own = N.partNotesIn(asm);
+  ok(own.length === 6 && own.some((n) => /arc A1$/.test(n.label)), 'a placed part with 3D sketch notes lists them, named');
+  const an = N.cleanNotes([{ text: 'asm', on: { kind: 'sketch', ref: { feature: f.id, item: L1, t: 0.5 }, inst: asm.instances[0].id }, at: [0, 0, 0] }]);
+  N.resolveAsmNotes({ notes: an }, () => ({ part: back, regen: r }));
+  ok(!an[0].lost && d3(an[0].at, [40, 0, 0]) < 1e-6, 'an assembly note on a 3D item holds and follows: ' + an[0].at);
+
+  console.log('== MW.1710: plane sketch items');
+  const q = P.newPart('n2'); const k = S.newSketch();
+  const p1 = S.addPoint(k, 0, 0), p2 = S.addPoint(k, 30, 0); k.entities.push({ id: 'l' + k.seq++, type: 'line', p1, p2 });
+  const line = k.entities.at(-1).id;
+  const sp = S.addSpline(k, [[0, 10], [10, 14], [20, 6], [30, 10]], { kind: 'control' });
+  const spId = typeof sp === 'string' ? sp : sp.id;
+  const g = P.addFeature(q, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: k });
+  // a note saved before this row: no t
+  q.notes = N.cleanNotes([{ text: 'old', on: { kind: 'sketch', ref: { feature: g.id, item: line } }, at: [0, 0, 0] }]);
+  let r2 = K.regenerate(q, M, { checkpoints: false });
+  const fr = r2.frames.get(g.id), { toWorld } = await import(DEV + 'vec.js');
+  q.notes[0].at = toWorld(fr, 12, 0);
+  N.resolveNotes(q, r2);
+  const old = q.notes[0];
+  ok(!old.lost && Math.abs(old.on.ref.t - 0.4) < 1e-6 && d3(old.at, toWorld(fr, 12, 0)) < 1e-6, '(d) an old 2D note opens, pins and stores t: ' + old.on.ref.t);
+  S.byId(g.sketch, p2).x = 60; r2 = K.regenerate(q, M, { checkpoints: false }); N.resolveNotes(q, r2);
+  ok(d3(old.at, toWorld(fr, 24, 0)) < 1e-6, '(d) the line moved: the note follows: ' + old.at);
+  const side = N.addNote(q, { text: 'side', on: { kind: 'sketch', ref: { feature: g.id, item: spId + ':1', t: 0.5 } }, at: [0, 0, 0] });
+  N.resolveNotes(q, r2);
+  ok(side.on.ref.item === spId + ':1' && !side.lost && d3(side.at, toWorld(fr, 15, 10)) < 1e-6, '(e) a note on a 2D spline side is accepted and placed: ' + spId + ' ' + side.at);
+  const whole = N.addNote(q, { text: 'spline', on: { kind: 'sketch', ref: { feature: g.id, item: spId } }, at: toWorld(fr, 10, 14) });
+  N.resolveNotes(q, r2);
+  ok(!whole.lost && whole.on.ref.t > 0.2 && whole.on.ref.t < 0.5, 'a 2D spline note takes its share: ' + whole.on.ref.t);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

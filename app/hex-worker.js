@@ -8,7 +8,8 @@
  * Cancel = terminate the worker. Progress: ctx.progress(0…1).
  */
 import { addOps } from './worker-ops.js';
-import { solveHexStudy } from './hexfea.js';
+import { solveHexStudy, solveHexCases } from './hexfea.js';
+import { meshElements } from './inside-elements.js';
 
 const progress = (ctx) => { let last = 0; return (f) => { const now = Date.now(); if (now - last > 150) { last = now; ctx.progress(Math.max(0, Math.min(1, f))); } }; };
 
@@ -30,15 +31,30 @@ export function hexPlotMesh(model) {
 const at = (pm, values, comps = 1) => { const out = new Float32Array(pm.node.length * comps); pm.node.forEach((n, v) => { for (let c = 0; c < comps; c++) out[comps * v + c] = values[comps * n + c]; }); return out; };
 
 export function hexSolve(job, ctx = { progress() {}, transfer() {} }) {
-  const prog = progress(ctx), r = solveHexStudy(job, prog), pm = hexPlotMesh(r.model);
+  const prog = progress(ctx);
+  if (job.loadSets) {   // MW.1799: several load cases on one mesh
+    let pm = null, plot = null;
+    const results = solveHexCases(job, prog).map((r) => {
+      if (!pm) { pm = hexPlotMesh(r.model); plot = send(ctx, pm); }
+      return result(job, ctx, r, pm, plot);
+    });
+    return { kind: 'static', caseResults: results };
+  }
+  const r = solveHexStudy(job, prog), pm = hexPlotMesh(r.model);
+  return result(job, ctx, r, pm, send(ctx, pm));
+}
+const send = (ctx, pm) => { ctx.transfer(pm.positions.buffer, pm.indices.buffer, pm.triFace.buffer, pm.lines.buffer); return { positions: pm.positions, indices: pm.indices, triFace: pm.triFace, lines: pm.lines }; };
+function result(job, ctx, r, pm, plotMesh) {
   const vertex = { vm: at(pm, r.vm), disp: at(pm, r.disp), u: at(pm, r.u, 3), s1: at(pm, r.s1), s3: at(pm, r.s3), strain: at(pm, r.strain) };
   ctx.transfer(...Object.values(vertex).map((a) => a.buffer));
-  ctx.transfer(pm.positions.buffer, pm.indices.buffer, pm.triFace.buffer, pm.lines.buffer);
+  const inside = job.elements ? meshElements(r.model.X, r.model.hexes, 20, 8, r.vmElem) : null;   // MW.1800
+  if (inside) ctx.transfer(inside.centre.buffer, inside.size.buffer, inside.vm.buffer);
   return {
+    ...(inside ? { elements: inside } : {}),
     kind: 'static', mesher: 'hex', summary: r.summary, iterations: r.iterations, residual: r.residual, material: r.material, ms: r.ms,
     maxVm: r.maxVm, maxVmElem: r.maxVmElem, maxDisp: r.maxDisp, minSafety: r.minSafety, reaction: r.reaction, groupReactions: r.groupReactions, loadTotal: r.loadTotal,
     maxS1: r.maxS1, minS3: r.minS3, errorPct: null, loadAreas: r.groups.loads.map((g) => ({ type: g.type, area: g.area ?? null, exactArea: g.exactArea ?? null })),
-    thermal: null, adaptive: null, vertex, plotMesh: { positions: pm.positions, indices: pm.indices, triFace: pm.triFace, lines: pm.lines },
+    thermal: null, adaptive: null, vertex, plotMesh,
   };
 }
 

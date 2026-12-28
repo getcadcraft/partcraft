@@ -28,9 +28,9 @@ const TIMES = [
 ];
 /** The faces a drawing can be written in: its key → the PDF's built-in font, the SVG family stack, the DXF style font. */
 export const FACES = {
-  sans: { pdf: 'Helvetica', pdfBold: 'Helvetica-Bold', css: "Helvetica, Arial, 'Liberation Sans', sans-serif", dxf: 'arial.ttf' },
-  serif: { pdf: 'Times-Roman', pdfBold: 'Times-Bold', css: "'Times New Roman', Times, 'Liberation Serif', serif", dxf: 'times.ttf' },
-  mono: { pdf: 'Courier', pdfBold: 'Courier-Bold', css: "'Courier New', Courier, 'Liberation Mono', monospace", dxf: 'cour.ttf' },
+  sans: { pdf: 'Helvetica', pdfBold: 'Helvetica-Bold', pdfItalic: 'Helvetica-Oblique', pdfBoldItalic: 'Helvetica-BoldOblique', css: "Helvetica, Arial, 'Liberation Sans', sans-serif", dxf: 'arial.ttf' },
+  serif: { pdf: 'Times-Roman', pdfBold: 'Times-Bold', pdfItalic: 'Times-Italic', pdfBoldItalic: 'Times-BoldItalic', css: "'Times New Roman', Times, 'Liberation Serif', serif", dxf: 'times.ttf' },
+  mono: { pdf: 'Courier', pdfBold: 'Courier-Bold', pdfItalic: 'Courier-Oblique', pdfBoldItalic: 'Courier-BoldOblique', css: "'Courier New', Courier, 'Liberation Mono', monospace", dxf: 'cour.ttf' },
 };
 export const FACE_KEYS = Object.keys(FACES);
 let face = 'sans';

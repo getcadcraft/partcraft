@@ -6,7 +6,7 @@
  *
  *   od (outside diameter), width (the wheel, along the axis)
  *   groove   'v' (vTop: width at the rim, vAngle: included angle, grooveDepth) | 'round' (ropeD: width of the groove and diameter of its bottom, grooveDepth)
- *   centre   'bore' (bore, flat for a D, clearance per side, shaft 'round' | 'd' | 'hex' | 'spline' (0.16 MW.1116: splines 4 to 60 and splineRoot, the shaft's diameter at the groove bottoms; clearance per side along the radius); hub hubOd x hubLen on the top face, 0 = none; setScrew
+ *   centre   'bore' (bore, flat for a D, clearance per side, shaft 'round' | 'd' | 'hex' | 'spline' (0.16 MW.1116: splines 4 to 60 and splineRoot, the shaft's diameter at the groove bottoms; clearance per side along the radius; 0.16 MW.1219: boreTurn, degrees, turns a D, hex or splined hole and the set screw with it, written only when not 0); hub hubOd x hubLen on the top face, 0 = none; setScrew
  *            'none' | 'tap' (screw) | 'typed' (setD) at setH above the wheel's top face, on +x) |
  *            'bearing' (seatD x seatW: the typed outside diameter and width of the bearing, seatFit added per side, lipW: how far the stop lip
  *            reaches inward; the pocket opens at the top, the lip is what is left under it; no hub)
@@ -34,7 +34,7 @@ export const PULLEY_DEFAULTS = {
   // MW.889: the belt drive is off unless ticked; the numbers are our own round ones
   beltT: 1.5, mateBore: 5, driveFit: 'typed', beltForm: 'teeth',
 };
-export const PULLEY_FIELDS = ['od', 'width', 'vTop', 'vAngle', 'ropeD', 'grooveDepth', 'bore', 'flat', 'clearance', 'splines', 'splineRoot', 'hubOd', 'hubLen', 'setH', 'setD', 'seatD', 'seatW', 'seatFit', 'lipW', 'collarD', 'collarH', 'wall',
+export const PULLEY_FIELDS = ['od', 'width', 'vTop', 'vAngle', 'ropeD', 'grooveDepth', 'bore', 'flat', 'clearance', 'boreTurn', 'splines', 'splineRoot', 'hubOd', 'hubLen', 'setH', 'setD', 'seatD', 'seatW', 'seatFit', 'lipW', 'collarD', 'collarH', 'wall',
   'beltTeeth', 'beltPitch', 'toothR', 'curveR', 'flankR', 'tipR', 'grooveBottomW', 'toothAngle', 'pitchOffset', 'toothFit', 'mateTeeth', 'centreDist', 'beltT', 'mateBore'];
 
 /**
@@ -95,6 +95,7 @@ export function pulleyShows(f, k) {
     case 'bore': case 'clearance': case 'hubOd': case 'hubLen': return bore;
     case 'flat': return bore && f.shaft === 'd';
     case 'splines': case 'splineRoot': return bore && f.shaft === 'spline';   // 0.16 MW.1116
+    case 'boreTurn': return bore && f.shaft !== 'round';   // 0.16 MW.1219
     case 'setH': return bore && f.setScrew !== 'none';
     case 'setD': return bore && f.setScrew === 'typed';
     case 'seatD': case 'seatW': case 'seatFit': case 'lipW': return !bore;
@@ -239,7 +240,7 @@ export function driveFacts(f) {
 export function matePulley(f) {
   const T1 = toothGroove(f), T2 = toothGroove({ ...f, beltTeeth: f.mateTeeth });
   const over = f.collar === 'none' ? 0 : f.collarD - T1.od;
-  return { ...f, beltTeeth: f.mateTeeth, bore: f.mateBore, shaft: 'round', flat: f.mateBore - 0.5, hubLen: 0, setScrew: 'none', drive: false, mateTeeth: 0,
+  return { ...f, beltTeeth: f.mateTeeth, bore: f.mateBore, shaft: 'round', flat: f.mateBore - 0.5, hubLen: 0, setScrew: 'none', drive: false, mateTeeth: 0, boreTurn: 0,
     collarD: f.collar === 'none' ? f.collarD : T2.od + over };
 }
 
@@ -302,6 +303,7 @@ export function pulleyProblem(f, pos, nn, screws, shafts, screwModes) {
     if (!(pos(f.bore) && nn(f.clearance) && nn(f.hubLen) && (f.hubLen === 0 || pos(f.hubOd)))) return ['hardware.err.positive'];
     if (f.shaft === 'spline' && !(Number.isInteger(f.splines) && f.splines >= 4 && f.splines <= 60)) return ['gear.err.spline_count'];   // 0.16 MW.1116
     if (f.shaft === 'spline' && !(f.splineRoot > f.bore / 2 && f.splineRoot < f.bore)) return ['gear.err.spline_root'];
+    if (f.shaft !== 'round' && !(Math.abs(f.boreTurn || 0) <= 360)) return ['gear.err.bore_turn'];   // 0.16 MW.1219
     if (f.shaft === 'd' && !(f.flat < f.bore - 1e-9 && f.flat >= f.bore / 2 - 1e-9)) return ['hardware.err.knob_flat', { min: R6(f.bore / 2), max: R6(f.bore) }];
   }
   if (f.collar !== 'none' && !(pos(f.collarD) && pos(f.collarH))) return ['hardware.err.positive'];
@@ -394,6 +396,9 @@ export function pulleyFacts(f, screws) {
   return { ...g, volume: f.setScrew !== 'none' && f.centre === 'bore' ? NaN : v, bottomD: 2 * g.bottomR };
 }
 
+/** 0.16 MW.1219: the turn that applies to a pulley's bore (degrees): none on a round hole or a bearing seat. */
+export const pulleyTurnOf = (f) => (f.centre === 'bearing' || f.shaft === 'round' || !Number.isFinite(f.boreTurn) ? 0 : f.boreTurn);
+export const pulleyTurned = (f) => f.type === 'hardware' && f.kind === 'pulley' && pulleyTurnOf(f) !== 0;
 export const usesPulley = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'pulley');
 /** MW.35: a toothed pulley (an older PartCraft would not know the groove; its other checks would not accept more than 40 teeth). */
 /** MW.889: a belt drive (an older PartCraft would not know the second pulley or the belt). */

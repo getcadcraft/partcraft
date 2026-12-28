@@ -154,7 +154,7 @@ function sketchSpec(sk) {
 
 function writeSketch(f, v, ctx, links, out) {
   const spec = sketchSpec(f.sketch);
-  if (!spec) return false;
+  if (!spec || f.place) return false;   // MW.1584: no tool says a sketch's placement
   ctx.ent.set(f.id, spec.ids);
   const pt = (a) => '[' + a.map(num).join(', ') + ']';
   const cons = (e) => (e.construction ? ', construction=True' : '');
@@ -225,6 +225,7 @@ function writeEdit(f, was, v, ctx, links, oldLinks, out) {
     if (vals.length) lines.push(`cc.sketch_edit(sketch=${v}, set_values={${vals.join(', ')}})`);
     for (const [k, x] of eqs) lines.push(`cc.param_link(name=${v} + ${pyStr('.' + k)}, expr=${x === null ? 'None' : pyStr(x)})`);
     eqs.length = 0;
+    if (!same(f.place ?? null, was.place ?? null)) return false;   // MW.1584
     if (!same(f.plane, was.plane)) lines.push(`cc.part.edit(${v}, plane=${py(f.plane, ctx)})`);
   }
   const pairs = [];

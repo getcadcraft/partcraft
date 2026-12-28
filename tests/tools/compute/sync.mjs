@@ -24,6 +24,7 @@ export const TARGETS = {
   modelcraft: path.join(APPS, 'modelcraft/dev/compute'),
   bimcraft: path.join(APPS, 'bimcraft/dev/compute'),
   partcraft: path.join(APPS, 'partcraft/dev/compute'),   // ORS4.21: the shared renderer's home in PartCraft
+  civilcraft: path.join(APPS, 'civilcraft/dev/compute'),   // the shared renderer's BVH, for Render in the 3D site view
   // 0.7 HW.2: the shell's light hardware report for the six apps without the compute engine (assets/js/app-hardware.js)
   shell: path.join(ROOT, 'public_html/assets/scripts/compute'),
 };

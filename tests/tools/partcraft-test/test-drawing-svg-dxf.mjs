@@ -379,5 +379,12 @@ async function check(sheet, what) {
   ok(!MDL.usesDetailShapes({ detail: { of: 'front', at: [0, 0], r: 5, scale: 2 } }), 'a round detail needs no newer version');
 }
 
+{ // MW.1725: an open arrow and a slash are strokes; each writer carries them
+  const ends = await pc('drawing-ends.js'), segs = [...ends.endShape('open', [50, 50], [1, 0]).segs, ...ends.endShape('slash', [80, 50], [1, 0]).segs];
+  const sheet = { w: 210, h: 297, strokes: [{ width: 0.18, dash: null, segs }], fills: [], texts: [], images: [], font: 'sans' };
+  const svg = (await pc('drawing-svg.js')).sheetSvg(sheet), dxf = String((await pc('drawing-dxf.js')).sheetDxf(sheet)), dwg = (await pc('drawing-dwg.js')).sheetDwgModel(sheet);
+  ok((svg.match(/L/g) || []).length >= 3 && (dxf.match(/\n(LINE|LWPOLYLINE)\r?\n/g) || []).length >= 1 && !!dwg.blocks, 'MW.1725: open arrows and slashes are in the SVG, DXF and DWG');
+}
+
 console.log(`test-drawing-svg-dxf: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

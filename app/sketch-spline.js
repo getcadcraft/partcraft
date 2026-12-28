@@ -452,3 +452,104 @@ export function offsetFit(c, d, tol) {
   }
   throw new Error(tr('model.sketch_spline.offset_tolerance', { tol }));
 }
+
+// ---------------------------------------------------------------- fewer points (MW.1262)
+
+/** Largest distance from the samples `from` (points in order along one curve) to the curve `c`, walking along it; stops early past `stop`. */
+function farthest(from, c, per, stop) {
+  const poly = [], us = [];
+  for (const [u0, u1] of spans(c)) for (let i = 0; i < per; i++) { const u = u0 + (u1 - u0) * i / per; us.push(u); poly.push(pointAt(c, u)); }
+  us.push(domain(c)[1]); poly.push(pointAt(c, domain(c)[1]));
+  const n = poly.length - 1, loop = !!(c.periodic || c.closed);
+  const [lo, hi] = domain(c);
+  const near = (p, k) => {
+    const a = poly[k], b = poly[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    const f = l > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+    return [(a[0] + f * dx - p[0]) ** 2 + (a[1] + f * dy - p[1]) ** 2, f];
+  };
+  let worst = 0, j = -1;
+  for (const p of from) {
+    let best = Infinity, bk = 0, bf = 0;
+    const look = (k) => { const [d, f] = near(p, k); if (d < best) { best = d; bk = k; bf = f; } };
+    if (j < 0) for (let k = 0; k < n; k++) look(k);
+    else {   // a short window round the last chord, widened while the nearest is found at its edge
+      const at = (k) => (loop ? ((k % n) + n) % n : Math.max(0, Math.min(n - 1, k)));
+      let a = -4, b = 8;
+      for (let s = a; s <= b; s++) look(at(j + s));
+      for (let grew = true; grew && b - a < n;) {
+        grew = false;
+        if (bk === at(j + b) && (loop || j + b < n - 1)) { for (let s = b + 1; s <= b + 8; s++) look(at(j + s)); b += 8; grew = true; }
+        else if (bk === at(j + a) && (loop || j + a > 0)) { for (let s = a - 8; s < a; s++) look(at(j + s)); a -= 8; grew = true; }
+      }
+    }
+    j = bk;
+    // the chords are within a hair of the curve: a sample this far inside the worst so far cannot raise it
+    const margin = Math.min(worst, stop) * 0.05 + stop * 0.02;
+    if (Math.sqrt(best) <= worst - (Number.isFinite(margin) ? margin : 0)) continue;
+    // Newton from the chord onto the curve itself
+    let u = us[bk] + (us[bk + 1] - us[bk]) * bf, d = Math.sqrt(best);
+    for (let it = 0; it < 3; it++) {
+      const [q, d1, d2] = derivsAt(c, u, 2), r = [q[0] - p[0], q[1] - p[1]];
+      d = Math.min(d, Math.hypot(r[0], r[1]));
+      const df = d1[0] * d1[0] + d1[1] * d1[1] + r[0] * d2[0] + r[1] * d2[1];
+      if (!(df > 0)) break;
+      u = Math.max(lo, Math.min(hi, u - (r[0] * d1[0] + r[1] * d1[1]) / df));
+    }
+    if (d > worst) { worst = d; if (worst > stop) return worst; }
+  }
+  return worst;
+}
+
+/** The most points `simplify` takes (its work grows with the cube of the count). */
+export const SIMPLIFY_MAX = 200;
+
+/**
+ * Fewer points for a spline through points: points are taken out one at a time, the one whose removal moves the curve
+ * least first, while the refitted curve stays within `tol` of the ORIGINAL curve (both ways). The first and last points of
+ * an open spline stay, and so do its end directions (given back as a0 / a1 in radians); indices in `keep` are never taken.
+ * → { kept: indices, points, removed, worst, a0, a1 }. With nothing to take, a0 / a1 are the ones given.
+ */
+export function simplify(points, { closed = false, tol, a0 = null, a1 = null, keep = new Set() } = {}) {
+  const n = points.length, fit = (idx, e0, e1) => interpFit(idx.map((i) => points[i]), { closed, a0: e0, a1: e1 });
+  const given = { a0, a1 };
+  const orig = fit(points.map((_, i) => i), a0, a1);
+  let e0 = a0, e1 = a1;
+  if (!closed) {
+    const dir = (u) => { const d = derivsAt(orig, u, 1)[1]; return Math.atan2(d[1], d[0]); };
+    const [lo, hi] = domain(orig);
+    if (!Number.isFinite(e0)) e0 = dir(lo);
+    if (!Number.isFinite(e1)) e1 = dir(hi);
+  }
+  const from = tessellate(orig, 10);
+  const perOf = (m) => Math.max(8, Math.ceil(10 * n / m));
+  const error = (idx, stop) => {
+    let c;
+    try { c = fit(idx, e0, e1); } catch { return Infinity; }
+    const d = farthest(from, c, perOf(idx.length), stop);
+    return d > stop ? d : Math.max(d, farthest(tessellate(c, perOf(idx.length)), orig, 10, stop));
+  };
+  let idx = points.map((_, i) => i), worst = 0;
+  const floor = closed ? 3 : 2;
+  const may = (i) => !keep.has(i) && (closed || (i !== 0 && i !== n - 1));
+  // lazy greedy: each candidate keeps its last measured error; the smallest is measured again before it is taken
+  const est = new Map(idx.filter(may).map((i) => [i, error(idx.filter((k) => k !== i), tol)]));
+  const stale = new Set();
+  while (idx.length > floor && est.size) {
+    let pick = -1;
+    for (const [i, d] of est) if (pick < 0 || d < est.get(pick)) pick = i;
+    if (stale.has(pick)) { est.set(pick, error(idx.filter((k) => k !== pick), tol)); stale.delete(pick); continue; }
+    if (est.get(pick) > tol) {
+      // the old measures may be out of date: measure them all again once before giving up
+      if (!stale.size) break;
+      for (const i of stale) est.set(i, error(idx.filter((k) => k !== i), tol));
+      stale.clear();
+      continue;
+    }
+    worst = est.get(pick);
+    idx = idx.filter((k) => k !== pick);
+    est.delete(pick);
+    for (const i of est.keys()) stale.add(i);
+  }
+  const removed = n - idx.length;
+  return { kept: idx, points: idx.map((i) => points[i]), removed, worst: removed ? worst : 0, ...(removed && !closed ? { a0: e0, a1: e1 } : given) };
+}

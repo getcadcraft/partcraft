@@ -119,7 +119,8 @@ export function mountThreadExport({ ST, el, t, ask, status, root, allThreadSizes
     if (!n) return plain();
     const saving = !!ST.capture;   // Export on every save catches the file: the part's own setting, no question
     let c = given;
-    if (!c && saving) c = { on: !!ST.part.exportOnSave?.cutThreads, clearance: ST.part.exportOnSave?.threadClearance ?? startClearance(ST.part) };
+    const kept = ST.captureCfg || ST.part.exportOnSave;   // MW.1175: Write now uses the settings the dialog shows
+    if (!c && saving) c = { on: !!kept?.cutThreads, clearance: kept?.threadClearance ?? startClearance(ST.part) };
     if (!c) c = await dialog(true);
     if (!c) return null;
     if (!c.on) return plain();

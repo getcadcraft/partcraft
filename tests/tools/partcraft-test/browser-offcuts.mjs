@@ -33,6 +33,11 @@ try {
   await page.click('dialog [data-nest-run]');
   await page.waitForSelector('dialog [data-nest-svg]');
   ok(/none|No remnant/i.test(await page.textContent('dialog [data-nest-stock-used]')), 'first job: no remnant in stock, the part goes on a new plate');
+  // s-3218: by hand, one 100 × 60 outline: 320 mm of cut, 1 pierce; 1 new plate × 80; 320 / 1000 mm/min + 6 s = 0.4 min
+  const facts = () => page.textContent('dialog [data-nest-facts]');
+  ok(/Cut length320 mm/.test(await facts()) && /Pierces1/.test(await facts()) && !/Plate cost|Cut time/.test(await facts()), 'cut length and pierces; no cost or time before the person enters numbers: ' + await facts());
+  await setNum('dialog [data-nest-quote="price"]', 80); await setNum('dialog [data-nest-quote="speed"]', 1000); await setNum('dialog [data-nest-quote="pierce"]', 6);
+  ok(/Plate cost1 new × 80\.00 = 80\.00/.test(await facts()) && /Cut time0\.4 min \(cutting 0\.3, piercing 0\.1\)/.test(await facts()), 'plate cost and cut time as by hand: ' + await facts());
   await page.click('dialog [data-nest-stock-commit]');
   await page.waitForSelector('dialog [data-stock-item="R-0001"]');
   ok(await page.evaluate(() => /R-0001/.test(window.partcraft.part.stock?.items?.map((i) => i.id).join(',') || '')), 'Add this job to the stock: R-0001 is in the stock list and in the part');
@@ -54,6 +59,14 @@ try {
   await page.click('dialog [data-nest-stock-csv]');
   const d = await dl;
   ok(/stock\.csv$/.test(d.suggestedFilename()), 'Save stock list (CSV): ' + d.suggestedFilename());
+  // CSV in: a hand-typed rectangle and the saved list read back
+  const csvPath = path.join(h.OUT, 'stock.csv');
+  await d.saveAs(csvPath);
+  fs.appendFileSync(csvPath, ',,Alu,2,500,250\r\n');
+  await page.setInputFiles('dialog [data-nest-csv-file]', csvPath);
+  await page.waitForFunction(() => window.partcraft.part.stock.items.some((i) => i.material === 'Alu' && i.w === 500));
+  ok(await page.$$eval('dialog [data-stock-item]', (n) => n.length) >= 2, 'Read stock list (CSV): the hand-typed row is in the list, the saved rows are not doubled: ' + await page.evaluate(() => window.partcraft.part.stock.items.map((i) => i.id + ' ' + i.material + ' ' + i.status).join(', ')));
+  await page.evaluate(() => { window.partcraft.part.stock.items = window.partcraft.part.stock.items.filter((i) => i.material !== 'Alu'); });
   await page.click('dialog button[data-key="cancel"]');
   const reopened = await page.evaluate(async () => { const pc = window.partcraft, txt = pc.P.toJSON(pc.part); await pc.openText(txt, 'again.partcraft.json'); await pc.built(); return pc.part.stock?.items?.length || 0; });
   ok(reopened === 2 || reopened === 1, `Save → reopen keeps the stock (${reopened} rows)`);

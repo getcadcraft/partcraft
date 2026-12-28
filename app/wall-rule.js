@@ -40,7 +40,7 @@ export function ruleValues(part, f) {
   // rib draft follows the rule's draft angle; a rule without one takes the lean off a standoff that had it
   if (f.type === 'hardware' && f.kind === 'standoff' && (r.draft !== undefined || f.ribDraft > 0)) o.ribDraft = r.draft ?? 0;
   if (f.type === 'shell' && r.wall !== undefined) o.t = r.wall;
-  else if (f.type === 'draft' && r.draft !== undefined) o.angle = r.draft;
+  else if (f.type === 'draft' && r.draft !== undefined) { o.angle = r.draft; if (f.angle2 !== undefined) o.angle2 = r.draft; }   // MW.1773: both sides
   else if (f.type === 'lipgroove' && r.clearance !== undefined) o.gap = r.clearance;
   else if (f.type === 'hardware') {
     if (r.wall !== undefined) {

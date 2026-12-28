@@ -47,6 +47,11 @@
  * post can give a wait (dwell.s seconds, dwell.ms milliseconds, both empty with none). A cycle it does not name, and a peck that
  * gets shorter, is written out as moves, with `on dwell` for the wait.
  *
+ * MW.1751, tap, ream and bore: `hole-cycles tap ream bore borestop` (top level) names which of them this post's cycle events
+ * write (cycle.kind is then that word; borestop = a boring bar that leaves at rapid with the spindle stopped). cycle.pitch
+ * (mm), cycle.spitch (negative for a left-hand tap) and cycle.left go with a tap. A post that does not name tap refuses a
+ * tapping operation; ream and bore are then written as moves, with M5 and M3 round a boring bar's way out.
+ *
  * 0.11 Track CAM (CAM.7) — rotary axes, lathes and probing:
  *   machine lathe                     a top-level line: this post writes turning programs (X and Z only). A lathe post
  *                                     refuses milling paths and a milling post refuses turning paths.
@@ -58,7 +63,7 @@
  *                                     `inverse` yes when the feed has to be written as inverse time, invf = 1/minutes)
  *   on rotary-end                     after such an operation
  *   on probe-move                     a move that stops when the probe trips (probe.n 1–4, probe.axis x|y|z, probe.k 1|2|3)
- *   on probe-set                      what to do with what was found (probe.kind z|x|y|centre, probe.action set|measure,
+ *   on probe-set                      what to do with what was found (probe.kind z|x|y|center, probe.action set|measure,
  *                                     probe.expect, probe.cx, probe.cy)
  *   on thread                         a threading move on a lathe (thread.lead, mm per revolution)
  * The rotary positions come from the machine in Setup (cam-kin.js: which axes, table or head, whether the control keeps the
@@ -67,7 +72,7 @@
  * become short lines and cycles the moves they stand for. A letter word whose value is empty (A{rot.a} on a machine with no
  * A axis) is left out.
  */
-import { expandCycle } from './cam-cycle.js';
+import { expandCycle, HOLE_CYCLES } from './cam-cycle.js';
 import { q, num, safeComment } from './cam-fmt.js';
 import { describeTool } from './cam-tools.js';
 import { ORIGINS } from './cam-origins.js';
@@ -94,7 +99,7 @@ export const POST_VARS = {
   coolant: ['coolant.mode'],
   motion: ['x', 'y', 'z', 'f', 'moved'],
   arc: ['arc.g', 'arc.i', 'arc.j', 'arc.cx', 'arc.cy'],
-  cycle: ['cycle.kind', 'cycle.init', 'feed', 'code', 'hole.x', 'hole.y', 'hole.z', 'hole.r', 'hole.q', 'hole.top', 'hole.return', 'hole.first', 'hole.depth', 'hole.clear', 'hole.clear2', 'hole.pass'],
+  cycle: ['cycle.kind', 'cycle.init', 'cycle.left', 'cycle.pitch', 'cycle.spitch', 'feed', 'code', 'hole.x', 'hole.y', 'hole.z', 'hole.r', 'hole.q', 'hole.top', 'hole.return', 'hole.first', 'hole.depth', 'hole.clear', 'hole.clear2', 'hole.pass'],
 };
 export const POST_EVENTS = {
   start: ['global', 'tool'], operation: ['global', 'operation'], 'tool-change': ['global', 'tool', 'toolChange'], spindle: ['global', 'spindle'],
@@ -208,7 +213,7 @@ function parseWord(w, ctx, ln) {
 /** Text → a post definition. */
 export function parsePost(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
-  const def = { id: '', name: '', ext: 'nc', lineStep: 0, lineFrom: null, lineBare: false, lineAll: false, helixLines: false, point: false, canned: true, dwellCycles: [], groups: {}, events: {}, lathe: false, latheDia: true };
+  const def = { id: '', name: '', ext: 'nc', lineStep: 0, lineFrom: null, lineBare: false, lineAll: false, helixLines: false, point: false, canned: true, dwellCycles: [], holeCycles: [], groups: {}, events: {}, lathe: false, latheDia: true };
   const ctx = { names: new Set(), groupOf: new Map() };
   // pre-pass: names made by `set` and `for`, and the modal groups (so the order of lines does not matter)
   lines.forEach((raw, k) => {
@@ -250,8 +255,13 @@ export function parsePost(text) {
         case 'lathe-x': if (rest !== 'diameter' && rest !== 'radius') throw new PostError(ln, 'cam.post.err.lathe_x'); def.latheDia = rest === 'diameter'; return;
         case 'dwell-cycles': {
           const list = rest.split(/\s+/).filter(Boolean);
-          if (!list.length || !list.every((k) => k === 'drill' || k === 'peck' || k === 'chipbreak')) throw new PostError(ln, 'cam.post.err.dwell_cycles');
+          if (!list.length || !list.every((k) => ['drill', 'peck', 'chipbreak', 'ream', 'bore', 'borestop'].includes(k))) throw new PostError(ln, 'cam.post.err.dwell_cycles');
           def.dwellCycles = list; return;
+        }
+        case 'hole-cycles': {   // MW.1751: which of tap, ream, bore (feed out) and borestop (spindle stop) this post's cycle events write
+          const list = rest.split(/\s+/).filter(Boolean);
+          if (!list.length || !list.every((k) => ['tap', 'ream', 'bore', 'borestop'].includes(k))) throw new PostError(ln, 'cam.post.err.hole_cycles');
+          def.holeCycles = list; return;
         }
         case 'modal': return;   // read in the pre-pass
         case 'end': throw new PostError(ln, 'cam.post.err.end');
@@ -356,7 +366,11 @@ class Runner {
       case 'not': return !truthy(this.ev(n.a));
       case 'and': return truthy(this.ev(n.a)) && truthy(this.ev(n.b));
       case 'or': return truthy(this.ev(n.a)) || truthy(this.ev(n.b));
-      case 'cmp': { const e = same(this.ev(n.a), this.ev(n.b)); return n.op === '==' ? e : !e; }
+      case 'cmp': {
+        // posts saved with a study or a file may spell probe.kind the older way, so both spellings match
+        const spell = (v) => (v === 'centre' ? 'center' : v);
+        const e = same(spell(this.ev(n.a)), spell(this.ev(n.b))); return n.op === '==' ? e : !e;
+      }
       default: return null;
     }
   }
@@ -681,9 +695,15 @@ export function renderPost(def, program, { name = 'Part', note = null } = {}) {
       if (m.k !== 'cycle') { R.move(m.k, out(m.p), m); lp = m.p; continue; }
       const lastHole = m.holes[m.holes.length - 1];
       // a cycle is written out when the control cannot make it: a shrinking peck, or a wait its canned cycle has no word for
-      if (!def.canned || !zKept || m.reduce > 0 || (m.dwell > 0 && !def.dwellCycles.includes(m.kind))) { for (const e of expandCycle(m)) { if (e.k === 'dwell') R.wait(e.s); else R.move(e.k, out(e.p), e); } lp = [lastHole.at[0], lastHole.at[1], lastHole.ret === 'r' ? lastHole.r : m.init]; continue; }
+      // MW.1751: a post says which of tap, ream and bore it writes; a tap is never written as plain moves
+      const fin = HOLE_CYCLES.includes(m.kind), kindName = m.kind === 'bore' && m.out === 'stop' ? 'borestop' : m.kind;
+      const has = !fin || def.holeCycles.includes(kindName);
+      if (m.kind === 'tap' && (!def.canned || !has || !zKept)) throw new Error(t(!def.canned ? 'cam.post.err.tap_plain' : !has ? 'cam.post.err.tap_none' : 'cam.post.err.tap_tilted', { post: def.name, op: p.op.name }));
+      if (m.kind === 'tap') rpm = null;   // the control's tapping cycle turns the spindle its own way: the next operation states it again
+      if (!def.canned || !zKept || !has || m.reduce > 0 || (m.dwell > 0 && !def.dwellCycles.includes(kindName))) { for (const e of expandCycle(m)) { if (e.k === 'dwell') R.wait(e.s); else if (e.k === 'spindle') R.line(e.on ? 'M3' : 'M5'); else R.move(e.k, out(e.p), e); } lp = [lastHole.at[0], lastHole.at[1], lastHole.ret === 'r' ? lastHole.r : m.init]; continue; }
       const dzc = tx ? tx([0, 0, 0])[2] : 0;
-      v['cycle.kind'] = m.kind; v['cycle.init'] = m.init + dzc; v.feed = m.f;
+      v['cycle.kind'] = kindName; v['cycle.init'] = m.init + dzc; v.feed = m.f;
+      v['cycle.left'] = m.left ? true : null; v['cycle.pitch'] = m.pitch ?? null; v['cycle.spitch'] = m.pitch ? (m.left ? -m.pitch : m.pitch) : null;
       R.dwellVars(m.dwell || 0);
       R.fire('cycle-start');
       const hv = (hl, k) => {

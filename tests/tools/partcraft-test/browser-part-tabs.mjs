@@ -5,7 +5,9 @@
  * no strip with one file; Open adds a tab, B in front; each tab keeps its own undo steps, view and unsaved mark; Save writes the file in front;
  * New; an untouched new part is reused; Close by the x asks with Close's words; an assembly and a part; drag, Ctrl+Tab, tooltip, scroll;
  * a killed page offers both changed tabs; a sketch is left by a tab change; the times of a tab change.
- *   PC_EXACT=0 node tools/partcraft-test/browser-part-tabs.mjs [--state <file>] [--out <dir>]
+ *   PC_EXACT=0 node tools/partcraft-test/browser-part-tabs.mjs [--state <file>] [--out <dir>] [--assist]
+ * --list runs only the MW.1556 part (part-tabs-list-cases.mjs): several files opened at once, a tab each. Its own run too.
+ * --assist runs only the MW.1406 part (part-tabs-assist-cases.mjs): the Ask box and the tabs. It is its own run: the full run closes its first page.
  */
 // gpu-with: public_html/assets/apps/partcraft/dev public_html/assets/vendor/manifold-3d/current
 import { startHarness, cliArgs, BASE } from './browser-harness.mjs';
@@ -13,6 +15,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fixtures } from './mw181-fixtures.mjs';
+import { assistCases } from './part-tabs-assist-cases.mjs';
+import { listCases } from './part-tabs-list-cases.mjs';
 
 const { state, out } = cliArgs();
 const h = await startHarness({ state, out, exact: false, width: 1100 });
@@ -30,7 +34,7 @@ const nameIt = (part, name) => { part.name = name; return part; };
 const strip = () => pc(() => { const n = document.querySelector('[data-ptabs]'); return { hidden: n.hidden, tabs: [...n.querySelectorAll('[data-ptab-open]')].map((b) => ({ id: b.dataset.ptabOpen, name: b.querySelector('.pc-ptab-name').textContent, on: b.getAttribute('aria-selected') === 'true', dirty: !!b.querySelector('[data-ptab-dirty]'), title: b.title })) }; });
 const names = async () => (await strip()).tabs.map((t) => t.name + (t.on ? '*' : '') + (t.dirty ? '!' : '')).join(',');
 const tab = (name) => page.locator('[data-ptab-open]', { has: page.locator('.pc-ptab-name', { hasText: new RegExp('^' + name + '$') }) });
-const open = async (text, name) => { await pc(([t, n]) => window.partcraft.openText(t, n), [text, name]); await pc(() => window.partcraft.built()); await page.waitForTimeout(250); };
+const open = async (text, name) => { await pc(() => window.partcraft.built()); await pc(([t, n]) => window.partcraft.openText(t, n), [text, name]); await pc(() => window.partcraft.built()); await page.waitForTimeout(250); };
 const asmReady = () => pc(() => window.partcraft.asmBuilt());
 const cur = () => pc(() => ({ mode: window.partcraft.mode, name: window.partcraft.mode === 'assembly' ? window.partcraft.asm.name : window.partcraft.part.name, undo: window.partcraft.undoDepth, dirty: window.partcraft.dirty, asmDirty: window.partcraft.asmDirty, n: window.partcraft.part.features.length }));
 const cam = () => pc(() => window.partcraft.view3d.camState());
@@ -39,6 +43,14 @@ const rename = (name) => pc((n) => window.partcraft.commit('Rename', () => { win
 const sameCam = (a, b) => a.eye.every((v, i) => Math.abs(v - b.eye[i]) < 0.05) && a.target.every((v, i) => Math.abs(v - b.target[i]) < 1e-6) && a.up.every((v, i) => Math.abs(v - b.up[i]) < 1e-3) && Math.abs(a.half - b.half) < 1e-6;
 const timeSwitch = async (name) => { const t0 = Date.now(); await tab(name).click(); await page.waitForFunction((n) => document.querySelector('[data-ptab-open][aria-selected="true"] .pc-ptab-name')?.textContent === n, name, { timeout: 60000 }); await pc(() => window.partcraft.built()); return Date.now() - t0; };
 
+if (process.argv.includes('--list')) {
+  try { await h.open(); await listCases(h, { P, F }); } catch (err) { await h.failed(err); }
+  await h.finish();
+}
+if (process.argv.includes('--assist')) {
+  try { await assistCases(h, { P, F }); ok(h.problems.filter((x) => !/status of 429/.test(x)).length === 0, 'no console errors: ' + JSON.stringify(h.problems).slice(0, 400)); } catch (err) { await h.failed(err); }
+  await h.finish();
+}
 try {
   await ctx.addInitScript(() => localStorage.setItem('cc-autofocus', 'off'));
   await h.open();

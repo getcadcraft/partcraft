@@ -1,9 +1,9 @@
 ---
 title: Look inside with a section view
-summary: Cut the part or an assembly with a plane to see inside it, with the cut faces filled. Move the plane with a slider, cut on a flat face you click, flip which side is cut away.
+summary: Cut the part or an assembly with a plane to see inside it, with the cut faces filled. Move the plane with a slider, cut on a flat face you click or through picked points and edges, flip which side is cut away.
 section: tasks
 order: 126
-keywords: section, section view, cut, cutaway, cross section, clipping, inside, slice, plane, caps, hatch, assembly section, follow the view, follows the camera, view aligned, screen plane, clipping plane, facing the view, freeze
+keywords: section, section view, cut, cutaway, cross section, clipping, inside, slice, plane, caps, hatch, assembly section, follow the view, follows the camera, view aligned, screen plane, clipping plane, facing the view, freeze, through picks, three points, edge and point, two edges, plane through points, section plane through axis, step the cut, bracket keys, alt wheel, mouse wheel, deeper
 ---
 
 The **section view** cuts the model with a plane so you can see inside: holes, pockets, wall thicknesses, how parts in an assembly sit together. It works in every workspace and in an assembly. Open it from the **View** group's {{ui:Views}} menu, {{ui:Section view}}, or press {{key:X}}. A card opens at the bottom left of the view.
@@ -19,11 +19,50 @@ For the area and outlines of a cut as figures, use [Slice at a height](topic:mea
 3. Choose another {{ui:Plane}}: {{ui:Front (XY)}}, {{ui:Top (XZ)}} or {{ui:Right (YZ)}}.
 4. Tick {{ui:Cut away the other side}} to keep the half that was cut away instead.
 
+## Move the cut with keys or the wheel
+
+In the lab. While the section card is open you can step the cut without touching the slider. **Deeper** means that more of the model is cut away; **back** brings it out again.
+
+| Do | The cut moves |
+|---|---|
+| {{key:]}} | 1 mm deeper |
+| {{key:[}} | 1 mm back |
+| `}` or {{key:Shift+]}} | 10 mm deeper |
+| `{` or {{key:Shift+[}} | 10 mm back |
+| {{key:Alt}} and the mouse wheel pushed away from you | 1 mm deeper for each notch, 10 mm with {{key:Shift}} |
+| {{key:Alt}} and the mouse wheel pulled toward you | 1 mm back for each notch, 10 mm with {{key:Shift}} |
+
+- The number in the {{ui:Position}} box follows. Deeper makes it smaller; with {{ui:Cut away the other side}} ticked, deeper makes it larger. With {{ui:Facing the view}} it is the depth that changes.
+- The cut stops at the ends of the slider and the status bar says so.
+- The steps are 1 mm and 10 mm also for a part set to inches: the box on the card is in mm.
+- Hold a key to repeat it. On a trackpad, hold {{key:Alt}} and swipe: small movements are added up to one notch. The wheel must be over the model or the card. Without {{key:Alt}} the wheel zooms as usual.
+- The keys do nothing while you type in a box, the number box of the card included.
+- On a Mac, Alt is the Option key. Some Linux desktops keep Alt and the wheel for themselves; use the bracket keys there.
+- With no section on, {{key:[}} and {{key:]}} move the [rollback bar](topic:rollback) as before.
+
 ## Cut on a face
 
 1. Click {{ui:Pick a face}} on the card.
 2. Click a flat face in the view. The cut starts flush with it, with the plane on that face.
 3. Move the {{ui:Position}} to go deeper. The number is the distance along the face's outward direction.
+
+## Cut through picked points and edges
+
+In the lab. The {{ui:Through picks}} buttons on the card set the plane from the model itself:
+
+| Button | Click in the view | The plane |
+|---|---|---|
+| {{ui:3 points}} | three corners or reference points | through all three |
+| {{ui:Edge + point}} | a straight edge or a reference axis, and a corner or reference point | holds the edge and the point |
+| {{ui:2 edges}} | two straight edges or reference axes | holds both; they must be parallel or cross |
+
+1. Click one of the three buttons. The cut is switched off while you pick, so it hides nothing. The card says what is still to pick.
+2. Click the items. Each shows as a chip on the card; The × on a chip removes it. A corner behind the part cannot be clicked: turn the view and click it then.
+3. When the set is complete the cut goes through it, with the side that faces you cut away. {{ui:Cut away the other side}} keeps that half instead, and the {{ui:Position}} slider moves the plane along its own direction.
+
+The plane becomes a {{ui:Custom plane}}. It stays while PartCraft is open, when you close the card and open it again; it is not saved in the file and does not move when the part changes. {{key:Esc}} stops picking first, and again closes the section. The same picks work on the corners and straight edges of the placed parts of an assembly; an assembly does not show the parts' own reference points and axes, so those cannot be picked there. Curved edges cannot be picked.
+
+No plane is made from three points in one line, from a point on the edge's own line, or from two edges that neither cross nor run parallel (or lie on the same line): the card says which, and you can replace the last pick.
 
 ## A cut that turns with the view
 

@@ -9,6 +9,7 @@
  * MW.805 (Board joiner): the acceptance steps, plate and clip, in an empty part. `--joiner` runs only those.
  * MW.1066 (Board joiner, Made for: Slots): the acceptance steps in an empty part. `--joinslots` runs only those.
  * Perforated board: the acceptance steps in an empty part on the top plane. `--board` runs only those.
+ * Lock tongue on board pegs: its acceptance steps on a 60 x 80 x 4 plate, run only with `--lock`.
  *   tools/gpu-remote/run.sh --session mw645 --lab --with public_html/assets/apps/partcraft/dev -- tools/partcraft-test/browser-hardware645.mjs
  *   (on the VPS: node tools/partcraft-test/browser-hardware645.mjs)
  */
@@ -81,9 +82,111 @@ const stlShells = () => pc(async () => {
 });
 const save = async () => { const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.keyboard.press('Control+s')]); return fs.readFileSync(await dl.path(), 'utf8'); };
 
+/** The lock tongue on board pegs: the acceptance steps on a 60 x 80 x 4 plate. `--lock` runs only those. */
+const lockCases = async () => {
+  console.log('\n== lock tongue 1: one tongue above each upper peg');
+  await block(60, 80, 4);
+  await view('b');
+  const p = await click([30, 40, 0]);
+  ok(p?.kind === 'face' && near(p.point[2], 0, 1e-3), 'clicked the back face at ' + JSON.stringify(p?.point?.map((v) => +v.toFixed(2))));
+  await cmd('hardware-boardpegs');
+  let f = await last();
+  const plain = await volume(), id = f.id;
+  const soup = () => pc(() => { const m = window.partcraft.regen.mesh; return Array.from(m.positions).map((v) => +v.toFixed(4)).join(); });
+  const plainSoup = await soup();
+  const box = page.locator('[data-props] label', { hasText: 'Lock tongue' }).locator('input[type=checkbox]');
+  const tick = async (on) => { await box.setChecked(on); await settle(); };
+  await tick(true);
+  f = await last();
+  ok(f.lock === true && f.lockCatch === 0.6 && f.lockT === 1.6 && f.allow === 0 && (await bad()).length === 0, 'ticked: the starting sizes are written and it builds: ' + (await bad()).join(' '));
+  /** The vertices of each tongue (beyond the face by more than the board, well above the upper pegs). */
+  const tongues = () => pc(() => {
+    const m = window.partcraft.regen.mesh, f = window.partcraft.part.features.at(-1), pts = [];
+    const pegY = f.at[1];   // on the start face of a front-plane plate, v is world y and u is -x
+    for (let i = 0; i < m.positions.length; i += 3) { const x = m.positions[i], y = m.positions[i + 1], z = m.positions[i + 2]; if (z < -0.0005 && y > pegY + 15) pts.push([x, y, z]); }
+    const groups = [];
+    for (const q of pts) { let g = groups.find((h) => Math.abs(q[0] - h[0][0]) < 6); if (!g) groups.push(g = []); g.push(q); }
+    const r = (g, k) => [Math.min(...g.map((q) => q[k])), Math.max(...g.map((q) => q[k]))];
+    return { pegY, atX: -f.at[0], list: groups.map((g) => { const x = r(g, 0), y = r(g, 1), z = r(g, 2), hi = g.filter((q) => Math.abs(q[1] - y[1]) < 1e-3); return { x: (x[0] + x[1]) / 2, w: x[1] - x[0], y0: y[0], y1: y[1], reach: -z[0], peak: -hi[0][2] }; }).sort((a, b) => a.x - b.x) };
+  });
+  let t = await tongues();
+  console.log('  tongues: ' + t.list.map((q) => `x ${q.x.toFixed(3)} w ${q.w.toFixed(3)} y ${(q.y0 - t.pegY).toFixed(3)}..${(q.y1 - t.pegY).toFixed(3)} reach ${q.reach.toFixed(3)} peak ${q.peak.toFixed(3)}`).join(' | '));
+  ok(t.list.length === 2 && near(t.list[0].x, t.atX - 12.7, 0.005) && near(t.list[1].x, t.atX + 12.7, 0.005) && t.list.every((q) => q.y0 - t.pegY > 25.4 - 3.175 && q.y1 - t.pegY < 25.4 + 3.175 + 0.6), 'two tongues, over the two upper pegs, inside the hole 25.4 up (plus the catch)');
+  const one = await stlShells(); ok(one.shells === 1, `one solid (${one.triangles} triangles)`);
+  await view('i'); await shot('l1-lock');
+
+  console.log('\n== lock tongue 2: the panel');
+  let bend = await note('lock-bend'), al = await note('lock-allow'), push = await note('lock-tip'), cat = await note('lock-engage');
+  for (const q of [push, await note('lock-at'), bend, al, cat]) console.log('  panel: ' + (q && q.text));
+  ok(bend && near(+bend.lockBend, 0.6, 1e-9) && al && al.lockAllow === '0' && push && near(+push.lockTip, 0.35, 1e-9) && !(await note('peg-tilt')), 'bend = catch depth, strain, allowed strain not typed, the tips\' rise said, no swing-on note');
+  const s16 = +bend.lockStrain;
+  await setField(id, 'lockT', 0.8); bend = await note('lock-bend');
+  ok((await bad()).length === 0 && near(+bend.lockStrain, s16 / 2, 1e-9), `half the thickness: strain ${s16.toFixed(2)} -> ${(+bend.lockStrain).toFixed(2)}`);
+  await setField(id, 'lockT', 1.6);
+
+  console.log('\n== lock tongue 3: a section through a tongue');
+  cat = await note('lock-engage'); t = await tongues();
+  const past = t.list[1].y1 - (t.pegY + 25.4 + 6.35 / 2);
+  ok(t.list[1].peak > 5 && near(past, +cat.lockEngage, 0.002), `catch high point ${t.list[1].peak.toFixed(3)} from the face (board back at 5), past the hole's edge by ${past.toFixed(3)}; panel ${(+cat.lockEngage).toFixed(3)}`);
+  await pc(() => window.partcraft.section.start()); await page.waitForTimeout(300);
+  await page.locator('[data-section-plane]').selectOption('right').catch(() => {});
+  const sat = page.locator('[data-section-at]'); await sat.fill(t.list[1].x.toFixed(3)); await sat.press('Enter'); await page.waitForTimeout(400);
+  await view('r'); await shot('l3-section');
+  await pc(() => window.partcraft.section.stop());
+
+  console.log('\n== lock tongue 4: too much catch for the hole');
+  await setField(id, 'lockCatch', 3);
+  console.log('  catch 3, no allowed strain typed: ' + ((await bad()).join(' ') || 'builds'));
+  await setField(id, 'lockCatch', 5);
+  let msg = (await bad()).join(' ');
+  ok(/do not pass the hole/.test(msg) && /largest catch here is 4\.33 mm/.test(msg), 'catch 5: ' + msg);
+  await shot('l4-refused');
+  await setField(id, 'lockCatch', 0.6);
+
+  console.log('\n== lock tongue 5: over the allowed strain');
+  await setField(id, 'allow', 5);
+  al = await note('lock-allow');
+  ok((await bad()).length === 0 && al && al.lockOver === '0', 'allowed 5 %, starting sizes: ' + (al && al.text));
+  await setField(id, 'lockT', 3); msg = (await bad()).join(' ');
+  ok(/strains the tongue 6\.29 %, over the allowed 5 %/.test(msg), '3 mm tongue: ' + msg);
+  await setField(id, 'lockT', 1.6); await setField(id, 'allow', 0);
+
+  console.log('\n== lock tongue 6: face too short above the pegs');
+  const v0 = (await last()).at[1];
+  const move = async (v) => { await pc(({ id, v }) => window.partcraft.commit('move', () => { const g = window.partcraft.part.features.find((x) => x.id === id); g.at = [g.at[0], v]; }), { id, v }); await settle(); };
+  await move(55); msg = (await bad()).join(' ');
+  ok(/needs 28\.32 mm of face above/.test(msg), 'point at 55 of 80: ' + msg);
+  await move(v0);
+  ok((await bad()).length === 0, 'moved back: builds');
+
+  console.log('\n== lock tongue 7: untick, slots and wire');
+  await tick(false); f = await last();
+  ok(!('lock' in f) && !('lockCatch' in f) && !('lockT' in f) && f.allow === 0 && near(await volume(), plain, 1e-9) && (await soup()) === plainSoup, 'unticked: the same solid as before the tick');
+  await selectBy('slots', 'slots');
+  ok((await box.count()) === 0, 'Made for Slots: no tick');
+  await selectBy('wire', 'wire');
+  ok((await box.count()) === 0, 'Made for Wire: no tick');
+  await selectBy('pegs', 'pegs');
+  ok((await box.count()) === 1, 'Made for Pegs: the tick is back');
+
+  console.log('\n== lock tongue 8: save, reload');
+  await tick(true); await setField(id, 'allow', 6);
+  const before = (await feats()).find((x) => x.id === id), V = await volume(), text = await save();
+  await goto(); await open(text, 'saved.partcraft.json');
+  const hw = (await feats()).find((x) => x.id === id) || {};
+  const diff = [...new Set([...Object.keys(before), ...Object.keys(hw)])].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(hw[k]));
+  ok(!diff.length && (await bad()).length === 0 && near(await volume(), V, 1e-3), `kept: version ${JSON.parse(text).version}, lock ${hw.lock}, catch ${hw.lockCatch}, thickness ${hw.lockT}, allowed ${hw.allow} ${diff.join(' ')}`);
+  await view('i'); await shot('l8-reloaded');
+  console.log('  console errors: ' + problems.length + (problems.length ? ' (' + problems.join(' | ').slice(0, 400) + ')' : ''));
+  if (limited.length) console.log('  turned away by the rate limit (429): ' + limited.join(' '));
+  ok(!problems.filter((m) => !/status of 429/.test(m)).length, 'no console errors but the rate limit\'s');
+};
+
 const PEGS_ONLY = process.argv.includes('--pegs'), JOINER_ONLY = process.argv.includes('--joiner'), SLOTS_ONLY = process.argv.includes('--joinslots'), BOARD_ONLY = process.argv.includes('--board');
 try {
+  all: {
   await goto();
+  if (process.argv.includes('--lock')) { await lockCases(); break all; }
   if (!PEGS_ONLY && !JOINER_ONLY && !BOARD_ONLY && !SLOTS_ONLY) {
   console.log('\n== MW.645 1: keyhole on a 4 mm plate');
   await block(60, 40, 4);
@@ -655,6 +758,7 @@ try {
   await view('t'); await shot('b6-600');
   console.log('  console errors: ' + problems.length + (problems.length ? ' (' + problems.join(' | ').slice(0, 400) + ')' : ''));
   ok(!problems.filter((m) => !/status of 429/.test(m)).length, 'no console errors but the rate limit\'s');
+  }
   }
 } catch (e) {
   ok(false, 'run threw: ' + String(e && e.stack || e).split('\n').filter((l) => !/retrying|waiting|element is|scrolling|intercepts|attempting/.test(l)).slice(0, 8).join('\n'));

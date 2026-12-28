@@ -93,12 +93,39 @@ export function studyMaterial(card) {
   return m;
 }
 /** What the part stores as its material: { name, density g/cm³, card }. */
-export const partMaterial = (card) => { const c = readCard(card); return { name: c.name, density: c.density / 1000, card: c }; };
+export const partMaterial = (card, lib = null) => { const c = readCard(card); return { name: c.name, density: c.density / 1000, card: c, ...(lib ? { lib } : {}) }; };
+
+/* ---- a copy that is out of date (0.16 MW.1273) ----
+ * A part or a body keeps a copy of its card ({ name, density, card, lib?: the library's file name, kept?: stamp }). The card it came from is
+ * the one of the same name in that library, or in this browser's list when it has no library. No such card (deleted, renamed, the folder not
+ * open) is not "out of date". `kept` is the stamp of the newer card the person chose to leave: no mark until the card changes again. */
+export function cardStamp(card) {
+  let h = 0xcbf29ce484222325n;
+  for (const ch of JSON.stringify(readCard(card))) h = BigInt.asUintN(64, (h ^ BigInt(ch.codePointAt(0))) * 0x100000001b3n);
+  return h.toString(16);
+}
+/** The card as it is now when the material's copy is out of date, else null. */
+export function newerCard(material, cards = loadCards(), libs = shelf.libs) {
+  const own = material?.card;
+  if (!own) return null;
+  const is = JSON.stringify(own), equal = (c) => JSON.stringify(c) === is;
+  const pool = material.lib ? libs.filter((l) => l.file === material.lib).flatMap((l) => l.cards) : cards;
+  const named = pool.filter((c) => sameName(c.name, own.name));
+  if (!named.length || named.some(equal) || (!material.lib && libs.some((l) => l.cards.some(equal)))) return null;
+  return cardStamp(named[0]) === material.kept ? null : named[0];
+}
+/** The bodies with a material of their own whose card has changed → [{ id, card: the card now }]. */
+export const staleBodyCards = (part, { cards = loadCards(), libs = shelf.libs } = {}) =>
+  Object.entries(part?.bodyInfo || {}).flatMap(([id, e]) => { const card = newerCard(e.material, cards, libs); return card ? [{ id, card }] : []; });
+/** The material after Update (the card now) and after Keep (the copy stays, the newer card is noted). */
+export const updatedMaterial = (material, card) => partMaterial(card, material.lib);
+export const keptMaterial = (material, card) => ({ ...material, kept: cardStamp(card) });
 
 /* ---- the file ---- */
 export const toJson = (cards) => JSON.stringify({ format: FORMAT, version: VERSION, materials: cards.map(readCard) }, null, 1);
 const CSV_COLS = ['name', 'density', 'E', 'E2', 'use', 'nu', 'yield', 'tensile', 'k', 'cp', 'alpha', ...[...FIELDS, 'E2'].map((k) => 'src_' + k)];
-const csvCell = (v) => { const s = v === undefined ? '' : String(v); return /[",\n\r]/.test(s) || /^[=+@-]/.test(s) && Number.isNaN(Number(s)) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const csvCell = (v) => { let s = v === undefined ? '' : String(v); if (/^'*[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const unguard = (s) => s.replace(/^'(?='*[=+\-@\t\r])/, '');   // the ' toCsv puts before a formula character
 export function toCsv(cards) {
   const rows = cards.map(readCard).map((c) => CSV_COLS.map((k) => csvCell(k.startsWith('src_') ? c.src?.[k.slice(4)] : c[k])).join(','));
   return [CSV_COLS.join(','), ...rows].join('\r\n') + '\r\n';
@@ -133,7 +160,7 @@ export function readFile(text) {
     raw = rows.slice(1).map((r) => {
       const c = { src: {} };
       head.forEach((h, i) => {
-        const v = (r[i] ?? '').trim(); if (v === '') return;
+        const v = unguard(r[i] ?? '').trim(); if (v === '') return;
         if (h.startsWith('src_')) c.src[h.slice(4)] = v;
         else if (h === 'name' || h === 'use') c[h] = v;
         else c[h] = /^[+-]?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(v) ? Number(v.replace(',', '.')) : NaN;

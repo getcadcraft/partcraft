@@ -3,7 +3,7 @@ title: Revolve a turned part
 summary: Sketch half a profile beside a centerline, revolve it into a round part, choose the axis and angle, and use a revolved cut for grooves.
 section: tasks
 order: 50
-keywords: thin wall, thin revolve, shell of revolution, bowl, revolve an open profile, revolve, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, angle, rev cut
+keywords: thin wall, thin revolve, shell of revolution, bowl, revolve an open profile, revolve, world axis, revolved boss, revolved cut, turned part, lathe, shaft, axis, centerline, groove, angle, rev cut
 ---
 
 {{ui:Revolve}} spins a profile around an axis, like a part made on a lathe: shafts, pulleys, flanges, knobs. Revolved cut (in the Features group's {{ui:More}} menu) spins a profile to remove material, for grooves and recesses.
@@ -27,11 +27,15 @@ The profile must stay on one side of the axis. If it crosses: "The profile cross
 | **End** | **Angle**, **Up to face**, **Up to plane** or **Up to point** (see below) | Angle |
 | **Angle (°)** | With **End** on Angle: how far to spin, from just above 0 up to 360 | 360 |
 | **Reverse direction** | Spins the other way round the axis | Off |
-| **Axis** | First centerline, or any line or centerline in the sketch, listed as "Centerline 1 (l1)" or "Line 3 (l3)" | First centerline |
+| **Axis** | First centerline, or any line or centerline in the sketch, listed as "Centerline 1 (l1)" or "Line 3 (l3)"; then World X, World Y, World Z; then the reference axes | First centerline |
 
 A partial angle makes a wedge, spun from the sketch plane in one direction. **Reverse direction** spins it the other way.
 
 If the sketch has no centerline and you leave **Axis** on First centerline: "Draw a centerline (a construction line) in the sketch to revolve about." You can also pick a solid line of the profile as the axis.
+
+A world axis (through the origin) needs no centerline. It must lie in the plane of the sketch, or the Revolve says so: the Front plane holds World X and World Y, the Top plane World X and World Z, the Right plane World Y and World Z. A sketch plane moved away from the origin along its own normal holds none of them. World axes in this list are in the lab, not in a released PartCraft yet.
+
+**To try it:** on the **Front plane**, draw a small closed rectangle to the right of the origin, not touching the vertical axis, with no centerline, and choose {{ui:Exit}}, then {{ui:Revolve}}. The message about a centerline shows until you choose an axis: set **Axis** to **World Y** and you get a ring.
 
 ## End at a face, a plane or a point
 
@@ -58,7 +62,7 @@ For a bowl: draw a centerline straight up through the origin, then an arc about 
 ## Cut a groove
 
 1. With the shaft built, open a new sketch on **Front plane** (the same plane as the shaft's sketch).
-2. Draw a centerline along the same axis: start it on the origin and keep it level so it gets an H, or type it with **Add by coordinates** (for example from `0, 0` to `100, 0`). A new sketch cannot snap to another sketch's lines.
+2. Draw a centerline along the same axis: start it on the origin and keep it level so it gets an H, or type it with **Add by coordinates** (for example from `0, 0` to `100, 0`). A new sketch can catch the end points, midpoints and centers of an earlier sketch (see [Snapping](topic:sketch-basics#snapping)), but not its lines, and nothing ties the two sketches together.
 3. Draw a small closed rectangle that overlaps the shaft's edge where the groove goes.
 4. Choose {{ui:Exit}}, then {{ui:More}} › {{ui:Revolved cut}}.
 

@@ -35,6 +35,8 @@ The list shows:
 
 Flat faces lying on the outside of the part's box are the stock's own faces and are left out of the reach and the setups.
 
+To send a part out for a price, {{ui:Save a package…}} has a choice [For a machining quote](topic:export-files) that puts this check's findings on a one-page summary with the STEP file and the drawing.
+
 **Setups** is the fewest of your chosen directions that together reach every reachable face, worked out as the count for a three-axis machine. It is not a process plan. Tick {{ui:Color faces by setup}} to see which faces each setup covers.
 
 ## Check for molding

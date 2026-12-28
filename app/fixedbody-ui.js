@@ -115,15 +115,14 @@ export function mountFixedBody(host) {
 
   /** The part panel's buttons. */
   function block() {
-    if (ST.mode !== 'model' || !ST.part.features.length) {
-      if (!CLIP || ST.mode !== 'model') return null;
-    }
+    if (ST.mode !== 'model') return null;   // MW.1451: an empty part shows it too, for Link from a part file
     const has = !!ST.regen?.mesh?.indices?.length;
     const b = (label, fn, key, off) => { const x = btn(label, fn, 'pc-btn btn-line btn-xs-cc pc-btn-sm', { dataset: { fixedBody: key } }); if (off) x.disabled = true; return x; };
     return el('div', { className: 'pc-block', dataset: { fixedBodyBlock: '' } },
       el('p', { className: 'pc-props-sub' }, t('fixedbody.title')),
       el('div', { className: 'pc-actions' },
         b(t('fixedbody.copy'), () => copy(), 'copy', !has), b(t('fixedbody.paste'), () => paste(), 'paste', !CLIP),
+        b(t('mw1451.link'), () => ST.bodyLinks.link(), 'link', false),
         b(t('fixedbody.save'), () => savePart(), 'save', !has), b(t('fixedbody.drop'), () => dropHistory(), 'drop', !has)),
       CLIP ? el('p', { className: 'pc-note', dataset: { fixedBodyClip: '' } }, t('fixedbody.clip', { name: CLIP.name })) : null);
   }

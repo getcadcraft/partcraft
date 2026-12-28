@@ -833,7 +833,7 @@ section('MW.1018 lid that slides on over the box');
   ok(worst(box) <= Math.SQRT1_2 + 1e-4, 'box: steepest overhang ' + (Math.asin(worst(box)) * 180 / Math.PI).toFixed(2) + ' degrees');
   // file
   const back = P.readPart(P.toJSON(part)).features[0];
-  ok(back.style === 'slideover' && back.groove === 1 && P.fileVersion(part) === P.VERSION && near(build(P.readPart(P.toJSON(part))).stats.volume, r.stats.volume, 1e-6), 'save and reopen, version ' + P.fileVersion(part));
+  ok(back.style === 'slideover' && back.groove === 1 && P.fileVersion(part) === 139 && near(build(P.readPart(P.toJSON(part))).stats.volume, r.stats.volume, 1e-6), 'save and reopen, version ' + P.fileVersion(part));
   f.skirtWall = 2; const back2 = P.readPart(P.toJSON(part)).features[0];
   ok(back2.skirtWall === 2 && back2.bead === undefined && back2.click === undefined && okAll(build(part)), 'skirt wall kept, no stray keys');
   ok(okAll(build(mk({ ...props, cellsL: 2 }).part)), 'one lid over compartments builds');
@@ -1008,6 +1008,26 @@ section('MW.1102: cap, latch, magnets, label and hinge on separate lids');
   why({ ...mag, lidMagnet: true, wall: 2 }, /wall must be at least 7.4 mm/);
   why({ ...each, style: 'cap', lidMagnet: true, wall: 8 }, /lip is too thin/);
   ok(!!LD.lidsProblem({ ...BL.BOXLID_DEFAULTS.boxlid(), ...mag, lidMagnet: true, magnetD: 10 }), 'a bigger magnet is refused by the wall');
+  // 0.16 MW.1552: six-sided lid magnets
+  {
+    const hex = run({ ...mag, lidMagnet: true, magnetShape: 'hex', wall: 9 }), plainHex = run({ ...mag, wall: 9 });
+    const one = Math.sqrt(3) / 2 * 6.2 * 6.2 * 2.1;
+    ok(hex.c.length === 5 && closed(hex.r.mesh), 'six-sided magnets: five closed pieces');
+    ok(hex.c.slice(1).every((q, i) => near(plainHex.c[i + 1].vol - q.vol, one, 0.01)), `a six-sided pocket 6.2 across the flats x 2.1 in each lid: ${(plainHex.c[1].vol - hex.c[1].vol).toFixed(3)} vs ${one.toFixed(3)}`);
+    ok(near(plainHex.c[0].vol - hex.c[0].vol, 4 * one, 0.02), `and in the rim: ${(plainHex.c[0].vol - hex.c[0].vol).toFixed(3)} vs ${(4 * one).toFixed(3)}`);
+    // the corners of rim pockets and lid pockets, in the box's own frame (the lids lie mirrored beside the box)
+    const floorPts = (r, c, y) => { const out = [], Pp = r.r.mesh.positions; for (const v of c.v) if (Math.abs(Pp[v * 3 + 1] - y) < 1e-3) out.push([Pp[v * 3], Pp[v * 3 + 2]]); return out; };
+    const deep = 2.1, rim = floorPts(hex, hex.c[0], hex.f.height - deep), lidPts = floorPts(hex, hex.c[1], hex.f.thick - deep);
+    const shape = (pts) => { const near6 = pts.filter(([x, z]) => Math.hypot(x - pts[0][0], z - pts[0][1]) < 8), cx = near6.reduce((s, p) => s + p[0], 0) / near6.length, cz = near6.reduce((s, p) => s + p[1], 0) / near6.length; return { n: near6.length, rel: near6.map(([x, z]) => [Math.abs(x - cx), Math.abs(z - cz)].map((q) => q.toFixed(3)).join(' ')).sort().join('|'), r: near6.map(([x, z]) => Math.hypot(x - cx, z - cz)) }; };
+    const a = shape(rim), b = shape(lidPts);
+    ok(rim.length === 24 && a.n === 6 && b.n === 6 && a.rel === b.rel && a.r.every((q) => near(q, 6.2 / Math.sqrt(3), 1e-3)), `lid and rim hexagons alike (${rim.length} rim corners, ${lidPts.length} lid): they face each other`);
+    why({ ...mag, lidMagnet: true, magnetShape: 'hex', wall: 8, magnetD: 6.5 }, /wall must be at least 8.936 mm.*six-sided/);
+    const turned = run({ ...mag, lidMagnet: true, magnetShape: 'hex', magnetTurn: 30, wall: 9 });
+    ok(turned.c.length === 5 && near(turned.c[0].vol, hex.c[0].vol, 0.01), 'turned 30: the same volume');
+    ok(P.fileVersion(hex.part) >= 218 && P.fileVersion(mMag.part) === 148 && !/magnetShape|magnetTurn/.test(P.toJSON(mMag.part)), 'only a hexagon raises the file version; round writes no new key');
+    const back = P.readPart(P.toJSON(turned.part)).features[0];
+    ok(back.magnetShape === 'hex' && back.magnetTurn === 30 && near(comps(build(P.readPart(P.toJSON(turned.part))).mesh)[0].vol, turned.c[0].vol, 1e-6), 'save and reopen keeps shape and turn');
+  }
   const lab = run({ ...each, style: 'flat', lidLabel: true }), labBase = run({ ...each, style: 'flat' });
   const sp = LD.lidSpots(lab.f)[0], recess = (sp.label.L * sp.label.W - (4 - Math.PI) * 1) * 0.4;
   ok(lab.c.length === 5 && closed(lab.r.mesh) && near(labBase.c[1].vol - lab.c[1].vol, recess, recess * 0.01), `label: recess ${recess.toFixed(2)} mm3, measured ${(labBase.c[1].vol - lab.c[1].vol).toFixed(2)}`);
@@ -1110,6 +1130,277 @@ section('0.16 Finger notches on caps and screw-in lids');
   let err = null; try { P.readPart(JSON.stringify(o)); } catch (e) { err = e.message; }
   ok(!!err, 'notch fields without the notches grip are refused: ' + err);
   for (const g of ['knurl', 'flats']) { const r = build(mk({ ...round, style: 'screwcap', grip: g }).part); ok(okAll(r), g + ' cap still builds'); }
+}
+section('MW.1569 printed seal ring');
+{
+  const up = (mesh, c) => solidOf(mesh, c, same).rotate([90, 0, 0]);   // the build plane (y) turned to z, so slices are level
+  const strips = (solid, z, x0, x1, y) => solid.slice(z).intersect(M.CrossSection.square([x1 - x0, 0.001]).translate([x0, y - 0.0005])).decompose()
+    .map((p) => p.bounds()).map((b) => [b.min[0], b.max[0]]).sort((a, b) => a[0] - b[0]);
+  const three = (props) => {
+    const { part, f } = mk(props), r = build(part);
+    ok(okAll(r), 'builds: ' + JSON.stringify(props) + ' ' + [...r.results.values()].map((x) => x.message || '').join(''));
+    const c = comps(r.mesh); ok(c.length === 3, 'three loose pieces: ' + c.length);
+    return { part, f, r, c, F: BL.boxlidFacts(f) };
+  };
+  const R = { seal: true, sealKind: 'ring' }, round = { length: 60, width: 60, radius: 30 };
+  const cases = [
+    ['snap 80x60x40', { style: 'snap', length: 80, width: 60, height: 40, wall: 5, depth: 8 }],
+    ['snap square corners', { style: 'snap', wall: 5, depth: 8, radius: 0 }],
+    ['screw', { style: 'screw', ...round, wall: 6 }],
+    ['snap round', { style: 'snap', ...round, wall: 5, depth: 8 }],
+    ['plug', { style: 'plug', wall: 3 }],
+    ['plug round', { style: 'plug', ...round, wall: 3 }],
+    ['both', { style: 'both', wall: 2 }],
+  ];
+  for (const [name, props] of cases) {
+    const { f, r, c, F } = three({ ...props, ...R });
+    const [box, lid, ring] = c, g = F.ring, H = f.height, plug = g.where === 'plug', cx = (ring.lo[0] + ring.hi[0]) / 2;
+    // (a screw style's box and lid are not closed forms: thread and grip; the ring is). On a round outline a cut across a facet's corner reads 1/cos(pi/64) long.
+    const wt = f.radius > 20 ? 0.004 : 1e-4, screw = f.style === 'screw';
+    ok((screw || (near(box.vol / F.box, 1, tol) && near(lid.vol / F.lid, 1, 0.01))) && near(ring.vol / g.volume, 1, tol), `${name}: volumes equal the facts: box ${box.vol.toFixed(1)}/${F.box.toFixed(1)}, lid ${lid.vol.toFixed(1)}/${F.lid.toFixed(1)}, ring ${ring.vol.toFixed(1)}/${g.volume.toFixed(1)}`);
+    ok(near(g.proud, 0.6, 1e-9) && near(g.squeeze, plug ? 0.4 : 0.6, 1e-9), `${name}: proud ${g.proud.toFixed(3)}, squeeze ${g.squeeze.toFixed(3)} (${g.share.toFixed(1)} %)`);
+    ok(near(ring.lo[1], 0, 1e-4) && near(ring.hi[1], plug ? 2.7 : 2.6, 1e-4) && near(ring.lo[0] - lid.hi[0], f.gap, 1e-3), `${name}: ring flat on the plate, ${(ring.hi[1] - ring.lo[1]).toFixed(3)} high, ${(ring.lo[0] - lid.hi[0]).toFixed(3)} past the lid`);
+    const ringS = up(r.mesh, ring), ringZ = ringS.slice((ring.hi[1]) / 2);
+    const across = strips(ringS, ring.hi[1] / 2, ring.lo[0] - 1, cx, 0);
+    ok(across.length === 1 && near(across[0][1] - across[0][0], plug ? 2.6 : 2.7, wt), `${name}: ring ${(across[0][1] - across[0][0]).toFixed(4)} wide in the flat`);
+    ok(near(ringZ.area() / g.across / g.length, 1, plug ? 0.005 : 0.002), `${name}: ring middle length ${(ringZ.area() / g.across).toFixed(3)} vs ${g.length.toFixed(3)}`);
+    if (!plug) {
+      const b = up(r.mesh, box), half = f.length / 2;
+      const s1 = strips(b, H - 1, -half - 1, -half + f.wall + 0.05, 0);
+      ok(s1.length === 2 && near(s1[1][0] - s1[0][1], 3, wt), `${name}: groove ${(s1[1][0] - s1[0][1]).toFixed(4)} wide in a section cut`);
+      ok(strips(b, H - 1.99, -half - 1, -half + f.wall + 0.05, 0).length === 2 && strips(b, H - 2.01, -half - 1, -half + f.wall + 0.05, 0).length === 1, `${name}: groove 2.0 deep`);
+      const gm = (s1[0][1] + s1[1][0]) / 2, rm = (across[0][0] + across[0][1]) / 2 - cx;
+      ok(near(gm, rm, 0.01), `${name}: ring middle line ${rm.toFixed(4)} from the centre, groove's ${gm.toFixed(4)}`);
+      // the groove's whole length: the area the groove takes from a level slice over its width
+      const solidSlice = b.slice(H - 2.01), took = solidSlice.area() - b.slice(H - 1).area();
+      ok(near(took / 3 / (ringZ.area() / 2.7), 1, 0.0005), `${name}: the groove's middle line all round ${(took / 3).toFixed(3)} mm, the ring's ${(ringZ.area() / 2.7).toFixed(3)} mm`);
+      const on = ringS.translate([-cx, 0, H - 2]), over = on.intersect(b).volume();
+      ok(over < 1e-3 && near(on.boundingBox().max[2] - H, 0.6, 1e-4), `${name}: ring in the groove overlaps the box by ${over.toFixed(5)} mm3 and stands ${(on.boundingBox().max[2] - H).toFixed(3)} proud`);
+    } else {
+      const l = up(r.mesh, lid), lx = (lid.lo[0] + lid.hi[0]) / 2, T0 = f.thick, mid = T0 + f.depth / 2, x0 = lid.lo[0] - 1;
+      const full = strips(l, T0 + 0.1, x0, lx, 0), cut = strips(l, mid, x0, lx, 0);
+      const deep = f.style === 'plug' ? cut[0][0] - full[0][0] : cut[0][0] - full[full.length - 1][0];
+      // 'both': the skirt is the first strip below the groove too, so the core is the last one
+      const core0 = strips(l, T0 + 0.1, x0, lx, 0).slice(-1)[0], core = strips(l, mid, x0, lx, 0).slice(-1)[0], in2 = core[0] - core0[0];
+      ok(near(in2, 2, wt), `${name}: groove ${in2.toFixed(4)} deep into the plug`);
+      const z0 = T0 + (f.depth - 3) / 2;
+      ok(near(strips(l, z0 - 0.01, x0, lx, 0).slice(-1)[0][0], core0[0], 1e-4) && near(strips(l, z0 + 0.01, x0, lx, 0).slice(-1)[0][0], core[0], 1e-4)
+        && near(strips(l, z0 + 2.99, x0, lx, 0).slice(-1)[0][0], core[0], 1e-4) && near(strips(l, z0 + 3.01, x0, lx, 0).slice(-1)[0][0], core0[0], 1e-4), `${name}: groove 3.0 wide`);
+      const on = ringS.translate([lx - cx, 0, z0 + 0.15]), over = on.intersect(l).volume(), out = core0[0] - strips(on, mid, x0, lx, 0)[0][0];
+      ok(over < 1e-2 && near(out, 0.6, Math.max(wt, 2e-3)), `${name}: ring on the groove overlaps the lid by ${over.toFixed(5)} mm3 and stands ${out.toFixed(4)} out of the plug`);
+    }
+  }
+  // refused in words
+  const snap = { style: 'snap', wall: 5, depth: 8, ...R }, plug = { style: 'plug', wall: 3, ...R };
+  refuse({ ...snap, gasketH: 1.9 }, /more than the groove depth \(2 mm\)/, 'ring lower than the groove');
+  refuse({ ...plug, gasketH: 1.9 }, /more than the groove depth plus the clearance/, 'plug ring lower than the groove');
+  refuse({ ...snap, gasketH: 3.5 }, /more than 40 %.*at most 3\.333 mm/, 'ring pressed too far');
+  refuse({ ...snap, grooveW: 1 }, /at least 1\.1 mm wide/, 'ring too narrow to print');
+  refuse({ ...snap, grooveD: 0.4, gasketH: 0.5 }, /at least 0\.8 mm across and 0\.6 mm high/, 'ring too low to print');
+  refuse({ ...snap, wall: 2 }, /rim is too narrow.*at least 4\.2 mm/, 'rim too narrow');
+  refuse({ ...plug, wall: 2 }, /plug wall must be at least 2\.6 mm/, 'plug wall too thin');
+  refuse({ ...plug, depth: 3.5 }, /step is too short/, 'step shorter than the groove');
+  refuse({ ...snap, depth: 4 }, /skirt at least/, 'snap groove meets the seal groove');
+  refuse({ ...snap, height: 10, floor: 8.5 }, /./, 'groove below the floor');
+  refuse({ style: 'cap', ...R }, /offered with plug/, 'cap takes no seal');
+  refuse({ style: 'plug', wall: 3, ...R, cellsL: 2 }, /./, 'compartments on a plug lid');
+  // the cord seal is as before: no new keys, version 60
+  const cord = mk({ style: 'snap', wall: 6, depth: 8, seal: true }), cj = JSON.parse(P.toJSON(cord.part));
+  ok(cj.version === 60 && ['sealKind', 'grooveW', 'grooveD', 'gasketH', 'gasketPlay'].every((k) => !(k in cj.features[0])) && comps(build(cord.part).mesh).length === 2, 'a cord seal writes version 60, none of the ring fields, and makes no ring');
+  // file
+  const own = { grooveW: 3.4, grooveD: 2.2, gasketH: 2.8, gasketPlay: 0.2 }, a = mk({ ...snap, ...own }), txt = P.toJSON(a.part), j = JSON.parse(txt), back = P.readPart(txt).features[0];
+  ok(j.version === 220 && j.features[0].sealKind === 'ring' && Object.entries(own).every(([k, v]) => back[k] === v) && !('cord' in j.features[0]), `saved as version ${j.version}, ring fields kept`);
+  ok(near(build(a.part).stats.volume, build(P.readPart(txt)).stats.volume, 1e-6), 'reopened solid is the same');
+  for (const [k, v] of [['sealKind', 'cord'], ['sealKind', 'foam'], ['gasketH', -1], ['gasketPlay', 2], ['cord', 2]]) {
+    const o = JSON.parse(txt); o.features[0][k] = v; let err = null; try { P.readPart(JSON.stringify(o)); } catch (e) { err = e.message; } ok(err, `tampered ${k}=${v} refused`);
+  }
+  { const o = JSON.parse(P.toJSON(cord.part)); o.features[0].grooveW = 3; let err = null; try { P.readPart(JSON.stringify(o)); } catch (e) { err = e.message; } ok(err, 'a groove width on a cord seal refused'); }
+  const pr = await import(DEV + 'params-part.js'), keys = Object.keys(pr.PARAM_FIELDS?.boxlid || {});
+  ok(['grooveW', 'grooveD', 'gasketH', 'gasketPlay'].every((k) => keys.includes(k)), 'ring sizes are parameter fields');
+  const zero = three({ ...snap, gap: 0.2 }); ok(zero.c[2].lo[0] - zero.c[1].hi[0] >= 0.5 - 1e-3, 'a small gap keeps the ring 0.5 from the lid');
+  // Lid from opening: the ring is a loose piece of the lid's tool
+  const part = P.newPart('Pot'), pts = [[0, 0], [25, 0], [25, 40], [20, 40], [20, 2], [0, 2]];
+  const sk = sketchOn(part, { kind: 'base', name: 'front' }, (s) => { for (let i = 0; i < pts.length; i++) S.addLine(s, pts[i], pts[(i + 1) % pts.length]); S.addLine(s, [0, -5], [0, 60], { construction: true }); });
+  P.addFeature(part, 'revolve', { sketch: sk.id, angle: 360 });
+  const rim = rimOf(build(part));
+  const f = P.addFeature(part, 'boxlid', { mode: 'opening', style: 'plug', faces: [{ name: rim.name, at: rim.at }], depth: 4, ...R });
+  const r = build(part); ok(okAll(r), 'Lid from opening with a printed ring: ' + [...r.results.values()].map((x) => x.message || x.status));
+  const c = comps(r.mesh); ok(c.length === 3 && near(c[2].lo[1], c[1].lo[1], 1e-4) && c[2].lo[0] > c[1].hi[0] + 9, 'pot, lid and ring apart, the ring on the plate: ' + c.length);
+}
+section('MW.1606: two doors, a lid cut down the middle');
+{
+  const C = await import(DEV + 'boxlid-cells.js'), LD = await import(DEV + 'boxlid-lids.js');
+  const box = { length: 120, width: 80, height: 60, wall: 2, floor: 2, radius: 4, lids: 'doors', lidHinge: true };
+  const closed = (mesh) => { const I = mesh.indices, net = new Map(); for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) { const u = I[i + k], v = I[i + (k + 1) % 3], key = u < v ? u + ',' + v : v + ',' + u; const e = net.get(key) || [0, 0]; e[u < v ? 0 : 1]++; net.set(key, e); } return [...net.values()].every((e) => e[0] === 1 && e[1] === 1); };
+  const run = (props) => { const { part, f } = mk({ ...box, ...props }), r = build(part); ok(okAll(r), JSON.stringify(props) + ' builds: ' + [...r.results.values()].map((x) => x.message || x.status)); return { part, f, r, c: okAll(r) ? comps(r.mesh) : [] }; };
+  const why = (props, re) => { const { part } = mk({ ...box, ...props }); const x = [...build(part).results.values()][0]; ok(x.status === 'error' && re.test(x.message), JSON.stringify(props) + ' refused: ' + x.message); };
+  /** One connected piece as a manifold, in the model's axes (z up). */
+  const solid = (run, i) => {
+    const I = run.r.mesh.indices, Pp = run.r.mesh.positions, v = run.c[i].v, map = new Map(), verts = [], tris = [];
+    for (let t = 0; t < I.length; t += 3) {
+      if (!v.has(I[t])) continue;
+      for (let k = 0; k < 3; k++) { const a = I[t + k]; if (!map.has(a)) { map.set(a, verts.length / 3); verts.push(Pp[a * 3], -Pp[a * 3 + 2], Pp[a * 3 + 1]); } tris.push(map.get(a)); }
+    }
+    const mesh = new M.Mesh({ numProp: 3, vertProperties: Float32Array.from(verts), triVerts: Uint32Array.from(tris) }); mesh.merge();
+    return new M.Manifold(mesh);
+  };
+  /** Door i (piece i + 1, printed plate down) turned back over and put where it sits on the box. */
+  const seated = (run, i) => {
+    const m = solid(run, i + 1), f = run.f, top = LD.plateZ(f) + f.thick, foot = C.lidPieces(f)[i].foot;
+    const s = m.rotate([180, 0, 0]).translate([0, 0, top]);
+    const face = s.slice(top - 0.001).bounds();   // the plate's own outline
+    return s.translate([-(face.min[0] + face.max[0]) / 2, i ? foot[2] - face.min[1] : foot[3] - face.max[1], 0]);   // by the free edge (the hinge tab is level with the plate)
+  };
+  const turn = (f, m, i, a) => { const sH = i ? 1 : -1, ya = sH * LD.hingeReach(f), za = LD.plateZ(f); return m.translate([0, -ya, -za]).rotate([-a * sH, 0, 0]).translate([0, ya, za]); };
+  const swing = (run, label) => {
+    const fixed = solid(run, 0), d = [seated(run, 0), seated(run, 1)];
+    const angles = [...Array(31).keys(), 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 175];
+    let worst = [0, 0, 0];
+    for (const a of angles) {
+      for (const i of [0, 1]) { const q = turn(run.f, d[i], i, a); worst[0] = Math.max(worst[0], q.intersect(fixed).volume()); worst[1] = Math.max(worst[1], q.intersect(d[1 - i]).volume()); }
+      worst[2] = Math.max(worst[2], turn(run.f, d[0], 0, a).intersect(turn(run.f, d[1], 1, a)).volume());
+    }
+    ok(d[0].intersect(fixed).volume() < 1e-4 && d[1].intersect(fixed).volume() < 1e-4, `${label}: closed, no door overlaps the box`);
+    ok(worst.every((v) => v < 1e-3), `${label}: 0 to 175 degrees, door/box, door/other door, both together: ${worst.map((v) => v.toExponential(2)).join(' ')} mm3`);
+    return d;
+  };
+  const sizeOf = (m) => { const b = m.boundingBox(); return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
+  const plug = run({});
+  ok(plug.c.length === 3 && closed(plug.r.mesh), 'plug: a box and two doors, closed');
+  ok(C.lidPieces(plug.f).every((q) => near(q.foot[1] - q.foot[0], 120, 1e-9) && near(q.foot[3] - q.foot[2], 39.85, 1e-9)), 'each door 120 x 39.85');
+  {
+    const d = swing(plug, 'plug'), plate = d.map((m) => m.slice(plug.f.height + 1).bounds());
+    ok(near(plate[1].min[1] - plate[0].max[1], 0.3, 1e-4), `gap between the doors ${(plate[1].min[1] - plate[0].max[1]).toFixed(4)}`);
+    ok(near(plate[0].max[0] - plate[0].min[0], 120, 1e-4), 'door 120 long');
+    // the step: nothing below the plate across the middle of the free edge; legs along the three wall sides
+    const probe = M.Manifold.cube([60, 3, 2]).translate([-30, -3.2, plug.f.height - 3]);
+    ok(d[0].intersect(probe).volume() < 1e-6, 'plug door: no step along the free edge');
+    const low = d[0].slice(plug.f.height - 2).bounds();
+    ok(near(low.min[1], -37.8, 1e-3) && near(low.max[1], -0.189, 0.05) && near(low.max[0], 57.8, 1e-3), 'step on the three wall sides, ending at the gap: ' + JSON.stringify(low));
+  }
+  const flat = run({ style: 'flat' }); ok(flat.c.length === 3 && closed(flat.r.mesh) && near(sizeOf(seated(flat, 0))[0], 120, 1e-4), 'flat doors: three closed pieces'); swing(flat, 'flat');
+  const cap = run({ style: 'cap', depth: 4 });
+  ok(cap.c.length === 3 && closed(cap.r.mesh), 'cap: a box with a lip and two doors');
+  {
+    const d = swing(cap, 'cap'), skirt = d[0].slice(cap.f.height + 2).bounds();
+    ok(skirt.max[1] <= -0.149 && skirt.max[1] > -0.25, 'the skirt ends at the gap: ' + skirt.max[1].toFixed(4));
+    ok(d[0].intersect(M.Manifold.cube([60, 3, 2]).translate([-30, -3.2, cap.f.height + 1])).volume() < 1e-6, 'cap door: no skirt along the free edge');
+    const at = (y) => solid(cap, 0).intersect(M.Manifold.cube([40, 0.4, 0.4]).translate([-20, y - 0.2, cap.f.height + 2])).volume();
+    ok(at(39.6) > 6 && at(-39.6) > 6 && at(0) < 1e-6, 'cap box: the lip round the outside, no strip across the middle');
+  }
+  // gaps
+  const wide = run({ doorGap: 2 }); { const d = swing(wide, 'gap 2'), a = d.map((m) => m.slice(wide.f.height + 1).bounds()); ok(near(a[1].min[1] - a[0].max[1], 2, 1e-4), 'a 2 mm gap is 2 mm'); }
+  why({ depth: 8 }, /reach 8 mm below their hinges.*at least 0\.79 mm/);
+  swing(run({ depth: 8, doorGap: 0.8 }), 'step 8, gap 0.8');
+  why({ depth: 20 }, /even with the widest gap: make the step at most/);
+  why({ doorGap: 0.1 }, /0\.2 to 3 mm/);
+  why({ doorGap: 3.5 }, /0\.2 to 3 mm/);
+  // dividers
+  const across = run({ cellsL: 2 }); ok(across.c.length === 3, 'one divider across: still two doors'); swing(across, 'divider across');
+  const mid = run({ cellsW: 2 }); ok(mid.c.length === 3, 'a divider along the middle'); swing(mid, 'divider along the middle');
+  const many = run({ cellsL: 3, cellsW: 4 }); ok(many.c.length === 3, '12 compartments: two doors'); swing(many, '3 x 4 compartments');
+  const capMid = run({ style: 'cap', cellsW: 2 }); ok(capMid.c.length === 3 && closed(capMid.r.mesh), 'cap on a middle divider');
+  { const d = swing(capMid, 'cap, middle divider'); ok(capMid.c[0].vol > run({ style: 'cap', cellsW: 2, depth: 4, style: 'flat' }).c[0].vol, 'the box has a lip'); ok(solid(capMid, 0).intersect(M.Manifold.cube([40, 1, 1]).translate([-20, -0.5, 62.5])).volume() > 39, 'and a rest under the doors over the middle divider'); }
+  // magnets
+  const mOpts = { style: 'flat', wall: 8, thick: 3 };
+  const m0 = run(mOpts), m1 = run({ ...mOpts, lidMagnet: true });
+  const pocket = Math.PI / 4 * 6.2 * 6.2 * 2.1;
+  ok(near(m0.c[0].vol - m1.c[0].vol, 4 * pocket, 1.5) && [1, 2].every((i) => near(m0.c[i].vol - m1.c[i].vol, 2 * pocket, 0.8)), `four pockets in the end walls (${(m0.c[0].vol - m1.c[0].vol).toFixed(2)}), two in each door (${(m0.c[1].vol - m1.c[1].vol).toFixed(2)})`);
+  {
+    const spots = LD.lidSpots(m1.f), all = spots.flatMap((s) => s.pockets);
+    ok(all.length === 4 && all.every(([x, y]) => near(Math.abs(x), 56, 1e-9) && near(Math.abs(y), 0.15 + 3.1 + 0.6, 1e-9)), 'pockets in the end walls beside the gap: ' + JSON.stringify(all));
+    const d = swing(m1, 'magnet doors'), boxS = solid(m1, 0), H = m1.f.height;
+    ok(all.every(([x, y]) => { const pin = (z) => M.Manifold.cylinder(1, 0.5, 0.5, 16).translate([x, y, z]); return boxS.intersect(pin(H - 1.5)).volume() < 1e-6 && d[y < 0 ? 0 : 1].intersect(pin(H + 0.5)).volume() < 1e-6 && boxS.intersect(pin(H - 3.5)).volume() > 0.5 && d[y < 0 ? 0 : 1].intersect(pin(H + 2.2)).volume() > 0.5; }), 'box and door pockets face each other on one axis');
+    ok(LD.lidFacts(m1.f).magnets === 8 && LD.lidFacts(m1.f).open === 180, 'facts: 8 magnets, 180 degrees');
+    const round = run({ ...mOpts, lidMagnet: true, width: 100, length: 100, radius: 30 }); ok(round.c.length === 3 && closed(round.r.mesh), 'a round box with magnets builds');
+  }
+  // refusals
+  why({ lidHinge: undefined }, /held by their hinges/);
+  why({ latch: true }, /cannot have a latch/);
+  why({ lidMagnet: true }, /at least 2\.7 mm thick/);
+  why({ lidMagnet: true, thick: 3 }, /wall must be at least 7\.4 mm/);
+  why({ style: 'cap', lidMagnet: true, wall: 8 }, /lip is too thin/);
+  why({ width: 130 }, /at least as long as it is wide/);
+  why({ length: 16, width: 16, radius: 0 }, /at least 16\.6 mm long for a hinge/);
+  why({ thick: 1 }, /at least 1\.5 mm thick/);
+  for (const [k, re] of [['stack', /./], ['seal', /./], ['posts', /./]]) why(k === 'posts' ? { posts: 4 } : { [k]: true }, re);
+  why({ ...mOpts, lidMagnet: true, width: 16, length: 120 }, /at least 1[0-9.]* mm wide|wider|too/);
+  why({ ...mOpts, thick: 2.8, lidMagnet: true, lidLabel: true, labelL: 110, labelW: 36 }, /over the magnets/);
+  ok(run({ lidLabel: true }).c.length === 3, 'a label on each door');
+  // files
+  ok(P.fileVersion(plug.part) === 231 && BL.usesBoxDoors(plug.part), 'two doors write file version ' + P.fileVersion(plug.part));
+  ok(P.fileVersion(mk({ cellsL: 4, lids: 'each' }).part) === 135, 'other lids write what they wrote');
+  const back = P.readPart(P.toJSON(wide.part)), g = back.features[0];
+  ok(g.lids === 'doors' && g.doorGap === 2 && g.lidHinge === true && comps(build(back).mesh).length === 3 && near(comps(build(back).mesh)[1].vol, wide.c[1].vol, 1e-6), 'save and reopen: the same pieces');
+  ok(!/doorGap/.test(P.toJSON(plug.part)) && P.readPart(P.toJSON(plug.part)).features[0].lids === 'doors', '1 x 1 doors keep the value; no key at its start value');
+  for (const [k, v] of [['doorGap', 9], ['doorGap', 'x']]) { const o = JSON.parse(P.toJSON(wide.part)); o.features[0][k] = v; let err = null; try { P.readPart(JSON.stringify(o)); } catch (e) { err = e.message; } ok(err, `bad ${k} ${v} refused`); }
+}
+section('MW.1696 sliding lid: a click at each divider');
+{
+  const CE = await import(DEV + 'boxlid-cells.js');
+  const base = { style: 'slide', length: 120, width: 40, height: 20, cellsL: 4, clickEach: true };
+  const { r, c, f, part } = two(base), F = CL.slideFacts(f), S = CL.clickStations(f);
+  const lidMove = (s, up = 0) => (x, y, z) => [x - c[1].lo[0] - f.length / 2 - s, y + F.sill + up, z];
+  const box = solidOf(r.mesh, c[0], (x, y, z) => [x, y, z]);
+  const lidAt = (s, up) => solidOf(r.mesh, c[1], lidMove(s, up));
+  // apex x stations of the dimples (box) and ridges (lid), on each side
+  const apex = (res, comp, y, move) => { const out = { '-1': new Set(), 1: new Set() }, p = res.mesh.positions; for (const v of comp.v) if (near(p[v * 3 + 1], y, 1e-3)) { const q = move(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); out[Math.sign(q[2])].add(+q[0].toFixed(2)); } return [[...out['-1']].sort((a, b) => a - b), [...out[1]].sort((a, b) => a - b)]; };
+  const dimples = (res, comp, g) => apex(res, comp, CL.slideFacts(g).sill + g.thick + CL.slideFacts(g).bump + g.clearance, (x, y, z) => [x, y, z]);
+  const ridges = (res, comp, g) => apex(res, comp, g.thick + CL.slideFacts(g).bump, (x, y, z) => [x - comp.lo[0] - g.length / 2, y, z]);
+  const mids = CE.dividerRects(f).slice(0, 3).map(([a, b]) => (a + b) / 2).sort((a, b) => b - a);
+  const want = [S.shut, ...mids.map((m) => m - S.offset)].sort((a, b) => a - b);
+  const got = dimples(r, c[0], f);
+  ok(got.every((side) => side.length === 4 && side.every((x, i) => near(x, want[i], 0.05))), `two dimples at the shut place and at each of 3 dividers: ${JSON.stringify(got)} want ${want.map((x) => x.toFixed(2))}`);
+  const rg = ridges(r, c[1], f);
+  ok(rg.every((side) => side.length === 1 && near(side[0], S.shut, 0.05)), 'one ridge on each edge near the inner end: ' + JSON.stringify(rg));
+  const closed = (mesh) => { const n = new Map(), I = mesh.indices, P3 = mesh.positions, key = (v) => [0, 1, 2].map((k) => P3[v * 3 + k].toFixed(5)).join(); for (let i = 0; i < I.length; i += 3) for (let e = 0; e < 3; e++) { const a = key(I[i + e]), b = key(I[i + (e + 1) % 3]); n.set(a + '|' + b, (n.get(a + '|' + b) || 0) + 1); } return [...n].every(([k, v]) => { const [a, b] = k.split('|'); return n.get(b + '|' + a) === v; }); };
+  ok(closed(r.mesh) && c.every((q) => solidOf(r.mesh, q, (x, y, z) => [x, y, z]).status() === 'NoError'), 'box and lid are closed solids (so the STL is)');
+  ok(box.intersect(lidAt(0)).volume() < 1e-4, 'shut: no interference');
+  const span = (j) => { const iL = CE.cellsOf(f).iL, a = -f.length / 2 + f.wall + (f.cellsL - j) * (iL + CE.cellsOf(f).d); return a + iL / 2; };   // compartment j from +x
+  const end = f.length / 2 - f.wall - f.clearance;
+  for (const [i, mid] of mids.entries()) {
+    const k = i + 1, s = end - mid;
+    for (const [dx, up] of [[0, 0], [0.9 * f.clearance, 0], [-0.9 * f.clearance, 0], [0, 0.9 * f.clearance]]) { const v = box.intersect(lidAt(s + dx, up)).volume(); ok(v < 1e-4, `divider ${k}, moved ${dx}, ${up}: overlap ${v.toFixed(5)}`); }
+    const lid = lidAt(s), hit = (x) => lid.intersect(M.Manifold.cube([0.5, 10, 0.5]).translate([x - 0.25, F.sill - 1, -0.25])).volume() > 1e-6;
+    const seen = [1, 2, 3, 4].map((j) => (hit(span(j)) ? 'covered' : 'open'));
+    ok(seen.every((w, j) => w === (j < k ? 'open' : 'covered')), `divider ${k}: compartments 1 to ${k} open (${seen})`);
+  }
+  for (const s of [(end - mids[0]) / 2, end - (mids[0] + mids[1]) / 2, end - (mids[1] + mids[2]) / 2]) {
+    const real = box.intersect(lidAt(s)).decompose().filter((q) => q.volume() > 1e-4).map((q) => q.boundingBox());   // flat contacts with the grooves' floor have no volume
+    const press = real.map((q) => q.max[1] - q.min[1]);
+    ok(real.length === 2 && press.every((h) => near(h, F.bump - 2 * f.clearance, 1e-3)), `between stations (${s.toFixed(2)}): each ridge presses ${press.map((h) => h.toFixed(3))} on the roof`);
+  }
+  // the closing click as well: where it was before
+  const old = two({ ...base, clickEach: undefined, click: true }), both = two({ ...base, click: true });
+  const d0 = dimples(old.r, old.c[0], old.f), d1 = dimples(both.r, both.c[0], both.f), r0 = ridges(old.r, old.c[1], old.f), r1 = ridges(both.r, both.c[1], both.f);
+  ok(d0[0].length === 1 && d1[0].length === 5 && near(d1[0][0], d0[0][0], 1e-6) && near(r1[0][0], r0[0][0], 1e-6) && r1[0].length === 2, `closing click unchanged: dimple ${d0[0]} ridge ${r0[0]}; with both ${JSON.stringify(d1[0])}`);
+  ok(solidOf(both.r.mesh, both.c[0], (x, y, z) => [x, y, z]).intersect(solidOf(both.r.mesh, both.c[1], (x, y, z) => [x - both.c[1].lo[0] - f.length / 2, y + F.sill, z])).volume() < 1e-4, 'both clicks, shut: no interference');
+  // other shapes
+  for (const props of [{ radius: 0 }, { radius: 8 }, { wall: 3, groove: 1.5 }, { cellsW: 2 }, { cellsL: 2 }, { cellsL: 8, click: true }, { clearance: 0.4 }]) {
+    const t2 = two({ ...base, ...props }), G = CL.slideFacts(t2.f), n = t2.f.cellsL;
+    const g2 = dimples(t2.r, t2.c[0], t2.f);
+    ok(g2.every((side) => side.length === n + (t2.f.click ? 1 : 0)), `${JSON.stringify(props)}: ${g2[0].length} dimples a side`);
+    const v = solidOf(t2.r.mesh, t2.c[0], (x, y, z) => [x, y, z]).intersect(solidOf(t2.r.mesh, t2.c[1], (x, y, z) => [x - t2.c[1].lo[0] - t2.f.length / 2, y + G.sill, z])).volume();
+    ok(v < 0.01, `${JSON.stringify(props)}: shut overlap ${v.toFixed(5)}`);
+  }
+  refuse({ ...base, cellsL: 1, cellsW: 3 }, /run along the lid's travel: there is nothing for the lid to stop at/, 'dividers only along');
+  refuse({ ...base, cellsL: 1 }, /needs a divider across/, 'no divider');
+  refuse({ ...base, lids: 'each' }, /./, 'separate lids');
+  refuse({ ...base, thick: 1 }, /less than 0\.6 mm of roof.*at least 1\.1 mm thick/, 'thin lid');
+  const narrow = { ...base, length: 2 * 2 + 4 * 6 + 3 * 2 };
+  const nf = mk(narrow), msg = build(nf.part).results.get(nf.f.id).message || '', min = Number((msg.match(/at least ([\d.]+) mm long/) || [])[1]);
+  ok(min > 6 && min < 20, `6 mm compartments refused: ${msg}`);
+  for (const click of [false, true]) two({ ...base, click, length: 2 * 2 + 4 * min + 3 * 2 + 1e-3 });
+  // files
+  const txt = P.toJSON(part), j = JSON.parse(txt), back = P.readPart(txt), b = build(back);
+  ok(BL.usesBoxClickEach(part) && j.version === P.fileVersion(part) && j.version >= 247 && back.features[0].clickEach === true, 'saved with file version ' + j.version);
+  ok(b.mesh.positions.length === r.mesh.positions.length && b.mesh.positions.every((v, i) => v === r.mesh.positions[i]), 'reopened: the same mesh');
+  for (const props of [{ style: 'slide' }, { style: 'slide', click: true, cellsL: 3 }, { style: 'plug' }]) {
+    const a = P.toJSON(mk(props).part);
+    const again = P.toJSON(P.readPart(a));
+    ok(!/clickEach/.test(a + again) && JSON.parse(a).version < 247 && P.toJSON(P.readPart(again)) === again, `${JSON.stringify(props)}: no new key, version ${JSON.parse(a).version}`);
+  }
+  const bad = JSON.parse(txt); bad.features[0].clickEach = 'yes'; let err = null; try { P.readPart(JSON.stringify(bad)); } catch (e) { err = e.message; } ok(err, 'a bad value is refused');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

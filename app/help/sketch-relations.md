@@ -19,8 +19,8 @@ Relations fix how geometry sits relative to other geometry. Dimensions fix sizes
 | {{ui:• Coincident}} | • | A point and a curve | The point lies on the circle or arc |
 | {{ui:• Coincident}} | • | A point and an ellipse, spline or conic | The point lies on that curve and can slide along it |
 | {{ui:≡ Collinear}} | ≡ | Two lines | Both lie on one straight line |
-| {{ui:H Horizontal}} | H | A line, or two points | The line is level, or the two points are at the same height |
-| {{ui:V Vertical}} | V | A line, or two points | The line is upright, or the points are one above the other |
+| {{ui:H Horizontal}} | H | A line or several lines; two or more points | The lines are level, or the points are at the same height |
+| {{ui:V Vertical}} | V | A line or several lines; two or more points | The lines are upright, or the points are one above the other |
 | {{ui:∥ Parallel}} | ∥ | Two lines | The lines run the same way |
 | {{ui:⊥ Perpendicular}} | ⊥ | Two lines | The lines meet at a right angle |
 | {{ui:⊥ Perpendicular}} | ⊥ | A line and a circle or arc | The line, carried on, passes through the center |
@@ -29,6 +29,7 @@ Relations fix how geometry sits relative to other geometry. Dimensions fix sizes
 | {{ui:T Tangent}} | T | Two curves | They touch, outside or inside, as drawn |
 | {{ui:T Tangent}} | T | A spline, conic or elliptical arc and a curve that meets one of its ends | The two leave that joint in the same direction |
 | {{ui:T Tangent}} | T | A line and a whole ellipse | The line touches the ellipse |
+| {{ui:T Tangent}} | T | An arc with an end lying on an ellipse, spline or conic | The arc leaves the curve smoothly at that place (0.16, in the lab) |
 | {{ui:G2 Equal curvature}} | G2 | Two curves that meet end to end, one of them a spline, conic or elliptical arc | Same direction and same curvature at the joint |
 | {{ui:= Equal}} | = | Two lines | Same length |
 | {{ui:= Equal}} | = | Two curves | Same radius |
@@ -45,6 +46,8 @@ Lines here include centerlines. Drawing adds some relations for you: snapping to
 **Fix** is a quick way to stop something moving, but the part then cannot follow a dimension change elsewhere. Prefer dimensions to the origin.
 
 The **M** beside Midpoint is its symbol in the sketch, not a key ({{key:M}} is Mirror). Apply it from the buttons in the right panel, or with **Add the relation that fits the selection**, which proposes Midpoint when two lines' middles are already close (within 5% of the longer line) or a point is near an arc's middle. With two curves one M shows where the middles meet. A part that uses the new pairs is saved as a newer file version (136), which older versions of PartCraft refuse with a message.
+
+**Several at once (in the lab build).** With three or more points or two or more lines picked, {{ui:H Horizontal}} or {{ui:V Vertical}} adds all the relations in one step, and one {{ui:Undo}} takes them all back. The first point picked stays where it is and the others come to it (if it has to move, because another point is fixed or held, it does). A window dragged around points has no picking order: the oldest point counts as the first. Each relation is an ordinary one that you can delete on its own, and pairs already level are left alone. If they cannot all be met, for example because a dimension holds two of the points apart in height, nothing is added and the message names what holds them. A mix of points and lines is not offered; a window that takes in whole lines also takes their ends, so pick several lines with {{key:Shift}}+click.
 
 ## Dimensions
 
@@ -105,6 +108,7 @@ The dimension line is a curve around the arc, with a small arc mark over the num
 - **Redundant relations** (implied by others) are named in the status bar ("is already implied. Delete it.") and the feature still builds, with a warning.
 - **Loose and surplus at a glance.** In a sketch, *Select free points* selects every point that can still move and says how many corners are free and how many sizes are still open (or "The sketch is fully defined."). *Select surplus relations* selects every relation or dimension that is said twice or fights another, in the list and in the view; Delete removes them. Both are in the Edit › More menu and the command list, and you can give them a key in Settings. The projected edges, the origin and the copies of a pattern are never free. Very large sketches are not tested at once; a sentence says so.
 - **Tangent joints.** Where a fillet arc meets its lines at a shared end point, tangency is solved in a form that stays well defined there, so sketch fillets do not read as over defined.
+- **Bending by a drag.** {{key:Alt}}+drag on a curve keeps its Tangent and Equal curvature relations at the ends: the neighbor turns or reshapes. See [Bend and reshape by dragging](topic:sketch-edit#bend-and-reshape-by-dragging).
 
 ## Reference (driven) dimensions
 

@@ -11,6 +11,7 @@
  */
 import * as A from './assembly.js';
 import * as C from './asm-clearance.js';
+import { facetTolerance } from './compare.js';   // 0.17 ORS4.36: how far the facets stand off the true round surfaces
 import { t } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 
@@ -51,6 +52,8 @@ export function createClearance(ctx) {
     st.result = C.checkClearance(asm, ctx.builds(), world, ctx.M(), chosen ? { pairs: c.pairs } : { gap: c.gap, only: ctx.only?.() || null });
     st.chosen = chosen; st.gap = c.gap; st.sig = signature();
     const v = C.viewClearance(asm, st.result);
+    const used = new Set(asm.instances.filter((i) => !i.hidden).map((i) => i.part));
+    st.facets = Math.max(0, ...[...ctx.builds()].filter(([pid, b]) => used.has(pid) && b.mesh).map(([, b]) => facetTolerance(b.mesh)));
     ctx.status(summary(v), true);
     render();
   }
@@ -111,6 +114,7 @@ export function createClearance(ctx) {
     const asm = ctx.asm(), v = C.viewClearance(asm, st.result), out = [];
     out.push(el('p', { dataset: { clrSummary: String(v.rows.length), clrChecked: String(st.result.checked) } },
       (st.chosen ? t('asm.clear.found_chosen', { n: v.rows.length }) : v.rows.length ? PU.say(t, 'asm.clear.found', { n: v.rows.length, gap: f(st.gap) }, { gap: 'len' }) : PU.say(t, 'asm.clear.none', { gap: f(st.gap) }, { gap: 'len' })) + ' ' + t('asm.clear.checked', { n: st.result.checked })));
+    out.push(el('p', { className: 'pc-note', dataset: { clrFacets: f(st.facets || 0) } }, st.facets > 1e-4 ? PU.say(t, 'asm.clear.facets', { a: f(st.facets, 3) }, { a: 'len' }) : t('asm.clear.facets_flat')));
     if (v.touching.length) out.push(el('p', { className: 'pc-note', dataset: { clrTouching: String(v.touching.length) } }, t('asm.clear.touching', { n: v.touching.length }) + ' ', btn(t('ui.tb.assembly.asm_check'), () => ctx.runClash(), 'pc-linkbtn', { dataset: { clrClash: '1' } })));
     if (v.rows.length) out.push(el('ul', { className: 'pc-list', dataset: { clrList: '' } }, ...v.rows.slice(0, MAX_LISTED).map((r) => el('li', { dataset: { clrRow: r.a + '|' + r.b, clrDistance: f(r.distance, 6) } },
       btn(PU.say(t, st.chosen ? 'asm.clear.row_gap' : 'asm.clear.row', { a: ctx.instName(r.a), b: ctx.instName(r.b), d: f(r.distance), gap: f(r.gap) }, { d: 'len', gap: 'len' }), () => pickRow(r), 'pc-linkbtn grow', { style: 'text-align:left', dataset: { clrPick: '' }, 'aria-pressed': String(st.sel === r.a + '|' + r.b) }),

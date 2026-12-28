@@ -32,8 +32,13 @@ export const usesPathSkip = (part) => part.features.some((f) => f.type === 'path
 /** The skip list as the file keeps it: whole numbers 1 .. 1000, no repeats, in order. */
 export const cleanSkip = (list) => [...new Set((Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= SKIP_MAX))].sort((a, b) => a - b);
 
-/** The numbers that act for the count the pattern has now (a Set), and so what the kernels leave out. */
-export const activeSkips = (f) => new Set(hasSkip(f) ? cleanSkip(f.skip).filter((n) => n < copyTotal(f)) : []);
+/** The numbers that act for the count the pattern has now (a Set), and so what the kernels leave out. 0.16 MW.1242: `outside`
+ *  (a Set a kernel puts on its own copy of the feature, pattern-bounds.js; never stored) holds the copies a boundary leaves out. */
+export const activeSkips = (f) => {
+  const out = new Set(hasSkip(f) ? cleanSkip(f.skip).filter((n) => n < copyTotal(f)) : []);
+  if (f.outside) for (const n of f.outside) out.add(n);
+  return out;
+};
 
 /** The copies the pattern really makes: how many of 1 .. count - 1 are not skipped. */
 export const copiesMade = (f) => Math.max(0, copyTotal(f) - 1 - activeSkips(f).size);

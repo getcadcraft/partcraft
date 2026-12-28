@@ -7,7 +7,8 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { upFlip, angleGap } from './emboss.js';
+import { upFlip, angleGap, refAxes } from './emboss.js';
+import { outlineRegion, cutToOutline } from './emboss-outline.js';   // MW.1510
 import { t } from './i18n.js';
 import { SPHERE_LIMIT, turn, sphereSpot, sphereFrame, sphereMap, sphereStretch, torusSpot, torusMap, torusStretch, torusTangent,
   segLen, segStart, segEnd, stripMap, sectionBasis } from './emboss-round.js';
@@ -43,20 +44,40 @@ function build(env, lp, mapAt, rMean, surfs, region) {
 }
 const box = (lp) => { let ua = Infinity, ub = -Infinity, va = Infinity, vb = -Infinity; for (const l of lp) for (const [x, y] of l) { ua = Math.min(ua, x); ub = Math.max(ub, x); va = Math.min(va, y); vb = Math.max(vb, y); } return { ua, ub, va, vb }; };
 
+/** MW.1510: Cut off at the face edges on a sphere or a torus: the pattern cut to the face's real outline. o: what outlineRegion takes. */
+function trimmed(env, lp, o) {
+  const { f, M, T, ref, raised, fail, area } = env;
+  if (f.trim !== true) return { lp, area, extra: {} };
+  const b = box(lp), region = outlineRegion({ loops: env.outline(), ...o, box: o.box(b) });
+  if (!region) fail(t('emboss.err.outline', { face: ref.name }));
+  const got = cutToOutline(M, T, lp, region).area();
+  if (!(got > 1e-9 * Math.max(1, area))) fail(t('emboss.err.trim_off', { face: ref.name }));
+  if (!(got < area * (1 - 1e-9))) return { lp, area, extra: {} };
+  const cut = cutToOutline(M, T, lp, region, raised ? -0.02 : 0.01).toPolygons();
+  if (!cut.length) fail(t('emboss.err.trim_off', { face: ref.name }));
+  return { lp: cut, area: got, extra: { kept: got / area } };
+}
+
 /** A sphere: distances and directions from the point nearest the sketch centre along its normal are kept. */
 export function sphereTool(env) {
   const { f, fc, ref, i, frame, fail, raised } = env;
   const c = fc.surf.c, r = fc.surf.r;
   if (outSign(env, () => c) < 0) fail(t('emboss.err.round_inside', { face: ref.name }));
-  const lp = laid(env, f.angle || 0);
+  let lp = laid(env, f.angle || 0);
   const pw = V.toWorld(frame, env.ox, env.oy), P0 = sphereSpot(c, r, pw, frame.n);
   const xh = V.sub(V.toWorld(frame, 1, 0), V.toWorld(frame, 0, 0)), fr = sphereFrame(c, P0, xh);
+  const back = (p) => {   // the sphere's map the other way: a point of the sphere to (u, v)
+    const q = V.mul(V.sub(p, c), 1 / r), a = Math.acos(Math.max(-1, Math.min(1, V.dot(q, fr.N)))), x = V.dot(q, fr.ex), y = V.dot(q, fr.ey), l = Math.hypot(x, y);
+    return l > 1e-12 ? [r * a * x / l, r * a * y / l] : [r * a, 0];
+  };
+  const tr = trimmed(env, lp, { param: back, aPer: null, toXY: (a, s) => [a, s], box: (b) => ({ a0: b.ua, a1: b.ub, s0: b.va, s1: b.vb }) });
+  lp = tr.lp;
   const st = sphereStretch(lp, r), deg = st.reach * 180 / Math.PI;
   if (st.reach > SPHERE_LIMIT + 1e-9) fail(t('emboss.err.sphere_reach', { face: ref.name, reach: String(+deg.toFixed(1)) }));
   const map = sphereMap(c, r, fr), bx = box(lp);
   const topT = raised ? f.depth : -f.depth, nm = `${f.id}.${raised ? 'top' : 'floor'}:${i}`;
   const tool = build(env, lp, (u, v, tt) => map.at(u, v, tt), r, [MF.sphere(nm, c, r + topT), MF.other(`${f.id}.wall:${i}`)], { chord: chordOf(r, env.res) });   // i18n-ignore: mesh face-group identifier
-  tool.info = { face: ref.name, method: 'sphere', area: env.area, expected: null, stretch: +st.pct.toFixed(3), reach: +deg.toFixed(2), width: bx.ub - bx.ua, height: bx.vb - bx.va, facets: tool.m.numTri() };
+  tool.info = { face: ref.name, method: 'sphere', area: tr.area, ...tr.extra, expected: null, stretch: +st.pct.toFixed(3), reach: +deg.toFixed(2), width: bx.ub - bx.ua, height: bx.vb - bx.va, facets: tool.m.numTri() };
   return tool;
 }
 
@@ -67,16 +88,31 @@ export function torusTool(env) {
   const tubeCentre = (p) => { const v = V.sub(p, T3.c), rad = V.sub(v, V.mul(T3.d, V.dot(v, T3.d))), l = V.len(rad) || 1; return V.add(T3.c, V.mul(rad, T3.R / l)); };
   if (outSign(env, tubeCentre) < 0) fail(t('emboss.err.round_inside', { face: ref.name }));
   const way = f.way === 'ring' ? 'ring' : 'tube';
-  const lp = laid(env, f.angle || 0);
+  let lp = laid(env, f.angle || 0);
   const pw = V.toWorld(frame, env.ox, env.oy), sp = torusSpot(T3, pw);
   const xh = V.sub(V.toWorld(frame, 1, 0), V.toWorld(frame, 0, 0)), tg = torusTangent(T3, way, sp.theta, sp.psi);
   const sx = V.dot(xh, tg) < 0 ? -1 : 1;
-  const map = torusMap(T3, way, sp.theta, sp.psi, sx), st = torusStretch(T3, map, lp), bx = box(lp);
+  const map = torusMap(T3, way, sp.theta, sp.psi, sx);
+  // the face's own angles, from the placement point: a round the ring, s round the tube (mm)
+  const { X0, Y0 } = refAxes(T3.d), wrapPi = (x) => x - TAU * Math.round(x / TAU);
+  const back = (p) => {
+    const v = V.sub(p, T3.c), h = V.dot(v, T3.d), rad = V.sub(v, V.mul(T3.d, h));
+    return [wrapPi(Math.atan2(V.dot(rad, Y0), V.dot(rad, X0)) - sp.theta), wrapPi(Math.atan2(h, V.len(rad) - T3.R) - sp.psi) * T3.r];
+  };
+  const ring = way === 'ring';
+  const tr = trimmed(env, lp, { param: back, aPer: TAU, sPer: TAU * T3.r, aScale: map.rho0,
+    toXY: ring ? (a, s) => [sx * a * map.rho0, sx * s] : (a, s) => [sx * s, -sx * a * map.rho0],
+    box: (b) => {
+      const q = [[b.ua, b.va], [b.ub, b.vb]].map(([u, v]) => (ring ? [sx * u / map.rho0, sx * v] : [-sx * v / map.rho0, sx * u]));
+      return { a0: Math.min(q[0][0], q[1][0]), a1: Math.max(q[0][0], q[1][0]), s0: Math.min(q[0][1], q[1][1]), s1: Math.max(q[0][1], q[1][1]) };
+    } });
+  lp = tr.lp;
+  const st = torusStretch(T3, map, lp), bx = box(lp);
   const whole = way === 'ring' ? [st.ring, st.tube] : [st.ring, st.tube];
   if (!(whole[0] < TAU - 1e-9) || !(whole[1] < TAU - 1e-9)) fail(t('emboss.err.torus_wide', { face: ref.name }));
   const topT = raised ? f.depth : -f.depth, nm = `${f.id}.${raised ? 'top' : 'floor'}:${i}`;
   const tool = build(env, lp, (u, v, tt) => map.at(u, v, tt), T3.r, [MF.torus(nm, T3.c, T3.d, T3.R, T3.r + topT), MF.other(`${f.id}.wall:${i}`)], { chord: chordOf(T3.r, env.res) });   // i18n-ignore: mesh face-group identifier
-  tool.info = { face: ref.name, method: 'torus', way, area: env.area, expected: null, stretch: +st.pct.toFixed(3), width: bx.ub - bx.ua, height: bx.vb - bx.va, facets: tool.m.numTri() };
+  tool.info = { face: ref.name, method: 'torus', way, area: tr.area, ...tr.extra, expected: null, stretch: +st.pct.toFixed(3), width: bx.ub - bx.ua, height: bx.vb - bx.va, facets: tool.m.numTri() };
   return tool;
 }
 

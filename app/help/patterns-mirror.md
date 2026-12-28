@@ -3,7 +3,7 @@ title: Pattern and mirror features
 summary: Repeat features in a row with Linear, round an axis with Circular, and copy features or the whole body across a plane with Mirror.
 section: tasks
 order: 70
-keywords: skip copies, skip path pattern copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body, both sides, symmetric pattern, up to face, up to a point, fill a length, equal spacing, total length, path pattern, joined curve, surfaces curve
+keywords: gap between copies, spacing between pieces, clear distance, move a copy, move one instance, offset single copy, repeat picked faces, pattern faces, pattern a hole, pattern a rib, whole feature, pattern without history, pattern on STEP, skip copies, keep inside, boundary, spacing step, angle step, size step, size step on bodies, graded pattern, skip path pattern copies, suppress instance, leave out copy, pattern, linear pattern, circular pattern, polar array, array, mirror, symmetric, copy features, bolt circle, seed, mirror body, both sides, symmetric pattern, up to face, up to a point, fill a length, equal spacing, total length, path pattern, joined curve, surfaces curve
 ---
 
 Patterns and mirrors copy features you have already built. The copies are part of the history: change the original and the copies follow.
@@ -26,7 +26,7 @@ What gets copied is what the feature does: a boss pattern adds material, a cut o
 
 ### Drag the spacing in the view
 
-With a Linear pattern selected (Spacing, one direction, not both sides), an arrow stands on the second copy. Drag it along the direction: the spacing follows in whole millimetres, the number beside the arrow and the **Spacing** field change with it, and the drag is one undo step. Press Esc during a drag to put the old value back. Type a number in the box beside the arrow (or in the field) and the arrow moves to it; a typed value is kept exactly, such as 12.5. There is no arrow when the spacing is worked out from a length, a face or a point, when both sides are on, or when the spacing is tied to an equation. A copy you skipped has no arrow (do not skip copy 1 if you want it). The arrow is for the first direction only.
+With a Linear pattern selected (Spacing, not both sides), an arrow stands on the second copy. Drag it along the direction: the spacing follows in whole millimetres, the number beside the arrow and the **Spacing** field change with it, and the drag is one undo step. Press Esc during a drag to put the old value back. Type a number in the box beside the arrow (or in the field) and the arrow moves to it; a typed value is kept exactly, such as 12.5. There is no arrow when the spacing is worked out from a length, a face or a point, when both sides are on, or when the spacing is tied to an equation. A copy you skipped has no arrow (do not skip copy 1 if you want it). This arrow is for the first direction. In the lab, the second direction's spacing and the layer spacing have arrows of their own: see [Layers](topic:patterns-mirror#layers). There are no arrows when the pattern copies bodies.
 
 ### Use an edge as the direction
 
@@ -39,6 +39,8 @@ Or select the pattern, pick an edge, and choose "Picked edge (use the one picked
 
 A linear pattern can repeat in a second direction too. In its panel, give **Second direction: copies** a number above 1 (1 means none). Then choose the **Second direction** (the first direction's choices) and its **spacing**; a negative spacing goes the other way. A 3 x 2 grid has six places, the original included. Copies are numbered along the first direction and then along the second: copy 4 of a 3 x 2 grid is the first one in the second row, and the skip list below uses these numbers. It works the same on the default kernel and on Exact Solids; with **Copy bodies** on (Exact Solids) every place is a new body. A pattern with a second direction is saved as file version 8, so an older PartCraft says so instead of building one row; a pattern without it is unchanged.
 
+A plate opened from a STEP or mesh file and [made editable](topic:open-meshes#a-plate-with-holes-made-editable-016-in-the-lab) gets these patterns for its equal holes, so their counts and steps can be changed.
+
 ## Layers
 
 This is in the lab. A **Linear** or **Circular** pattern can stack itself in layers, so one pattern makes several rows above one another or several rings up an axis. In the pattern's panel, set **Layers** to the number of layers, the first one included (1 means none), and **Layer spacing (mm)** to the distance between them. A minus spacing goes the other way.
@@ -46,14 +48,18 @@ This is in the lab. A **Linear** or **Circular** pattern can stack itself in lay
 | Pattern | Which way the layers go |
 |---|---|
 | **Circular** | Along the pattern's axis |
-| **Linear** with a second direction | Square to both directions (first crossed with second: X and Y give Z). **Reverse direction** turns the row round, not the layers |
+| **Linear** with a second direction | The **Layer direction** you choose. It starts as **Square to both directions** (first crossed with second: X and Y give Z). **Reverse direction** turns the row round, not the layers |
 | **Linear** with one direction | The **Layer direction** you choose. It starts as the world axis most square to the pattern direction |
+
+**Layer direction** takes the same choices as the other directions: an axis, a line of a sketch, a reference axis or plane, or a picked edge. The layer spacing is measured along it, and a minus goes the other way. With a second direction the layers may also run in the plane of the first two; the copies then land in that plane. Choose **Square to both directions** again to go back. If the line or feature it points at is deleted, the pattern says so, as for the other directions.
+
+A selected linear pattern shows an arrow for the layer spacing and, with a second direction, one for that direction's spacing. Drag an arrow to change the distance, or type it in the box beside it. The second direction's arrow shows for a plain spacing above 0 without **Both sides**, like the first direction's.
 
 A 3 x 2 grid with 3 layers has eighteen places. Copies are numbered through the first layer (which keeps the numbers it had without layers), then the second, and so on, so copy 8 of that grid is in the second layer, and a skip list still means what it meant. **Layers** and **Layer spacing** take parameters and equations.
 
-A pattern with layers may have 1000 places at most. Two parallel directions leave no direction square to both, and the pattern says so. A part that uses layers is saved as file version 140, so an older PartCraft says so instead of building one layer. A SolidWorks macro leaves such a pattern out and says so.
+A pattern with layers may have 1000 places at most. Two parallel directions leave no direction square to both, so the pattern says so unless you choose a **Layer direction**. A part that uses layers is saved as file version 140, so an older PartCraft says so instead of building one layer; a layer direction of its own on a two-direction pattern saves as version 196. A SolidWorks macro leaves such a pattern out and says so.
 
-Not built: layers for **Point**, **Path** and assembly patterns, dragging the layer spacing in the view, and **How far** choices for the layer direction.
+Not built: layers for **Point**, **Path** and assembly patterns, and **How far** choices for the layer direction.
 
 ## Rings
 
@@ -119,6 +125,47 @@ A part that uses **Both sides** or any **How far** choice other than **Spacing**
 4. Set **Gap (mm)** to `20`. Five slots sit 40 mm apart, the last one's middle 20 mm short of the end.
 5. Make the plate 260 mm long. The slots spread again, 55 mm apart.
 
+## The gap between the copies as the spacing
+
+This is in the lab. A **Linear** pattern's typed spacing is normally the step, from one copy to the same place on the next. Tick **Spacing is the gap between the copies** in its panel and the number means the free room between neighbours instead. One box covers the first direction, the second direction and the layers; the labels read **Gap**, and the number you typed stays as it is.
+
+**What is measured.** PartCraft takes the size of what is repeated along each direction from the built shape itself (not from the box round it along X, Y and Z), so a slanted row and a round boss are right too. The step is that size plus the gap. The line under each box says both, for example `piece 12.5 mm, step 14.5 mm`. Change the boss from 12.5 to 20 wide and the gap stays 2 while the step becomes 22. A gap of 0 puts the copies face to face, and they join into one solid. The drag arrow in the view changes the gap.
+
+| Choice | With the box on |
+|---|---|
+| **How far: Spacing** | The step is the piece plus the gap |
+| **How far: Total length** | The outer faces of the first and last copy are that length apart; the line shows the gap that results. A length too short for the pieces is refused |
+| **How far: Up to a face** or **a point** | The copies are placed as without the box; the line shows the gap |
+| **Spacing step** | The gap grows by the step |
+| **Size step** | Each gap is still the typed gap, worked out from the two neighbours' own sizes |
+| **Layers** | **Layer gap** is the free room between layers |
+
+The sign of the number still turns the row round, as it does without the box; its size is the gap. Equations and parameters can drive it. In a part script write `part.pattern(boss, { count: 4, gap: 2, dir: "x" })`, and for a grid add `count2`, `dir2` and `gap2`; in the command chain write `row 4 gap 2 x`; a script step and an assistant use `spacingIs gap`. Those written forms refuse a negative gap. A part with this box ticked is saved as file version 221, so an older PartCraft says the file is newer.
+
+## Keep inside an outline
+
+This is in the lab. A **Linear** or **Circular** pattern can keep only the copies that fall inside an outline you sketch, for example a field of holes in the shape of an ellipse or an L.
+
+1. Draw a sketch with a closed outline, for example on the top face of a plate. It has to come before the pattern in the history.
+2. Select the pattern. Under **Keep inside**, choose the sketch.
+3. **Margin (mm)** keeps the copies that far inside the outline, 0 to 1000.
+
+A copy is kept when its middle (the middle of the box round the features to copy, moved with the copy) lies inside, seen square onto the sketch. An outline inside the outline is a hole. The original is always kept. The panel counts them, for example "Inside the boundary: 41 of 95 copies." Edit the outline and the pattern follows. Copies keep their numbers, so **Skip copies** still works on the ones inside. Choose **None** to get every copy back. When no copy is inside, only the original is built and the pattern says so.
+
+The sketch is something the pattern needs: it cannot be moved below the pattern, and deleting it takes the pattern with it, as with a pattern's other sources. Only the middle of a copy is tested, so a copy close to the edge can reach across the outline; raise **Margin** for that. Not built: keeping inside a face without sketching it, and a boundary on a Path or Point pattern.
+
+## Spacing step, angle step and size step
+
+This is in the lab.
+
+- **Spacing step (%)** (Linear only) makes each gap that much larger than the one before: 20 gives gaps of 12, 14.4, 17.28 mm from a spacing of 12; -10 makes them shrink. It works with **How far** set to **Spacing**; with a face, a point or a length it is refused. With **Both sides** the copies behind mirror the gaps ahead.
+- **Angle step (%)** (Circular only) makes each angle between copies that much larger than the one before: 20 gives 20, 24, 28.8, 34.56 and 41.47 degrees for six copies over an **Angle** of 100. The first angle is the one the pattern has without the step (**Angle** divided by one less than **Count**), so with a positive step the copies reach past the typed angle and with a negative step they stop short of it. With **Angle** at 360 the angles are scaled instead so the copies still fill the full turn, the last angle leading back to the original. The panel lists the angles. If the copies would go a full turn or more, or two would stand less than 0.001 degrees apart, the step says so and builds no copies. The count and angle arrows work as before; the angle arrow sets **Angle**, not the reach of the copies. **Reverse direction** turns the same angles the other way, and each ring uses its own count.
+- **Size step (%)** makes each copy that much larger than the one before: 15 turns 4 mm holes into 4, 4.6, 5.29 mm and so on. The whole copy is scaled evenly. The point that stays put is the middle of the original on the plane of its sketch, so a hole stays on its face. The depth of a blind hole or boss scales too. The panel names the smallest and the largest copy.
+
+The steps are in the pattern's right panel; all take -50 to 100 and start at 0. A second direction has steps of its own, **Second direction: spacing step (%)** and **Second direction: size step (%)**, and the two size factors multiply. A **Circular** pattern has the angle step and the size step; with **Rings** each ring starts at the original size. A copy smaller than a hundredth of the original, or more than 100 times it, is refused. A pattern of bodies takes the size step too (tick **Copy bodies** and choose the bodies, then set **Size step (%)**): each copy of the bodies is scaled about the middle of the box around the originals, moved as the copy is, so copy 1 of a body with a size step of 10 has 1.331 times its volume. Skipped copies stay skipped, and a copy that cannot be made at its size is named on the step. Patterns of bodies need an exact kernel (turn Exact Solids on). Not built: an angle or size step on Path, Point, sketch and assembly patterns. With the steps at 0 the file is written as before. These fields and **Margin (mm)** take numbers, not parameters or equations.
+
+A part that uses **Keep inside**, a spacing step or a size step is saved as file version 162, and one with an angle step or a size step on bodies as version 192, so an older PartCraft says so instead of building every copy alike. A SolidWorks macro leaves such a pattern out and says so.
+
 ## Circular pattern
 
 1. Select the feature to copy (for example one hole near the rim of a disc).
@@ -175,6 +222,51 @@ What happens when you edit the pattern:
 
 The skip list works the same on the mesh kernel and on Exact Solids, and is kept in the part file. A part with a skip list needs PartCraft 0.13 or later: an older version refuses the file instead of building every copy. A SolidWorks macro made from the part still builds the whole pattern (the macro report says which copies PartCraft skips). A Path pattern takes the same list in the same three ways (copy 1 is the first copy after the original, the last is **Count** minus 1), for features and for bodies, on Exact Solids; a part with a skipped Path-pattern copy needs PartCraft 0.14 or later (file version 47), and an older PartCraft refuses it instead of building every copy. A pattern of bodies also takes the list (checked for a Path pattern).
 
+## Move single copies
+
+One copy of a pattern can stand a little off its place without changing the others. In the pattern's panel, under {{ui:Move a copy}}, type the {{ui:Copy number}} (copy 1 is the first after the original; the numbers are those of Skip copies), the offset {{ui:X: along (mm)}}, {{ui:Y: across (mm)}} and {{ui:Z: up (mm)}}, and press {{ui:Move the copy}}. The list above shows each moved copy, for example "3: 4, 0, 0", with {{ui:Edit}} and {{ui:Reset}}. The original cannot be moved.
+
+The offset is added to the copy's pattern place, so changing the spacing, angle or count keeps it. The directions are the pattern's own:
+
+| Pattern | X: along | Y: across | Z: up |
+|---|---|---|---|
+| Linear | the way the copies run | square to the other two | the world axis most square to along (with a second direction: square to both) |
+| Circular | round the circle, on the tangent, the way the pattern turns | outward from the axis | along the axis |
+| Point | X of the sketch of points | Y of that sketch | square to the sketch |
+| Path | the path's direction at the copy | square to the other two | the world axis most square to along |
+
+A moved copy that leaves the body or lands on another copy is built as you asked. Skipping a copy does not renumber the others. A number that the pattern does not have at the moment stays in the list and acts again when the count grows. Choosing another sketch for a Point pattern clears the list. A part with a moved copy is saved as file version 176, which older versions of PartCraft refuse with a message. New in 0.16, in the lab.
+
+## Repeat picked faces
+
+A {{ui:Linear}} or {{ui:Circular}} pattern can repeat faces of the solid instead of features: a hole, a pocket, a boss, a fillet or a rib. It works on an opened STEP solid, on a part whose history was dropped, and on a part you built yourself.
+
+1. Click a face of the thing to repeat, for example the wall of a hole, and choose {{ui:Linear}} or {{ui:Circular}}. On a body with no history the pattern starts with that face. On a part with history, choose **Repeat: Faces** in the right panel and click the faces.
+2. **Whole feature** is on: one clicked face takes all the faces of its hole, pocket, boss or rib. With it off, only the faces you clicked are taken. The faces must be joined to each other.
+3. Set the direction or axis, count and spacing as for any pattern. A second direction, layers, rings, Both sides, How far, skipped copies, Keep inside, spacing and angle steps and the arrows work the same way. A size step does not.
+
+### Example: a row of holes on an opened plate
+
+Open a STEP plate 100 x 60 x 8 mm that has one 6 mm hole at (10, 10). Click the hole wall, choose {{ui:Linear}}, set **Count** 5 and **Spacing** 20, then **Count (second direction)** 3 with Y axis and 20 mm. The plate has 15 holes, and its volume is the plain plate less 15 cylinders.
+
+### What each copy needs
+
+A copy that does not fit is left out, and the step names it, for example "Copies 1, 4 of 5 would leave the body and are skipped."
+
+- It lies inside the box round the body.
+- A hole or pocket has material to cut: at least 99.9 percent of the copy is inside the solid.
+- Every place where the feature stands on a flat face (both ends of a through hole, the floor and wall under a rib) is on a flat face that looks the same way.
+
+If no copy fits, the step fails and the body is not changed.
+
+### What is refused
+
+The body is first healed without the picked faces, the way [Defeature](topic:defeature) does it. Faces that Defeature cannot remove cannot be repeated, and the step gives the same reason, for example a hole that does not start on a flat face.
+
+The default solid engine builds this step. With the Exact Solids add-on, the part is built by the default engine and the history says so.
+
+For one more copy pulled to any place and turned, rather than a row or a ring, use [Move face with Copy](topic:move-face#copy-a-hole-or-a-pocket-to-a-new-place).
+
 ## Point pattern
 
 A **Point pattern** puts copies of features at the points of a sketch, for holes and bosses that sit where the design says and not at an even spacing.
@@ -212,10 +304,30 @@ To mirror the whole body across a face of the part instead, click that flat face
 
 Settings in the right panel:
 
-- **Mirror**: tick **The whole body (as built so far)**, or clear it and tick the features to copy.
+- **Mirror**: **Features** (tick the features to copy), **Body** (the whole body as built so far) or **Faces** (see [Mirror picked faces](topic:patterns-mirror#mirror-picked-faces)).
 - **Mirror plane**: Front plane, Top plane, Right plane, the face it uses now ("A face of Extrude1" or "A fixed plane"), or "The face picked now". To mirror chosen features across a face: select the Mirror in the history, click the face in the view, and choose "The face picked now".
 
 Mirroring the whole body across a face doubles the part, for example a half bracket into a full one.
+
+## Mirror picked faces
+
+{{ui:Mirror}} can copy faces of the solid across a plane inside the same body: a hole, a counterbore, a pocket, a boss or a rib. It works on an opened STEP solid with no history and on a part you built yourself.
+
+1. Choose {{ui:Mirror}}, then set **Mirror** to **Faces** in the right panel.
+2. Click a face of the thing to mirror, for example the wall or floor of a hole. **Whole feature** is on, so one face takes the whole hole, pocket, boss or rib. With it off, click every face of it.
+3. Choose the **Mirror plane** in its field, or press **Pick the plane** and click a flat face or a reference plane. While that button is lit, a click sets the plane and never adds a face.
+4. The mirrored shape is drawn see-through where it will go: green for material that is added, red for material that is cut away. It follows the faces and the plane.
+5. Press **OK**. The mirror is one step in the history. Select it later to change the faces or the plane.
+
+### Example: a second counterbored hole
+
+Open a STEP block that has one counterbored hole off its middle. Mirror, **Faces**, click the counterbore floor, keep the **Right plane** through the middle of the block and press **OK**. The block has two counterbored holes at equal distances from the plane.
+
+### What is refused
+
+The step says why and leaves the body as it was: the mirrored shape misses the body, lands only partly on it, does not stand on faces the way the original does, or the plane passes through the picked shape so that the copy would lie over the original. Faces that [Defeature](topic:defeature) cannot remove cannot be mirrored.
+
+The default solid engine builds this step. With the Exact Solids add-on, the part is built by the default engine and the panel and the history say so.
 
 ## Fill an outline with cells
 

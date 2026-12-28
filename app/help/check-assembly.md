@@ -3,7 +3,7 @@ title: Check an assembly for clashes and motion
 summary: Find parts that overlap with Clash or come closer than a gap with Clearance check, drag any joint's values to watch the motion, and sweep a joint through its range to find where parts collide.
 section: tasks
 order: 120
-keywords: find fasteners, fastener, recognise screws, nuts and washers, hardware, mark as fastener, socket reach, socket, wrench, spanner, tool access, can a socket reach it, bolt head, nut, clearance, clearance check, minimum gap, smallest gap, print in place, csv, export results, swing, interference, interference detection, clash, collision, overlap, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose, simplify, simplified copy, shrinkwrap, envelope, envelope body, detail size, outer skin, share, protect, hide the inside, hand over, new part, one body, save assembly as a part, merge assembly
+keywords: episode, step a simulation, forward dynamics, gravity, torque, effort, balance controller, reinforcement learning, training, find fasteners, fastener, recognise screws, nuts and washers, hardware, mark as fastener, socket reach, socket, wrench, spanner, tool access, can a socket reach it, bolt head, nut, clearance, clearance check, minimum gap, smallest gap, print in place, csv, export results, swing, interference, interference detection, clash, collision, overlap, see the overlaps, isolate interfering parts, sort results, thread fit, thread depth mismatch, touching faces, hide, filter, motion, motion study, sweep, range of motion, check, slow assembly, performance, large assembly, triangles, build time, diagnose, simplify, simplified copy, shrinkwrap, envelope, envelope body, detail size, outer skin, share, protect, hide the inside, hand over, new part, one body, save assembly as a part, merge assembly
 ---
 
 Three checks run on the parts as they are placed: **Clash** looks for overlapping material right now, **Clearance check** (in the lab) lists parts that come closer than a gap, and the **motion check** moves one joint through its range and looks for overlaps along the way.
@@ -21,6 +21,20 @@ The status bar reports the result:
 The **Assembly** box on the left shows **Interference**: "None", "2 results" (the ones shown), or "Not checked". With nothing selected, the right panel lists each result under **Interference**.
 
 The result is cleared whenever the assembly changes. Run {{ui:Clash}} again after moving a joint. Every pair of parts is checked against every other, so large assemblies take longer.
+
+### See the overlaps in the view
+
+The volume two parts share is drawn in red over the parts, and the parts are drawn paler. Thread fits and touching faces have no shared volume to draw.
+
+- **Point** at a result in the list to light its overlap and its two parts.
+- **Click** it to keep it lit and turn the view to the two parts. Click again, or press {{key:Esc}}, to let go.
+- **Sort by** lists the largest shared volume first (the start), by part name, or by kind. The status bar and the CSV file keep the order in which the results were found.
+- **Isolate** hides every part but the two of the chosen result. **Show all**, or {{key:Esc}}, brings them back.
+- Clear **Draw overlaps** for the parts at full color and no red volumes.
+
+This only changes what you see: nothing is added to the assembly or its file, and there is nothing to undo. Hidden results are not drawn. To keep the view responsive, at most 200 overlaps (and 200,000 triangles) are drawn at once; a line under the results says how many are left out.
+
+Not built: a saved picture or report of the overlaps, a color of your own for them, and Isolate for several results together.
 
 ### Kinds of results
 
@@ -46,7 +60,7 @@ The filters are saved with the assembly, and each change is one {{key:Mod+Z}} st
 1. In an assembly choose **Assembly › Clearance** (**Clearance check** on the ribbon and in the command search).
 2. Type the **Gap (mm)**, 0.3 to begin with, and choose **Check**.
 
-Every pair of parts closer than the gap is listed, tightest first, with the smallest distance between them. A pair exactly as far apart as the gap is not listed. Click a result to select both parts and draw a line between the closest points. Pairs that touch or overlap are not gaps: they are counted in one line with a link that runs {{ui:Clash}}. **Hide this pair** and the other filters under **Interference** apply here too, and what they hide is counted.
+Every pair of parts closer than the gap is listed, tightest first, with the smallest distance between them. A pair exactly as far apart as the gap is not listed. Distances are measured between the parts' facets, and the line under the result says how far round faces stand off their true surfaces: allow for that on a gap beside a curved face. Flat faces are exact. Click a result to select both parts and draw a line between the closest points. Pairs that touch or overlap are not gaps: they are counted in one line with a link that runs {{ui:Clash}}. **Hide this pair** and the other filters under **Interference** apply here too, and what they hide is counted.
 
 **Chosen pairs** checks only the pairs you care about, each with its own gap: pick **Part A** and **Part B**, type **Its gap (mm)** and choose **Add pair**, then **Check these pairs**. Adding the same two parts again changes their gap.
 
@@ -117,6 +131,10 @@ Tick **Stop when parts touch** and choose **Run**. The study looks at the parts 
 - It stops; it does not push, bounce or slide the parts, and it works out no forces.
 - The check uses the mesh kernel's faceted parts. Two round faces of the same size turning in each other can overlap by slivers: allow more overlap or ignore that pair.
 
+### Several studies (in the lab)
+
+**New study** keeps the study on the card and starts another with the same settings. **Study** chooses between them, **Study name** renames the chosen one and **Delete study** removes it (Undo brings it back). Each study keeps its own joint, range, time and followed points, and all of them are saved in the assembly file. An assembly with more than one named study cannot be opened by an earlier version of PartCraft.
+
 ### Play a study, and drive motion from a script
 
 In the lab build (0.15).
@@ -124,6 +142,52 @@ In the lab build (0.15).
 After **Run**, **Play** beside the **Step through the run** bar moves the assembly through the run in the time you gave the study, and **Pause** holds it.
 
 With the Python add-on on, a script can do what this card does: `cc.assembly_joints()` lists the joints with their limits, `cc.assembly_motion_study(...)` runs a study with the settings of the card and gives the rows and the first clash back as numbers, `cc.assembly_joint_set(...)` sets a joint value, and `cc.assembly_motion_show(...)` opens this card with a script's settings and plays them. The study a script runs changes nothing in the assembly; all the joint values one script run sets are one undo step. An AI assistant you connect has the same four tools. `cc.assembly_motion_video(...)` runs a study and saves it as **Save video** below does (saving needs the Export permission for an assistant). The Python scripting add-on's own help topic has an example.
+
+## Step an assembly from a script
+
+In the lab build (0.16).
+
+With the Python add-on on, a script can drive the joints of an assembly under gravity and forces, one small time step at a time: start, push, read, repeat. It is for writing a balance controller, or for training a program to swing an arm up.
+
+- `cc.assembly_episode_reset()` takes a snapshot of the open assembly and returns the first observation. Settings, all optional: `joints={"Shoulder": 30}` (start values), `speeds`, `dt` (time step, 0.0001 to 0.02 seconds, default 0.002), `noise` and `seed` (a small random offset on each start value; the same seed gives the same start). Joints you do not name start at the value they have now, at rest.
+- `cc.assembly_episode_step(efforts={"Shoulder": 0.01}, steps=10)` applies the efforts for that many time steps (1 to 2000) and returns the last observation. An effort is in N·m on a turning joint and in N on a sliding one; a positive effort raises the joint's value; a joint you do not name gets 0.
+- `cc.assembly_episode_observe()` returns the observation again.
+
+An observation has `time`, `joints` (degrees or mm) and `speeds` (per second) by joint name, `parts` (each part's position in mm and its turn as a 3 × 3 matrix by rows) and `energy` in joules. A joint with several values is named "joint name.value name". A step also gives `limited`, the joints that reached a limit, and `ok`. A joint that passes a limit is put on the limit with its speed set to 0: a dead stop, with no bounce. When a step gives no finite result (a very large effort on a very light part, or too long a time step), `ok` is false with a `reason`, and nothing steps until you reset.
+
+Gravity points down the assembly's Y axis. Every part needs a material (click the part in the assembly, then **Material** in its panel). The first part of the assembly is held still. An episode changes nothing in the assembly and makes no undo step; it keeps the model as it was at the reset. There is one episode per window. To see a result on screen, set the joints with `cc.assembly_joint_set(...)`.
+
+A controller with its own reward, for an assembly with joints named Shoulder and Elbow:
+
+```
+import cadcraft as cc
+
+class Arm:
+    def reset(self, seed=1):
+        obs = cc.assembly_episode_reset(dt=0.005, noise=2, seed=seed)
+        self.goal = {"Shoulder": 30, "Elbow": 0}
+        return obs
+
+    def step(self, efforts):
+        obs = cc.assembly_episode_step(efforts=efforts)
+        reward = -sum(abs(obs["joints"][n] - v) for n, v in self.goal.items())
+        done = not obs["ok"]
+        return obs, reward, done
+
+arm = Arm()
+obs = arm.reset()
+for i in range(500):
+    efforts = {n: 0.001 * (v - obs["joints"][n]) - 0.00005 * obs["speeds"][n]
+               for n, v in arm.goal.items()}
+    obs, reward, done = arm.step(efforts)
+    if done:
+        break
+print(obs["joints"])
+```
+
+The numbers in this example suit parts of a few grams; the arm settles a few degrees from its goal, because gravity pulls against the rule. A heavier arm needs larger numbers. A rule that pushes too hard for the time step makes the values swing wider and wider until `ok` is false: lower its numbers, or shorten `dt`.
+
+Not counted: contact between parts or with a floor, friction, motors and gear ratios. Refused: an assembly whose joints close a loop, or with a coupling or a tangent joint. At most 60 moving joint values; a long run on a large assembly holds the window while it computes. An AI assistant you connect has the same three tools.
 
 ## Save a video of the run
 
@@ -149,6 +213,8 @@ Click the trace in the tree for its panel:
 - **Update** runs its study again with the parts as they are now and replaces the line. The line never changes by itself, so press **Update** after you edit a part or a joint.
 - **Save CSV** writes time, X, Y and Z, in millimeters, in the axes of the assembly (or in the own axes of the part the trace is seen from).
 - **Save DXF** (one 3D polyline) and **Save SVG** are turned so that one side faces you: **DXF and SVG look along** chooses it. **Its flattest side** shows a flat path at its true size. The DXF is only turned, never squashed. A flat drawing program, CadCraft included, drops the third coordinate when it opens a 3D polyline, so a path that is not flat on a side is seen from that side only.
+- **Start**, **End**, **Time** and **Steps** in the panel are the settings the path was made with: change one and the study runs again. **Made from** says how many samples the line came from.
+- **Add to the part** puts the path, where it stands now, among the Surfaces curves of the part you choose under **Add as a curve of**, so a sweep or a path pattern of that part can follow it (in the lab). It is a copy: it does not change when the path is updated.
 - **Delete trace**, or select it and press Delete. The eye beside its row hides it.
 
 A point you clicked stays the same distance from the middle of the face you clicked it on, so a point on the end face of an arm moves out when you make the arm longer. If the part, the joint or that face is removed, the trace is marked **out of date** and keeps its old line.
@@ -156,7 +222,7 @@ A point you clicked stays the same distance from the middle of the face you clic
 With **Measure** (key M), click the line for its length, then a second thing (**Shift**+click for a whole part) for the least distance between them.
 
 - The line runs straight from one step of the study to the next, so on a curve it reads a little short: at 24 steps a full circle reads about 0.3 % short. Use more steps (up to 400) for a closer line. Points closer than 0.01 mm to a straight run are left out.
-- A trace is a line in the assembly. It cannot yet be used as a sketch curve inside a part, and the space a whole part sweeps through is not made.
+- A trace is a line in the assembly; **Add to the part** copies it into a part as a Surfaces curve. It is not a sketch curve, and the space a whole part sweeps through is not made.
 
 ## Contact sets: parts that stop when they touch
 

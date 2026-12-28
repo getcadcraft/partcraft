@@ -52,5 +52,6 @@ export function createViewports({ stage, getView, getCanvas, t }) {
   return createPanes({
     THREE, label: 'PartCraft', stage, getView, getCanvas, t, snap, apply, fitted, paneCamera, is3d,
     wrap: 'setSketch',
+    onBegin: (v) => v.releaseView(),   // 0.16 MW.1249: a held view is one view; four views end the hold
   });
 }

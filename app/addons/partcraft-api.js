@@ -10,9 +10,12 @@
  *           model (API 1.1): { addBodies(group, bodies, { name, label, fit }), addBody(body, { group }), removeBodies(group), bodies() } — display bodies,
  *           commands: { add, run, has }, props: { section }, ui.panelTab, status,
  *           study (API 1.2): { get(key), set(key, value, label), regen(), worker(modules, { name }) } — studies as data, the last rebuild, the compute worker,
+ *           assembly (API 1.8): { open(), parts(), data.get() / data.set(value, label), partsList(provider) },
  *           model.pickPoint({ prompt, signal }) (API 1.7): one click on the part → { point, normal } (mm, Y up) or null (Esc, Enter, signal),
  *           view (1.3, 1.5): { faces, edges, vertices, pickFaces / pickEdges / pickVertices, resolve / resolveEdges / resolveVertices, mark } — references { name, at } (topo-refs.js),
- *           features (1.4, 1.5): history features of the add-on's own; inputs of type face, edge, vertex hold such references }
+ *           features (1.4, 1.5): history features of the add-on's own; inputs of type face, edge, vertex hold such references,
+ *           codeTemplates (API 1.9): { add(template) → off() } code templates listed in Part from a code (addon-code-templates.js),
+ *           braille: { translator(fn) → off() } contracted braille for the Braille tool: fn(text) → { ok, cells, why? } (braille.js) }
  * api.model (1.1): boxes or meshes with a name, colour, opacity and transform (addons/addon-bodies.js) drawn in the 3D viewport, kept in the
  * part file under the add-on's id, placed or removed as a group in ONE undo step. Display only: never part of the solid (no mass, no STL).
  *
@@ -34,7 +37,10 @@ import * as P from '../part.js';
 import { installTrust, bundledOnly, NO_PACKAGES } from './trust.js';
 import * as AB from './addon-bodies.js';
 import * as AD from './addon-data.js';
+import { addRowProvider } from '../asm-addon-rows.js';   // 0.14 MW.520
 import * as AF from '../addon-features.js';
+import { registerTemplate } from '../addon-code-templates.js';   // 0.16 MW.1332
+import { setBrailleTranslator } from '../braille.js';   // 0.16 MW.1355
 import { loosePoints } from '../sketch.js';
 import * as TR from '../topo-refs.js';   // 0.13 MW.13
 import { t } from '../i18n.js';
@@ -48,7 +54,10 @@ import { makeToolHub, makeToolsApi } from './tool-hub.js';   // 1.6 (MW.599): as
 /** 1.5 (0.13 MW.13): edge and vertex references like face references ({ name, at }: api.view.edges / vertices / pickEdges / pickVertices / resolveEdges / resolveVertices / mark), and add-on features whose inputs are faces, edges or vertices (input types 'face', 'edge', 'vertex') that follow a rebuild (additive). */
 /** 1.6 (MW.599): api.tools.add / granted, assistant tools behind a grant the person gives per add-on (ADDONS-SPEC § 11; additive). */
 /** 1.7 (0.14 MW.507): api.model.pickPoint, one click on the model (additive). */
-export const PARTCRAFT_API_VERSION = '1.7';
+/** 1.8 (0.14 MW.520): api.assembly, the open assembly's placed parts, add-on data kept in the assembly file and rows in its parts list (additive). */
+/** 1.9 (0.16 MW.1332): api.codeTemplates, an add-on's own code templates in Part from a code (additive). */
+export const PARTCRAFT_API_VERSION = '1.10';   // 1.10 (MW.1402): an assistant tool may answer with a card (ADDONS-SPEC § 11)
+
 export const GRANTS_KEY = 'partcraft.addonToolGrants';
 export const FEATURES_PERMISSION = 'part.features';
 const WORKER_MODULE = /^[a-z0-9][a-z0-9-]{0,40}\.js$/;
@@ -236,9 +245,57 @@ export function makePartcraftApi(base, addon, ctx) {
       ctx.host.commit(String(label || addon.name), () => AD.set(ctx.host.part, id, v), { rebuild: false });
     },
   };
+  // API 1.8 (0.14 MW.520): the open assembly. Absent in a host that has none, so an add-on looks for `api.assembly` before using it.
+  const A = ctx.assembly;
+  const assembly = A ? {
+    // MW.433: joints, studies and poses (asm-addon-view.js); absent in a host without them
+    ...(A.joints ? { ids: A.ids, token: A.token, joints: A.joints, studies: A.studies, posesAt: A.posesAt, pose: A.pose, unpose: A.unpose } : {}),
+    ...(A.onChange ? { onChange(fn) { const off = A.onChange(fn); track(off); return off; }, draw: (bodies) => { A.draw(id, bodies); if (bodies) track(() => A.draw(id, null)); } } : {}),
+    /** One click on a placed part → { inst, point, normal } (the assembly's axes), or null (Esc, Enter, the signal). */
+    ...(ctx.view ? { pick: ({ prompt = '', signal = null } = {}) => pickSpot(ctx, id, { prompt, signal }).then((h) => (h && h.inst ? { inst: h.inst, point: h.point, normal: h.normal } : null)) } : {}),
+    /** True while an assembly is open in front. */
+    open: () => !!A.doc(),
+    /** The placed parts → [{ id, name, world: 16 numbers column by column, mesh: { positions, indices } in the part's own axes }], or [] . */
+    parts: () => A.parts(),
+    /** This add-on's own data in the assembly file (asm.addonData[<add-on id>]): get() → a copy or null; set(value, label) is one undo step, null removes it. */
+    data: {
+      get: () => { const d = A.doc(); return d ? clone(AD.get(d, id)) : null; },
+      set(value, label = null, { quiet = false } = {}) {
+        const d = A.doc();
+        if (!d) return false;
+        const v = value === null || value === undefined ? null : AD.cleanValue(value);
+        if (JSON.stringify(v) === JSON.stringify(AD.get(d, id))) return false;   // unchanged: no undo step
+        if (quiet && A.quiet) A.quiet(() => AD.set(d, id, v));   // MW.433: an update that follows the parts is no undo step of its own
+        else A.commit(String(label || addon.name), () => AD.set(d, id, v));
+        return true;
+      },
+    },
+    /** Rows in the assembly's parts list: fn({ data }) → [{ kind, key, name, description, qty, unit: 'pcs' | 'mm', length? }] (asm-addon-rows.js). → off() */
+    partsList(fn) {
+      const off = addRowProvider(id, fn);
+      const gone = () => { off(); A.refresh(); };
+      track(gone);
+      A.refresh();
+      return gone;
+    },
+  } : null;
   const may = (addon.manifest?.permissions || []).includes(FEATURES_PERMISSION);
+  // API 1.9 (0.16 MW.1332): templates of the add-on's own in Part from a code, taken away when it is switched off
+  const codeTemplates = {
+    add(template) { const off = registerTemplate({ id, name: addon.name || addon.manifest?.name || id }, template); track(off); return off; },
+  };
+  // 0.16 MW.1355: a translator for the Braille tool's contracted grade: translate(text) → { ok, cells: lines of cells, why? }, or a promise
+  const braille = {
+    translator(fn) {
+      const off = setBrailleTranslator(fn), gone = () => { off(); ctx.host.renderPanel?.(); };
+      track(gone);
+      ctx.host.renderPanel?.();
+      return gone;
+    },
+  };
   const api = {
-    ...shared, ui, part, model, commands, props, study, view, file,
+    ...shared, ui, part, model, commands, props, study, view, file, codeTemplates, braille,
+    ...(assembly ? { assembly } : {}),
     // API 1.4 (0.12 ORS4.18): history features of the add-on's own; absent unless the (signed) manifest lists "part.features"
     ...(may ? { features: featuresApi(base, addon, ctx, track) } : {}),
     selection:{ get: () => clone(ctx.selection()), feature: () => { const s = ctx.selection(); return s && s.kind === 'feature' ? clone(P.featureById(ctx.host.part, s.id)) : null; } },
@@ -312,7 +369,7 @@ function spotAt(view, h, e) {
   if (!hit || hit.kind !== 'face' || !hit.normal) return null;
   if (!hit.inst) return { point: [...hit.point], normal: [...hit.normal] };
   const m = hit.matrix, n = hit.normal;   // a placed part of an assembly: the point as it stands, the normal turned with the part
-  return { point: [...(hit.worldPoint || hit.point)], normal: m ? [0, 1, 2].map((i) => m[i] * n[0] + m[4 + i] * n[1] + m[8 + i] * n[2]) : [...n] };
+  return { inst: hit.inst, point: [...(hit.worldPoint || hit.point)], normal: m ? [0, 1, 2].map((i) => m[i] * n[0] + m[4 + i] * n[1] + m[8 + i] * n[2]) : [...n] };
 }
 
 /**

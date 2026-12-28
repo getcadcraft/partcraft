@@ -60,5 +60,38 @@ ok(m.full && m.add('part', 'x') === null && m.count === MAX_TABS, 'the 13th tab 
 // parked changes
 m.list[0].parked = { dirty: true }; m.active = m.list[1].id;
 ok(m.anyParkedDirty(), 'a parked tab with changes is seen'); m.active = m.list[0].id; ok(!m.anyParkedDirty(), 'the front one is not counted');
+// MW.1556: several files opened at once (open-list.js): order, limit, already open, a failing file, no tabs
+{
+  const { runOpenList, openListLines } = await import('../../public_html/assets/apps/partcraft/dev/open-list.js');
+  const stub = ({ open = {}, room = 99, tabs = true } = {}) => {
+    const log = [], at = new Map(Object.entries(open));
+    let id = 0, running = 0;
+    return { log, at, d: {
+      tabs: () => tabs, find: async (f) => at.get(f.path) || null, room: () => room > 0,
+      open: async (f) => { if (running++) log.push('OVERLAP'); await new Promise((r) => setTimeout(r, f.slow || 0)); running--; if (f.bad) return { ok: false, why: 'broken' }; if (f.boom) throw new Error('boom'); room--; const t = 'n' + (++id); at.set(f.path, t); log.push('open ' + f.name); return { ok: true, id: t }; },
+      show: async (t) => log.push('show ' + t),
+    } };
+  };
+  const F = (name, more = {}) => ({ name, path: '/' + name, ...more });
+  let s = stub(), r = await runOpenList([F('a', { slow: 15 }), F('b'), F('c')], s.d);
+  ok(s.log.join() === 'open a,open b,open c,show n1', 'list: one after another in the order given, the first in front: ' + s.log);
+  s = stub(); r = await runOpenList([F('a'), F('x', { bad: true }), F('y', { boom: true }), F('b')], s.d);
+  ok(r.opened.join() === 'a,b' && r.failed.map((f) => f.name + ':' + f.why).join() === 'x:broken,y:boom', 'list: a failing file is named with its reason, the others open');
+  s = stub({ open: { '/old': 't0' } }); r = await runOpenList([F('old'), F('new'), F('new')], s.d);
+  ok(r.opened.join() === 'new' && r.already.join() === 'old,new' && s.log.join() === 'open new,show n1', 'list: a file already open is not doubled: ' + s.log);
+  s = stub({ open: { '/old': 't0' } }); await runOpenList([F('old')], s.d);
+  ok(s.log.join() === 'show t0', 'list: only already open files: that tab comes to the front');
+  s = stub({ room: 2, open: { '/old': 't0' } }); r = await runOpenList([F('a'), F('b'), F('c'), F('old'), F('d')], s.d);
+  ok(r.opened.join() === 'a,b' && r.full.join() === 'c,d' && r.already.join() === 'old', 'list: what does not fit is named; an open one is still found');
+  s = stub({ tabs: false }); r = await runOpenList([F('a'), F('b'), F('c')], s.d);
+  ok(r.opened.join() === 'a' && r.left.join() === 'b,c' && s.log.join() === 'open a', 'list: with no tabs only the first opens');
+  const t = (k, v) => k + JSON.stringify(v || {});
+  ok(openListLines({ opened: ['a', 'b'], already: [], failed: [], full: [], left: [] }, t, 12).plain, 'report: only opened is one status line');
+  const l = openListLines({ opened: ['a'], already: ['o'], failed: [{ name: 'x', why: 'w' }, { name: 'y', why: '' }], full: ['c'], left: [] }, t, 12);
+  ok(!l.plain && l.lines.length === 5 && l.lines[2].startsWith('openlist.failed') && l.lines[3].startsWith('openlist.not_opened') && l.lines[4].includes('"n":12'), 'report: a list with each thing said: ' + l.lines.length);
+  ok(!openListLines({ opened: [], already: ['o'], failed: [], full: [], left: [] }, t, 12).plain, 'report: nothing opened is not the plain line');
+}
+// MW.1406: parts_open and expect_part
+await (await import('./parts-open-cases.mjs')).partsOpenCases(ok);
 console.log(`part-tabs-test: ${n - bad}/${n} ok`);
 process.exit(bad ? 1 : 0);

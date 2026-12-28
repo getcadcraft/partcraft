@@ -20,8 +20,9 @@ import * as P from './part.js';
 import { checkTemplate, readCode, writeCode, flatFields, KIND } from './code-template.js';
 import { makeTemplate, templateSizes } from './stdparts.js';
 import { applyPartParams } from './params-part.js';
-import { partSizes, nominalLengths, makePart, findFamily } from './shapes/parts.js';
+import { partSizes, partOptions, nominalLengths, makePart, findFamily } from './shapes/parts.js';
 import { addField, setValue, fieldsOf } from './part-props.js';
+import { parseHeader } from './generated.js';
 
 /** Families with a length, and the parameter it drives. */
 const LENGTH_FAMILIES = { iso4017: 'l', iso4014: 'l', iso2338: 'l', din6885: 'l' };
@@ -44,6 +45,32 @@ export function allowedLengths(family, size) {
   const list = nominal.length ? nominal : [];
   if (!list.length) return [];   // pins and keys: any length in the family's range
   return list.filter((l) => makePart(family, size, { length: l }).ok && l >= spec.min && l <= spec.max);
+}
+
+/**
+ * The code a template starts from when it is picked in the list without a code typed (0.16 MW.1332): a generator's @input defaults, a
+ * standard's first size and length, a choice's first option, else a number's minimum. Each kept inside the field's limits. '' = none.
+ */
+export function starterCode(tpl) {
+  const head = tpl.target.script ? parseHeader(tpl.target.script.text).inputs : [];
+  const values = {};
+  for (const f of flatFields(tpl)) {
+    if (!f.sets) continue;
+    const def = head.find((i) => i.name === f.sets)?.def;
+    if (f.kind === 'choice') {
+      const o = f.options.find((x) => x.value === def || String(x.value) === String(def)) || f.options[0];
+      values[f.sets] = o.value;
+      continue;
+    }
+    let v = typeof def === 'number' ? def : (f.min ?? 1);
+    if (tpl.target.kind === 'standard' && f.sets === 'length') v = allowedLengths(tpl.target.family, values.size)[0] ?? partOptions(tpl.target.family, values.size).length ?? v;
+    if (f.min !== undefined) v = Math.max(v, f.min);
+    if (f.max !== undefined) v = Math.min(v, f.max);
+    if (f.step !== undefined) v = Number(((f.min ?? 0) + Math.round((v - (f.min ?? 0)) / f.step) * f.step).toPrecision(12));
+    values[f.sets] = v;
+  }
+  const w = writeCode(tpl, values);
+  return w.ok ? w.code : '';
 }
 
 export function standardValues(family, values) {

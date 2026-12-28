@@ -5,9 +5,10 @@
  * (the box's own: x along the length, y across, z up from its base) and returns solids; boxlid-mesh.js turns the lid's ones over to print
  * (lidToPrint) and adds or cuts them. `kit` = { M, T, res, n, outer (CrossSection), off(cs, d) }.
  */
-import { cellsOf, dividerRects, LID_GAP } from './boxlid-cells.js';
+import { cellsOf, dividerRects, LID_GAP, isDoors } from './boxlid-cells.js';
 import { latchFacts, LATCH_SLIT } from './boxlid-closures.js';
-import { lidOf, capDimsOf, plateZ, hingeDims, HINGE, LABEL_CORNER } from './boxlid-lids.js';
+import { hexOutline } from './magnet-shape.js';   // 0.16 MW.1552
+import { lidOf, capDimsOf, plateZ, hingeDims, hingeReach, doorEnd, HINGE, LABEL_CORNER } from './boxlid-lids.js';
 
 const E = 0.01;
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
@@ -25,7 +26,7 @@ const alongX = ({ T }, cross, x0, x1) => T(T(T(cross.extrude(x1 - x0)).rotate([9
 export function capLip(kit, f) {
   const { M, T, outer, off } = kit, { lip } = capDimsOf(f), c = cellsOf(f), L = f.length, W = f.width;
   const bits = [T(outer.subtract(off(outer, -lip)))];
-  const strips = dividerRects(f), step = c.group;
+  const strips = isDoors(f) ? [] : dividerRects(f), step = c.group;   // 0.16 MW.1606: doors have no skirt along their free edges
   strips.forEach(([a, b, y0, y1], k) => {
     const mid = k < c.nL - 1 ? (a + b) / 2 : (y0 + y1) / 2;
     if (k < c.nL - 1) { if (Math.floor(k / step) === Math.floor((k + 1) / step)) return; bits.push(T(rectCs(kit, mid - lip / 2, mid + lip / 2, -W / 2, W / 2).intersect(outer))); }
@@ -38,6 +39,11 @@ export function capLip(kit, f) {
 export function capSkirt(kit, f, spot) {
   const { M, T, outer, off } = kit, { lip, skirt } = capDimsOf(f), c = f.clearance, [x0, x1, y0, y1] = spot.piece.foot, L = f.length, W = f.width, big = 10;
   const half = LID_GAP / 2, pull = lip / 2 + c;
+  if (isDoors(f)) {   // the ring round the whole box, cut at the gap: legs on the three wall sides only
+    const all = T(off(outer, -(lip + c))), ring = T(all.subtract(off(all, -skirt)));
+    const e = doorEnd(f);
+    return T(ring.intersect(spot.hinge < 0 ? rectCs(kit, x0 - big, x1 + big, y0 - big, -e) : rectCs(kit, x0 - big, x1 + big, e, y1 + big)));
+  }
   const rx0 = x0 > -L / 2 + 1e-9 ? x0 - half + pull : -L / 2 - big, rx1 = x1 < L / 2 - 1e-9 ? x1 + half - pull : L / 2 + big;
   const ry0 = y0 > -W / 2 + 1e-9 ? y0 - half + pull : -W / 2 - big, ry1 = y1 < W / 2 - 1e-9 ? y1 + half - pull : W / 2 + big;
   const region = T(off(outer, -(lip + c)).intersect(rectCs(kit, rx0, rx1, ry0, ry1)));
@@ -62,8 +68,46 @@ export function hingeHalves(kit, f, spot) {
 /** The magnet pockets of a lid and of the rim under it (cuts), seated: { lid, box }. */
 export function magnetPockets(kit, f, spot) {
   const { M, T, res } = kit, D = lidOf(f), r = D.magnetD / 2 + D.magnetFit, deep = D.magnetT + D.magnetFit, z = plateZ(f);
-  const cyl = (h, z0) => T(T(M.Manifold.cylinder(h, r, r, res)).translate([spot.xc, spot.pocketY, z0]));
-  return { lid: cyl(deep + 0.2, z - 0.2), box: cyl(deep + 0.2, f.height - deep) };
+  // 0.16 MW.1552: six-sided, both pockets alike so they face each other: `2r` across the flats
+  const prism = (h) => (D.magnetShape === 'hex' ? T(new M.CrossSection([hexOutline(2 * r, D.magnetTurn)], 'Positive')).extrude(h) : M.Manifold.cylinder(h, r, r, res));
+  const cyl = (h, z0) => T(T(prism(h)).translate([spot.xc, spot.pocketY, z0]));
+  const at = (h, z0) => { const all = spot.pockets.map(([x, y]) => T(T(prism(h)).translate([x, y, z0]))); return all.length === 1 ? all[0] : T(M.Manifold.union(all)); };
+  return { lid: at(deep + 0.2, z - 0.2), box: at(deep + 0.2, f.height - deep) };
+}
+
+/**
+ * 0.16 MW.1606: the step of a plug door (a CrossSection, seated frame): the inner outline of the whole box, the clearance in and a wall
+ * wide, up to the gap (no step along the free edge), less the dividers it would stand on. A divider along the length is also kept out of
+ * the step's swing: what is on the hinge side of it and would reach it as the door opens is cut back to sqrt(dist^2 - depth^2).
+ */
+export function doorStep(kit, f, spot, opening, wallT) {
+  const { M, T, off } = kit, c = f.clearance, [x0, x1, y0, y1] = spot.piece.foot, c0 = cellsOf(f), D = f.depth;
+  const core = off(opening, -c), inside = off(opening, -c - wallT);
+  if (core.isEmpty()) return core;
+  const e = doorEnd(f);
+  let step = T((inside.isEmpty() ? core : T(core.subtract(inside))).intersect(spot.hinge < 0 ? rectCs(kit, x0, x1, y0, -e) : rectCs(kit, x0, x1, e, y1)));
+  const zones = [], side = spot.hinge, A = hingeReach(f), over = f.length;
+  dividerRects(f, 1).forEach(([a, b, ya, yb], k) => {
+    if (k < c0.nL - 1) { zones.push(rectCs(kit, a - c, b + c, ya, yb)); return; }
+    let lo = ya - c, hi = yb + c;
+    const near = side < 0 ? ya : yb, dist = side < 0 ? near + A : A - near;   // from the hinge to the divider's near face
+    if (dist > 0) {
+      const reach = Math.sqrt(Math.max(dist * dist - D * D, 0)) - 0.02;   // farther from the hinge than this would hit it
+      if (side < 0) lo = Math.min(lo, -A + reach); else hi = Math.max(hi, A - reach);
+    }
+    zones.push(rectCs(kit, -over, over, lo, hi));
+  });
+  return zones.length ? T(step.subtract(T(M.CrossSection.union(zones)))) : step;
+}
+
+/** 0.16 MW.1606: under cap doors the plate stands `depth` above the rim, so a divider along the middle gets a rest up to the plate,
+ *  between the end legs of the two skirts. null when there is none. */
+export function doorRest(kit, f) {
+  const { M, T } = kit, c = cellsOf(f), { lip, skirt } = capDimsOf(f);
+  const mid = dividerRects(f).slice(c.nL - 1).find((q) => Math.abs(q[2] + q[3]) < 1e-9);
+  if (!mid) return null;
+  const x = f.length / 2 - lip - 2 * f.clearance - skirt;
+  return T(T(rectCs(kit, -x, x, mid[2], mid[3]).extrude(f.depth + 0.01)).translate([0, 0, f.height - 0.01]));
 }
 
 /** The label recess of a lid (a cut), seated. */

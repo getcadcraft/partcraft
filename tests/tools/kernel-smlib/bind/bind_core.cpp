@@ -14,8 +14,16 @@
 
 #include "smlib_bind.h"
 
+#include <SmFilletExecutive.h>
+
 #include <algorithm>
 #include <set>
+
+// declared in the patched SmFace.h (the binding compiles against the checkout's headers, which do not carry our patches;
+// patches/0020-quadrature-mass-properties.patch)
+void SmFaceSetQuadratureProperties(SmBoolean bOn);
+void SmFaceSetQuadratureAgreement(double dEps);
+void SmFaceQuadratureCounts(ULONG & rlSettled, ULONG & rlLeft, SmBoolean bReset);
 
 namespace krn {
 
@@ -68,7 +76,10 @@ V3 edgePoint(const SmEdge* e, double u) {
   SmPoint3d p; if (!e->GetCurve() || e->GetCurve()->EvaluatePoint(t0 + (t1 - t0) * u, p) != SM_SUCCESS) refuse("krn.err.edge_curve", "edge_point");
   return from(p);
 }
-double faceDist(SmFace* f, V3 p) { SmPoint3d c; double d = 1e300; if (SmApiFaceClosestPoint(f, sm(p), c, d) != SM_SUCCESS) return 1e300; return d; }
+// SmApiFaceClosestPoint gained a (u, v) output in SMLib 1.1.0: whichever signature the checkout has is taken.
+template <class Face> auto closestOnFace(Face* f, const SmPoint3d& q, SmPoint3d& c, double& d) -> decltype(SmApiFaceClosestPoint(f, q, c, d)) { return SmApiFaceClosestPoint(f, q, c, d); }
+template <class Face, class UV = SmPoint2d> auto closestOnFace(Face* f, const SmPoint3d& q, SmPoint3d& c, double& d) -> decltype(SmApiFaceClosestPoint(f, q, c, std::declval<UV&>(), d)) { UV uv; return SmApiFaceClosestPoint(f, q, c, uv, d); }
+double faceDist(SmFace* f, V3 p) { SmPoint3d c; double d = 1e300; if (closestOnFace(f, sm(p), c, d) != SM_SUCCESS) return 1e300; return d; }
 double sizeOf(const SmBrep* b) { SmPoint3d lo, hi; if (SmApiBrepBoundingBox(b, FALSE, lo, hi) != SM_SUCCESS) return 1; return std::max(1e-9, len(from(hi) - from(lo))); }
 
 void edgesOf(SmBrep* b, SmTArray<SmEdge*>& out) { check(SmApiGetEdges(b, out), "get_edges"); }
@@ -87,6 +98,17 @@ SmEdge* sameEdge(SmBrep* b, const SmTArray<SmEdge*>& mine, const SmEdge* e, ULON
   if (idx < mine.GetSize() && fits(mine[idx])) return mine[idx];
   for (ULONG i = 0; i < mine.GetSize(); i++) if (mine[i]->GetCurve() && fits(mine[i])) return mine[i];
   refuse("krn.err.edge_lost", "same_edge");
+}
+
+/// SmApiFilletEdges / SmApiVariableRadiusFillet with the approximation tolerance set to the body's tolerance (SMLib's default is 100 times that).
+SmApiStatus tightFillet(SmBrep* b, SmTArray<SmEdge*>& sel, double radius, double radius2) {
+  SmFilletExecutive ex(ctx(), b); ex.SetDoGlobalMerge(TRUE);
+  SmLinearFilletLaw law(radius, radius2 > 0 ? radius2 : radius);
+  SmStatus s = radius2 > 0 ? ex.SetFilletParameters(b, sel, SM_FSG_CIRCULAR, SM_FS_VARIABLE_RADIUS, radius, &law, b->GetTolerance(), 5.0, 2.0, 0.001)
+                           : ex.SetFilletParameters(b, sel, SM_FSG_CIRCULAR, SM_FS_CONST_RADIUS, radius, nullptr, b->GetTolerance(), 5.0, 2.0, 0.001);
+  if (s != SM_SUCCESS || ex.DoFillet() != SM_SUCCESS) return SM_ERR;
+  b->StitchAndOrient();
+  return SM_SUCCESS;
 }
 
 struct BlendEdge { std::string a, b; V3 s[3]; };
@@ -182,7 +204,33 @@ long nameIdOf(const SmFace* f) {
 }
 std::string nameOf(const SmFace* f) { return nameText(nameIdOf(f)); }
 void faces(SmBrep* b, SmTArray<SmFace*>& out) { check(SmApiGetFaces(b, out), "get_faces"); }
-V3 insidePoint(const SmFace* f) { SmPoint3d p; check(SmApiFaceInternalPoint(f, p), "face_point"); return from(p); }
+/// How often insidePoint has handed out its own point of a face because SMLib found none. The engine reads it before and after
+/// an operation that names faces by that point (extrude, revolve, sweep, loft, taper): a result made with such a point is
+/// verified before it is handed out (lib/kernel-smlib index.js `made`).
+static int g_insideFallbacks = 0;
+int insideFallbacks() { return g_insideFallbacks; }
+V3 insidePoint(const SmFace* f) {
+  SmPoint3d p; const SmStatus st = SmApiFaceInternalPoint(f, p);
+  if (st == SM_SUCCESS) return from(p);
+  // (SMLib finds none in some small faces of a large surface: of the points of the face nearest to the middle between two
+  // places of its border, the one farthest from the border does as well)
+  SmTArray<SmEdge*> es; const_cast<SmFace*>(f)->GetEdges(es);
+  std::vector<V3> rim;
+  for (ULONG i = 0; i < es.GetSize(); i++) {
+    const SmCurve* c = es[i]->GetCurve(); if (!c) continue;
+    const SmExtent1d iv = es[i]->GetInterval(); const int n = es.GetSize() > 16 ? 2 : 4;
+    for (int k = 0; k < n; k++) { SmPoint3d q; if (c->EvaluatePoint(iv.GetMin() + (iv.GetMax() - iv.GetMin()) * k / n, q) == SM_SUCCESS) rim.push_back(from(q)); }
+  }
+  if (rim.size() > 64) { std::vector<V3> few; for (size_t i = 0; i < 64; i++) few.push_back(rim[i * rim.size() / 64]); rim.swap(few); }
+  V3 best{ 0, 0, 0 }; double far = 0;
+  for (size_t i = 0; i < rim.size(); i++) for (size_t k = i + 1; k < rim.size(); k++) {
+    SmPoint3d c; double d = 0; if (closestOnFace(const_cast<SmFace*>(f), sm((rim[i] + rim[k]) * 0.5), c, d) != SM_SUCCESS) continue;
+    double m = 1e300; for (const V3& r : rim) m = std::min(m, len(from(c) - r));
+    if (m > far) { far = m; best = from(c); }
+  }
+  if (far > 0) { g_insideFallbacks++; return best; }
+  check(st, "face_point"); return from(p);
+}
 SmBrep* copyOf(const SmBrep* b) { SmBrep* c = nullptr; check(SmApiBrepCopy(b, c), "copy"); return c; }
 
 /// SMLib builds some results on B-spline forms of surfaces that are planes, cylinders, cones, spheres or tori (a loft's flat
@@ -298,7 +346,9 @@ std::string opBoolean(int ha, int hb, int op, bool consume) {
       delete a; delete b;
       throw Fail{ consume ? "krn.err.bool_failed_consumed" : "krn.err.bool_failed", (long)s, "boolean" };
     }
-    SmTArray<SmFace*> fs; faces(r, fs);
+    SmTArray<SmFace*> fs;
+    // the kernel has taken the operands into r: a consumed handle must not be left pointing at them (disposing one frees it twice)
+    try { faces(r, fs); } catch (...) { if (consume) { g_solids.erase(ha); g_solids.erase(hb); } delete r; throw; }
     if (fs.GetSize() == 0) { if (consume) { g_solids.erase(ha); g_solids.erase(hb); } delete r; refuse("krn.err.bool_empty", "boolean"); }
     if (consume) { g_solids[ha] = r; g_solids.erase(hb); return handleJson(ha); }
     return handleJson(put(r));
@@ -342,7 +392,17 @@ static std::string filletImpl(int h, val edgeIdx, double radius, double radius2,
         }
       }
       if (radius2 > 0 && kind != 1) refuse("krn.err.bad_kind", "fillet");
-      SmApiStatus s = radius2 > 0 ? SmApiVariableRadiusFillet(b, sel, radius, radius2, 1, 1) : SmApiFilletEdges(b, sel, radius, (ULONG)kind, 1, 1.0);
+      // a round is fitted to the body's own tolerance first (SMLib's default is a hundred times looser), and at its default when that fails
+      SmApiStatus s = SM_ERR;
+      if (kind == 1) {
+        SmBrep* t = copyOf(src);
+        SmTArray<SmEdge*> tc, ts; edgesOf(t, tc);
+        for (double di : idx) { SmEdge* e = sameEdge(t, tc, es[(ULONG)di], (ULONG)di, tol); bool dup = false; for (ULONG k = 0; k < ts.GetSize(); k++) if (ts[k] == e) dup = true; if (!dup) ts.Add(e); }
+        SmBoolean solid = FALSE;
+        if (tightFillet(t, ts, radius, radius2) == SM_SUCCESS && SmApiBrepIsManifoldSolid(t, solid) == SM_SUCCESS && solid == TRUE) { delete b; b = t; s = SM_SUCCESS; }
+        else delete t;
+      }
+      if (s != SM_SUCCESS) s = radius2 > 0 ? SmApiVariableRadiusFillet(b, sel, radius, radius2, 1, 1) : SmApiFilletEdges(b, sel, radius, (ULONG)kind, 1, 1.0);
       if (s != SM_SUCCESS) throw Fail{ kind ? "krn.err.fillet_failed" : "krn.err.chamfer_failed", (long)s, "fillet_edges" };
       nameBlends(b, rec, corners, tag, kind ? "fillet" : "chamfer");
       canon(b);
@@ -405,14 +465,13 @@ std::string opShell(int h, val openIdx, double thickness, std::string tag) {
 /// for. SMLib's integration does not always converge at a tight setting (a whole sphere stops at 1e-9; measured), and then
 /// returns an error and no number: the request is then loosened ten-fold at a time, down to 1e-6, and the result says which
 /// accuracy it was computed at (`accuracy`) and what was asked (`asked`).
-std::string opMeasure(int h, double accuracy) {
-  return run([&] {
-    SmBrep* b = get(h);
+static std::string massOf(SmBrep* b, double accuracy) {
     if (!(accuracy > 0)) accuracy = 1e-9;
     SmBoolean solid = FALSE; check(SmApiBrepIsManifoldSolid(b, solid), "is_manifold_solid");
     double area = 0, volume = 0, mass = 0; SmPoint3d c(0, 0, 0); SmVector3d mi(0, 0, 0), pi(0, 0, 0);
     Json j; j.key("solid").raw(solid == TRUE ? "true" : "false");
     double used = accuracy; SmApiStatus st = SM_ERR;
+    { ULONG a = 0, c = 0; SmFaceQuadratureCounts(a, c, TRUE); }
     for (; used <= 1.0000001e-6 || used == accuracy; used *= 10) {
       st = solid == TRUE ? SmApiBrepComputeMassProperties(b, used, 1.0, SmPoint3d(0, 0, 0), area, volume, mass, c, mi, pi) : SmApiBrepComputeArea(b, used, area);
       if (st == SM_SUCCESS) break;
@@ -421,9 +480,53 @@ std::string opMeasure(int h, double accuracy) {
     if (solid == TRUE) j.comma().key("volume").n(volume).comma().key("area").n(area).comma().key("centroid").v3(from(c));
     else j.comma().key("area").n(area);
     j.comma().key("accuracy").n(used).comma().key("asked").n(accuracy);
+    // faces whose integrals the quadrature settled, and faces left to the Runge-Kutta passes (in this call)
+    { ULONG settled = 0, left = 0; SmFaceQuadratureCounts(settled, left, TRUE); j.comma().key("quadrature").raw("[").i((int)settled).comma().i((int)left).raw("]"); }
     SmPoint3d lo, hi; check(SmApiBrepBoundingBox(b, TRUE, lo, hi), "bounding_box");
     j.comma().key("box").raw("[").v3(from(lo)).comma().v3(from(hi)).raw("]");
     return j.s;
+}
+
+std::string opMeasure(int h, double accuracy) {
+  return run([&] { return massOf(get(h), accuracy); });
+}
+
+/// Not for use: turns the quadrature off (and on again) for every integral that follows, to time the two against each other.
+std::string opQuadrature(bool on) {
+  return run([&] { SmFaceSetQuadratureProperties(on ? TRUE : FALSE); Json j; j.key("quadrature").raw(on ? "true" : "false"); return j.s; });
+}
+
+/// The same integrals another way, to hold the quadrature our patch tries first against (patches/0020-quadrature-mass-
+/// properties.patch; test-measure.mjs). how 0: the kernel's Runge-Kutta passes alone (slow). how 1: the quadrature with its
+/// intervals held a hundred times closer (nothing may move).
+std::string opMeasureSlow(int h, double accuracy, int how) {
+  return run([&] {
+    if (how == 1) SmFaceSetQuadratureAgreement(1e-13); else SmFaceSetQuadratureProperties(FALSE);
+    std::string out;
+    try { out = massOf(get(h), accuracy); } catch (...) { SmFaceSetQuadratureProperties(TRUE); SmFaceSetQuadratureAgreement(0); throw; }
+    SmFaceSetQuadratureProperties(TRUE); SmFaceSetQuadratureAgreement(0);
+    return out;
+  });
+}
+
+/// The same numbers from a copy whose trim curves are fitted again, a thousand times closer: the integral runs over those
+/// curves, fitted at the body's tolerance, so this is a second opinion that does not share their error.
+std::string opMeasureRefitBy(int h, double accuracy, double factor);
+std::string opMeasureRefit(int h, double accuracy) { return opMeasureRefitBy(h, accuracy, 1e-3); }
+/// The same with the tolerance the curves are fitted to given: `factor` times the body's own (0 < factor <= 1).
+std::string opMeasureRefitBy(int h, double accuracy, double factor) {
+  return run([&] {
+    if (!(factor > 0 && factor <= 1)) refuse("krn.err.bad_size", "measure_refit");
+    SmBrep* w = copyOf(get(h));
+    std::string out;
+    try {
+      w->SetTolerance(w->GetTolerance() * factor);
+      SmTArray<SmEdge*> es; w->GetEdges(es); for (ULONG i = 0; i < es.GetSize(); i++) es[i]->SetTolerance(w->GetTolerance());
+      SmTArray<SmFace*> fs; faces(w, fs); for (ULONG i = 0; i < fs.GetSize(); i++) fs[i]->RemoveUVTrimCurves();
+      out = massOf(w, accuracy);
+    } catch (...) { delete w; throw; }
+    delete w;
+    return out;
   });
 }
 
@@ -544,6 +647,22 @@ std::vector<std::string> traceCopy() { return g_trace; }
 
 }   // namespace krn
 
+namespace krn {   // bind_surface.cpp
+std::string opSew(val list, std::string tag);
+std::string opFaceCurves(val face);
+std::string opHelix(val base, val xdir, val axis, double height, double r0, double r1, double turns, bool right, double tol);
+std::string opInterpolate(val points);
+std::string opSolidSweep(int h, val base, val axis, double angle, val advance, double step, int how, std::string tag);
+std::string opMotionSweep(int h, val steps, int pieces, int outer, std::string tag);
+extern int g_arrangeDebug;
+inline void opArrangeDebug(int level) { g_arrangeDebug = level; }
+extern double g_arrangeBudget;
+/// The time one arrangement may take, ms (0: no limit; bind_arrange.cpp).
+inline void opArrangeBudget(double ms) { g_arrangeBudget = ms > 0 ? ms : 0; }
+std::string opScrew(val profile, val base, val axis, double pitch, double turns, bool right, double endScale, double tol, std::string tag);
+std::string opSweepFramed(val profile, val path, double tol, std::string tag);
+}
+
 EMSCRIPTEN_BINDINGS(cadcraft_smlib) {
   using namespace emscripten;
   function("version", &krn::version);
@@ -561,6 +680,10 @@ EMSCRIPTEN_BINDINGS(cadcraft_smlib) {
   function("filletVar", &krn::opFilletVar);
   function("shell", &krn::opShell);
   function("measure", &krn::opMeasure);
+  function("measureRefit", &krn::opMeasureRefit);
+  function("measureRefitBy", &krn::opMeasureRefitBy);
+  function("measureSlow", &krn::opMeasureSlow);
+  function("quadrature", &krn::opQuadrature);
   function("tessellate", &krn::opTessellate);
   function("setFaceName", &krn::opSetFaceName);
   function("faceNames", &krn::opFaceNames);
@@ -577,4 +700,15 @@ EMSCRIPTEN_BINDINGS(cadcraft_smlib) {
   function("heal", &krn::opHeal);
   function("valid", &krn::opValid);
   function("freeEdges", &krn::opFreeEdges);
+  function("sew", &krn::opSew);
+  function("faceCurves", &krn::opFaceCurves);
+  function("helix", &krn::opHelix);
+  function("interpolate", &krn::opInterpolate);
+  function("screw", &krn::opScrew);
+  function("sweepFramed", &krn::opSweepFramed);
+  function("solidSweep", &krn::opSolidSweep);
+  function("motionSweep", &krn::opMotionSweep);
+  function("arrangeDebug", &krn::opArrangeDebug);
+  function("arrangeBudget", &krn::opArrangeBudget);
+  function("insideFallbacks", &krn::insideFallbacks);
 }

@@ -59,12 +59,18 @@ export function mountSketchColor({ ST, ui, status, commitView, canUse, viewTaken
       title: t('skcolor.name.' + key), style: 'background:' + color, dataset: { skColor: color }, onclick: () => apply(ids, color),
     });
     const other = el('input', { type: 'color', value: now || SWATCHES[4][1], dataset: { skOther: '1' }, onchange: (e) => apply(ids, e.target.value) });
+    const row = back?.();   // MW.1542: asked on the sketch's row in the history (not in the 3D view): Rename is here too
     menu = el('div', { className: 'pc-skc-menu', role: 'menu', 'aria-label': title },
       el('div', { className: 'pc-skc-head' }, title),
       el('div', { className: 'pc-skc-grid', role: 'group', 'aria-label': t('skcolor.grid') }, ...SWATCHES.map(swatch)),
       el('label', { className: 'pc-skc-item pc-skc-other' }, el('span', {}, t('skcolor.other')), other),
       el('button', { type: 'button', role: 'menuitem', className: 'pc-skc-item', dataset: { skUsual: '1' }, disabled: picked.every((f) => !f.color), onclick: () => apply(ids, null) }, t('skcolor.usual')),
-      el('button', { type: 'button', role: 'menuitemcheckbox', className: 'pc-skc-item', 'aria-checked': String(allNoPick), dataset: { skNoPick: '1' }, title: t('nopick.sk.title'), onclick: () => applyNoPick(ids, !allNoPick) }, t('nopick.check')));
+      el('button', { type: 'button', role: 'menuitemcheckbox', className: 'pc-skc-item', 'aria-checked': String(allNoPick), dataset: { skNoPick: '1' }, title: t('nopick.sk.title'), onclick: () => applyNoPick(ids, !allNoPick) }, t('nopick.check')),
+      row?.matches?.('.pc-node') && ST.renameRow && ST.mode === 'model' ? el('button', { type: 'button', role: 'menuitem', className: 'pc-skc-item', dataset: { skRename: '1' }, onclick: () => { close(false); ST.renameRow(id, back?.()); } }, t('mw1542.rename')) : null,
+      // MW.1274: a sketch's row opens this menu, so Isolate is here too
+      ST.isolate && ST.mode === 'model' ? el('button', { type: 'button', role: 'menuitem', className: 'pc-skc-item', dataset: { skIsolate: '1' }, onclick: () => { const want = ST.isolate.selection(id); close(true); ST.isolate.start(want); } }, t('mw1274.isolate')) : null,
+      // 0.16 MW.1318: a sketch's Needs and used by is here for the same reason
+      ST.links && ST.mode === 'model' ? el('button', { type: 'button', role: 'menuitem', className: 'pc-skc-item', dataset: { skLinks: '1' }, onclick: () => { close(true); ST.links.open(id); } }, t('mw1318.menu')) : null);
     menu.addEventListener('contextmenu', (e) => e.preventDefault());
     menu.addEventListener('keydown', (e) => {
       e.stopPropagation();   // the app's own keys (Esc, Delete, arrows) are not for what is under the menu

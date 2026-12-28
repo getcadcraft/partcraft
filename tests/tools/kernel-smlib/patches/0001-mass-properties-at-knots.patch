@@ -1,0 +1,215 @@
+--- a/source/SMLib/src/SmFace.cpp	2026-12-25 18:28:15.596798804 +0000
++++ b/source/SMLib/src/SmFace.cpp	2026-12-25 20:44:47.774279719 +0000
+@@ -5765,6 +5765,66 @@
+ 
+ NOTES: 
+ ***********************************************************************/
++// Modified by CadCraft (2026-12-25): adds to `rBreaks` (ascending parameters of the trim curve) every parameter where the
++// curve crosses an interior knot line of the surface; the area integrand is not smooth there.
++static SmStatus sAddKnotCrossings(const SmSurface & crSurface, const SmBSplineCurve & crUV, SmTArray<double> & rBreaks)
++{
++    SmTArray<double> sU, sV;
++    SER(crSurface.GetKnots(SM_SP_U, sU));
++    SER(crSurface.GetKnots(SM_SP_V, sV));
++    if (sU.GetSize() > 100) sU.ReSet();          // as for the inner integral: not on a surface of very many spans
++    if (sV.GetSize() > 100) sV.ReSet();
++    if ((sU.GetSize() < 3 && sV.GetSize() < 3) || rBreaks.GetSize() < 2) return SM_SUCCESS;
++    SmTArray<double> sOut;
++    const ULONG lSamples = 24;
++    for (ULONG iSpan = 0; iSpan + 1 < rBreaks.GetSize(); iSpan++) {
++        const double dA = rBreaks[iSpan], dB = rBreaks[iSpan+1];
++        sOut.Add(dA);
++        SmTArray<double> sHit;
++        for (int iDir = 0; iDir < 2; iDir++) {
++            const SmTArray<double> & rK = iDir == 0 ? sU : sV;
++            for (ULONG iK = 1; iK + 1 < rK.GetSize(); iK++) {
++                const double dKnot = rK[iK];
++                const double dNear = SM_EFF_ZERO_SQRT * (1.0 + smos_Fabs(dKnot));
++                double dPrevT = dA, dPrev = 0.0;
++                for (ULONG iS = 0; iS <= lSamples; iS++) {
++                    const double dT = iS == lSamples ? dB : dA + (dB - dA) * (double)iS / (double)lSamples;
++                    SmPoint3d sP;
++                    SER(crUV.EvaluatePoint(dT, sP));
++                    double dHere = (iDir == 0 ? sP.x : sP.y) - dKnot;
++                    if (smos_Fabs(dHere) <= dNear) dHere = 0.0;
++                    if (iS > 0 && ((dPrev < 0.0 && dHere > 0.0) || (dPrev > 0.0 && dHere < 0.0))) {
++                        double dLo = dPrevT, dHi = dT;
++                        for (int it = 0; it < 60; it++) {
++                            const double dMid = 0.5 * (dLo + dHi);
++                            SER(crUV.EvaluatePoint(dMid, sP));
++                            if ((((iDir == 0 ? sP.x : sP.y) - dKnot) < 0.0) == (dPrev < 0.0)) dLo = dMid; else dHi = dMid;
++                        }
++                        sHit.Add(0.5 * (dLo + dHi));
++                    }
++                    else if (iS > 0 && iS < lSamples && dHere == 0.0 && dPrev != 0.0) sHit.Add(dT);
++                    dPrevT = dT;
++                    dPrev = dHere;
++                }
++            }
++        }
++        // ascending, without repeats
++        double dLast = dA;
++        const double dGap = (dB - dA) * 1e-9;
++        for (;;) {
++            double dNext = dB;
++            for (ULONG h = 0; h < sHit.GetSize(); h++) if (sHit[h] > dLast + dGap && sHit[h] < dNext) dNext = sHit[h];
++            if (!(dNext < dB - dGap)) break;
++            sOut.Add(dNext);
++            dLast = dNext;
++        }
++    }
++    sOut.Add(rBreaks[rBreaks.GetSize()-1]);
++    rBreaks.ReSet();
++    rBreaks.Append(sOut);
++    return SM_SUCCESS;
++}
++
+ class SmODEAreaIFEO : public SmODEIntegFuncEvalObj
+ {
+ private:
+@@ -6073,11 +6133,30 @@
+         double dStep = sPV[0].y - m_dMinV;
+ 
+         ULONG lNumOK, lNumBad;
+-        // A failed inner integration is not a zero-area contribution; return
+-        // the failure so callers cannot accept plausible partial properties.
+-        SER(sIntegrator.RungeKuttaODEIntegrate(dY,m_dMinV,
+-            sPV[0].y, m_dIsoCurveAccuracy, dStep/2.0, 0.0, lNumOK, lNumBad,
+-            m_pYScale));
++        // Modified by CadCraft (2026-12-25): the integrand is smooth only between the surface's knots, and the step control
++        // assumes a smooth one, so the interval is integrated knot span by knot span.
++        SmTArray<double> sVKnots;
++        SER(m_crSurface.GetKnots(SM_SP_V, sVKnots));
++        // (a surface of very many knot spans, a thread of many turns, keeps the one adaptive pass: split, it took half as long again)
++        if (sVKnots.GetSize() > 100) { sVKnots.ReSet(); }
++        SmTArray<double> dPart(lNumComponents,NULL,lNumComponents);
++        dY.SetAll(0.0);
++        const double dNear = SM_EFF_ZERO * (1.0 + smos_Fabs(m_dMinV) + smos_Fabs(sPV[0].y));
++        double dFrom = m_dMinV;
++        for (ULONG iK = 0; iK <= sVKnots.GetSize(); iK++) {
++            const SmBoolean bLast = iK == sVKnots.GetSize();
++            const double dTo = bLast ? sPV[0].y : sVKnots[iK];
++            if (!bLast && !(dTo > dFrom + dNear && dTo < sPV[0].y - dNear)) continue;
++            dStep = dTo - dFrom;
++            // A failed inner integration is not a zero-area contribution; return
++            // the failure so callers cannot accept plausible partial properties.
++            dPart.SetAll(0.0);          // the integrator leaves it untouched over an interval of no length
++            SER(sIntegrator.RungeKuttaODEIntegrate(dPart,dFrom,
++                dTo, m_dIsoCurveAccuracy, dStep/2.0, 0.0, lNumOK, lNumBad,
++                m_pYScale));
++            for (ULONG q = 0; q < lNumComponents; q++) { dY[q] += dPart[q]; }
++            dFrom = dTo;
++        }
+         rDyDxValues.ReSet();
+         rDyDxValues.Add(0.0);
+         rDyDxValues.Append(dY);
+@@ -6241,6 +6320,8 @@
+             SmTArray<double> dY(lNumComponents,NULL,lNumComponents);
+             SmTArray<double> dSpanY(lNumComponents,NULL,lNumComponents);
+             dY.SetAll(0.0);
++            // Modified by CadCraft (2026-12-25): also break where the trim curve crosses a knot line of the surface.
++            SER(sAddKnotCrossings(*GetSurface(), *pBSC, sKnots));
+             for (ULONG iSpan = 0; iSpan + 1 < sKnots.GetSize(); iSpan++)
+             {
+                 const double dA = sKnots[iSpan];
+@@ -7304,6 +7385,71 @@
+ 
+ } // end SmFace::CreateCurvesFromFace
+ 
++// Modified by CadCraft (2026-12-25): on a pole of the surface the parameter running round it says nothing about the point, and
++// a trim curve fitted through the pole can carry an arbitrary value there (seen: -184095 beside 7e-7 on a sphere octant, its
++// area 7e-4 high). Control points on a pole take the running parameter of the nearest control point of the curve off the pole.
++static SmStatus sSnapPoleControlPoints(const SmSurface & crSurface, SmTArray<SmBSplineCurve*> & rCurves)
++{
++  const SmExtent2d sNat = crSurface.GetNaturalUVDomain();
++  // a side of the domain that is one point (asked of the surface itself: GetSingularities answers 0 for the rational sphere
++  // patches the offsets make)
++  ULONG lPoles = 0;
++  for (int iSide = 0; iSide < 4; iSide++) {
++    const int bAlongU = iSide < 2;                       // 0, 1: v = vmin, vmax; 2, 3: u = umin, umax
++    SmPoint3d aP[3];
++    for (int k = 0; k < 3; k++) {
++      const double t = 0.5 * k;
++      const SmPoint2d sUV = bAlongU
++        ? SmPoint2d(sNat.GetMin().x + t * (sNat.GetMax().x - sNat.GetMin().x), iSide == 0 ? sNat.GetMin().y : sNat.GetMax().y)
++        : SmPoint2d(iSide == 2 ? sNat.GetMin().x : sNat.GetMax().x, sNat.GetMin().y + t * (sNat.GetMax().y - sNat.GetMin().y));
++      SER(crSurface.EvaluatePoint(sUV, aP[k]));
++    }
++    const double dSame = 1e-9 * (1.0 + aP[0].GetMaxDimension());
++    if (aP[0].DistanceBetween(aP[1]) <= dSame && aP[0].DistanceBetween(aP[2]) <= dSame)
++      lPoles |= iSide == 0 ? SM_SS_VMIN : iSide == 1 ? SM_SS_VMAX : iSide == 2 ? SM_SS_UMIN : SM_SS_UMAX;
++  }
++  if (lPoles == 0) return SM_SUCCESS;
++  for (int iDir = 0; iDir < 2; iDir++) {        // 0: poles at v = const (u runs round), 1: at u = const
++    const ULONG lLo = iDir == 0 ? SM_SS_VMIN : SM_SS_UMIN, lHi = iDir == 0 ? SM_SS_VMAX : SM_SS_UMAX;
++    if (!(lPoles & (lLo | lHi))) continue;
++    const double dLo = iDir == 0 ? sNat.GetMin().y : sNat.GetMin().x, dHi = iDir == 0 ? sNat.GetMax().y : sNat.GetMax().x;
++    const double dNear = 1e-8 * (dHi - dLo);
++    for (ULONG c = 0; c < rCurves.GetSize(); c++) {
++      SmBSplineCurve * pC = rCurves[c];
++      const ULONG n = pC->GetNumberControlPoints();
++      if (n < 3) continue;
++      SmTArray<SmPoint3d> sP(n); SmTArray<double> sW(n); SmTArray<ULONG> sAt(n);
++      ULONG lOff = 0;
++      for (ULONG k = 0; k < n; k++) {
++        SmPoint3d p; double w;
++        SER(pC->GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, k, p, w));
++        const double d = iDir == 0 ? p.y : p.x;
++        const ULONG bAt = (((lPoles & lLo) && smos_Fabs(d - dLo) <= dNear) || ((lPoles & lHi) && smos_Fabs(d - dHi) <= dNear)) ? 1 : 0;
++        sP.Add(p); sW.Add(w); sAt.Add(bAt);
++        if (!bAt) lOff++;
++      }
++      if (lOff == 0 || lOff == n) continue;     // the pole's own edge, or a curve that never touches it
++      for (ULONG k = 0; k < n; k++) {
++        if (!sAt[k]) continue;
++        // only a value the surface's domain cannot hold: a curve that passes through the pole carries its own two values
++        // there, and moving those changes the region it bounds (a sphere with its poles on the rims of a bore)
++        const double dRunLo = iDir == 0 ? sNat.GetMin().x : sNat.GetMin().y, dRunHi = iDir == 0 ? sNat.GetMax().x : sNat.GetMax().y;
++        const double dRun = iDir == 0 ? sP[k].x : sP[k].y, dPast = 0.01 * (dRunHi - dRunLo);
++        if (dRun >= dRunLo - dPast && dRun <= dRunHi + dPast) continue;
++        ULONG j = n;
++        for (ULONG s = 1; s < n && j == n; s++) {
++          if (k >= s && !sAt[k-s]) j = k - s;
++          else if (k + s < n && !sAt[k+s]) j = k + s;
++        }
++        SmPoint3d p = sP[k];
++        if (iDir == 0) p.x = sP[j].x; else p.y = sP[j].y;
++        SER(pC->SetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, k, p, sW[k]));
++      }
++    }
++  }
++  return SM_SUCCESS;
++}
++
+ /*******************************************************************//**
+ PURPOSE: Return copies of all face->Edgeuse boundary curves
+             (UVtrimCurves or 3dCurves) in loop traversal order,
+@@ -7559,6 +7705,10 @@
+   }
+ #endif // SM_DEBUG_CODE
+ 
++  // Modified by CadCraft (2026-12-25): see sSnapPoleControlPoints. These are copies of the trim curves.
++  if (bCreateParameterSpaceCurves && GetSurface() != NULL)
++    { SER(sSnapPoleControlPoints(*GetSurface(), rTrimBoundary)); }
++
+   return SM_SUCCESS;
+ 
+ } // end SmFace::CreateOrientedTrimBoundary
+@@ -7753,7 +7903,7 @@
+   double dCurrUVDistToCurve, dPrevUVDistToCurve ;
+   pCurrUVCurve->DropPoint
+     (sCurrIvl,                               // in : target curve allowed domain 
+-     sUVVertex3d,                            // in : Point to drop to curve 
++     sUVVertex3d,                              // in : Point to drop to curve 
+      NULL,                                   // in : For Snapping, NULL=NoSnap, Vec pointing to CrvInside from desired EndPt for snapping.
+                                              //      when DropPt is within dDistTol in cpVecToCrvInside dir of EndPt, Snap to Ivl EndPt.
+                                              //      Vec handles ambiguities and makes sure that curves are not just touching at the ends.
+@@ -7772,7 +7922,7 @@
+                                               
+   pPrevUVCurve->DropPoint
+     (sPrevIvl,                               // in : target curve allowed domain 
+-     sUVVertex3d,                            // in : Point to drop to curve 
++     sUVVertex3d,                              // in : Point to drop to curve 
+      NULL,                                   // in : For Snapping, NULL=NoSnap, Vec pointing to CrvInside from desired EndPt for snapping.
+                                              //    when DropPt is within dDistTol in cpVecToCrvInside dir of EndPt, Snap to Ivl EndPt.
+                                              //    Vec handles ambiguities and makes sure that curves are not just touching at the ends.

@@ -16,6 +16,7 @@ import { arcPoints, edgePoints, chain, curveOf, flowPoints } from './flow-curve.
 import { pointXY, curveBS } from './sketch.js';
 import * as SP from './sketch-spline.js';
 import { t } from './i18n.js';
+import { deformWords } from './deform-words.js';   // 0.16 MW.1625
 
 /** 0.14 MW.288: while a handle is dragged or a number typed, the step is built on a coarse copy (fewer splits along the axis); the release builds it in full. */
 export const deformPreview = { coarse: false };
@@ -57,6 +58,7 @@ export function installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir, sketc
     const prob = deformRefusal(f0);   // 0.16 MW.1094: a bend by radius is refused in words when it needs more than the largest angle
     if (prob) fail(t(prob.key, prob.vars));
     const f = deformEff(f0);   // and its amount is the angle the radius gives
+    if (f0.bodies?.length) fail(deformWords('deform.err.bodies_need_exact'));   // 0.16 MW.1625: this kernel has one solid; Exact Solids wraps them (krn-build.js)
     if (!ctx.body) fail(t('deform.err.no_body'));
     const M = ctx.M, T = ctx.T;
     const ax = resolveDir(f.dir, ctx), axis = V.norm(ax.d);

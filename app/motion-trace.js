@@ -21,6 +21,8 @@ import { rigidInverse } from './assembly.js';
 import { motionStudy } from './motion.js';
 import { pointTri } from './measure.js';
 import { writeDxfScene } from './dxf2000-export.js';
+import { newDoc, add as addItem } from './nurbs/doc.js';
+import { polyline } from './nurbs/curve.js';
 import { escXml } from './util.js';
 
 export const CHORD_TOL = 0.01;   // mm
@@ -115,11 +117,11 @@ export function runTrace(asm, builds, M, trace) {
   const study = motionStudy(asm, builds, M, { ...trace.study, key: trace.study.key || undefined, tracks: [{ inst: inst.id, at, name: trace.name }], clashes: false, ...(rel ? { frames: [rel] } : {}) });
   const all = study.rows.map((r) => (rel ? V.applyMat(rigidInverse(r.frames[rel]), r.tracks[0].pos) : [...r.tracks[0].pos]));
   const keep = thin(all);
-  return { pts: keep.map((i) => all[i]), t: keep.map((i) => study.rows[i].time), at, frame: rel ? [...study.rows[0].frames[rel]] : null };
+  return { pts: keep.map((i) => all[i]), t: keep.map((i) => study.rows[i].time), samples: all.length, at, frame: rel ? [...study.rows[0].frames[rel]] : null };
 }
 
 const apply = (trace, r) => {
-  trace.pts = r.pts; trace.t = r.t;
+  trace.pts = r.pts; trace.t = r.t; trace.samples = r.samples;   // 0.17 ORS4.43: how many steps the line was made from
   if (trace.point.at && r.at) trace.point.at = [...r.at];
   if (r.frame) trace.frame = r.frame; else delete trace.frame;
   delete trace.stale;
@@ -145,6 +147,24 @@ export function makeTrace(asm, builds, M, { track, study, relativeTo = null, nam
   apply(trace, runTrace(asm, builds, M, trace));
   trace.id = 't' + asm.seq++;
   return trace;
+}
+
+/**
+ * 0.17 ORS4.43: the path as reference geometry of a part: a copy of the part whose Surfaces curves hold it as a straight-piece curve, in the
+ * part's own axes (`m` = where the chosen copy of the part stands). Sweeps and path patterns can follow it. Throws TraceError('short').
+ * → { part, id }
+ */
+export function partWithCurve(part, trace, world, m, name) {
+  const back = rigidInverse(m);
+  const pts = [];
+  for (const p of worldPoints(trace, world)) {
+    const q = V.applyMat(back, p);
+    if (!pts.length || dist(pts[pts.length - 1], q) > 1e-7) pts.push(q);
+  }
+  if (pts.length < 2) throw new TraceError('short');
+  const doc = part.studies?.nurbs || newDoc();
+  const made = addItem(doc, 'curve', polyline(pts), { name });
+  return { part: { ...part, studies: { ...part.studies, nurbs: made.doc } }, id: made.id };
 }
 
 export function worldPoints(trace, world) {

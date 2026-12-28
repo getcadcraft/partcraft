@@ -13,12 +13,12 @@ import { standardText } from './part-props.js';
 import { codeStatus } from './code-part.js';   // 0.14 MW.454: a part made from a code that was changed by hand
 import { MAX_AFFIX, MAX_DIGITS, MAX_NUMBER, NUMBERING_DEFAULTS, readNumbering, formatNumber, peekNumber, giveNumbers, unnumbered } from './part-numbering.js';
 
-const FIELDS = ['number', 'description', 'supplier'];
-const MAX = { number: MAX_NUMBER, description: 200, supplier: 60 };
+const FIELDS = ['number', 'description', 'supplier', 'orderNo'];
+const MAX = { number: MAX_NUMBER, description: 200, supplier: 60, orderNo: 60 };
 const isProp = (f) => f.startsWith('p:');   // 0.14 MW.553: a property of the part's own, column 'p:<field name>'
-const label = (f) => isProp(f) ? f.slice(2) : t(f === 'number' ? 'ui.asm.part.number' : f === 'description' ? 'ui.asm.part.description' : 'pnum.supplier');
+const label = (f) => isProp(f) ? f.slice(2) : t(f === 'number' ? 'ui.asm.part.number' : f === 'description' ? 'ui.asm.part.description' : f === 'orderNo' ? 'mw1774.order_no' : 'pnum.supplier');
 /** What a part holds when nothing is typed in the assembly: its own Part number or Description field. */
-const fallback = (p, f) => (f === 'supplier' ? '' : standardText(p.part, f).slice(0, MAX[f]));
+const fallback = (p, f) => (f === 'supplier' || f === 'orderNo' ? '' : standardText(p.part, f).slice(0, MAX[f]));
 
 export function createNumberingUi(ctx) {
   const { el } = ctx;

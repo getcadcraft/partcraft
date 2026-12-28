@@ -15,6 +15,9 @@ import * as TF from './text-font.js';   // 0.14 MW.543: the faces for the words 
 import { POINT_TOOLS } from './sketch-draw-curves.js';
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
+import * as SPU from './sketch-simplify-ui.js';   // MW.1262
+import * as SDU from './sketch-doubles-ui.js';   // MW.1317
+import * as SFU from './sketch-fit-ui.js';   // MW.1497
 import { commaRows, says, active as commaRule } from './decimal-comma.js';   // MW.1746
 
 /** Toolbar command → the editor's tool name (toolbar-ui.js spreads this into its map). */
@@ -35,7 +38,7 @@ export const CMD_TOOLS = {
 /** ORS4.23: tools that work on what was selected when they were chosen (sketchview.js setTool keeps it as toolSel). */
 export const SEL_TOOLS = new Set(['emove', 'ecopy', 'erotate', 'escale', 'formula']);
 /** ORS4.23: one-shot commands on the open sketch (toolbar-ui.js runs them through runCommand). */
-export const COMMANDS = ['sk-comb', 'sk-select-chain', 'sk-hide-relations', 'sk-check-profile', 'sk-tie-ends', 'sk-add-relations', 'sk-fit-relation'];
+export const COMMANDS = ['sk-comb', 'sk-select-chain', 'sk-hide-relations', 'sk-show-sizes', 'sk-check-profile', 'sk-tie-ends', 'sk-add-relations', 'sk-fit-relation', 'sk-simplify', 'sk-remove-doubles', 'sk-close-line', 'sk-merge-regions', 'sk-fit-arcs'];
 export const TOOLS = new Set(Object.values(CMD_TOOLS));
 /** The tools whose clicks place points: a typed coordinate ("x, y", "@dx, dy") stands for a click (sketch-draw-curves.js). */
 const POINTS = ['crect', 'rect3', 'rrect', 'circle2', 'circle3', 'polye', 'polyo', 'slotov', 'slotc', 'slota', 'mline', 'xline', 'xlineh', 'xlinev', 'xlinea', 'emove', 'ecopy', 'erotate', 'escale', 'airfoil', 'airfoilfile', 'formula', 'svgfile'];
@@ -58,7 +61,7 @@ export function hint(ed) {
   if (ed.tool === 'formula') return t(formulaOf(ed) ? 'ui.sketch.from.formula_edit' : 'ui.sketch.shape.formula_at');
   if (SEL_TOOLS.has(ed.tool) && !ed.toolSel.length) return t('ui.sketch.edit.select_first');
   if ((ed.tool === 'emove' || ed.tool === 'ecopy' || ed.tool === 'erotate') && !ed.step?.pts?.length) return t('ui.sketch.gizmo.hint_' + (ed.tool === 'emove' ? 'move' : ed.tool === 'ecopy' ? 'copy' : 'rotate'));   // 0.16 MW.1120: the handles
-  if (ed.tool === 'svgfile') return t(ed.step?.svg ? 'ui.sketch.shape.svg_corner' : 'ui.sketch.shape.svg_pick');   // 0.14 MW.216
+  if (ed.tool === 'svgfile') return t(ed.step?.svg ? (ed.step.svg.step ? 'ui.sketch.step.place' : 'ui.sketch.shape.svg_corner') : ed.step?.pdfWait ? 'sketch.pdf.page_hint' : 'sketch.pdf.pick');   // 0.14 MW.216
   const keys = STEPS[ed.tool] || [];
   const n = ed.step?.pts?.length || 0;
   return t('ui.sketch.shape.' + keys[Math.min(n, keys.length - 1)]) + (ed.tool === 'crect' ? ' ' + t('ui.sketch.hint.square') : '');   // MW.225
@@ -81,6 +84,26 @@ function joinAll(ed, sk, pairs) {
     } catch { /* already implied */ }
   }
 }
+/** MW.1758: Copy to stays armed after the first copy: each further place (counted from the base point) adds one more, made from
+ *  the picked originals, one undo step each. The run is kept in the step (`runs`) until Enter, Esc, Finish or another tool. */
+function copyTo(ed, x, y, sn) {
+  const st = ed.step, from = st.pts[0].xy, d = [sn.xy[0] - from[0], sn.xy[1] - from[1]], ids = [...ed.toolSel];
+  ed.lastPt = [...from];   // a typed "@dx, dy" counts from the base point, not from the last copy
+  // the second click of a double-click would put a copy on the one just made
+  if (st.last && Math.hypot(sn.xy[0] - st.last[0], sn.xy[1] - st.last[1]) * ed.view.s < 3) { ed.draw(); return; }
+  const r = ed.runTool(t('ui.sketch.op.copy'), (sk) => ED.transform(sk, ids, { move: d, copy: true }), () => t('ui.sketch.edit.done_copy', { dx: fmt(d[0], 6), dy: fmt(d[1], 6) }));
+  if (r) {
+    st.runs = [...(st.runs || []), r.made];
+    st.outside = (st.outside || 0) + r.outside;
+    st.last = [...sn.xy];
+    ed.step = st;
+    ed.guided = [];   // alignment picked up for this place says nothing about the next one
+    ed.host.status(t('ui.sketch.copyrun.more', { n: ed.copiesMade().length }) + (st.outside ? ' ' + t('ui.sketch.copyrun.outside', { n: st.outside }) : '') + (r.dropped ? ' ' + t('ui.sketch.dropped', { n: r.dropped }) : ''));
+    ed.host.changed();
+  }
+  ed.draw();
+}
+
 /** A point on a new circle that a click snapped onto a point: keep that point on the circle. */
 function onCircle(ed, sk, circleId, sns) {
   if (!ed.autoRelations) return;
@@ -158,7 +181,8 @@ export function click(ed, x, y, sn) {
     }, null, tl === 'erotate' ? 'angle' : 'number');
     return;
   }
-  if ((tl === 'emove' || tl === 'ecopy') && pts.length === 1) {
+  if (tl === 'ecopy' && pts.length === 1) { copyTo(ed, x, y, sn); return; }
+  if (tl === 'emove' && pts.length === 1) {
     const from = pts[0].xy, d = [sn.xy[0] - from[0], sn.xy[1] - from[1]], ids = [...ed.toolSel];
     ed.step = null;
     const r = ed.runTool(t(tl === 'emove' ? 'ui.sketch.op.move' : 'ui.sketch.op.copy'), (sk) => ED.transform(sk, ids, { move: d, copy: tl === 'ecopy' }),
@@ -347,15 +371,15 @@ export function preview(ed, ctx, T, cur) {
   const tl = ed.tool, st = ed.step;
   const P = (q) => ed.toScreen(q);
   const path = (list, close = false) => { ctx.beginPath(); list.forEach((q, i) => { if (i) ctx.lineTo(...P(q)); else ctx.moveTo(...P(q)); }); if (close) ctx.closePath(); ctx.stroke(); };
-  const circle = (c, r) => { const s = P(c); ctx.beginPath(); ctx.arc(s[0], s[1], r * ed.view.s, 0, Math.PI * 2); ctx.stroke(); };
-  const endless = (p, dir) => { const { w, h } = ed.size(); const a = ed.toSketch(0, h), b = ed.toSketch(w, 0); const seg = SH.clipEndless(p, [p[0] + dir[0], p[1] + dir[1]], [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]); if (seg) path(seg); };
+  const circle = (c, r) => { ctx.beginPath(); ed.arcPath(ctx, c, r); ctx.stroke(); };
+  const endless = (p, dir) => { const seg = SH.clipEndless(p, [p[0] + dir[0], p[1] + dir[1]], ed.visibleBox()); if (seg) path(seg); };
   const pts = (st?.pts || []).map((q) => q.xy);
   ctx.strokeStyle = T.sel; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
   // what a pick tool already picked
   for (const q of st?.pts || []) if (q.id) { const e = S.byId(ed.sk, q.id); if (e) ed.outline(ctx, e, T.sel); }
   try {
     for (const id of SEL_TOOLS.has(tl) ? ed.toolSel : []) { const e = S.byId(ed.sk, id); if (e) ed.outline(ctx, e, T.sel); }   // ORS4.23
-    if (tl === 'svgfile' && st?.svg) svgPreview(ed, ctx, T, cur, st.svg);   // 0.14 MW.216
+    if (tl === 'svgfile' && st?.svg) ed.inPlane(ctx, () => svgPreview(ed, ctx, T, cur, st.svg));   // 0.14 MW.216
     else if ((tl === 'emove' || tl === 'ecopy') && pts.length) { path([pts[0], cur]); ed.tag(ctx, T, P(cur), fmt(cur[0] - pts[0][0], 3) + ', ' + fmt(cur[1] - pts[0][1], 3)); }
     else if (tl === 'xlineh' || tl === 'xlinev') endless(cur, tl === 'xlineh' ? [1, 0] : [0, 1]);
     else if (tl === 'xline' && pts.length) endless(pts[0], [cur[0] - pts[0][0], cur[1] - pts[0][1]]);
@@ -438,9 +462,7 @@ function slotOutline(path, a, b, w) {
 
 /** Screen end points of an endless line, clipped to the canvas (or the stored ends when it is off screen). */
 export function endlessScreen(ed, a, b) {
-  const { w, h } = ed.size();
-  const p = ed.toSketch(0, h), q = ed.toSketch(w, 0);
-  const seg = SH.clipEndless(a, b, [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]);
+  const seg = SH.clipEndless(a, b, ed.visibleBox());
   return seg ? seg.map((z) => ed.toScreen(z)) : [ed.toScreen(a), ed.toScreen(b)];
 }
 
@@ -457,12 +479,18 @@ export function runCommand(ed, cmd) {
   const sk = ed.sk;
   if (!sk) return;
   if (cmd === 'sk-comb') { ed.toggleComb(); return; }   // 0.14 MW.535
+  if (cmd === 'sk-simplify') { SPU.start(ed); return; }   // MW.1262
+  if (cmd === 'sk-remove-doubles') { SDU.start(ed); return; }   // MW.1317
+  if (cmd === 'sk-close-line') { SDU.closeWithLine(ed); return; }   // MW.1317
+  if (cmd === 'sk-merge-regions') { SFU.merge(ed); return; }   // MW.1497
+  if (cmd === 'sk-fit-arcs') { SFU.start(ed); return; }   // MW.1497
   if (cmd === 'sk-hide-relations') {
     ed.hideGlyphs = !ed.hideGlyphs;
     ed.host.status(t(ed.hideGlyphs ? 'ui.sketch.edit.glyphs_hidden' : 'ui.sketch.edit.glyphs_shown'));
     ed.draw();
     return;
   }
+  if (cmd === 'sk-show-sizes') { ed.host.toggleSizes?.(); return; }   // 0.16 MW.1251: the person's setting
   if (cmd === 'sk-select-chain') {
     const ids = [...ed.sel].filter((id) => id !== S.ORIGIN && S.byId(sk, id) && !S.byId(sk, id).derived);
     if (!ids.length) { ed.host.status(t('ui.sketch.edit.chain_select')); return; }
@@ -597,7 +625,7 @@ function fromNumbers(ed, x, y, sn) {
 /** Ask for the file. Called by the command that chooses the tool: a browser opens a file picker only from a click or a key. */
 export function svgStart(ed) {
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = '.svg,image/svg+xml'; inp.hidden = true; inp.dataset.svgFile = '';
+  inp.type = 'file'; inp.accept = '.svg,image/svg+xml,.step,.stp,.pdf,application/pdf,.eps,.epsf,application/postscript'; inp.hidden = true; inp.dataset.svgFile = '';   // MW.1163: STEP curves too
   document.querySelectorAll('input[data-svg-file]').forEach((n) => n.remove());
   document.body.append(inp);
   ed.svgPick = inp;
@@ -607,6 +635,12 @@ export function svgStart(ed) {
     const f = inp.files?.[0];
     inp.remove();
     if (!f || !current()) return;
+    if (/\.(step|stp)$/i.test(f.name)) { await stepChosen(ed, f, current, leave); return; }   // MW.1163
+    if (!/\.svg$/i.test(f.name)) {   // a PDF page or an EPS drawing (loaded when first asked for)
+      let kind = null;
+      try { kind = await (await import('./sketch-pdf-ui.js')).open(ed, f, current, leave); } catch (e) { if (current()) leave(e.message); }
+      if (kind !== 'svg') return;
+    }
     if (f.size > SVG.MAX_BYTES) { leave(t('model.sketch_svg.too_big', { mb: Math.round(SVG.MAX_BYTES / 1048576) })); return; }
     let data;
     try { data = SVG.readSvg(await f.text()); } catch (e) { if (current()) leave(e.message); return; }
@@ -621,6 +655,26 @@ export function svgStart(ed) {
   }, { once: true });
   inp.addEventListener('cancel', () => { inp.remove(); if (current()) leave(''); }, { once: true });
   inp.click();
+}
+
+/** MW.1163: a STEP file's loose curves, then the same placement as a drawing. The reader is loaded when first asked for. */
+async function stepChosen(ed, f, current, leave) {
+  let data, read;
+  try {
+    const [{ readStep, MAX_BYTES }, ST] = await Promise.all([import('./step/read.js'), import('./step-sketch.js')]);
+    if (f.size > MAX_BYTES) { if (current()) leave(t('step.err.too_big', { mb: Math.round(MAX_BYTES / 1048576) })); return; }
+    read = readStep(new Uint8Array(await f.arrayBuffer()), { curves: true });
+    if (read.curves.length > SVG.MAX_CURVES) { if (current()) leave(t('ui.sketch.step.too_many', { max: SVG.MAX_CURVES })); return; }
+    if (read.curves.length) data = ST.toSketch(read.curves, ST.planeOf(read.curves));
+  } catch (e) { if (current()) leave(e.code ? t(e.code, e.vars) : e.message); return; }
+  if (!current()) return;
+  const notes = read.notes.map((n) => t(n.key, n.vars));
+  if (!data?.count) { leave([t(read.counts.solids && !read.curves.length ? 'ui.sketch.step.solid_only' : 'ui.sketch.step.none'), ...notes].join(' ')); return; }
+  const left = [data.outside ? t('ui.sketch.step.outside', { n: data.outside }) : '', data.unfit ? t('ui.sketch.step.unfit', { n: data.unfit }) : '', ...notes].filter(Boolean).join(' ');
+  ed.step = { pts: [], svg: { data, width: data.size.w, angle: 0, flipH: false, flipV: false, outline: SVG.outlineOf(data), step: true, left } };
+  ed.host.status([t('ui.sketch.step.read', { name: f.name, n: data.count, w: fmt(data.size.w, 4), h: fmt(data.size.h, 4) }), left, hint(ed)].filter(Boolean).join(' '));
+  ed.draw();
+  ed.host.refocus?.();
 }
 
 /** 0.15 MW.690: place the drawing a picture parameter has chosen, as the SVG tool places a file; the curves stay linked to it. */
@@ -671,6 +725,7 @@ const svgBoxAt = (ed) => ed.toScreen(ed.snapAt?.xy || ed.cursor || [0, 0]);
 /** The width box (a digit typed while placing, or a long press on a touch screen). */
 export function svgAskWidth(ed, at = svgBoxAt(ed), typed = null) {
   const o = ed.step.svg;
+  if (o.pdf) { o.pdf.focus(typed); return; }   // PDF and EPS: the width box stands beside the scale box
   const size = { w: fmt(o.data.size.w, 4), h: fmt(o.data.size.h, 4) };
   ed.askValue(at, o.width, t('ui.sketch.svg.width', size), (w) => {
     if (!(w > 0) || !Number.isFinite(w)) { ed.host.status(t('model.sketch_svg.width')); return; }
@@ -725,6 +780,7 @@ function svgPreview(ed, ctx, T, cur, o) {
 
 /** A click: the curves go where the preview was, as one undo step. With no file yet (the picker was closed), ask again. */
 async function placeSvg(ed, sn) {
+  if (ed.step?.pdfWait) { ed.host.status(t('sketch.pdf.page_hint')); return; }   // a PDF of several pages: the page first
   const o = ed.step?.svg;
   if (!o) { ed.step = null; svgStart(ed); return; }
   if (o.picture) {   // 0.15 MW.690: the words of a drawing are not read from a picture parameter
@@ -742,6 +798,17 @@ async function placeSvg(ed, sn) {
     if (ed.step?.svg !== o) return;   // left while the faces loaded
   }
   ed.setTool('select');
+  if (o.pdf) {
+    ed.runTool(o.pdf.op, (sk) => SVG.addSvg(sk, o.data, sn.xy, o.width, o), (r) => o.pdf.done(r));
+    ed.draw();
+    return;
+  }
+  if (o.step) {   // MW.1163
+    ed.runTool(t('ui.sketch.step.op'), (sk) => SVG.addSvg(sk, o.data, sn.xy, o.width, o),
+      (r) => [t(r.loops ? 'ui.sketch.step.done_loops' : 'ui.sketch.step.done', { n: r.ids.length, w: fmt(r.size.w, 4), h: fmt(r.size.h, 4), loops: r.loops || 0 }), o.left].filter(Boolean).join(' '));
+    ed.draw();
+    return;
+  }
   ed.runTool(t('ui.sketch.op.svg'), (sk) => SVG.addSvg(sk, o.data, sn.xy, o.width, { ...o, fonts: TF.fontIfLoaded }),
     (r) => [t(r.loops ? 'ui.sketch.svg.done_loops' : 'ui.sketch.svg.done', { n: r.ids.length, w: fmt(r.size.w, 4), h: fmt(r.size.h, 4), loops: r.loops || 0 }), svgTextSay({ texts: r.texts.map(() => 0), textSkipped: o.data.textSkipped, fontsNamed: o.data.fontsNamed }, r.textsLeft), r.strokes ? t('ui.sketch.svg.strokes_done', { n: r.strokes.widened, m: r.strokes.centerLine }) : ''].filter(Boolean).join(' '));
   ed.draw();

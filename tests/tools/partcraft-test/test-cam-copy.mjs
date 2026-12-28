@@ -133,6 +133,17 @@ const base = () => {
   K.copySettings(c3, c4, { tools: s.tools });
   ok(c4.params.finish === 0.2, 'contour extras between contours');
   same(K.copySettings(C.newOp('manual'), c4), [], 'manual takes nothing');
+  // 0.16 MW.1753: the new choices travel with the settings, and go when the source has the usual one
+  const tc = C.newOp('contour', { params: { tabShape: 'triangle' } }), c5 = C.newOp('contour'), ad = C.newOp('adaptive', { params: { entry: 'drilled' } }), ad2 = C.newOp('adaptive');
+  K.copySettings(tc, c5, { tools: s.tools }); K.copySettings(ad, ad2, { tools: s.tools });
+  ok(c5.params.tabShape === 'triangle' && ad2.params.entry === 'drilled', 'tab shape and drilled entry are taken');
+  K.copySettings(C.newOp('contour'), c5, { tools: s.tools });
+  ok(!('tabShape' in c5.params) && !('tabShape' in C.newOp('contour').params) && !('entry' in C.newOp('adaptive').params), 'and the usual ones are not written');
+  const ORD = await import(new URL('../../public_html/assets/apps/partcraft/dev/cam-order.js', import.meta.url).href);
+  const o = (id, type, tool, params = {}) => ({ id, type, tool, params });
+  const list = [o('f', 'face', 'A'), o('d', 'drill', 'B'), o('a', 'adaptive', 'A', { entry: 'drilled' })];
+  const at = (r) => r.order.map((x) => x.id).join('');
+  ok(at(ORD.orderByTool(list)) === 'dfa' && at(ORD.orderByTool([list[0], list[1], o('a', 'adaptive', 'A')])) === 'fad', 'order by tool never moves a drilled-entry adaptive ahead of its drill');
 }
 console.log((fail ? 'FAIL' : 'ok') + ' test-cam-copy: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

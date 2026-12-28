@@ -144,6 +144,7 @@ export async function runFolder(h) {
   console.log('\n== material libraries in a folder');
   const problems = [];
   const page = await h.ctx.newPage();
+  page.setDefaultNavigationTimeout(90000);   // a first load of the lab page can take more than 30 s
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 429/.test(m.text())) problems.push('console: ' + m.text()); });   // the site's own rate limit on the account library calls of the shared test sign-in
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   await page.addInitScript(() => {
@@ -283,6 +284,7 @@ export async function runSeveral(h) {
   console.log('\n== several material library folders');
   const problems = [];
   const page = await h.ctx.newPage();
+  page.setDefaultNavigationTimeout(90000);   // a first load of the lab page can take more than 30 s
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 429/.test(m.text())) problems.push('console: ' + m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   await page.addInitScript(() => {

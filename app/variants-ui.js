@@ -7,6 +7,7 @@
  */
 import { el } from './ui-util.js';
 import { buildPack, packZip, PACK_FORMATS } from './variants.js';
+import { noteTried } from './config-row-print.js';   // MW.1760
 import { IFC_CHOICES, lastChoice, rememberChoice } from './ifc/export-schema.js';
 import { t } from './i18n.js';
 
@@ -43,10 +44,12 @@ export async function openVariantPack(h) {
   try {
     res = await buildPack(part, {
       names, formats, item: item.i.checked, ifcSchema: ifcSel.value,
+      onTried: (row, r) => noteTried(part, row, r),   // MW.1760
       build: (p) => h.buildPart(p), step: h.stepFor ? (p, r) => h.stepFor(p, r) : null,
       progress: (done, total, name) => { h.status(t('variants.ui.building_one', { done: done + 1, total, name }), true); return new Promise((r) => setTimeout(r, 0)); },
     });
   } catch (e) { h.status(t('variants.ui.failed', { error: e.message }), true); return; }
+  h.tried?.();
   if (!res.variants.length) { h.status(t('variants.ui.none', { error: res.problems.map((p) => (p.name ? p.name + ': ' : '') + p.error).join(' ') }), true); return; }
   const name = `${h.fileBase()} variants.zip`;   // i18n-ignore: a file name
   h.download(packZip(res), name, 'application/zip');

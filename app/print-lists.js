@@ -16,7 +16,7 @@
  *   massAndCost(volumeMm3, material)   → { grams, cost }  64-bit maths, density kg/m³, price per kg
  *   listsFileText / readListsFile      the `.printers.json` file of our own
  *   cleanChoice(raw)                   what a part file keeps (part.printChoice): printer, nozzle, material, bodies {id: material},
- *                                      settings { name, settings } (MW.788: named print settings; never G-code, bed or printer link)
+ *                                      settings { name, settings } (MW.788: named print settings; never G-code, bed or printer link), more [[name, value]] (MW.1359)
  *   fitsBed(size, printer)             does a part of size [x, y, z] mm go on the bed (rectangle: either way round; round: its footprint's diagonal)
  *   weights(bodies, choice, total)     → [{ material, volume, grams, cost }] one row per material (a body's own, else the part's)
  */
@@ -36,15 +36,31 @@ export function cleanPrinter(e) {
   const nz = (Array.isArray(e.nozzles) ? e.nozzles : []).filter((n) => num(n, 0.1, 2)).slice(0, 8);
   const nozzles = [...new Set(nz)];
   const def = nozzles.includes(e.nozzle) ? e.nozzle : nozzles[0];
-  return { name, bed: e.bed.slice(), shape: e.shape === 'round' ? 'round' : 'rect', origin: e.origin === 'centre' ? 'centre' : 'frontleft', nozzles, ...(def !== undefined ? { nozzle: def } : {}), kind };
+  const suffix = clean(e.suffix);   // MW.1359: the ending this printer's preset names have in the slicer, when the person gave one
+  return { name, bed: e.bed.slice(), shape: e.shape === 'round' ? 'round' : 'rect', origin: e.origin === 'centre' ? 'centre' : 'frontleft', nozzles, ...(def !== undefined ? { nozzle: def } : {}), kind, ...(suffix ? { suffix } : {}) };
 }
 export function cleanMaterial(e) {
   if (!e || typeof e !== 'object') return null;
   const name = clean(e.name);
   if (!name || !num(e.density, 100, 30000)) return null;
-  return { name, kind: KINDS.includes(e.kind) ? e.kind : 'other', density: e.density, price: num(e.price, 0, 100000) ? e.price : 0, shrink: num(e.shrink, 0, 20) ? e.shrink : 0, wall: num(e.wall, 0.1, 10) ? e.wall : 0.8 };
+  const preset = {};
+  for (const f of FAMILIES) { const v = clean(e.preset?.[f]); if (v) preset[f] = v; }
+  const warp = {};   // MW.1641: the person's own figures for the Warp estimate (print-warp.js FIGURE_LIMITS)
+  for (const [k, lo, hi] of [['E', 1, 100000], ['nu', 0, 0.49], ['alpha', 0, 1e-3], ['tset', -60, 450], ['bed', 0, 200]]) if (num(e.warp?.[k], lo, hi)) warp[k] = e.warp[k];
+  return { name, kind: KINDS.includes(e.kind) ? e.kind : 'other', density: e.density, price: num(e.price, 0, 100000) ? e.price : 0, shrink: num(e.shrink, 0, 20) ? e.shrink : 0, wall: num(e.wall, 0.1, 10) ? e.wall : 0.8, ...(Object.keys(preset).length ? { preset } : {}), ...(Object.keys(warp).length ? { warp } : {}) };
 }
 const cleanList = (list, f) => { const out = []; for (const x of (Array.isArray(list) ? list.slice(0, 1000) : [])) { const c = f(x); if (c && !out.some((o) => same(o, c))) out.push(c); if (out.length === MAX) break; } return out; };
+/** MW.1359: the two slicer families keep their own filament preset names. */
+export const FAMILIES = Object.freeze(['prusa', 'orca']);
+export const filamentType = (material) => ({ PLA: 'PLA', PETG: 'PETG', ABS: 'ABS', ASA: 'ASA', TPU: 'TPU', nylon: 'PA' }[material?.kind] || null);
+/** The name the slicer knows this material by: the person's, else "Generic PLA" with the printer's ending; a kind with no type keeps the material's name. */
+export function presetName(material, printer, family) {
+  if (!material) return 'Generic PLA';
+  const own = material.preset?.[family];
+  if (own) return own;
+  const type = filamentType(material);
+  return type ? 'Generic ' + type + (printer?.suffix ? ' ' + printer.suffix : '') : material.name;
+}
 export const cleanLists = (l) => ({ printers: cleanList(l?.printers, cleanPrinter), materials: cleanList(l?.materials, cleanMaterial) });
 
 export const MY_PRINTER = 'My printer';
@@ -85,7 +101,7 @@ export function choiceState(lists, kept) {
   return { printer: st(kept?.printer, lists.printers), material: st(kept?.material, lists.materials) };
 }
 /** Update: copy the list's values over the kept ones (the choice of nozzle stays). */
-export const updateChoice = (lists, kept) => ({ ...keepChoice(lists, { printer: kept?.printer?.name, nozzle: kept?.nozzle, material: kept?.material?.name }), ...(kept?.settings ? { settings: kept.settings } : {}) });
+export const updateChoice = (lists, kept) => ({ ...keepChoice(lists, { printer: kept?.printer?.name, nozzle: kept?.nozzle, material: kept?.material?.name }), ...(kept?.settings ? { settings: kept.settings } : {}), ...(kept?.more ? { more: kept.more } : {}) });
 export const effectiveBed = (kept) => (kept?.printer ? kept.printer.bed.slice() : null);
 export const bodyMaterial = (kept, body) => cleanMaterial(body?.material) || kept?.material || null;
 
@@ -133,7 +149,20 @@ export function cleanNamedSettings(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || !raw.settings || typeof raw.settings !== 'object' || Array.isArray(raw.settings)) return null;
   const name = clean(raw.name), settings = {};
   for (const [k, good] of Object.entries(SETTING_RULES)) if (Object.prototype.hasOwnProperty.call(raw.settings, k) && good(raw.settings[k])) settings[k] = raw.settings[k];
+  const more = cleanMore(raw.settings.more);
+  if (more.length) settings.more = more;
   return name && Object.keys(settings).length ? { name, settings } : null;
+}
+/** MW.1359: the person's own lines for the slicer, [[name, value]] (the same rule as slicer-keep.js cleanLines). */
+export function cleanMore(raw) {
+  const out = [];
+  for (const x of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    if (!Array.isArray(x)) continue;
+    const name = String(x[0] ?? '').trim().slice(0, 80), value = String(x[1] ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 500);
+    if (/^[A-Za-z_][\w.-]*$/.test(name) && !out.some((o) => o[0] === name)) out.push([name, value]);
+    if (out.length === 100) break;
+  }
+  return out;
 }
 /** What a part or assembly file keeps. Everything is a copy, so the file works on a machine without the lists. */
 export function cleanChoice(raw) {
@@ -148,7 +177,51 @@ export function cleanChoice(raw) {
   }
   const ns = cleanNamedSettings(raw.settings);
   if (ns) out.settings = ns;
+  const more = cleanMore(raw.more);
+  if (more.length) out.more = more;
+  const extras = cleanKeptExtras(raw.extras), light = cleanKeptLight(raw.light);   // MW.1640
+  const study = cleanKeptStudy(raw.study);   // MW.1800
+  if (study) out.study = study;
+  if (extras) out.extras = extras;
+  if (light) out.light = light;
   return Object.keys(out).length ? out : null;
+}
+const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+/** MW.1640: vase mode, pauses and stronger regions of the print stage, kept with the model. A body's region names the body ('b:…' | 'i:…'). */
+export function cleanKeptExtras(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  if (raw.vase === true) out.vase = true;
+  const pauses = (Array.isArray(raw.pauses) ? raw.pauses : []).filter((v) => fin(v, 1e-6, 2000)).slice(0, 20);
+  if (pauses.length) out.pauses = pauses;
+  const regions = [];
+  for (const r of Array.isArray(raw.regions) ? raw.regions.slice(0, 32) : []) {
+    if (!r || typeof r !== 'object' || !fin(r.walls, 1, 20) || !fin(r.infill, 0, 100)) continue;
+    if (r.kind === 'body') { if (typeof r.src === 'string' && r.src.length <= 80) regions.push({ kind: 'body', src: r.src, walls: r.walls, infill: r.infill }); }
+    else if (r.kind === 'box' && ['x', 'y', 'z'].every((k) => fin(r[k], -5000, 5000)) && ['w', 'd', 'h'].every((k) => fin(r[k], 0.1, 2000))) regions.push({ kind: 'box', x: r.x, y: r.y, z: r.z, w: r.w, d: r.d, h: r.h, walls: r.walls, infill: r.infill, ...(r.light === true ? { light: true } : {}), ...(r.study === true ? { study: true } : {}) });
+  }
+  if (regions.length) out.regions = regions;
+  return Object.keys(out).length ? out : null;
+}
+/** MW.1640: what Use less filament did to this part's print settings, so it can be put back and worked out again. */
+export function cleanKeptLight(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const side = (s, own) => (s && typeof s === 'object' && fin(s.infill, 0, 100) && (fin(s.walls, 1, 8) || (own && s.walls === null)) ? { walls: s.walls, infill: s.infill } : null);
+  const before = side(raw.before, true), after = side(raw.after, false);
+  if (!before || !after) return null;
+  const out = { before, after };
+  if (typeof raw.sig === 'string') out.sig = raw.sig.slice(0, 4000);
+  out.margin = fin(raw.margin, 0, 30) ? raw.margin : 3;
+  out.off = (Array.isArray(raw.off) ? raw.off : []).filter((v) => typeof v === 'string' && v.length <= 200).slice(0, 500);
+  const vec = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => fin(x, -1e6, 1e6));
+  out.picks = (Array.isArray(raw.picks) ? raw.picks : []).filter((p) => p && vec(p.point) && vec(p.normal) && typeof p.src === 'string' && p.src.length <= 80).slice(0, 32).map((p) => ({ src: p.src, point: p.point.slice(), normal: p.normal.slice() }));
+  return out;
+}
+/** MW.1800: what Infill from study was worked out from, so a later change shows its regions as out of date. */
+export function cleanKeptStudy(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.sig !== 'string' || typeof raw.from !== 'string') return null;
+  const levels = (Array.isArray(raw.levels) ? raw.levels : []).filter((l) => l && fin(l.share, 1, 200) && fin(l.infill, 0, 100) && fin(l.walls, 1, 20)).slice(0, 3).map((l) => ({ share: l.share, infill: l.infill, walls: l.walls }));
+  return { sig: raw.sig.slice(0, 4000), from: raw.from.slice(0, 80), levels, minSize: fin(raw.minSize, 0, 100) ? raw.minSize : 4, minShare: fin(raw.minShare, 0, 20) ? raw.minShare : 0.5 };
 }
 /** The nozzle the part is meant for: its own choice, else the printer's default. */
 export const choiceNozzle = (kept) => (kept?.nozzle ?? kept?.printer?.nozzle ?? kept?.printer?.nozzles?.[0] ?? null);

@@ -11,15 +11,16 @@ import { startHarness, cliArgs } from './browser-harness.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { state, out } = cliArgs();
 const h = await startHarness({ state, out, exact: false });
 const { page, ctx, ok, pc, shot } = h;
 const DEV = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public_html/assets/apps/partcraft/dev/');
-const I = await import(DEV + '/i18n.js');
+const load = (f) => import(pathToFileURL(path.join(DEV, f)).href);   // a bare path does not import on the Windows workstation
+const I = await load('i18n.js');
 I.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + '/lang/en.json', 'utf8')) });
-const A = await import(DEV + '/assembly.js'), P = await import(DEV + '/part.js'), S = await import(DEV + '/sketch.js');
+const A = await load('assembly.js'), P = await load('part.js'), S = await load('sketch.js');
 const TMP = fs.mkdtempSync('/tmp/mw62-');
 
 const front = { kind: 'base', name: 'front' };
@@ -82,6 +83,69 @@ async function exactSolids() {
   ok(Object.keys(z).sort().join() === 'Block.glb,Bracket.glb,Cylinder.glb,print-list.txt', 'assembly with Exact Solids on, GLB per part: ' + Object.keys(z).join(', '));
 }
 
+// MW.1388: copies added for the print plate only
+async function extraCopies() {
+  console.log('\n== 11. MW.1388: extra copies on the print plate');
+  const kit = A.newAssembly('Extras'), k1 = A.insertPart(kit, bracket), k2 = A.insertPart(kit, null, { pid: k1.part }), k3 = A.insertPart(kit, block);
+  k1.place = T(0, 0, 0); k2.place = T(60, 0, 0); k3.place = T(120, 0, 0);
+  const pid = k1.part, extra = () => pc((p) => window.partcraft.asm.print?.parts?.[p]?.extra || 0, pid);
+  await pc((t) => window.partcraft.openText(t, 'Extras.partcraft-asm.json'), A.toJSON(kit)); await wait();
+  // the two brackets sit under one row in the list; the command is on that row and on each placement's own row once it is open
+  const menuOn = async (sel) => { await page.locator(sel).first().click({ button: 'right' }); const item = page.getByText('Add a copy to the print plate', { exact: true }); await item.waitFor(); return item; };
+  const add = async (sel = '[data-family]') => { await (await menuOn(sel)).click(); await wait(); };
+  await menuOn('[data-family]'); await shot('mw1388-menu'); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await add();
+  ok(await extra() === 1 && /Bracket: 3 for printing/.test(await h.statusText()) && !(await page.locator('dialog[open]').count()), 'menu on the group row: 1 extra, no window, status: ' + await h.statusText());
+  if (!(await page.locator('[data-inst="' + k1.id + '"]').count())) await page.locator('[data-twist]').first().click();
+  await add('[data-inst="' + k1.id + '"]');
+  ok(await extra() === 2 && /Bracket: 4 for printing/.test(await h.statusText()), 'menu on a placement row: ' + await h.statusText());
+  ok(await pc(() => window.partcraft.asm.instances.length) === 3, 'nothing was added to the model');
+  const row = () => page.locator('[data-pp-row="' + pid + '"]'), box = () => row().locator('[data-pp-extra]');
+  await open();
+  ok(await row().locator('[data-pp-placed]').textContent() === '2 placed' && await box().inputValue() === '2', 'the window: 2 placed, 2 extra');
+  ok(await page.locator('[data-pp-item="' + pid + '"]').count() === 4, 'four brackets on the plates');
+  await shot('mw1388-window');
+  let d = await download(), os = read3mf(d.data);
+  ok(os.filter((o) => o.name.startsWith('Bracket')).length === 4 && os.length === 5, '3MF: ' + os.map((o) => o.name).join(', '));
+  await open(); await page.selectOption('[data-pp-layout]', 'parts'); await page.selectOption('[data-pp-format]', 'stl');
+  d = await download();
+  const list = new TextDecoder().decode(unzip(d.data)['print-list.txt']);
+  ok(/Bracket\.stl: print 4;/.test(list), 'print list: ' + list.trim().replace(/\r\n/g, ' | '));
+  await open(); await page.selectOption('[data-pp-layout]', 'plates');
+  await box().fill(''); await box().dispatchEvent('change'); await page.waitForTimeout(150);
+  ok(await extra() === 0 && await page.locator('[data-pp-item="' + pid + '"]').count() === 2, 'box cleared: two brackets again');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await page.keyboard.press('Control+z'); await wait();
+  ok(await extra() === 2, 'one Undo brings the extras back: ' + await extra());
+  await open(); await page.selectOption('[data-pp-copies]', 'one'); await page.waitForTimeout(150);
+  ok(await page.locator('[data-pp-item="' + pid + '"]').count() === 1, 'One of each: one bracket');
+  await page.selectOption('[data-pp-copies]', 'placed'); await row().locator('[data-pp-skip]').uncheck(); await page.waitForTimeout(150);
+  ok(await page.locator('[data-pp-item="' + pid + '"]').count() === 0 && await box().inputValue() === '2', 'switched off: none on the plates, extras kept');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await add();
+  ok(await extra() === 3 && /switched off for printing/.test(await h.statusText()), 'menu on a switched-off part: ' + await h.statusText());
+  await page.keyboard.press('Control+z'); await wait();
+  // a real file save and a reload of the page
+  const [f] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+  const saved = path.join(TMP, f.suggestedFilename()); await f.saveAs(saved);
+  const text = fs.readFileSync(saved, 'utf8');
+  ok(JSON.stringify(JSON.parse(text)).includes('"extra":2'), 'the saved file ' + f.suggestedFilename() + ' holds the extras');
+  await h.open();
+  await pc((t) => window.partcraft.openText(t, 'Extras.partcraft-asm.json'), text); await wait();
+  await open();
+  ok(await box().inputValue() === '2' && await row().locator('[data-pp-placed]').textContent() === '2 placed', 'after a page reload and opening the file: 2 placed, 2 extra');
+  ok(!await row().locator('[data-pp-skip]').isChecked(), 'the file kept the part switched off');
+  await row().locator('[data-pp-skip]').check(); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  // every placement hidden: still listed for the extras; clearing them takes the row away
+  await pc((p) => { for (const i of window.partcraft.asm.instances) if (i.part === p) i.hidden = true; }, pid);
+  await open();
+  ok(await row().locator('[data-pp-placed]').textContent() === '0 placed' && await page.locator('[data-pp-item="' + pid + '"]').count() === 2, 'no shown placement: still listed, two on the plates');
+  await box().fill(''); await box().dispatchEvent('change'); await page.waitForTimeout(200);
+  ok(await row().count() === 0 && await page.locator('[data-pp-row]').count() === 1, 'cleared: the row leaves the list');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+}
+
 try {
   await ctx.addInitScript(() => localStorage.setItem('cc-autofocus', 'off'));
   await h.open();
@@ -90,11 +154,12 @@ try {
   ok(await pc(() => window.partcraft.asm.instances.length) === 5, 'the assembly opened with five placements');
 
   if (process.argv.includes('--exact-solids')) await exactSolids();
+  else if (process.argv.includes('--extra-copies')) await extraCopies();
   else {
   console.log('\n== 1. the window lists three parts');
   await open();
-  const names = await page.locator('[data-pp-row] td:nth-child(2)').allTextContents(), counts = await page.locator('[data-pp-row] td:nth-child(3)').allTextContents();
-  ok(names.join() === 'Block,Bracket,Cylinder' && counts.join() === '1,1,3', 'Parts for printing lists Block, Bracket, Cylinder with counts 1, 1, 3: ' + names + ' / ' + counts);
+  const names = await page.locator('[data-pp-row] td:nth-child(2)').allTextContents(), counts = await page.locator('[data-pp-row] [data-pp-placed]').allTextContents();
+  ok(names.join() === 'Block,Bracket,Cylinder' && counts.join() === '1 placed,1 placed,3 placed', 'Parts for printing lists Block, Bracket, Cylinder with counts 1, 1, 3: ' + names + ' / ' + counts);
   await shot('mw62-1-window');
 
   console.log('\n== 2. orientation');
@@ -184,10 +249,11 @@ try {
   console.log('\n== 7. hidden placement not counted; the whole-assembly export as before');
   await pc(() => { const a = window.partcraft.asm; a.instances.find((i) => i.name.startsWith('Cylinder')).hidden = true; });
   await open();
-  ok((await page.locator('[data-pp-row]', { hasText: 'Cylinder' }).locator('td:nth-child(3)').textContent()) === '2', 'a hidden placement is not counted (Cylinder: 2)');
+  ok((await page.locator('[data-pp-row]', { hasText: 'Cylinder' }).locator('[data-pp-placed]').textContent()) === '2 placed', 'a hidden placement is not counted (Cylinder: 2)');
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   await page.click('[data-export-menu] summary');
-  const [d3] = await Promise.all([page.waitForEvent('download'), page.click('[data-export-menu] [data-cmd="export-3mf"]')]);
+  await page.click('[data-export-menu] [data-cmd="export-3mf"]');   // MW.1761: the window asks which objects the file holds
+  const [d3] = await Promise.all([page.waitForEvent('download'), page.click('dialog button[data-key="export"]')]);
   ok(/Gearbox\.3mf$/.test(d3.suggestedFilename()), 'Export 3MF of the whole assembly still downloads');
 
   console.log('\n== 8. MW.215: a 20 mm cube, a block placed twice, a bar; every format');
@@ -250,7 +316,7 @@ try {
   ok(mcProblems.length === 0, 'ModelCraft: no page errors ' + mcProblems.join(' '));
   await mc.close();
   // the OBJ read as millimeters by PartCraft's own mesh import
-  const MI = await import(DEV + '/meshimport.js');
+  const MI = await load('meshimport.js');
   for (const [n, want] of [['Cube', [20, 20, 20]], ['Bar', [6, 50, 6]]]) {
     const r = await MI.readMeshFile(new Uint8Array(got.obj[n + '.obj']), n + '.obj');
     const size = [0, 1, 2].map((k) => { const v = Array.from(r.positions).filter((_, i) => i % 3 === k); return Math.max(...v) - Math.min(...v); });
@@ -261,6 +327,7 @@ try {
   await pc((t) => window.partcraft.openText(t, 'Block.partcraft.json'), JSON.stringify(block)); await pc(() => window.partcraft.built());
   await page.click('[data-export-menu] summary'); await page.click('[data-export-menu] [data-cmd="export-asm-print"]'); await page.waitForTimeout(400);
   ok(/needs an assembly, or a part with two or more bodies/.test(await h.statusText()) && !(await page.locator('dialog[open]').count()), 'one body: ' + await h.statusText());
+  await extraCopies();
   }
 
   h.problems = h.problems.filter((p) => !/429/.test(p));

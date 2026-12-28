@@ -7,7 +7,9 @@
  *      a row selects the joint; one Undo takes the list away; a file that differs elsewhere lists nothing; the hole taken out → "now flat";
  *      the Replace part preview says the same;
  *   2. a chain of three parts: drag the middle one with Joined parts follow, then with Only this part (the others stay, joints met);
- *   3. the choice is kept after a reload; one Undo takes a drag back.
+ *   3. the choice is kept after a reload; one Undo takes a drag back;
+ *   4. MW.1387: Nothing moves (no motion, no slide, the view still, the part selected, no Undo step), Keep with this assembly
+ *      (saved, opened with no browser setting, changed while kept, unticked).
  *   gpu-run: --with public_html/assets/apps/partcraft/dev --with tools/partcraft-test/mw181-fixtures.mjs
  */
 import fs from 'node:fs';
@@ -55,6 +57,11 @@ const chain = A.newAssembly('Chain');
 const ia = A.insertPart(chain, base.part), ib = A.insertPart(chain, bb.part), ic = A.insertPart(chain, cc.part);
 A.addJoint(chain, 'revolute', top(base, ia.id, 0), bottom(bb, ib.id, 0), { angle: 10 });
 A.addJoint(chain, 'revolute', top(bb, ib.id, 0), bottom(cc, ic.id, 0), { angle: 55 });
+
+// MW.1387: a part held by one planar joint slides on the face
+const flat = A.newAssembly('Flat');
+const fa = A.insertPart(flat, base.part), fb = A.insertPart(flat, bb.part);
+A.addJoint(flat, 'planar', { inst: fa.id, plane: { kind: 'face', feature: base.e, face: 'end' } }, { inst: fb.id, plane: { kind: 'face', feature: bb.e, face: 'start' } });
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ok   ' + m); } else { fail++; console.log('  FAIL ' + m); } };
@@ -175,7 +182,104 @@ try {
   await dragB();
   const w4 = await worlds();
   ok(change(w3[1], w4[1]) > 0.3 && change(w3[2], w4[2]) < 1e-6, 'and a drag after the reload moves B alone');
-  ok(problems.length === 0, 'no console errors' + (problems.length ? ': ' + problems.join(' | ') : ''));
+
+  console.log('\n== 4 · Nothing moves, and the choice kept with the assembly');
+  const cam = (pg = page) => pg.evaluate(() => { const v = window.partcraft.view; return [...v.camera.position.toArray(), ...v.camera.quaternion.toArray(), ...v.controls.target.toArray(), v.camera.zoom]; });
+  const depth = () => pc(() => window.partcraft.asmHist.undoStack.length);
+  const moves = (pg = page) => pg.locator('[data-drag-moves]').first().inputValue();
+  const keepBox = (pg = page) => pg.locator('[data-drag-keep] input').first();
+  const selected = () => pc(() => { const s = window.partcraft.asmSel; return s && s.kind === 'inst' ? s.id : null; });
+  /** Press on a point of instance k (given in the part's axes), pull it 120 by 90 px, let go. */
+  const dragAt = async (k, p) => {
+    const w = await worlds(), from = await pc(SCREEN, at(w, k, p));
+    await page.mouse.move(from[0], from[1]); await page.mouse.down();
+    for (let n = 1; n <= 12; n++) await page.mouse.move(from[0] + 10 * n, from[1] + 7.5 * n);
+    await page.mouse.up(); await built(); await page.waitForTimeout(200);
+  };
+  await open(chain);
+  await page.selectOption('[data-drag-moves]', 'none');
+  ok((await moves()) === 'none', 'Nothing moves is chosen');
+  await topView(); await page.waitForTimeout(400);
+  for (const [name, k, id, p] of [['B (joined)', 1, ib.id, [32, 0, 5]], ['C (end of the chain)', 2, ic.id, [30, 6, 5]], ['Base (grounded)', 0, ia.id, [-6, -6, 5]]]) {
+    const b = await worlds(), c = await cam(), u = await depth();
+    // the first press needs the part unselected: a part drag selects it
+    await dragAt(k, p);
+    const sel = await selected();
+    const w = await worlds();
+    ok(b.every((m, n) => change(m, w[n]) < 1e-12) && change(c, await cam()) < 1e-12 && (await depth()) === u && !!sel && (await page.locator('[data-asm-pose]').count()) === 0,
+      `${name}: no part moved, the view did not turn, no Undo step, no card, a part is selected (${sel}${sel === id ? '' : ', another part was on top'})`);
+  }
+  await shot('mw1387-1-nothing');
+  { // a spot of the canvas with nothing on it and no panel over it
+    const spot = await pc(() => { const v = window.partcraft.view, r = v.canvas.getBoundingClientRect();
+      for (const fy of [0.75, 0.6, 0.85, 0.3]) for (const fx of [0.2, 0.3, 0.7, 0.8]) { const x = r.left + r.width * fx, y = r.top + r.height * fy; if (document.elementFromPoint(x, y) === v.canvas && !v.pickAt(x, y, { planes: false, edges: false })?.inst) return [x, y]; }
+      return null; });
+    const c = await cam();
+    await page.mouse.move(spot[0], spot[1]); await page.mouse.down(); await page.mouse.move(spot[0] + 90, spot[1] - 70, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(300);
+    ok(change(c, await cam()) > 1e-3, `a drag beside the parts still turns the view (from ${spot.map(Math.round)})`); }
+  // the slide of a part held by one planar joint
+  await open(flat);
+  await page.selectOption('[data-drag-moves]', 'follow');
+  await topView(); await page.waitForTimeout(400);
+  await page.click(`[data-inst="${fb.id}"]`); await built();
+  { const b = await worlds(); await dragAt(1, [32, 0, 5]); ok(change(b[1], (await worlds())[1]) > 0.3, 'planar joint, Joined parts follow: the part slides'); }
+  await pc(() => window.partcraft.undoRedo(true)); await built();
+  await page.selectOption('[data-drag-moves]', 'none');
+  await topView(); await page.waitForTimeout(400);
+  { const b = await worlds(), u = await depth(); await dragAt(1, [32, 0, 5]); ok(change(b[1], (await worlds())[1]) < 1e-12 && (await depth()) === u, 'planar joint, Nothing moves: no slide, no Undo step'); }
+
+  // Keep with this assembly: tick, save, open where there is no browser setting
+  await open(chain);
+  ok(!(await keepBox().isChecked()) && (await page.locator('[data-drag-kept]').count()) === 0, 'not kept to start with');
+  const u1 = await depth();
+  await keepBox().check(); await built();
+  ok((await pc(() => window.partcraft.asm.dragMoves)) === 'none' && (await depth()) === u1 + 1, 'ticked: the assembly holds "none", one Undo step');
+  console.log('    note: ' + await text('[data-drag-kept]'));
+  await shot('mw1387-2-kept');
+  await pc(() => window.partcraft.undoRedo(true)); await built();
+  ok((await pc(() => window.partcraft.asm.dragMoves ?? null)) === null && !(await keepBox().isChecked()), 'Undo takes the key out');
+  await pc(() => window.partcraft.undoRedo(false)); await built();
+  ok((await pc(() => window.partcraft.asm.dragMoves)) === 'none' && (await keepBox().isChecked()), 'Redo puts it back');
+  const dl = page.waitForEvent('download', { timeout: 30000 });
+  await page.keyboard.press('Control+s');
+  const saved = fs.readFileSync(await (await dl).path(), 'utf8');
+  ok(JSON.parse(saved).dragMoves === 'none', 'the saved file holds the choice');
+  {
+    const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await other.addCookies(labCookie());
+    await other.addInitScript(() => { try { localStorage.setItem('cc-newhere', 'skipped'); } catch { /* no storage */ } });
+    const p2 = await other.newPage();
+    p2.on('pageerror', (e) => problems.push('pageerror (second window): ' + e.message));
+    await p2.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle', timeout: 90000 });
+    await p2.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 90000 });
+    await p2.evaluate(() => window.partcraft.built());
+    await p2.evaluate((t) => window.partcraft.openText(t, 'kept.partcraft-asm.json'), saved);
+    await p2.waitForFunction(() => window.partcraft.mode === 'assembly'); await p2.evaluate(() => window.partcraft.asmBuilt());
+    const none = await p2.evaluate(() => localStorage.getItem('cc-pc-drag-moves'));
+    ok(none === null && (await moves(p2)) === 'none' && (await keepBox(p2).isChecked()), 'a window with no browser setting: the list shows Nothing moves, ticked');
+    const note = ((await p2.locator('[data-drag-kept]').first().textContent()) || '').trim();
+    ok(note.includes('from the assembly file'), 'the note: ' + note);
+    await p2.screenshot({ path: path.join(out, 'mw1387-3-private.png') });
+    await p2.locator('[data-drag-moves]').first().selectOption('only'); await p2.evaluate(() => window.partcraft.asmBuilt());
+    ok((await p2.evaluate(() => window.partcraft.asm.dragMoves)) === 'only' && (await p2.evaluate(() => localStorage.getItem('cc-pc-drag-moves'))) === null, 'another choice while ticked changes the file, not the browser');
+    await keepBox(p2).uncheck(); await p2.evaluate(() => window.partcraft.asmBuilt());
+    ok((await p2.evaluate(() => 'dragMoves' in window.partcraft.asm)) === false && (await moves(p2)) === 'follow', 'unticked: the key is gone and the browser\'s own choice (Joined parts follow) is back');
+    await other.close();
+  }
+  // a kept choice wins over this browser's, and unticking gives the browser's back
+  await page.selectOption('[data-drag-moves]', 'only'); await built();
+  ok((await pc(() => window.partcraft.asm.dragMoves)) === 'only', 'the kept choice changed to Only this part');
+  await keepBox().uncheck(); await built();
+  ok((await moves()) === 'none', 'unticked: this browser\'s choice (Nothing moves) is back');
+  await page.selectOption('[data-drag-moves]', 'only');
+  await keepBox().check(); await built();
+  await page.selectOption('[data-drag-moves]', 'follow'); await built();
+  await page.click(`[data-inst="${ib.id}"]`); await built();
+  { const b = await worlds(); await dragB(); const w = await worlds(); ok(change(b[1], w[1]) > 0.3 && change(b[2], w[2]) > 0.3, 'kept "follow": a drag carries the joined part'); }
+
+  // the lab is shared: its request limit (429) on the account calls is not the feature
+  const real = problems.filter((p) => !p.includes('status of 429'));
+  ok(real.length === 0, 'no console errors' + (real.length ? ': ' + real.join(' | ') : ''));
 } catch (e) {
   fail++; console.log('  FAIL ' + (e.stack || e)); if (problems.length) console.log('    ' + problems.join('\n    '));
   await shot('mw854-failure').catch(() => {});

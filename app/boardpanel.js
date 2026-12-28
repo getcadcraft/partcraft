@@ -18,6 +18,8 @@ export const BOARD_MIN_MARGIN = 0.4;   // our own least skin between a hole and 
 export const BOARD_HOLE_SHAPES = ['plain', 'countersunk'];
 export const BOARD_HOLE_MODES = ['clear', 'typed'];
 export const BOARD_HOLE_KINDS = ['round', 'slot'];   // 0.15: what the board's holes are
+import { boardOpenings } from './boardopenings.js';   // 0.16 MW.1271
+
 const E = 1e-9;
 const R6 = (v) => +Number(v).toPrecision(6);
 
@@ -132,7 +134,7 @@ export function boardPlan(f, kit, sides = boardSides()) {
     }
     if (out) leftOut++; else holes.push([x, y]);
   }
-  const triangles = 4 * sides * (holes.length + 3 * screws.length);
+  let triangles = 4 * sides * (holes.length + 3 * screws.length);
   if (triangles > BOARD_MAX_TRIANGLES) return bad('hardware.err.board_triangles', { max: BOARD_MAX_TRIANGLES });
 
   // ---- the split: cuts midway between two rows or columns of holes
@@ -160,7 +162,20 @@ export function boardPlan(f, kit, sides = boardSides()) {
     p.screws = screws.filter((q) => q.x > p.x0 && q.x < p.x1 && q.y > p.y0 && q.y < p.y1).length;
     pieces.push(p);
   }
+  // 0.16 MW.1271: openings cut between the holes; `saved` is their share of the board's outline area, in percent
+  let openings = [], saved = 0;
+  if (f.openings !== undefined) {
+    const cut = boardOpenings(f.openings, f, { radius, sides, holes, half: [halfX, halfY], rs, bosses: screws, bossR: hole ? Math.max(bossR, hole.dk / 2) : 0, cutsX, cutsY });
+    if (cut.err) return bad(...cut.err);
+    openings = cut.openings;
+    saved = 100 * cut.area / (f.width * f.height - (4 - Math.PI) * radius * radius);
+    for (const q of openings) triangles += 4 * q.length;
+    if (triangles > BOARD_MAX_TRIANGLES) return bad('hardware.err.board_triangles', { max: BOARD_MAX_TRIANGLES });
+  }
   // the real step between screw holes, least and most, each way
   const step = (at, by) => { const list = at.slice(1).map((v, k) => (v - at[k]) * by); return list.length ? [R6(Math.min(...list)), R6(Math.max(...list))] : null; };
-  return { nx, ny, radius, holes, leftOut, screws, hole, bossD, bossR, stepU: step(is, s), stepV: step(js, sv), slot: slot ? { w: dw, h: dh, across: s, up: sv } : null, cutsX, cutsY, moved, extra, pieces, triangles };
+  return { nx, ny, radius, holes, leftOut, screws, hole, bossD, bossR, stepU: step(is, s), stepV: step(js, sv), slot: slot ? { w: dw, h: dh, across: s, up: sv } : null, cutsX, cutsY, moved, extra, pieces, openings, saved, triangles };
 }
+
+/** 0.16 MW.1271: a board with openings (written only then). */
+export const usesBoardOpenings = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'boardpanel' && !!f.openings);
