@@ -5,7 +5,7 @@
  * shares add to 100 %; the part takes vertex colours; Reverse swaps positive and negative; a picked flat face sets the pull;
  * a rebuild keeps the colours; Esc removes them; Symmetry check (MW.729); zebra stripes (move with the view) and curvature in the same card (0.4 P22);
  * not offered outside Design; --parting: the Draft step's Every wall from the parting plane (goal case, edit, undo, save, hole). No console errors.
- *   node tools/partcraft-test/browser-draft.mjs [--parting] [--state /tmp/claude-0/pc-browser-state.json] [--out dir]
+ *   node tools/partcraft-test/browser-draft.mjs [--parting] [--state /tmp/pc-browser-state.json] [--out dir]
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

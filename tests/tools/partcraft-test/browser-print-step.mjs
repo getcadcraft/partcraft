@@ -14,7 +14,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const engine = process.argv[2] || 'mesh';
 const out = path.join(REPO, 'tmp/shots/partcraft-print-step', engine);
 fs.mkdirSync(out, { recursive: true });
-const h = await startHarness({ state: '/tmp/claude-0/pc-browser-state.json', out, exact: engine === 'dev', width: 1440, height: 900 });
+const h = await startHarness({ state: '/tmp/pc-browser-state.json', out, exact: engine === 'dev', width: 1440, height: 900 });
 const { page, ctx, ok, pc, built, shot } = h;
 const D = 'dialog.pc-dialog ';
 const settle = async () => { await built(); await page.waitForTimeout(400); await built(); };
