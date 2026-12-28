@@ -3,7 +3,7 @@ title: Parts list, exploded views and moving parts
 summary: Give assembly parts a number, description, supplier and material, number them all in one step, type into the parts list, read and download the bill of materials, make exploded views with steps or automatically, move parts that are not joined by hand, set joint limits, and export the whole assembly as STL, 3MF or a bill of materials.
 section: tasks
 order: 115
-keywords: mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, pivot, turn about a point, hinge, joint limits, assembly export, assembly step, assembly drawing, balloons, sort bom, filter parts list, grease, paint, consumables, unmodeled item, bulk item
+keywords: order number, order list, supplier part number, supplier csv, reorder, purchasing, pipe list, cut length, tube, mirrored part, opposite hand, bom, bill of materials, parts list, part number, part numbering, prefix, give part numbers, supplier, edit parts list, material, density, csv, exploded view, explode, collapse, trail lines, move part, drag, gizmo, translate, rotate, pivot, turn about a point, hinge, joint limits, assembly export, assembly step, assembly drawing, balloons, sort bom, filter parts list, grease, paint, consumables, unmodeled item, bulk item, harness, wires, connectors, cable length, glue, glued joint, assembly instructions
 ---
 
 These tools are in the right panel of an assembly (see [Build an assembly](topic:build-assembly)).
@@ -37,9 +37,25 @@ Once a part is [marked as a fastener](topic:check-assembly#find-fasteners), two 
 
 **Filter** (Parts only view): type words in **Filter** and only the rows holding every word stay, whatever the capitals; a row's words can be in different cells. The line under the list says how many rows are shown, and the mass total and part count are then of those rows. {{ui:Clear the filter}} (or {{key:Esc}} in the box) shows them all. The sort and the filter are not saved with the assembly. {{ui:Download CSV}} saves the rows as shown.
 
-**Rows of your own** (Parts only view): {{ui:Add row}} adds a line for something that is not modeled, such as grease, paint or a fluid. Type its quantity (0 to 1,000,000, up to 3 decimals), unit, part number, name, description and supplier in place; the button at the end of the row removes it. Each change is one Undo step, and the rows are saved in the assembly file (at most 200; an older PartCraft ignores them). They are numbered after the parts. They have no mass and are not in the mass total or the part count. The CSV has them, with a **Unit** column at the end when a row has a unit. A row with nothing typed in it yet shows whatever the filter says. The Top level, Indented and Tree forms of the list do not show them. The parts list on a [drawing sheet](topic:assembly-drawing) has its own **Add row**.
+**Rows of your own** (Parts only view): {{ui:Add row}} adds a line for something that is not modeled, such as grease, paint or a fluid. Type its quantity (0 to 1,000,000, up to 3 decimals), unit, part number, name, description, supplier and order number in place; the button at the end of the row removes it. Each change is one Undo step, and the rows are saved in the assembly file (at most 200; an older PartCraft ignores them). They are numbered after the parts. They have no mass and are not in the mass total or the part count. The CSV has them, with a **Unit** column at the end when a row has a unit. A row with nothing typed in it yet shows whatever the filter says. The Top level, Indented and Tree forms of the list do not show them. The parts list on a [drawing sheet](topic:assembly-drawing) has its own **Add row**.
+
+With the **Harness in 3-D** add-on on and a harness routed in the assembly, the Parts only view lists it after the parts: connectors, wires with their total lengths, clips, splices and devices, with a **Kind** and a **Length** column. {{ui:Harness rows}} under the list hides them; it is saved with the assembly. {{ui:Download CSV}} and the parts list on a drawing carry them. **Filter** applies to them too; sorting leaves them at the end, and they are not in the mass total or the part count. Bundle coverings are not listed, and a route drawn with the add-on is not a pipe (see [Pipes in the list](topic:assembly-bom-explode#pipes-in-the-list)). Press **Route** in the add-on's tab after a change, and the list follows. See the add-on's help, "In the assembly's parts list".
 
 For one list over several assemblies and parts, see [Several files](topic:several-files).
+
+The print stage shows this list in two parts, {{ui:To print}} and {{ui:To have ready}}, and keeps screws and bought parts off the bed: the help of the 3D print add-on describes it.
+
+## Pipes in the list
+
+In the lab build. A part with a **Pipe** feature that adds material is listed as a pipe.
+
+1. In the part, with **Exact Solids** on, draw the path and add a [Pipe](topic:sweep-loft-draft#pipe) with its outside diameter, wall and bend radius.
+2. [Put the part in an assembly](topic:build-assembly).
+3. Press {{key:Esc}} so nothing is selected, and read the **Bill of materials** with **List** on **Parts only**.
+
+Its **Kind** is Pipe, **Size** is the outside diameter x the wall (a pipe with no wall reads "solid") with the number of bends of one piece, and **Length** is the length of one piece, the same figure the Pipe feature shows. A part with several pipes gives the sum of their lengths and names each size. Under the list there is one total for each pipe size over all copies, such as "Pipe 20 x 2 mm: 812 mm in total". {{ui:Download CSV}} has the Kind, Length, Size and Bends columns and the totals, and the parts list on an assembly drawing has Kind, Length and Size. Change the part's path and the list follows.
+
+The length is along the center line as drawn, before later cuts: a hole or a cut made after the pipe is not taken off, so check the cut length of a trimmed pipe. A Pipe that only cuts is not counted, and a pipe made by a pattern or mirror of the Pipe feature is not counted either. The **Tree** and **Top level** forms of the list have no pipe columns, and pipes are not routed between parts in the assembly. In an assembly the parts are built on the mesh engine, which makes no solid for a Pipe: a part that is only a pipe is listed but is not shown in the 3D view or in the drawing's views, and has no mass. The list works the length out from the part's sketches; a pipe whose path runs along model edges or a surface curve is then listed as an ordinary part.
 
 ## One bought item, parts left out, and the list as a tree
 
@@ -87,11 +103,25 @@ In the Parts only view, the **Part number**, **Description** and **Supplier** ce
 - {{key:Tab}} keeps it and opens the next cell; {{key:Shift+Tab}} goes back.
 - {{key:Esc}} leaves the part as it was.
 
-In a narrow panel the list scrolls sideways (**Supplier** is to the right of **Description**), and the cell you open scrolls into view. The columns added with {{ui:Columns…}} are typed in the same way, for the parts that have that property. The cell fits the kind of property: a text box for text, a number or a date; a Yes or No list for yes or no; the property's own choices for a pick list. A value that does not fit is refused in words and the cell stays open; {{key:Esc}} leaves the part as it was. A number takes plain digits only, such as 12.5, with no unit and no formula. A part that has no such property has no box in that column.
+In a narrow panel the list scrolls sideways (**Supplier** and **Order number** are to the right of **Description**), and the cell you open scrolls into view. The columns added with {{ui:Columns…}} are typed in the same way, for the parts that have that property. The cell fits the kind of property: a text box for text, a number or a date; a Yes or No list for yes or no; the property's own choices for a pick list. A value that does not fit is refused in words and the cell stays open; {{key:Esc}} leaves the part as it was. A number takes plain digits only, such as 12.5, with no unit and no formula. A part that has no such property has no box in that column.
 
 Each changed cell is one undo step. A property you type belongs to the part placed in this assembly: another file of the same part is not changed, and two placed configurations of one part each keep their own value. Emptying a cell takes the value away; a part number or description then comes from the part's own fields again, shown in gray. A warning mark appears on every row whose number another part has too. That is allowed.
 
-A cell you typed over on a [drawing sheet's parts list](topic:assembly-drawing) still shows your wording there. That list can also show **Supplier**: tick it among its columns.
+A cell you typed over on a [drawing sheet's parts list](topic:assembly-drawing) still shows your wording there. That list can also show **Supplier** and **Order number**: tick them among its columns.
+
+## Supplier order numbers
+
+For a worked example with pictures, see [Order the parts from one supplier](topic:order-from-a-supplier).
+
+**Order number** is the number under which the supplier sells a part. Type it in the list like a supplier. It is kept as text, so 00017 keeps its zeros. It is saved with the assembly (an older PartCraft opens the file and drops it). {{ui:Download CSV}} has it as the last of the fixed columns.
+
+**From a CSV file.** {{ui:Load CSV…}} under the list (Parts only view) reads your supplier's list, separated by commas, semicolons or tabs, with the column names in the first line. Say which column is the **Order number**, which one is the **Supplier** (or type one name for the whole file), and which columns to match by: **Part number**, **Name**, **Description** and **Standard size**. A line matches a row when one of those says exactly the same; capitals and extra spaces do not count. A standard part also matches its family and size, such as ISO 4017 M8 x 30. A line of another supplier than the row's own is not used. The window counts and lists what will be filled, what has more than one match (not filled; the candidates are named) and what has none. A row that already has a different number keeps it unless {{ui:Replace the order numbers that differ}} is ticked. {{ui:Apply}} fills the numbers, and the supplier of a row that had none, in one undo step.
+
+**Kept for next time.** {{ui:Apply}} also keeps the lines in this browser, one table for each supplier, with your choice of columns. In another assembly, {{ui:Fill from my supplier tables}} fills the rows without a file and leaves rows that have a number alone. In the {{ui:Load CSV…}} window you can {{ui:Forget}} a table, {{ui:Export tables}} to a file and {{ui:Import tables…}} on another computer. The tables are not sent anywhere. Clearing the browser's data removes them.
+
+**Order list.** {{ui:Order list…}} takes one supplier from the parts list and the number of assemblies to build. It lists that supplier's rows with the quantity times that number, rows of your own included, and adds up rows with the same order number. Rows with no order number are listed apart under their own heading. {{ui:Download CSV}} saves it and {{ui:Print page}} prints just the list with the assembly's name, the supplier, the date and the number of assemblies. It has no prices and nothing is sent to the supplier. Parts left out of the parts list are not on it; fasteners are, whatever the fastener ticks say.
+
+**Limits.** A supplier's file may be up to 4 MB and 20,000 lines. The tables kept in the browser hold up to 2,000,000 characters together. A standard part is matched by family and size (ISO 4017 M8 x 30); the size alone, such as M8 x 30, matches nothing. A sub-assembly listed as one item has no order number. A configuration of another size does not take over the order number: give each size its own.
 
 ## Exploded views
 
@@ -104,9 +134,37 @@ An exploded view pulls the parts apart for pictures. It never changes the joints
 
 {{ui:Auto (radial)}} moves every part except the grounded one away from the assembly's middle. {{ui:Auto (joints)}} moves each joined part (with everything joined below it) out along its joint's face normal. You can keep several named views; pick one in **View**, or **Assembled** to put the parts back. Views are saved in the assembly file.
 
+## Assemble: the build order, step by step
+
+With nothing selected, choose {{ui:Assemble}} under **Assemble**. PartCraft works out an order from the joints and screws and lists it: the grounded part first, then each piece after the one it is joined to (of two pieces on the same one, the lower first). Equal pieces put on in a row are one step ("2 × post"). A screw, nut or washer goes in the step of the last piece it holds. A sub-assembly is one step with its own steps inside. A piece no joint reaches comes at the end with a note that its place is a guess, and fasteners whose pieces cannot be found are listed as **Loose fasteners**. The order follows the joints; it does not check that each piece has a free path to its place.
+
+The view shows the step: earlier pieces in gray, the step's pieces in orange, its fasteners in blue, later ones hidden. Pieces slide in, then their fasteners. Use the first, previous, play, next and last buttons; with the view in focus the arrow keys go through the steps, {{key:Space}} plays one and {{key:Esc}} leaves. Leaving puts the assembly back as it was.
+
+To change the order, drag a step up or down (or {{key:Alt}} and an arrow key on the step), use {{ui:Join with the step above}} or {{ui:Split into one step per piece}}, move a fastener to another step, and give a step a title and a note. A step placed before the piece it sits on gets a warning line. A changed order is saved with the assembly (an older PartCraft will not open such a file); parts added later go at the end, and a line says so. {{ui:Work out again}} drops your changes after asking.
+
+{{ui:Make instructions}} opens {{ui:Illustrate}} with one saved view and one step for each step of the walk, a sub-assembly's own steps before the step that puts it on (see [Instructions documents](topic:illustrate-instructions)). {{ui:Save as PDF}} writes those pages straight to a file: a cover, a page per step with its picture and what it adds, and the parts list. Instructions take the first 200 steps.
+
+### How each step goes together
+
+Under each step is one line saying how the pieces join, and {{ui:Make instructions}} and {{ui:Save as PDF}} print the same line before your note, with the wrench under tools and any warning.
+
+PartCraft reads it from the model, in this order:
+
+1. **The step's screws** and the holes on their line: a tapped hole, a heat-set insert, a screw that cuts its own thread, a rivet nut, a nut in its pocket or on the screw, washers, and heads sitting in counterbores or countersinks. The wrench size comes from the size record of a standard hex screw or nut.
+2. **Features of the two pieces where they meet**: a clip with its catch, a snap lid, a click-on hinge, a lip and its groove; a thread on both pieces on one line, or a screw-in, screw-on or bayonet lid; a pin or boss in a hole of the same size within a press fit, or a magnet in its pocket; a sliding lid; a hinge with a separate pin, or one printed in place.
+3. **The joint's type**: slider, revolute, cylindrical, planar, ball, pin in slot or tangent.
+
+When none of these applies the line says that nothing in the model holds the piece. A part read from another program has no features, so only screws and joints can be read for it. Nothing is read from a material. Glue cannot be seen in a model, so you say it on the joint.
+
+**Glued joints (in the lab).** Click a joint and tick **Glued**. **Glue** and **Glue note** are free text, for instance the kind of glue and the clamping time. The step that puts a piece onto another through that joint then comes out as Glue and reads "Glue post to base: spread wood glue on the faces that meet. Note: clamp 30 minutes". When the step also has screws, it says both, the glue first. The front page of the PDF and of the web page lists each glue once with the number of steps that use it. A choice you make for the step under **How it goes together** still wins. Pieces that only touch, with no joint between them, have nowhere to carry the mark: choose **Glue** for that step instead. A sub-assembly's own joints are marked in the file they come from. An older PartCraft will not open an assembly with a glued joint.
+
+To say it yourself, open a step and choose **How it goes together**: **Screws**, **Snap**, **Thread**, **Press fit**, **Slide**, **Hinge pin**, **Glue** or **Only put in place**. **Worked out** goes back to what the model says. A choice is saved with the assembly, and an older PartCraft will not open a file that holds one.
+
+An assistant or a script can read the steps and these lines with `assembly_order`.
+
 ## Move a part by hand
 
-Only a part with no joint to the grounded part moves by hand (the grounded part is fixed; joints place the rest). Select it and, under **Move by hand**:
+A part with no joint to the grounded part moves by hand. A part that joints hold shows the same controls with a note, and the first move asks whether to remove those joints (see [Move a part that joints hold](topic:build-assembly#move-a-part-that-joints-hold)). The grounded part stays fixed. Select the part and, under **Move by hand**:
 
 - Type **ΔX, ΔY, ΔZ** and choose {{ui:Move}}, or choose an axis and an **Angle** and {{ui:Turn}} (about the part's middle).
 - Or type a direction and the farthest distance and choose **Slide until it touches**: the part stops where it first meets another part. See [Slide a part until it touches](topic:build-assembly#slide-a-part-until-it-touches).
@@ -122,7 +180,7 @@ Select a joint that moves and, under **Limits**, tick **Hold … between limits*
 In an assembly the **Export** menu writes the whole assembly with every part where it is placed:
 
 - **Drawing (PDF)** opens the assembly's drawing sheet and saves it: [Assembly drawings, balloons, parts list and revisions](topic:assembly-drawing). {{ui:Drawing sheet}}, in the toolbar and under the bill of materials, opens it to work on.
-- **STEP AP242 / AP214** are not built yet in this version: they need an exact kernel, so they are grayed. Export each part's STEP (exact solid) from the part instead.
+- **STEP AP242 / AP214 / AP203** ask **As an assembly** or **As one part**: see [An assembly as STEP](topic:export-files#an-assembly-as-step).
 - **STL**: one mesh of all the parts. **3MF**: each part once, placed once per copy.
 - To print the parts, each lying flat on the bed, use {{ui:Export}} › {{ui:Parts for printing (assembly on the bed)…}}: see [Print the parts of an assembly](topic:print-assembly-parts).
 - **Bill of materials (CSV)**.
@@ -130,5 +188,4 @@ In an assembly the **Export** menu writes the whole assembly with every part whe
 
 ## Limits
 
-- The assembly STEP is not built yet in this version (it needs an exact kernel).
 - An exploded view is a picture: on screen, and on the isometric view of the [assembly drawing](topic:assembly-drawing).

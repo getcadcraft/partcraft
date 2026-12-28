@@ -467,7 +467,7 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass()})
       const km = K.regenerate(part, M);
       const kk = (k) => km.refGeom.get(pts[k].id);
       ok(nearV(kk('planes3').p, [0, 0, 0]) && nearV(kk('midPts').p, [5, 10, 15]) && nearV(kk('midnormal').frame.o, [50, 0, 0]), 'the mesh kernel builds the modes made of planes and points (three planes, between points, square to a segment)');
-      ok(km.results.get(pts.mid.id).status === 'error' && /exact kernel/.test(km.results.get(pts.mid.id).message), 'and refuses the edge ones, saying they need the exact kernel');
+      ok(km.results.get(pts.mid.id).status === 'ok' && nearV(kk('mid').p, [50, 0, 0]), 'and, since MW.1548, the edge ones too: the middle of the edge at (50, 0, 0)');
     }
   }
 
@@ -1070,6 +1070,7 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass()})
   }
   await runPointTableTests({ ok, section });
   if (M) await runFixedBodyTests({ ok, section, M });
+  await runSnapMarkTests({ ok, section, oc });   // 0.16 MW.1327
 }
 
 // ---------------------------------------------------------------- 0.15 MW.743: a body without its history (fixedbody.js; mesh kernel)
@@ -1280,6 +1281,177 @@ export async function runPointTableTests({ ok, section }) {
   ok(back.features.length === 19 && back.features.every((f) => f.type === 'point' && f.mode === 'xyz') && back.features[3].p.join() === '3,6,-3', 'they are ordinary reference points that read back from the file');
 }
 
+/** 0.16 MW.1327: Move body's snap marks: where they are, how they are saved and found again, what a drag writes. */
+export async function runSnapMarkTests({ ok, section, oc, build = null }) {
+  const S = await import(DEV + 'sketch.js'), P = await import(DEV + 'part.js'), B = await import(DEV + 'brep.js'), BD = await import(DEV + 'bodies.js'), SM = await import(DEV + 'snap-marks.js'), V = await import(DEV + 'vec.js');
+  const near = (a, b, t = 1e-6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= t);
+  const front = { kind: 'base', name: 'front' };
+  const sketchOn = (part, plane, draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane, sketch: sk }); };
+  const xb = async (part) => (build ? build(part) : B.regenerateBrep(part, oc));   // build: test-krn-bodies.mjs runs these on Exact Solids
+  const why = (r) => [...r.results].filter(([, x]) => x.status !== 'ok').map(([k, x]) => `${k}: ${x.message}`).join('; ');
+  const marksOfBody = (r, id) => {
+    const faces = r.faces.filter((_, i) => r.faceBody[i] === id), names = new Set(faces.map((f) => f.name));
+    return SM.marksOf(faces, r.edges.filter((e) => e.faces.every((n) => names.has(n))));
+  };
+  const count = (list, kind) => list.filter((m) => m.mark === kind).length;
+  const has = (list, kind, p) => list.some((m) => m.mark === kind && near(m.p, p));
+
+  section('bodies: snap marks of a box, a cylinder and a wedge (MW.1327)');
+  const boxPart = P.newPart('Box');
+  const sb = sketchOn(boxPart, front, (sk) => S.addRect(sk, [10, 20], [50, 50]));
+  const Bo = P.addFeature(boxPart, 'extrude', { sketch: sb.id, depth: 8 });
+  let r = await xb(boxPart), ms = marksOfBody(r, Bo.id);
+  ok(count(ms, 'corner') === 8 && count(ms, 'mid') === 12 && count(ms, 'face') === 6 && count(ms, 'center') === 0, `a box: 8 corners, 12 edge middles, 6 face centers (${ms.length} marks)`);
+  ok(has(ms, 'corner', [10, 20, 0]) && has(ms, 'corner', [50, 50, 8]) && has(ms, 'mid', [30, 20, 8]) && has(ms, 'face', [30, 35, 8]) && has(ms, 'face', [50, 35, 4]), 'at their places: corner, middle of a top edge, centers of the top and the side');
+  const cyl = P.newPart('Pin');
+  const sc = sketchOn(cyl, front, (sk) => S.addCircle(sk, [5, -3], 4));
+  const Cy = P.addFeature(cyl, 'extrude', { sketch: sc.id, depth: 12 });
+  r = await xb(cyl); ms = marksOfBody(r, Cy.id);
+  ok(ms.length === 2 && ms.every((m) => m.mark === 'center' && m.round && m.faceAt) && has(ms, 'center', [5, -3, 0]) && has(ms, 'center', [5, -3, 12]), `a cylinder: the centers of its two round ends, no corners on its seam (${ms.map((m) => m.mark + ' ' + m.p.map((v) => +v.toFixed(3))).join('; ')})`);
+  const wedge = P.newPart('Wedge');
+  const sw = sketchOn(wedge, front, (sk) => { const a = S.addLine(sk, [0, 0], [30, 0]); const b = S.addLine(sk, a.p2, [0, 12]); S.addLine(sk, b.p2, a.p1); });
+  const We = P.addFeature(wedge, 'extrude', { sketch: sw.id, depth: 6 });
+  r = await xb(wedge); ms = marksOfBody(r, We.id);
+  ok(count(ms, 'corner') === 6 && count(ms, 'mid') === 9 && count(ms, 'face') === 5 && has(ms, 'face', [10, 4, 6]) && has(ms, 'mid', [15, 6, 6]) && has(ms, 'face', [15, 6, 3]), `a wedge: 6 corners, 9 edge middles, 5 face centers, the triangle's centroid (10, 4, 6) (${why(r)})`);
+  // a face with a hole off its middle: the outline's centroid, the hole not counted; and a half disc (4r / 3π)
+  const holed = P.newPart('Holed');
+  const sh = sketchOn(holed, front, (sk) => { S.addRect(sk, [0, 0], [40, 20]); S.addCircle(sk, [30, 10], 6); });
+  const Ho = P.addFeature(holed, 'extrude', { sketch: sh.id, depth: 5 });
+  r = await xb(holed); ms = marksOfBody(r, Ho.id);
+  ok(has(ms, 'face', [20, 10, 5]), 'a face with a hole off the middle: the mark is the outline\'s centroid (20, 10, 5)');
+  const half = SM.outlineCentroid({ name: 'h', type: 'plane', at: [0, 1, 0], n: [0, 0, 1] }, [{ faces: ['h', 's'], type: 'line', a: [-10, 0, 0], b: [10, 0, 0], at: [0, 0, 0] }, { faces: ['h', 't'], type: 'circle', a: [10, 0, 0], b: [-10, 0, 0], at: [0, 10, 0] }]);
+  ok(near(half, [0, 40 / (3 * Math.PI), 0], 1e-9), `a half disc: its centroid 4r / 3π above the straight side (${half[1]})`);
+
+  section('bodies: snap marks saved in a Move body, found again, and dragged (MW.1327)');
+  const two = () => {
+    const part = P.newPart('Two');
+    const sa = sketchOn(part, front, (sk) => S.addRect(sk, [0, 0], [20, 10]));
+    const A = P.addFeature(part, 'extrude', { sketch: sa.id, depth: 8 });
+    const s2 = sketchOn(part, front, (sk) => S.addRect(sk, [40, 30], [70, 60]));
+    const Bx = P.addFeature(part, 'extrude', { sketch: s2.id, depth: 15, op: 'new' });
+    return { part, A, Bx, s2 };
+  };
+  const refs = { edgeRef: B.edgeRef, faceRef: B.faceRef, planeRef: (f) => B.refForName(f.name) };
+  {
+    const { part, A, Bx, s2 } = two();
+    r = await xb(part);
+    const top = marksOfBody(r, A.id).find((m) => m.mark === 'mid' && near(m.p, [10, 0, 8]));
+    const side = marksOfBody(r, Bx.id).find((m) => m.mark === 'face' && near(m.p, [40, 45, 7.5]));
+    ok(!!top && !!side, 'the middle of A\'s top edge and the center of B\'s side face are marks');
+    const mv = P.addFeature(part, 'movebody', { bodies: [A.id], mode: 'points', from: SM.refOfMark(top, refs), to: SM.refOfMark(side, refs) });
+    r = await xb(part);
+    let m = marksOfBody(r, A.id);
+    ok(!why(r) && has(m, 'mid', [40, 45, 7.5]), `point to point: A's edge middle is on the face center to 1e-6 (${why(r)})`);
+    ok(mv.from.kind === 'mark' && mv.from.mark === 'mid' && mv.from.edge && mv.to.mark === 'face' && mv.to.face, 'the step holds what each point is, not only where it was');
+    const back = P.readPart(JSON.parse(JSON.stringify(part)));
+    ok(JSON.stringify(back.features.at(-1).from) === JSON.stringify(mv.from) && JSON.stringify(back.features.at(-1).to) === JSON.stringify(mv.to) && P.fileVersion(part) === 168, 'it reads back from the file, which says version 168');
+    s2.sketch.entities.filter((e) => e.type === 'point' && Math.abs(e.y - 60) < 1e-9).forEach((q) => { q.y = 90; });
+    Bx.depth = 25; r = await xb(part); m = marksOfBody(r, A.id);
+    ok(!why(r) && has(m, 'mid', [40, 60, 12.5]), `B made 60 wide and 25 deep: A moves with the face's center to (40, 60, 12.5) (${why(r)})`);
+    mv.to.face = { name: 'f4.gone' };
+    r = await xb(part); m = marksOfBody(r, A.id);
+    const res = r.results.get(mv.id);
+    ok(has(m, 'mid', [40, 45, 7.5]) && /is gone|mark_lost/.test(res.warning || res.message || ''), `the face gone: the point stays where it was, and the step says so (${res.status}: ${res.warning || res.message})`);
+    ok(BD.bodiesDeps(mv).includes(A.id) && BD.bodiesDeps(mv).includes(Bx.id), 'the step depends on the features its marks are on');
+  }
+  {   // the bottom face's center of A dragged onto B's top face, a copy
+    const { part, A, Bx } = two();
+    r = await xb(part);
+    const bottom = marksOfBody(r, A.id).find((m) => m.mark === 'face' && near(m.p, [10, 5, 0]));
+    const topB = marksOfBody(r, Bx.id).find((m) => m.mark === 'face' && near(m.p, [55, 45, 15]));
+    const fromRef = SM.refOfMark(bottom, refs);
+    const fields = SM.dragFields({ from: bottom, fromRef, fromFace: bottom.faceAt, fromEdge: bottom.edge, drop: { on: 'face', face: topB.faceAt, ref: SM.refOfMark(topB, refs) }, ...refs });
+    ok(fields.mode === 'align' && fields.slide === true && fields.planes.length === 2 && fields.flip === false, 'a face center dragged onto a face: an Align, Touching, that slides onto the spot');
+    const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== false && v !== 0));
+    const mv = P.addFeature(part, 'movebody', { bodies: [A.id], copy: true, ...clean, flip: false });
+    r = await xb(part);
+    const cp = r.bodies.find((b) => b.id === `${A.id}@${mv.id}#1`);
+    ok(!why(r) && cp && near([...cp.bbox.min, ...cp.bbox.max], [45, 40, 15, 65, 50, 23]) && r.bodies.length === 3, `the copy stands on B, centered: [45,65]×[40,50]×[15,23] (${cp && [...cp.bbox.min, ...cp.bbox.max].map((v) => +v.toFixed(4))}) ${why(r)}`);
+    const back = P.readPart(JSON.parse(JSON.stringify(part)));
+    ok(back.features.at(-1).slide === true && back.features.at(-1).mode === 'align', 'the slide is in the saved file');
+  }
+  {   // an edge's middle dragged onto an edge of another box that runs another way: the edge lies along it
+    const { part, A, Bx } = two();
+    r = await xb(part);
+    const mid = marksOfBody(r, A.id).find((m) => m.mark === 'mid' && near(m.p, [10, 0, 8]));
+    const up = marksOfBody(r, Bx.id).find((m) => m.mark === 'mid' && near(m.p, [40, 30, 7.5]));
+    const fields = SM.dragFields({ from: mid, fromRef: SM.refOfMark(mid, refs), fromFace: mid.faceAt, fromEdge: mid.edge, drop: { on: 'edge', edge: up.edge, ref: SM.refOfMark(up, refs) }, ...refs });
+    ok(fields.mode === 'align' && fields.align === 'line' && fields.slide === true, 'an edge middle onto an edge: an Align by lines that slides to the spot');
+    const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== false && v !== 0));
+    P.addFeature(part, 'movebody', { bodies: [A.id], ...clean, flip: false });
+    r = await xb(part);
+    const moved = marksOfBody(r, A.id);
+    ok(!why(r) && has(moved, 'mid', [40, 30, 7.5]) && has(moved, 'corner', [40, 30, -2.5]) && has(moved, 'corner', [40, 30, 17.5]), `A's 20 mm edge lies along B's upright edge, middle on middle (${why(r)})`);
+  }
+  {   // a pin's round end onto a hole's rim: the axes are one line
+    const part = P.newPart('Pin and hole');
+    const sp = sketchOn(part, front, (sk) => S.addCircle(sk, [0, 0], 4));
+    const Pin = P.addFeature(part, 'extrude', { sketch: sp.id, depth: 20 });
+    const sh2 = sketchOn(part, front, (sk) => { S.addRect(sk, [30, 0], [60, 30]); S.addCircle(sk, [45, 15], 4); });
+    const Plate = P.addFeature(part, 'extrude', { sketch: sh2.id, depth: 6, op: 'new' });
+    r = await xb(part);
+    const end = marksOfBody(r, Pin.id).find((m) => m.mark === 'center' && near(m.p, [0, 0, 0]));
+    const rim = marksOfBody(r, Plate.id).find((m) => m.mark === 'center' && near(m.p, [45, 15, 6]));
+    ok(!!end && !!rim && rim.round, `the pin's end and the hole's rim are marks (${why(r)})`);
+    const fields = SM.dragFields({ from: end, fromRef: SM.refOfMark(end, refs), fromFace: end.faceAt, fromEdge: end.edge, drop: { on: 'axis', edge: rim.edge, ref: SM.refOfMark(rim, refs) }, ...refs });
+    const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== false && v !== 0));
+    P.addFeature(part, 'movebody', { bodies: [Pin.id], ...clean, flip: false });
+    r = await xb(part);
+    const b = r.bodies.find((x) => x.id === Pin.id);
+    ok(!why(r) && near([...b.bbox.min, ...b.bbox.max], [41, 11, 6, 49, 19, 26], 1e-6), `the pin stands in line with the hole, its end at the rim: [41,49]×[11,19]×[6,26] (${b && [...b.bbox.min, ...b.bbox.max].map((v) => +v.toFixed(4))}) ${why(r)}`);
+  }
+  section('MW.1281: Export bodies, Picked only');
+  {
+    const X = await import(DEV + 'export-pick.js'), PR = await import(DEV + 'addons/print3d/bodies.js');
+    // three tetrahedra, one body each
+    const P0 = [], I = [], tri = [0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2];
+    for (const dx of [0, 20, 40]) { const at = P0.length / 3; P0.push(dx, 0, 0, dx + 10, 0, 0, dx, 10, 0, dx, 0, 10); I.push(...tri.map((v) => v + at)); }
+    const mesh = { positions: Float64Array.from(P0), indices: Uint32Array.from(I), triFace: Int32Array.from({ length: 12 }, (_, t) => Math.floor(t / 4)) };
+    const regen = { mesh, faceBody: ['a', 'b', 'c'], bodies: ['a', 'b', 'c'].map((id) => ({ id, volume: 1000 / 6 })), results: new Map(), faces: [] };
+    const part = { name: 'Three', features: [], exportVisibleOnly: true, bodyInfo: { b: { hidden: true } } };
+    ok(BD.exportBodies(part, regen).kept.map((b) => b.id).join() === 'a,c', 'Shown only: the hidden body stays out');
+    const got = BD.exportBodies(part, regen, { only: ['b', 'c'] });
+    ok(got.kept.map((b) => b.id).join() === 'b,c' && got.mesh.indices.length === 24 && got.hidden === 0 && !got.none, 'picked ids win over the hidden rule: exactly those bodies are written');
+    ok(BD.exportBodies(part, regen, { only: ['a'] }).mesh.indices.length === 12, 'one picked body: that one');
+    ok(BD.exportBodies({ ...part, exportVisibleOnly: false }, regen, { only: [] }).mesh === mesh, 'no ids: the usual rule');
+    ok(JSON.stringify(part).includes('only') === false && part.exportVisibleOnly === true, 'the choice is not written into the part');
+    const fb = regen;
+    ok(X.pickedForExport({ regen: fb, multi: [{ kind: 'face', face: 2 }, { kind: 'edge', edge: 0 }], list: new Set(['a', 'gone']) }).join() === 'a,c', 'picked = Ctrl+clicked list rows and picked faces, in the list order; unknown ids dropped');
+    ok(X.pickedForExport({ regen: fb, pick: { kind: 'face', face: 1 } }).join() === 'b' && X.pickedForExport({ regen: fb, pick: { kind: 'body', id: 'c' } }).join() === 'c', 'one picked face or body counts');
+    ok(X.pickedForExport({ regen: { bodies: [{ id: 'a' }] }, list: new Set(['a']) }).length === 0 && X.pickedWhy({ bodies: [] }, []) === 'mw1281.why.one_solid' && X.pickedWhy(fb, []) === 'mw1281.why.none' && X.pickedWhy(fb, ['a']) === null, 'greyed with a reason: nothing picked, or one solid');
+    ok(X.choiceOf(part, false) === 'shown' && X.choiceOf({}, false) === 'all' && X.choiceOf(part, true) === 'picked', 'All and Shown only are the tick');
+    const stage = PR.bodiesOf({ regen, part, mode: 'model', only: 'b' });
+    ok(stage.bodies.length === 1 && stage.bodies[0].id === 'b:b' && stage.bodies[0].tris.length === 4, 'Send to 3D print: that body alone, though hidden');
+  }
+}
+
+/** 0.16 MW.1336: the steps under each body (history-folders.js bodyLists): several bodies, a step on two, a body gone, none. */
+export async function runBodyListTests({ ok, section }) {
+  section('MW.1336: the steps under each body');
+  const HF = await import(path.join(REPO, 'public_html/assets/apps/partcraft/dev/history-folders.js'));
+  const deps = (f) => new Set(f.deps || []);
+  const step = (id, extra = {}) => ({ id, type: extra.type || 'x', name: id, ...extra });
+  const part = { features: [step('s1'), step('e1', { deps: ['s1'] }), step('s2'), step('e2', { deps: ['s2'] }), step('fl', { deps: ['e1'] }), step('s3', { deps: ['e1'] }), step('ho', { deps: ['s3'] }), step('pl')] };
+  const made = (...ids) => ({ status: 'ok', made: ids.map((id) => ({ id, from: id === 'b1' || id === 'b2' ? [id] : [] })) });
+  const built = () => new Map([['s1', { status: 'ok' }], ['e1', { status: 'ok', made: [{ id: 'b1', from: [] }] }], ['s2', { status: 'ok' }], ['e2', { status: 'ok', made: [{ id: 'b2', from: [] }] }],
+    ['fl', made('b1')], ['s3', { status: 'ok' }], ['ho', made('b1', 'b2')], ['pl', { status: 'ok' }]]);
+  const memory = new Map();
+  let L = HF.bodyLists(part, built(), ['b1', 'b2'], deps, memory);
+  ok(L.of('b1').join() === 's1,e1,fl,s3,ho', 'body 1: its sketch and extrude, the fillet, the hole with its sketch, in build order (' + L.of('b1') + ')');
+  ok(L.of('b2').join() === 's2,e2,s3,ho', 'body 2: its extrude and the same hole (' + L.of('b2') + ')');
+  ok(L.rest().join() === 'pl', 'the rest: the plane (' + L.rest() + ')');
+  const off = built(); part.features[6].suppressed = true; off.set('ho', { status: 'suppressed' });
+  L = HF.bodyLists(part, off, ['b1', 'b2'], deps, memory);
+  ok(L.of('b1').join() === 's1,e1,fl,s3,ho' && L.of('b2').join() === 's2,e2,s3,ho' && L.rest().join() === 'pl', 'the suppressed hole stays under both bodies (' + L.of('b1') + ' | ' + L.of('b2') + ' | ' + L.rest() + ')');
+  ok(HF.bodyLists(part, off, ['b1', 'b2'], deps).rest().join() === 's3,ho,pl', 'with nothing remembered (just opened) it is not on a body');
+  delete part.features[6].suppressed;
+  L = HF.bodyLists(part, built(), ['b1'], deps, new Map());
+  ok(L.of('b1').join() === 's1,e1,fl,s3,ho' && L.rest().join() === 's2,e2,pl', 'a body that is not listed (gone): its own steps are in the rest (' + L.rest() + ')');
+  L = HF.bodyLists(part, new Map(), [], deps, new Map());
+  ok(L.of('b1').length === 0 && L.rest().length === part.features.length, 'no bodies or no results: empty lists, every step in the rest');
+  ok(HF.bodyLists(part, undefined, ['b1'], deps).of('b1').length === 0, 'results missing: no throw');
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const VERBOSE = process.argv.includes('--verbose');
   let pass = 0, fail = 0;
@@ -1289,7 +1461,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const oc = await occtInit({ print: () => {}, printErr: () => {} });
   const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
   const M = await Module(); M.setup();
-  await runBodiesTests({ ok, section, oc, M });
+  if (process.argv.includes('--snap-marks')) await runSnapMarkTests({ ok, section, oc });
+  else await runBodiesTests({ ok, section, oc, M });
+  await runBodyListTests({ ok, section });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

@@ -31,6 +31,8 @@ export async function readViaEngine(file, { cue, fallback = false, client = null
     if (may.length && looksCut(bytes)) throw new EngineError('open.convert.err.cut', { file: file.name });
     for (const m of may) versions[m] = await sourceVersion(bytes, m);
   }
+  // MW.1695: a USD file's up axis, read before its bytes go to the engine's worker (usd-up-step.js)
+  const usdY = bytes && /\.usd[acz]?$/i.test(file.name) ? (await import('./usd-up-step.js')).usdSaysY(bytes) : false;
   let got;
   try { got = await toStep(file, { bytes, client, onProgress: cue?.progress, signal: cue?.signal }); } catch (e) {
     if (e.code === 'too_big') throw new EngineError('open.convert.err.too_big', e.vars);
@@ -38,6 +40,7 @@ export async function readViaEngine(file, { cue, fallback = false, client = null
     if (e.code === 'refused') throw new EngineError('open.convert.err.engine', e.vars);
     throw e;
   }
+  if (usdY && got.module === 'usd') got.stepBytes = (await import('./usd-up-step.js')).turnStepYUp(got.stepBytes);
   if (typeof document !== 'undefined') rememberSource(file, got.module, file.name.slice(0, 200));   // Export > IFC from the opened file (engine-export.js); the key is the import feature's file name
   await cue?.paint();   // "building the shapes" is on screen before the page is busy with it
   const { readStep } = await import('./step/read.js');

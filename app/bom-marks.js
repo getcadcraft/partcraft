@@ -85,7 +85,7 @@ export function listTree(asm, builds) {
   const members = (gids) => { const set = new Set(); for (const g of gids) for (const x of subTree(asm, g)) set.add(x); return asm.instances.filter((i) => i.sub && set.has(i.sub)).map((i) => i.id); };
   for (const r of rows) {
     const cut = r.item.lastIndexOf('.'), parent = cut < 0 ? null : byItem.get(r.item.slice(0, cut)) || null;
-    const node = { key: 'r' + r.item, item: r.item, parent: parent?.key || null, depth: r.level, kind: r.kind, name: r.name, qty: r.qty, total: r.total, number: r.number, massEach: r.massEach, massTotal: r.massTotal, one: !!r.one };
+    const node = { key: 'r' + r.item, item: r.item, parent: parent?.key || null, depth: r.level, kind: r.kind, name: r.name, qty: r.qty, total: r.total, number: r.number, massEach: r.massEach, massTotal: r.massTotal, one: !!r.one, ...(r.pipe ? { pipe: r.pipe } : {}) };
     if (r.kind === 'sub') { node.gids = r.subs; node.insts = members(r.subs).filter((id) => !asm.instances.find((i) => i.id === id)?.out); }
     else {
       node.pid = r.pid;

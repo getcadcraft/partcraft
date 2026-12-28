@@ -3,7 +3,7 @@
 /**
  * test-print-walls.mjs — 0.13 MW.36: PartCraft's copy of print-walls.js (wallThickness) on hand cases:
  * a plate of known thickness (value within 1e-6), a block with a 0.5 mm rib (one thin place, thinnest 0.5; limit 0.4 → none),
- * a block alone (thinnest 10), an open mesh (nothing measured), and the copies byte-identical to ModelCraft's.
+ * a block alone (thinnest 10), an open mesh (nothing measured), narrow gaps (narrowGaps: slots, off, outer faces), and the copies byte-identical to ModelCraft's.
  *   node tools/partcraft-test/test-print-walls.mjs
  */
 import path from 'node:path';
@@ -60,6 +60,37 @@ const open = mesh(box(0, 0, 0, 10, 10, 10).slice(2));
 const ro = W.wallThickness(open, { min: 0.8 });
 ok(PR.printCheck(open, {}).problems.some((p) => p.kind === 'open') && ro.regions.length === 0, 'open mesh: the print check calls it open (the app skips the wall check), no thin place claimed');
 
+// 0.16: narrow gaps. A block 40 × 20 × 10 with slots 0.3 and 2 mm wide, 8 deep, cut across it (profile in XZ, extruded along Y)
+function prism(pr, depth) {
+  const area2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const left = pr.map((_, i) => i), cap = [];
+  while (left.length > 3) {   // ear clipping of the counter-clockwise profile
+    const n = left.length, i = left.findIndex((_, k) => {
+      const [a, b, c] = [left[(k + n - 1) % n], left[k], left[(k + 1) % n]].map((j) => pr[j]);
+      return area2(a, b, c) > 1e-9 && !left.some((j) => ![a, b, c].includes(pr[j]) && area2(a, b, pr[j]) >= -1e-9 && area2(b, c, pr[j]) >= -1e-9 && area2(c, a, pr[j]) >= -1e-9);
+    });
+    cap.push([left[(i + n - 1) % n], left[i], left[(i + 1) % n]]); left.splice(i, 1);
+  }
+  cap.push(left);
+  const P = (i, y) => [pr[i][0], y, pr[i][1]], tris = [];
+  for (let i = 0; i < pr.length; i++) { const j = (i + 1) % pr.length; tris.push({ p: [P(i, 0), P(j, depth), P(j, 0)] }, { p: [P(i, 0), P(i, depth), P(j, depth)] }); }
+  for (const c of cap) { tris.push({ p: c.map((i) => P(i, 0)) }, { p: [...c].reverse().map((i) => P(i, depth)) }); }
+  return mesh(tris);
+}
+const slots = prism([[0, 0], [40, 0], [40, 10], [30, 10], [30, 2], [28, 2], [28, 10], [10.3, 10], [10.3, 2], [10, 2], [10, 10], [0, 10]], 20);
+ok(PR.printCheck(slots, {}).problems.length === 0, 'slotted block is closed and sound');
+const g4 = W.narrowGaps(slots, { min: 0.4 });
+ok(g4.regions.length === 2 && Math.abs(g4.thinnest - 0.3) < 1e-4 && g4.regions.every((r) => r.at[0] > 9.9 && r.at[0] < 10.4), `limit 0.4: the 0.3 slot's two walls only (${g4.regions.length} regions, ${g4.thinnest})`);
+const g25 = W.narrowGaps(slots, { min: 2.5 });
+ok(g25.regions.length === 4 && g25.regions.some((r) => Math.abs(r.thinnest - 2) < 1e-4), `limit 2.5: both slots (${g25.regions.length} regions)`);
+const g0 = W.narrowGaps(slots, { min: 0 });
+ok(g0.regions.length === 0 && g0.rays === 0 && g0.thin.length === 0, 'limit 0: off, no rays');
+const outer = W.narrowGaps(mesh(box(0, 0, 0, 40, 20, 10)), { min: 10 });
+ok(!Number.isFinite(outer.thinnest) && outer.regions.length === 0, 'outer faces see nothing');
+const two = W.narrowGaps(mesh([...box(0, 0, 0, 10, 10, 10), ...box(10.2, 0, 0, 20, 10, 10)]), { min: 0.4 });
+ok(two.regions.length === 2 && Math.abs(two.thinnest - 0.2) < 1e-4, `two bodies 0.2 apart: ${two.regions.length} regions`);
+const many = W.narrowGaps(slots, { min: 0.4, maxRays: 10 });
+ok(many.decimated && many.rays <= 10, 'ray budget honored');
 for (const f of ['print-walls.js', 'print-geom.js', 'bvh.js']) ok(fs.readFileSync(path.join(APPS, 'modelcraft/dev', f)).equals(fs.readFileSync(path.join(DEV, f))), `${f}: PartCraft's copy is byte-identical`);
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

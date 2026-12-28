@@ -24,7 +24,7 @@ const consoleText = () => pc(() => document.querySelector('[data-cs-console]').t
 const runIt = async () => {
   const n = (await consoleText()).length;
   await page.focus(TA); await page.keyboard.press('F5');
-  await page.waitForFunction((n) => { const t = document.querySelector('[data-cs-console]').textContent.slice(n); return /Done in|line \d|Line \d|Added|Nothing was added/i.test(t) && !document.querySelector('[data-cs-panel]')?.classList.contains('is-busy'); }, n, { timeout: 90000 });
+  await page.waitForFunction((n) => { const t = document.querySelector('[data-cs-console]').textContent.slice(n); return /Done in|line \d|Line \d|Added|Nothing was added/i.test(t) && !document.querySelector('[data-cs-panel]')?.classList.contains('is-busy'); }, n, { timeout: Number(process.env.PC_RUN_MS) || 90000 });
   await wait(1200); await built(); await wait(500);
   return (await consoleText()).slice(n);
 };

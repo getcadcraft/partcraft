@@ -55,6 +55,39 @@ export function boxStep(name, lo, hi) {
   return `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('PartCraft test model'),'2;1');\nFILE_NAME('${name}.step','2026-12-15T00:00:00',('PartCraft'),('PartCraft'),'PartCraft','PartCraft','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n${rec.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
 }
 
+/** MW.1644: a round pin of radius r from z = 0 to h as an AP214 closed shell: two flat ends and one cylinder face with a seam. */
+export function cylinderStep(name, r, h) {
+  const base = boxStep(name, [0, 0, 0], [1, 1, 1]).split('\n');
+  // the product and context records of the box are kept; its shape (from the first vertex to the solid) is replaced
+  const head = base.slice(0, base.indexOf('DATA;') + 1), body = base.slice(base.indexOf('DATA;') + 1, base.indexOf('ENDSEC;', base.indexOf('DATA;')));
+  const keep = body.slice(0, 7);   // APPLICATION_CONTEXT … PRODUCT_DEFINITION_SHAPE
+  let n = 100; const rec = [];
+  const add = (s) => { rec.push(`#${++n} = ${s};`); return '#' + n; };
+  const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
+  const pt = (p) => add(`CARTESIAN_POINT('',(${p.map(f).join(',')}))`);
+  const dir = (d) => add(`DIRECTION('',(${d.map(f).join(',')}))`);
+  const axis = (o, z = [0, 0, 1]) => add(`AXIS2_PLACEMENT_3D('',${pt(o)},${dir(z)},${dir([1, 0, 0])})`);
+  const v0 = add(`VERTEX_POINT('',${pt([r, 0, 0])})`), v1 = add(`VERTEX_POINT('',${pt([r, 0, h])})`);
+  const c0 = add(`EDGE_CURVE('',${v0},${v0},${add(`CIRCLE('',${axis([0, 0, 0])},${f(r)})`)},.T.)`);
+  const c1 = add(`EDGE_CURVE('',${v1},${v1},${add(`CIRCLE('',${axis([0, 0, h])},${f(r)})`)},.T.)`);
+  const seam = add(`EDGE_CURVE('',${v0},${v1},${add(`LINE('',${pt([r, 0, 0])},${add(`VECTOR('',${dir([0, 0, 1])},${f(h)})`)})`)},.T.)`);
+  const oe = (e, fw) => add(`ORIENTED_EDGE('',*,*,${e},${fw ? '.T.' : '.F.'})`);
+  const face = (edges, surf) => add(`ADVANCED_FACE('',(${add(`FACE_OUTER_BOUND('',${add(`EDGE_LOOP('',(${edges.join(',')}))`)},.T.)`)}),${surf},.T.)`);
+  const faces = [
+    face([oe(c0, false)], add(`PLANE('',${axis([0, 0, 0], [0, 0, -1])})`)),
+    face([oe(c1, true)], add(`PLANE('',${axis([0, 0, h])})`)),
+    face([oe(c0, true), oe(seam, true), oe(c1, false), oe(seam, false)], add(`CYLINDRICAL_SURFACE('',${axis([0, 0, 0])},${f(r)})`)),
+  ];
+  const solid = add(`MANIFOLD_SOLID_BREP('',${add(`CLOSED_SHELL('',(${faces.join(',')}))`)})`);
+  const origin = axis([0, 0, 0]);
+  const unit = add("(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))"), ang = add("(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))"), sol = add("(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())");
+  const unc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),${unit},'distance_accuracy_value','confusion accuracy')`);
+  const ctx = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((${unit},${ang},${sol})) REPRESENTATION_CONTEXT('Context3D','3D Context with UNIT and UNCERTAINTY'))`);
+  const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('',(${origin},${solid}),${ctx})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(#7,${rep})`);
+  return [...head, ...keep, ...rec, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
+}
+
 /** A board of our own: R1 (top, turned 90°, offset), J1 (back side, model turned 90°), U1 (model only as .wrl), X1 (no model). Used by test-kicad.mjs and browser-kicad-models.mjs. */
 export const MODEL_BOARD = `(kicad_pcb (version 20221018) (general (thickness 1.6))
   (gr_rect (start 0 0) (end 50 30) (layer "Edge.Cuts"))

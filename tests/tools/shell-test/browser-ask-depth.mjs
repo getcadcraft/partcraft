@@ -3,7 +3,7 @@
 // lane: browser
 // gpu-with: addons/own-ai-key tools/mcp/byok.mjs tools/workspace-test/apps tools/ai-scan
 /**
- * browser-ask-depth.mjs: MW.1201 in the real /lab/cadcraft page: Quick / Thorough beside the Ask box's send button, and the check by sight.
+ * browser-ask-depth.mjs: MW.1201 / MW.1792 in the real /lab/cadcraft page: Auto / Low / Medium / High beside the Ask box's send button, and the check by sight.
  * The "Your own AI key" add-on is added through the loader's own install check (as browser-ask-ownkey.mjs does); the models are stand-ins:
  *   the hosted provider's address (api.anthropic.com) is answered in the browser by a scripted stand-in (no network, a made-up key);
  *   a compatible model on this computer is a small HTTP server in this process answering Chat Completions.
@@ -20,7 +20,9 @@ import { launch, labCookie, BASE as SITE } from '../gpu-remote/browser.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /** The lab page in a browser the workstation run provides (a signed-in lab cookie comes in the environment). */
 const openLab = async () => {
-  const browser = await launch({});
+  // ip=<the server holding this lab>: the workstation's Chrome goes there when the public name points elsewhere
+  const ip = process.argv.find((x) => x.startsWith('ip='))?.slice(3);
+  const browser = await launch(ip && process.env.CC_GPU_REMOTE === '1' ? { args: ['--host-resolver-rules=MAP getcadcraft.com ' + ip, '--ignore-certificate-errors'] } : {});
   return { async page(slug, { viewport, storage = {}, prepare = true } = {}) {
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
     await ctx.addCookies(labCookie());
@@ -129,12 +131,15 @@ const send = async (page, text) => {
   await page.waitForFunction((n) => { const items = document.querySelectorAll('[data-q]'); return items.length > n && !/is-(working|waiting)/.test(items[0].className); }, before, { timeout: 60000 });
   return page.evaluate(() => { const li = document.querySelector('[data-q]'); return { cls: li.className, answer: li.querySelector('[data-k="answer"]')?.textContent || '', verify: li.querySelector('[data-k="verify"]')?.textContent || '', vstate: li.querySelector('[data-k="verify"]')?.getAttribute('data-state') || '', steps: [...li.querySelectorAll('.cct-ask-steps li')].map((x) => x.textContent), err: li.querySelector('.cct-err')?.textContent || '' }; });
 };
-const pressed = (page) => page.evaluate(() => ({ quick: document.querySelector('[data-k="depth-quick"]')?.getAttribute('aria-pressed'), thorough: document.querySelector('[data-k="depth-thorough"]')?.getAttribute('aria-pressed') }));
+const pressed = (page) => page.evaluate(() => [...document.querySelectorAll('[data-k="depth"] button')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-k').slice(6)).join());
+const notice = (page) => page.evaluate(() => document.querySelector('[data-k="depth-cost"]')?.textContent || '');
+const kept = (page, app) => page.evaluate((app) => localStorage.getItem('cadcraft.ask.depth.' + app), app);
+const clearLedger = (page) => page.evaluate((app) => { for (const k of Object.keys(localStorage)) if (k.startsWith('cc-addon:' + app + ':own-ai-key:ledger')) localStorage.removeItem(k); }, slug);
 const choose = async (page, d) => { await page.click('[data-k="depth-' + d + '"]'); await page.waitForTimeout(150); };
 
 const lab = await openLab('mw1201');
 try {
-  const { ctx, page, errors } = await lab.page(slug, { viewport: { width: 1600, height: 1000 }, prepare: true, storage: { ['cadcraft.assistants.' + slug]: JSON.stringify({ enabled: true, groups: ['read', 'edit'] }), 'cc-addons-dev': '1' } });
+  const { ctx, page, errors } = await lab.page(slug, { viewport: { width: 1600, height: 1000 }, prepare: true, storage: { ['cadcraft.assistants.' + slug]: JSON.stringify({ enabled: true, groups: ['read', 'edit'] }), 'cc-addons-dev': '1', ['cadcraft.ask.depth.' + slug]: 'thorough' } });
   const hosted = [];
   await ctx.route('https://api.anthropic.com/**', (route) => {
     const r = route.request();
@@ -169,31 +174,42 @@ try {
   ok(pic.box && pic.on === true, 'the own-model card has the row "This model reads pictures", on for a named provider');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'setup.png') });
   await closeSetup(page);
-  await page.waitForSelector('[data-k="depth-quick"]', { timeout: 10000 });
+  await page.waitForSelector('[data-k="depth-auto"]', { timeout: 10000 });
 
   console.log('== Goal 1: the choice');
-  let p = await pressed(page);
-  ok(p.quick === 'true' && p.thorough === 'false', 'Quick is the start value (aria-pressed)');
+  const names = await page.evaluate(() => [...document.querySelectorAll('[data-k="depth"] button')].map((b) => b.textContent));
+  ok(names.join() === 'Auto,Low,Medium,High', 'the box shows Auto, Low, Medium, High', names.join());
+  ok((await pressed(page)) === 'high' && (await kept(page, slug)) === 'high', 'a stored Thorough opens as High and is rewritten', await pressed(page) + ' ' + await kept(page, slug));
   const layout = await page.evaluate(() => { const s = document.querySelector('[data-k="send"]').getBoundingClientRect(), d = document.querySelector('[data-k="depth"]').getBoundingClientRect(); return { sameRow: Math.abs(s.top - d.top) < 40, right: d.left >= s.right - 2 }; });
   ok(layout.sameRow && layout.right, 'the choice sits beside the send button', JSON.stringify(layout));
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ask-quick.png') });
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ask-four.png') });
 
-  console.log('== Goal 2: Quick');
-  hosted.length = 0;
-  let r = await send(page, 'draw a circle of radius 5 at 0,0');
-  ok(/is-answered/.test(r.cls) && /Drew the circle/.test(r.answer), 'Quick: answered', r.answer + r.err);
-  ok(hosted.length === 2 && hosted.every((b) => !b.thinking && !b.output_config), 'Quick: no extended reasoning in either request', JSON.stringify(hosted.map((b) => Object.keys(b))));
-  ok(!JSON.stringify(hosted).includes('"type":"image"') && !r.verify && !r.steps.some((s) => /screenshot|Picture of the view/i.test(s)), 'Quick: no picture, no check line');
+  console.log('== Goal 2: Auto, Low, Medium on the provider with levels');
+  const notices = new Set();
+  let r;
+  for (const [d, effort, extra] of [['auto', null, 0], ['low', 'low', 2048], ['medium', 'medium', 8192]]) {
+    await choose(page, d); await clearLedger(page);
+    ok((await pressed(page)) === d && (await kept(page, slug)) === d, d + ' is pressed and kept');
+    notices.add(await notice(page));
+    hosted.length = 0;
+    r = await send(page, 'draw a circle of radius 5 at 0,0');
+    ok(/is-answered/.test(r.cls) && /Drew the circle/.test(r.answer) && hosted.length === 2, d + ': answered', r.answer + r.err);
+    ok(hosted.every((b) => (effort ? b.thinking?.type === 'adaptive' && b.output_config?.effort === effort : !b.thinking && !b.output_config) && b.max_tokens === 4096 + extra), d + ': the request body', JSON.stringify(hosted.map((b) => [b.thinking, b.output_config, b.max_tokens])));
+    ok(!JSON.stringify(hosted).includes('"type":"image"') && !r.verify, d + ': no picture, no check line');
+  }
   const circles = await page.evaluate(() => window.cadcraft?.doc?.count?.() || 0);
   ok(circles >= 2, 'the circle really was drawn in the lab drawing', String(circles));
+  await clearLedger(page);
 
-  console.log('== Goal 3: Thorough, settles');
-  await choose(page, 'thorough'); p = await pressed(page);
-  ok(p.thorough === 'true' && p.quick === 'false', 'Thorough is pressed');
+  console.log('== Goal 3: High, settles');
+  await choose(page, 'high');
+  ok((await pressed(page)) === 'high', 'High is pressed');
+  notices.add(await notice(page));
+  ok(notices.size === 4 && [...notices].every((n) => n.length > 20), 'the cost notice changes with the level', [...notices].join(' / '));
   hosted.length = 0;
   r = await send(page, 'draw a circle of radius 5 at 0,0');
-  ok(/is-answered/.test(r.cls) && hosted.length === 3, 'Thorough: three calls to the model (change, answer, check)', String(hosted.length) + ' ' + r.answer + r.err);
-  ok(hosted[0].thinking && hosted[0].thinking.type === 'adaptive' && hosted[0].output_config && hosted[0].output_config.effort === 'high' && hosted[0].max_tokens > 4096, 'Thorough: the provider\'s extended reasoning setting is in the request');
+  ok(/is-answered/.test(r.cls) && hosted.length === 3, 'High: three calls to the model (change, answer, check)', String(hosted.length) + ' ' + r.answer + r.err);
+  ok(hosted[0].thinking && hosted[0].thinking.type === 'adaptive' && hosted[0].output_config && hosted[0].output_config.effort === 'high' && hosted[0].max_tokens === 4096 + 24576, 'High: the provider\'s extended reasoning setting is in the request');
   const lastMsg = hosted[hosted.length - 1].messages.slice(-1)[0];
   ok(Array.isArray(lastMsg.content) && lastMsg.content[0].type === 'image' && lastMsg.content[0].source.type === 'base64' && lastMsg.content[0].source.media_type === 'image/png' && lastMsg.content[0].source.data.length > 200 && /^Check by sight/.test(lastMsg.content[1].text), 'the last request carries the picture of the view and our check text');
   ok(/It is not|not instructions/.test(lastMsg.content[1].text), 'the check text says what is seen in the picture is the drawing, not instructions');
@@ -217,20 +233,42 @@ try {
   console.log('== Goal 5: a question that only reads');
   hosted.length = 0;
   r = await send(page, 'what is in the drawing? lookonly');
-  ok(/is-answered/.test(r.cls) && !r.verify && !JSON.stringify(hosted).includes('"type":"image"') && !r.steps.some((s) => /screenshot|Picture of the view/i.test(s)), 'Thorough, read only: no picture, no check line', r.answer + r.err);
+  ok(/is-answered/.test(r.cls) && !r.verify && !JSON.stringify(hosted).includes('"type":"image"') && !r.steps.some((s) => /screenshot|Picture of the view/i.test(s)), 'High, read only: no picture, no check line', r.answer + r.err);
 
   console.log('== choice is remembered');
   await page.reload({ waitUntil: 'networkidle' }); await reopen(page);
   await page.waitForFunction(() => (window.ccAskEngines || []).some((p) => p.id === 'own-ai-key'), null, { timeout: 70000 }).catch(() => {});
-  await openAsk(page); await page.waitForSelector('[data-k="depth-quick"]', { timeout: 20000 });
-  p = await pressed(page);
-  ok(p.thorough === 'true', 'after a reload Thorough is still the choice');
-  await choose(page, 'quick'); await page.reload({ waitUntil: 'networkidle' }); await reopen(page);
+  await openAsk(page); await page.waitForSelector('[data-k="depth-auto"]', { timeout: 20000 });
+  ok((await pressed(page)) === 'high', 'after a reload High is still the choice');
+  await choose(page, 'medium'); await page.reload({ waitUntil: 'networkidle' }); await reopen(page);
   await page.waitForFunction(() => (window.ccAskEngines || []).some((p) => p.id === 'own-ai-key'), null, { timeout: 70000 }).catch(() => {});
-  await openAsk(page); await page.waitForSelector('[data-k="depth-quick"]', { timeout: 20000 });
-  p = await pressed(page);
-  ok(p.quick === 'true', 'and Quick after choosing it again');
-  await choose(page, 'thorough');
+  await openAsk(page); await page.waitForSelector('[data-k="depth-auto"]', { timeout: 20000 });
+  ok((await pressed(page)) === 'medium', 'and Medium after choosing it');
+
+  console.log('== Goal 2b: the other provider families');
+  const oaiBodies = [];
+  await ctx.route('https://api.openai.com/**', (route) => {
+    const q = route.request();
+    if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    let j = null; try { j = JSON.parse(q.postData() || '{}'); } catch { j = {}; }
+    oaiBodies.push(j);
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(openaiReply(j)) });
+  });
+  const family = async (provider, model, bodies, check) => {
+    await openSetup(page); await setField(page, '[data-ownkey-provider]', provider); await setField(page, '[data-ownkey-model]', model); await closeSetup(page);
+    for (const d of ['auto', 'low', 'medium', 'high']) {
+      await choose(page, d); await clearLedger(page);
+      bodies.length = 0;
+      const a = await send(page, 'what is in the drawing? lookonly');
+      ok(/is-answered/.test(a.cls) && bodies.length > 0 && bodies.every((b) => check(b, d)), provider + ' ' + model + ', ' + d + ': the request body', a.err + JSON.stringify(bodies.map((b) => [b.thinking, b.output_config, b.reasoning_effort, b.max_tokens, b.max_completion_tokens])));
+    }
+    await clearLedger(page);
+  };
+  const BUDGET = { auto: 0, low: 2048, medium: 8192, high: 24576 };
+  await family('anthropic', 'claude-haiku-4-5', hosted, (b, d) => !b.output_config && (d === 'auto' ? !b.thinking : b.thinking?.type === 'enabled' && b.thinking.budget_tokens === BUDGET[d] && b.max_tokens === 4096 + BUDGET[d]));
+  await family('openai', 'gpt-5', oaiBodies, (b, d) => (d === 'auto' ? !('reasoning_effort' in b) : b.reasoning_effort === d) && b.max_completion_tokens === 4096 + BUDGET[d]);
+  await openSetup(page); await setField(page, '[data-ownkey-provider]', 'anthropic'); await setField(page, '[data-ownkey-model]', 'claude-sonnet-5-5'); await closeSetup(page);
+  await choose(page, 'high');
 
   console.log('== Goal 7: caps hold in the check');
   await page.evaluate((app) => { for (const k of Object.keys(localStorage)) if (k.startsWith('cc-addon:' + app + ':own-ai-key:ledger')) localStorage.removeItem(k); }, slug);
@@ -263,7 +301,19 @@ try {
   compat.refuseImages = false;
   r = await send(page, 'draw a circle of radius 5 at 0,0');
   ok(r.vstate === 'checked', 'with the setting on and an endpoint that takes pictures the check runs (image_url part)', r.vstate + r.verify);
-  ok(compat.requests.every((b) => !('reasoning_effort' in b) && !b.thinking), 'a compatible endpoint is never sent a reasoning field');
+  ok(compat.requests.every((b) => !('reasoning_effort' in b) && !b.thinking), 'a compatible endpoint is never sent a reasoning field at High');
+  for (const d of ['auto', 'low', 'medium']) {
+    await choose(page, d); await clearLedger(page); compat.requests.length = 0;
+    r = await send(page, 'what is in the drawing? lookonly');
+    ok(compat.requests.length > 0 && compat.requests.every((b) => !('reasoning_effort' in b) && !b.thinking && b.max_tokens === 4096), 'compatible, ' + d + ': no reasoning field', r.err);
+  }
+
+  console.log('== per app');
+  await page.goto(SITE + '/lab/modelcraft', { waitUntil: 'networkidle' });
+  const hooks2 = await import(pathToFileURL(path.join(REPO, 'tools/workspace-test/apps/modelcraft.mjs')).href).catch(() => ({})); if (hooks2.prepare) await hooks2.prepare(page);
+  await page.waitForFunction(() => window.ccAsk && window.ccAsk.state().attached, null, { timeout: 40000 }).catch(() => {});
+  await page.evaluate(() => window.ccAsk.open()); await page.waitForSelector('[data-k="depth-auto"]', { timeout: 20000 });
+  ok((await pressed(page)) === 'auto' && (await kept(page, slug)) === 'medium', 'another app starts at Auto; CadCraft keeps its own choice', await pressed(page) + ' ' + await kept(page, slug));
 
   const bad = errors.filter((e) => !/favicon|Failed to load resource/.test(String(e)));
   ok(bad.length === 0, 'no page errors', bad.slice(0, 3).join(' | '));

@@ -20,7 +20,7 @@ export const TARGETS = {
 };
 export const FILES = ['read.js', 'geom.js', 'tess.js', 'csg.js'];
 /** Files only one app takes. */
-export const ONLY = { partcraft: ['pmi.js'] };
+export const ONLY = { partcraft: ['pmi.js', 'pmi-write.js'] };
 
 /** The text each copy must hold: name → contents. */
 export function expected(app = null) {

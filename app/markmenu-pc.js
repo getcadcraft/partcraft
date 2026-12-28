@@ -57,7 +57,7 @@ export function mountMarkMenuPC({ ST, root, t, getSettings, sketchTool, sketchVi
   const toolRunning = () => sketching() && sketchTool() !== 'select';
   const rightOff = () => getSettings().markOpen === 'key';   // "key only": the right button stays as it was
   const active = () => getSettings().markMenu && canUse();
-  const viewState = () => (sketching()
+  const viewState = () => (sketching() && !sketchView().kept   // MW.1429: with the view kept, the camera is what moves
     ? { sk: { ...sketchView().view } }
     : { cam: ST.view.camera.position.clone(), up: ST.view.camera.up.clone(), tgt: ST.view.controls.target.clone(), zoom: ST.view.camera.zoom });
   function restoreView(s) {

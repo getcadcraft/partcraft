@@ -6,7 +6,8 @@
  *   draftAnalysis(mesh, pull, minDeg, colors) → { colors: Float32Array (9 per triangle: RGB per corner), areas: { positive,
  *       needs, negative, total } (mm²) }   per corner (OpenCascade's surface normals when the mesh has them, else the
  *       triangle's): positive ≥ minDeg, negative ≤ −minDeg, needs draft between. A triangle's area is shared among its corners
- *       by class (a third each). colors = { positive, needs, negative: [r, g, b] 0…1 }.
+ *       by class (a third each). colors = { positive, needs, negative: [r, g, b] 0…1 }. With `faces` (the part's face records,
+ *       mesh.triFace) a cone is read from its surface, not its facets (which lean a little less than the cone does).
  *   PULLS = { '+x': [1,0,0], … '-z': [0,0,-1] }   (Y is up in PartCraft)
  *   zebraColors(mesh, view, stripes, { dark, light }) → Float32Array (9 per triangle)   reflection stripes (surface.js zebra) of
  *       each corner's normal seen along `view`: they bend smoothly across a tangent-continuous join and jump at a crease (0.4 P22)
@@ -23,7 +24,19 @@ export const PULLS = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y':
 const unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return l > 0 ? [v[0] / l, v[1] / l, v[2] / l] : [0, 0, 0]; };
 export const draftAngle = (n, pull) => Math.asin(Math.max(-1, Math.min(1, n[0] * pull[0] + n[1] * pull[1] + n[2] * pull[2]))) * 180 / Math.PI;
 
-export function draftAnalysis(mesh, pull, minDeg, colors) {
+/** The normal of a cone face at a point (apex, axis towards the wider end, radius per height), turned to the facet's side; else null. */
+function coneNormal(face, p, facet) {
+  const k = face?.surf?.k ?? face?.k;
+  if (face?.type !== 'cone' || !face.axis || !(k > 0)) return null;
+  const d = unit(face.axis.d), v = [p[0] - face.axis.o[0], p[1] - face.axis.o[1], p[2] - face.axis.o[2]];
+  const h = v[0] * d[0] + v[1] * d[1] + v[2] * d[2], r = unit([v[0] - h * d[0], v[1] - h * d[1], v[2] - h * d[2]]);
+  const n = unit([r[0] - k * d[0], r[1] - k * d[1], r[2] - k * d[2]]);
+  const side = n[0] * facet[0] + n[1] * facet[1] + n[2] * facet[2];
+  if (!r[0] && !r[1] && !r[2]) return null;
+  return side < 0 ? [-n[0], -n[1], -n[2]] : n;
+}
+
+export function draftAnalysis(mesh, pull, minDeg, colors, faces = null) {
   const P = mesh.positions, I = mesh.indices, nt = I.length / 3, CN = mesh.cornerNormals && mesh.cornerNormals.length === nt * 9 ? mesh.cornerNormals : null;
   const d = unit(pull), m = Math.abs(minDeg);
   const out = new Float32Array(nt * 9);
@@ -35,9 +48,10 @@ export function draftAnalysis(mesh, pull, minDeg, colors) {
     const area = Math.hypot(cr[0], cr[1], cr[2]) / 2, tn = unit(cr);
     areas.total += area;
     for (let k = 0; k < 3; k++) {
-      const n = CN ? unit([CN[t * 9 + k * 3], CN[t * 9 + k * 3 + 1], CN[t * 9 + k * 3 + 2]]) : tn;
+      const i = I[t * 3 + k] * 3;
+      const n = CN ? unit([CN[t * 9 + k * 3], CN[t * 9 + k * 3 + 1], CN[t * 9 + k * 3 + 2]]) : (faces && mesh.triFace && coneNormal(faces[mesh.triFace[t]], [P[i], P[i + 1], P[i + 2]], tn)) || tn;
       const ang = draftAngle(n, d);
-      const cls = ang >= m - 1e-9 ? 'positive' : ang <= -m + 1e-9 ? 'negative' : 'needs';
+      const cls = ang >= m - 5e-4 ? 'positive' : ang <= -m + 5e-4 ? 'negative' : 'needs';   // mesh vertices are 32-bit: a wall drafted to exactly m can read a few 1e-5° under
       areas[cls] += area / 3;
       const col = colors[cls];
       out[t * 9 + k * 3] = col[0]; out[t * 9 + k * 3 + 1] = col[1]; out[t * 9 + k * 3 + 2] = col[2];

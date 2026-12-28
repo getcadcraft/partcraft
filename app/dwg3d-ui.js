@@ -13,11 +13,13 @@ import * as A from './assembly.js';
 import { el } from './ui-util.js';
 import { t } from './i18n.js';
 import * as D from './dwg3d.js';
+import { carded, isStopped } from './open-read.js';
+import { has3d, hasFlatCurves } from './dwg3d-read.js';
+export { has3d, hasFlatCurves };
 
 const MAX_FILE = 300 * 1024 * 1024;
 const UNIT_CHOICES = ['um', 'mm', 'cm', 'm', 'in', 'ft'];
 const MM_OF = { um: 0.001, mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
-const bytesOf = async (f) => (f.bytes ? f.bytes() : new Uint8Array(await f.arrayBuffer()));   // a host file (host.js) or a File
 const stem = (s) => String(s).replace(/\.(dwg|dxf)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Drawing';
 
 const NOTE_VARS = (n) => ({ ...n.vars });
@@ -41,64 +43,28 @@ export function dwgOpenReport(file, model, r, unit) {
     { counts: { bodies: r.solids + r.meshBodies, parts: r.parts }, warnings, notes: all.filter((x) => !warnings.includes(x)), closed: r.solids + r.meshBodies });
 }
 
-/** Is there any 3D content to read? (a DXF without is a sketch) */
-export function has3d(model, extra) {
-  if (extra && extra.solids.size) return true;
-  for (const b of model.blocks || []) for (const e of b.entities || []) {
-    if (e.type === '3DSOLID' || e.type === 'BODY' || e.type === 'REGION' || e.type === '3DFACE' || e.type === 'POLYLINE_PFACE' || e.type === 'POLYLINE_MESH' || e.type === 'MESH') return true;
-  }
-  return false;
-}
-
-/** MW.1075: does the drawing have flat curves a sketch can take (in its layers as they are chosen first)? */
-export function hasFlatCurves(DS, model) {
-  try {
-    const names = DS.describeDxf(model).layers.map((l) => l.name);
-    const m = DS.importSketch(model, { layers: names }).report.made;
-    return m.line + m.arc + m.circle + m.spline + m.point > 0;
-  } catch { return false; }
-}
-
 export async function openDrawing3d({ ST, ui, status, ask, openText, download, importDxf }, file) {
   const isDxf = /\.dxf$/i.test(file.name);
-  const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (why) => {
     await ST.refuseOpen?.(file);   // a file this app could not open leaves Recent files
     status(t('ccd3.cannot', { name: file.name, why }), true);
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
-  let model, extra = null, read, acis, flatOk = false, fileSize = 0;
+  let model, read, flatOk = false, fileSize = 0, binary = false;
   try {
-    await busy(t('ccd3.reading', { name: file.name }));
     if ((file.size || 0) > MAX_FILE) throw Object.assign(new Error(), { code: 'ccd3.err.too_big' });
-    const bytes = await bytesOf(file);
-    fileSize = bytes.length;
-    acis = await import('./acis/index.js');
-    if (isDxf) {
-      const DS = await import('./dxf-sketch.js');
-      let r;
-      try { r = DS.dxfModelOf(bytes); } catch (e) { throw Object.assign(new Error(), { code: e && e.code && /^dxf\.sk\./.test(e.code) ? e.code : 'ccd3.err.not_dxf' }); }
-      model = r.model;
-      extra = r.binary ? null : D.scan3dDxf(r.text);
-    } else {
-      const tag = new TextDecoder().decode(bytes.subarray(0, 6));
-      if (!/^AC\d{4}$/.test(tag)) throw Object.assign(new Error(), { code: 'ccd3.err.not_dwg' });
-      model = await (await import('./dwg/read-async.js')).readDwgAsync(bytes);
-      if (!model.blocks || !model.blocks.length) throw Object.assign(new Error(), { code: 'ccd3.err.unreadable', vars: { why: model.report?.notes?.[0] || '' } });
+    const { out } = await carded(t, file, 'drawing', { isDxf });   // 0.16: read off the page under the card; Stop ends the read
+    ({ model, flatOk, binary } = out); fileSize = out.size;
+    if (!out.gathered) {   // no 3D content: a DXF is a sketch; MW.1075: a DWG's flat curves open in the sketch dialog, with the model already read
+      if (importDxf) { await importDxf(file, { model, binary, size: out.size, format: isDxf ? 'DXF' : 'DWG' }); return true; }
+      if (isDxf) return false;
     }
-    if (isDxf && !has3d(model, extra)) { ui.busy.hidden = true; return false; }
-    if (!isDxf && importDxf) {   // MW.1075: a DWG's flat curves open in the sketch dialog, with the model already read
-      const DS = await import('./dxf-sketch.js');
-      flatOk = hasFlatCurves(DS, model);
-      if (flatOk && !has3d(model, null)) { ui.busy.hidden = true; await importDxf(file, { model, binary: false, size: bytes.length, format: 'DWG' }); return true; }
-    }
-    await busy(t('ccd3.working', { name: file.name }));
-    read = D.gather(model, { acis, extra });
+    read = out.gathered || D.gather(model, { acis: await import('./acis/index.js') });
   } catch (err) {
-    ui.busy.hidden = true;
+    if (isStopped(err)) { status(t('app.open.stopped', { name: file.name }), true); return true; }
     await refuse(err && err.code ? t(err.code, err.vars || {}) : String(err && err.message ? err.message : err));
     return true;
-  } finally { ui.busy.hidden = true; }
+  }
 
   const fileUnit = D.unitOf(model);
   const base = stem(file.name);
@@ -120,7 +86,7 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
   if (importDxf && (isDxf || flatOk)) buttons.push(['sketch', t('ccd3.as_sketch'), 'pc-btn btn-line btn-xs-cc']);
   if (result) buttons.push(['open', t(first.assembly ? 'ccd3.open_asm' : 'ccd3.open'), 'pc-btn btn-plot btn-xs-cc is-primary']);
   const pick = await ask({ title: t('ccd3.title', { name: file.name }), body, buttons, wide: true });
-  if (pick === 'sketch') { await (isDxf ? importDxf(file) : importDxf(file, { model, binary: false, size: fileSize, format: 'DWG' })); return true; }
+  if (pick === 'sketch') { await importDxf(file, { model, binary, size: fileSize, format: isDxf ? 'DXF' : 'DWG' }); return true; }
   if (pick !== 'open' || !result) return true;
   let plan = first;
   if (mmOf(choice.unit) !== (fileUnit ? fileUnit.mm : 1)) plan = D.plan(read, { name: base, unit: mmOf(choice.unit) });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * browser-params-find.mjs — MW.1033: the parameter search box, Model sizes and Add parameter on a group's head, on the page as it ships:
+ * browser-params-find.mjs — MW.1033: the parameter search box, Model sizes and Add parameter on a group's head (MW.1386: the panel's two tabs), on the page as it ships:
  * https://getcadcraft.com/lab/partcraft. Run on the workstation:
  *   flock -w 1500 /var/lock/cmp-browser.lock tools/gpu-remote/run.sh --session mw1033 --lab --timeout 600 -- tools/partcraft-test/browser-params-find.mjs --remote
  */
@@ -39,6 +39,10 @@ const find = async (text) => { await page.fill('[data-find]', text); await page.
 const undo = async () => { await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await settle(); };
 const sizeKeys = () => page.$$eval('[data-msize]', (l) => l.map((e) => e.dataset.msize));
 const ids = {};
+const tabs = () => page.$$eval('[data-pstab]', (l) => l.map((e) => e.dataset.pstab + (e.getAttribute('aria-selected') === 'true' ? '*' : '')).join(','));
+const labels = () => page.$$eval('[data-pstab]', (l) => l.map((e) => e.textContent));
+const focused = () => pc(() => document.activeElement?.dataset?.pstab || '');
+const pick = async (n) => { await page.click(`[data-pstab="${n}"]`); await page.waitForTimeout(300); };
 
 try {
   await noRecover();
@@ -112,8 +116,11 @@ try {
   await find(''); await page.uncheck('[data-guess-only]'); await page.waitForTimeout(300);
 
   console.log('\n== 5. Model sizes');
-  ok(await page.locator('[data-msize]').count() === 0 && await page.getAttribute('[data-msizes-toggle]', 'aria-expanded') === 'false', 'folded at first: no rows built');
+  const lidded = await pc(async () => (await import('/assets/apps/partcraft/dev/part.js')).toJSON(window.partcraft.part));
+  ok(await tabs() === 'yours*,sizes', 'two tabs, Your parameters first and open: ' + await tabs());
+  ok(await page.locator('[data-msize]').count() === 0, 'on Your parameters no size rows are built');
   await page.click('[data-msizes-toggle]'); await page.waitForTimeout(300);
+  ok(await tabs() === 'yours,sizes*' && !(await page.isVisible('[data-vars]')), 'the Model sizes button under the table goes to its tab, the table is away: ' + await tabs());
   const names = await page.$$eval('[data-msize-feature]', (l) => l.map((e) => e.textContent.trim()));
   ok(names.join('|') === 'Sketch1|Extrude1|Sketch2|Extrude2|Sketch3|Hole1|Fillet1' || /Sketch1\|Extrude1/.test(names.join('|')), 'features in history order: ' + names.join(', '));
   const keys = await sizeKeys();
@@ -130,14 +137,16 @@ try {
   await undo();
   ok(await pc((id) => window.partcraft.part.features.find((f) => f.id === id).depth, ids.e1) === 20 && await depth() === d0, 'one Undo puts it back to 20');
   await page.click('#pc-tab-params'); await page.waitForTimeout(300);
-  ok(await page.getAttribute('[data-msizes-toggle]', 'aria-expanded') === 'true', 'Model sizes stays open after the tab change (kept in the window)');
+  ok(await tabs() === 'yours,sizes*', 'Model sizes is still the open tab after a look at Properties');
 
   console.log('\n== 6. =wall*2 in the fillet radius');
   const rbox = `[data-msize="${ids.fillet}.r"] input`;
   await page.fill(rbox, '=wall*2'); await page.press(rbox, 'Enter'); await settle(); await page.waitForTimeout(300);
   ok(await page.locator(`[data-msize="${ids.fillet}.r"] input.is-driven`).count() === 1 && await page.locator(`[data-msize="${ids.fillet}.r"] .pc-fx`).count() === 1, 'the fillet radius shows as a linked box with the ƒ button');
   ok(await pc((id) => window.partcraft.part.features.find((f) => f.id === id).r, ids.fillet) === 8, 'the radius is 8 (wall 4 × 2)');
+  await pick('yours');
   ok(/Fillet1/.test(await page.textContent('tr[data-uses-of="wall"]')), 'under wall, "used by" names the fillet: ' + (await page.textContent('tr[data-uses-of="wall"]')).trim());
+  await pick('sizes');
   ok(await page.locator(`[data-msize="${ids.fillet}.r"] .pc-guess`).count() === 1, 'the guess mark shows (wall is a guess)');
   await shot('mw1033-6-linked');
   await page.click(`[data-msize="${ids.fillet}.r"] .pc-fx`); await page.waitForTimeout(400);
@@ -160,6 +169,42 @@ try {
   ok(k2.length >= 1 && k2.every((k) => k.startsWith(ids.hole + '.')) && await page.locator('[data-msize-feature]').count() === 1, 'a feature name keeps all its sizes: ' + k2.join(' '));
   await find('');
 
+  console.log('\n== 9. the two tabs: counts, keys, drag, what is kept after a reload');
+  await pick('yours'); await find('depth');
+  let lab = await labels();
+  ok(/^Your parameters \(0\)$/.test(lab[0]) && /^Model sizes \([1-9]\d*\)$/.test(lab[1]), 'searching from Your parameters shows both counts: ' + lab.join(' | '));
+  await shot('mw1386-9-counts');
+  await pick('sizes');
+  ok((await sizeKeys()).every((k) => /depth$/i.test(k)) && await page.inputValue('[data-find]') === 'depth', 'the Model sizes tab is filtered by the same text');
+  await find('wall');
+  lab = await labels();
+  ok(/^Your parameters \(2\)$/.test(lab[0]) && lab[1] === 'Model sizes (0)' && /No size matches/.test(await page.textContent('[data-msize-empty]')), 'no size holds "wall", the other tab says 2: ' + lab.join(' | '));
+  await find('');
+  ok((await labels()).join('|') === 'Your parameters|Model sizes', 'no counts without a search');
+  await page.focus('[data-pstab="sizes"]'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(250);
+  ok(await tabs() === 'yours*,sizes' && await focused() === 'yours', 'Left arrow moves to Your parameters and keeps the focus on the tab');
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(250);
+  ok(await tabs() === 'yours,sizes*', 'Right arrow moves back');
+  const url = page.url();
+  await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(400);
+  ok(await tabs() === 'sizes*,yours' && await focused() === 'sizes' && page.url() === url, 'Alt+Left puts Model sizes first, the page stays: ' + await tabs());
+  await page.keyboard.press('Alt+ArrowRight'); await page.waitForTimeout(300);
+  ok(await tabs() === 'yours,sizes*', 'Alt+Right puts it back');
+  await page.dragAndDrop('[data-pstab="sizes"]', '[data-pstab="yours"]'); await page.waitForTimeout(400);
+  ok(await tabs() === 'sizes*,yours', 'dragging Model sizes onto the other tab puts it first: ' + await tabs());
+  ok(/first tab/.test(await status()), 'the status line says so: ' + await status());
+  await shot('mw1386-9-dragged');
+  ok(await pc(() => localStorage.getItem('partcraft.paramTabs')) === '{"order":["sizes","yours"],"open":"sizes"}', 'order and open tab are in one key');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 60000 });
+  await noRecover(); await page.click('#pc-tab-params'); await page.waitForTimeout(400);
+  ok(await tabs() === 'sizes*,yours', 'after a reload Model sizes is first and open: ' + await tabs());
+  await page.dragAndDrop('[data-pstab="yours"]', '[data-pstab="sizes"]'); await page.waitForTimeout(300);
+  await pick('yours');
+  ok(await tabs() === 'yours*,sizes', 'and back to the first order');
+  await pc(async (t) => { window.partcraft.openText(t, 'Lidded.partcraft.json'); }, lidded);
+  await settle(); await noRecover(); await page.click('#pc-tab-params'); await page.waitForTimeout(300);
+
   console.log('\n== 10. Add parameter on the Lid head');
   const d2 = await depth();
   await page.click('[data-group-head="Lid"] [data-group-add-param]'); await page.waitForTimeout(500);
@@ -178,7 +223,8 @@ try {
   });
   await settle(); await noRecover(); await page.click('#pc-tab-params');
   ok(await page.locator('[data-find]').count() === 1, 'a part with no parameters shows the search box');
-  ok(await page.locator('[data-msize]').count() >= 1, 'and Model sizes (kept open) lists its sizes');
+  await pick('sizes');
+  ok(await page.locator('[data-msize]').count() >= 1, 'and the Model sizes tab lists its sizes');
   await find('depth');
   ok((await sizeKeys()).length === 1, 'the search works on it');
   await find('');
@@ -190,17 +236,18 @@ try {
     window.partcraft.openText(P.toJSON(part), 'Many.partcraft.json');
   });
   await settle(); await noRecover(); await page.click('#pc-tab-params'); await page.waitForTimeout(500);
+  await pick('sizes');
   const total = await pc(() => { let n = 0; for (const f of window.partcraft.part.features) n += (f.sketch?.constraints || []).filter((c) => c.type === 'distance').length; return n; });
   ok(total >= 400, 'the part holds ' + total + ' sizes');
   ok(await page.locator('[data-msize]').count() === 300 && /100 more/.test(await page.textContent('[data-msize-more]')), '300 rows drawn and the "more" line: ' + (await page.textContent('[data-msize-more]')).trim());
   const time = (label) => pc((l) => { const n = 5; const t0 = performance.now(); for (let i = 0; i < n; i++) window.partcraft.commit('t' + l, () => {}); return (performance.now() - t0) / n; }, label);
-  await page.click('[data-msizes-toggle]'); await page.waitForTimeout(200);
+  await pick('yours');
   const tFolded = await time('a'); const dd = await depth();
-  await page.click('[data-msizes-toggle]'); await page.waitForTimeout(300);
+  await pick('sizes');
   const tOpen = await time('b');
-  console.log(`  numbers: one commit with the Parameters tab showing, Model sizes folded ${tFolded.toFixed(0)} ms, open (300 rows) ${tOpen.toFixed(0)} ms (dd ${dd})`);
+  console.log(`  numbers: one commit with the Parameters tab showing, Your parameters open ${tFolded.toFixed(0)} ms, Model sizes open (300 rows) ${tOpen.toFixed(0)} ms (dd ${dd})`);
   ok(tOpen > 0, 'timed');
-  await page.click('[data-msizes-toggle]');
+  await pick('yours'); await settle();   // a file cannot be opened while the part is being built
 
   console.log('\n== 12. an inch part');
   await pc(async () => {
@@ -210,7 +257,7 @@ try {
     part.sizeUnits = { unit: 'in' };
     window.partcraft.openText(P.toJSON(part), 'Inch.partcraft.json');
   });
-  await settle(); await noRecover(); await page.click('#pc-tab-params'); await page.click('[data-msizes-toggle]'); await page.waitForTimeout(300);
+  await settle(); await noRecover(); await page.click('#pc-tab-params'); await pick('sizes');
   const ek = await pc(() => window.partcraft.part.features.find((f) => f.type === 'extrude').id);
   ok(await page.inputValue(`[data-msize="${ek}.depth"] input`) === '1', 'depth 25.4 mm reads 1 in the box: ' + await page.inputValue(`[data-msize="${ek}.depth"] input`));
   await shot('mw1033-12-inch');

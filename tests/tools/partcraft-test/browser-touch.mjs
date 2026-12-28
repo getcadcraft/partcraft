@@ -43,6 +43,7 @@ try {
   ok((await lines()).length === 2 && !(await pc(() => window.partcraft.editor.step)) && !(await visible('done')), `Done finishes the chain: 2 lines (${(await lines()).length}), nothing in progress, Done hidden again`);
   for (const p of [[100, 0], [140, 0]]) await tap(await sk2page(p));
   await hold(await sk2page([140, 30]));
+  await tapEl('[data-step-menu] [data-step-finish]');   // MW.1758: holding a finger asks Finish or Cancel
   ok((await lines()).length === 3 && !(await pc(() => window.partcraft.editor.step)), `holding a finger still finishes the next chain without placing a point there (${(await lines()).length} lines)`);
 
   console.log('\n== touch: Esc');
@@ -69,6 +70,19 @@ try {
   await hold(await sk2page([40, 15]));
   ok((await sel()).join() === l1, 'holding it again takes it out');
   await h.shot('touch-sketch');
+
+  console.log('\n== touch: the number pad on a value box (numpad.js)');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await pc((t) => window.partcraft.openText(t, 'Flange.partcraft.json'), JSON.stringify(F.flange().part));
+  await h.built();
+  await page.click('[data-tree] >> text=Revolve');
+  await page.waitForSelector('.pc-handle-val[data-handle-box]:visible');
+  await page.evaluate(() => document.activeElement?.blur());
+  await tapEl('.pc-handle-val[data-handle-box]');
+  await page.waitForSelector('.cc-numpad', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('.cc-numpad') && (await page.getAttribute('.pc-handle-val[data-handle-box]', 'inputmode')) === 'none', 'a finger tap on the value box on the model opens the number pad');
+  await tapEl('.cc-numpad [data-np="esc"]');
+  ok(!(await page.isVisible('.cc-numpad')), 'its ✕ closes it');
 
   console.log('\n== touch: the drawing sheet pinches and pans');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');

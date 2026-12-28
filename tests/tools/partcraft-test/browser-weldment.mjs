@@ -47,7 +47,7 @@ try {
   ok(rows1.length === 2 && rows1.every((r) => /45°/.test(r)), 'the cut list: two rows, ends at 45°: ' + rows1.join(' ; '));
   await page.screenshot({ path: path.join(out, 'weldment.png') });
   // corners → butt (the Corners select is the one offering 'butt')
-  await page.locator('.pc-props select:has(option[value="butt"])').selectOption('butt');
+  await page.getByLabel('Corners', { exact: true }).selectOption('butt');
   await built();
   const rows2 = await page.$$eval('[data-cut-list] tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.textContent.trim())));
   ok(rows2.length === 4 && rows2.every((r) => /square/.test(r[4])), 'Corners › Butt: four lengths, square ends');
@@ -94,6 +94,127 @@ try {
   ok(/End plate,,110\.8 x 110\.8 x 10,4 x Ø18,1 2 3/.test(csv2), 'the CSV carries the plate line with its holes and members');
   const saved = await pc(() => window.partcraft.toText ? window.partcraft.toText() : null);
   if (saved) { const j = JSON.parse(saved); ok(j.version >= 53 && !!j.features.find((f) => f.type === 'member').plates, 'saved: the plates and the newer file version are in the file'); }
+  // MW.1727: corners one by one
+  console.log('\n== corners one by one (MW.1727)');
+  page.on('response', (r) => { if (r.status() === 404) console.log('    404 ' + r.url()); });
+  const frameText = (section, props = {}, cross = false) => {
+    const q = P.newPart('Corners'); const k = S.newSketch(); const r = S.addRect(k, [0, 0], [600, 400]);
+    const lines = [...r.lines]; if (cross) lines.push(S.addLine(k, [300, 0], [300, 400]).id);
+    const sf = P.addFeature(q, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: k });
+    P.addFeature(q, 'member', { segs: lines.map((line) => ({ sketch: sf.id, line })), section, ...props });
+    return P.toJSON(q);
+  };
+  const load = async (text, name) => {
+    await pc(([t, n]) => window.partcraft.openText(t, n), [text, name]);
+    await built();
+    await pc(() => window.partcraft.selectFeature(window.partcraft.part.features.find((f) => f.type === 'member').id));
+    await built();
+  };
+  const state = () => pc(() => { const p = window.partcraft, f = p.part.features.find((x) => x.type === 'member'), r = p.regen.results.get(f.id), i = r.info; return { status: r.status, msg: r.message || '', own: f.corners || {}, corners: (i?.corners || []).map((c) => ({ key: c.key, a: c.a, b: c.b, kind: c.kind, type: c.type, gap: c.gap, clear: c.clear, through: c.through })), lost: i?.lostCorners || [], len: (i?.members || []).map((m) => m.length), ang: (i?.members || []).map((m) => m.angles.join('/')), vol: p.regen.stats.volume, rings: [...p.view3d.overlays.keys()].filter((k) => k.startsWith('weld-corner:')).length }; });
+  const rowText = () => page.$$eval('[data-corner-row]', (rs) => rs.map((r) => r.textContent.trim()));
+  const tick = (n) => page.locator(`[data-corner-row="${n}"] input`);
+  const apply = async () => { await page.click('[data-corner-apply]'); await built(); };
+  await load(frameText('CFSHS40x40x3.0'), 'Corners.partcraft.json');
+  const c0 = await state();
+  ok((await rowText()).length === 4 && c0.corners.every((c) => c.type === 'miter'), 'the list shows 4 corners, mitred by the frame: ' + (await rowText())[0]);
+  // click a member near a corner in the view
+  const at = await pc(() => { const p = window.partcraft, f = p.part.features.find((x) => x.type === 'member'); const m = p.regen.results.get(f.id).info.members[0]; const v3 = p.view3d; const t = 0.15; const pt = [0, 1, 2].map((k) => m.a[k] + (m.b[k] - m.a[k]) * t); pt[1] += 20; const v = v3.camera.position.clone().set(...pt).project(v3.camera); const r = v3.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; });
+  await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(300);
+  const hover = (await h.statusText()).trim();
+  ok(/^Corner \d: members/.test(hover), 'pointing at a member names its corner in the status line: ' + hover);
+  await page.mouse.click(at.x, at.y);
+  await page.waitForTimeout(400);
+  const ticked = await page.$$eval('[data-corner-row] input', (xs) => xs.map((x) => x.checked));
+  ok(ticked.filter(Boolean).length === 1 && (await state()).rings === 1, 'a click near a corner ticks it and rings it: ' + JSON.stringify(ticked));
+  const first = ticked.indexOf(true);
+  const fc = c0.corners[first];
+  const oppN = c0.corners.findIndex((c) => ![c.a, c.b].some((i) => i === fc.a || i === fc.b));
+  await tick(oppN + 1).check();
+  await page.waitForTimeout(300);
+  ok((await state()).rings === 2, 'the opposite corner ticked in the list: two rings');
+  await page.locator('[data-corner-type]').selectOption('butt');
+  await page.locator('[data-corner-gap]').fill('2');
+  await apply();   // the field's change fires as the button takes the focus
+  const c1 = await state();
+  ok(c1.status === 'ok' && c1.corners.filter((c) => c.type === 'butt' && c.gap === 2).length === 2 && c1.corners.filter((c) => c.type === 'miter' && !c.gap).length === 2, 'Apply: two opposite corners butt with gap 2, two stay mitred ' + JSON.stringify(c1.corners.map((c) => [c.type, c.gap])));
+  const cut = await page.$$eval('[data-cut-list] tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.textContent.trim()).join(' | ')));
+  ok(c1.len.filter((v, i) => Math.abs(v - c0.len[i]) > 1).length === 2 && c1.ang.every((a) => a.split('/').sort().join() === '0,45') && cut.every((r) => /square/.test(r) && /45°/.test(r)), `lengths ${c0.len.join(',')} -> ${c1.len.join(',')}; cut list: ${cut.join(' ; ')}`);
+  await h.shot('mw1727-butt-gap');
+  // Runs through: one butt corner, the other member
+  await page.click('[data-corner-none]');
+  await tick(first + 1).check();
+  const b = c1.corners[first], other = b.through === b.a ? b.b : b.a;
+  await page.locator('[data-corner-through]').selectOption(String(other));
+  await apply();
+  const c2 = await state();
+  ok(c2.corners[first].through === other && c2.len[other] > c1.len[other] && c2.len[b.through] < c1.len[b.through], `Runs through: member ${other + 1} now runs through (${c1.len[b.through]},${c1.len[other]} -> ${c2.len[b.through]},${c2.len[other]})`);
+  // move a sketch corner by 50
+  await pc(() => { const p = window.partcraft; p.commit('move', () => { const sk = p.part.features.find((f) => f.type === 'sketch').sketch; for (const e of sk.entities) if (e.type === 'point' && e.x === 600) e.x = 650; }); });
+  await pc(() => window.partcraft.rebuild()); await built();
+  const c3 = await state();
+  ok(c3.status === 'ok' && !c3.lost.length && Object.keys(c3.own).length === 2 && c3.len.some((v, i) => Math.abs(v - c2.len[i] - 50) < 0.06), 'a sketch corner moved by 50: the settings stay on their corners ' + c3.len.join(','));
+  // delete one sketch line
+  await pc((key) => { const p = window.partcraft; p.commit('delete', () => { const sk = p.part.features.find((f) => f.type === 'sketch').sketch; const id = key.split('|')[0].split(':')[1]; sk.entities = sk.entities.filter((e) => e.id !== id); sk.constraints = sk.constraints.filter((c) => !JSON.stringify(c).includes(`"${id}"`)); }); }, c3.corners[first].key);
+  await pc(() => window.partcraft.rebuild()); await built();
+  await pc(() => window.partcraft.selectFeature(window.partcraft.part.features.find((f) => f.type === 'member').id)); await built();
+  const c4 = await state();
+  const lostRows = await page.$$eval('[data-corner-lost]', (rs) => rs.map((r) => r.textContent));
+  ok(c4.status === 'ok' && lostRows.length === 1 && /no longer a corner/.test(lostRows[0]), `a sketch line deleted: ${lostRows.join(' ; ') || c4.msg}`);
+  await h.shot('mw1727-lost');
+  await page.click('[data-corner-remove]'); await built();
+  const c5 = await state();
+  ok(c5.status === 'ok' && !c5.lost.length && !(await page.$('[data-corner-lost]')), 'Remove: the lost row goes and the frame still builds ' + c5.msg);
+  await page.keyboard.press('Control+z'); await built(); await page.keyboard.press('Control+z'); await built();
+  const c6 = await state();
+  ok(c6.status === 'ok' && c6.corners.length === 4 && Object.keys(c6.own).length === 2, 'undo brings the line and the settings back');
+  // back to the frame's setting
+  await page.click('[data-corner-all]');
+  await page.click('[data-corner-reset]'); await built();
+  const c7 = await state();
+  ok(!Object.keys(c7.own).length && c7.corners.every((c) => c.type === 'miter' && !c.gap), 'Back to the frame\'s setting: all mitred');
+  await page.keyboard.press('Control+z'); await built();
+  ok(Object.keys((await state()).own).length === 2, 'undo');
+  await page.keyboard.press('Control+y'); await built();
+  ok(!Object.keys((await state()).own).length, 'redo');
+  // round tube, one corner coped with clearance 1
+  await load(frameText('CHS48.3x3.2'), 'Round.partcraft.json');
+  await tick(1).check();
+  await page.locator('[data-corner-type]').selectOption('cope');
+  await apply();
+  const r0 = await state();
+  await page.locator('[data-corner-clear]').fill('1');
+  await apply();
+  const r1 = await state();
+  ok(r0.corners[0].type === 'cope' && r1.corners[0].clear === 1 && r1.status === 'ok' && r1.vol < r0.vol - 1, `round tube, Coped with clearance 1: volume ${r0.vol.toFixed(0)} -> ${r1.vol.toFixed(0)}`);
+  await h.shot('mw1727-cope');
+  const saved1 = await pc(() => window.partcraft.P.toJSON(window.partcraft.part));
+  ok(JSON.parse(saved1).version >= 252, 'a part with own corners saves with the new version ' + JSON.parse(saved1).version);
+  await load(saved1, 'Again.partcraft.json');
+  const r2 = await state();
+  ok(r2.corners[0].type === 'cope' && r2.corners[0].clear === 1 && Math.abs(r2.vol - r1.vol) < 1, 'save and reopen keeps the corner');
+  await load(frameText('CFSHS40x40x3.0'), 'Plain.partcraft.json');
+  ok(JSON.parse(await pc(() => window.partcraft.P.toJSON(window.partcraft.part))).version === 5, 'a frame without own corners saves with its old version');
+  // T joints
+  await load(frameText('CFSHS40x40x3.0', {}, true), 'Tee.partcraft.json');
+  const t0 = await state();
+  const tee = t0.corners.findIndex((c) => c.kind === 'tee');
+  await tick(tee + 1).check();
+  await page.locator('[data-corner-type]').selectOption('miter');
+  await page.click('[data-corner-apply]');
+  await page.waitForTimeout(400);
+  const said = (await page.textContent('[data-corner-no-miter]')).trim();
+  ok(/T joint cannot be mitred/.test(said) && !Object.keys((await state()).own).length, 'a miter at a T is refused in words: ' + said);
+  await page.locator('[data-corner-type]').selectOption('butt');
+  await page.locator('[data-corner-gap]').fill('3');
+  await apply();
+  const t1 = await state();
+  ok(t1.status === 'ok' && t1.corners[tee].type === 'butt' && t1.corners[tee].gap === 3 && t1.len[4] !== t0.len[4], `T joint butt with gap 3: the crossbar ${t0.len[4]} -> ${t1.len[4]}`);
+  await h.shot('mw1727-tee');
+  // the frame's own gap
+  await load(frameText('CFSHS40x40x3.0', { gap: 2 }), 'Gap.partcraft.json');
+  const g0 = await state();
+  ok(g0.status === 'ok' && g0.corners.every((c) => c.gap === 2), 'a frame weld gap applies to every corner');
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join('; ') : ''));
 } catch (e) { await h.failed(e); }
 await h.finish();

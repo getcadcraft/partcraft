@@ -10,12 +10,15 @@ import * as LK from './sketch-link.js';
 import * as CV from './sketch-curves.js';
 import * as TX from './sketch-text.js';
 import { analyze } from './solver.js';
-import { fontIfLoaded, hasStyle, knownMissing, BUNDLED } from './text-font.js';
+import { SWATCHES } from './sketch-color.js';   // 0.16 MW.1555
+import { fontIfLoaded, hasStyle, knownMissing, BUNDLED, strokeMissing } from './text-font.js';
 import { findFontFile, partFontFiles } from './text-font-file.js';   // 0.15 MW.708   // 0.14 MW.550: does the font have kerning pairs
 import { textFontPicker } from './text-font-picker.js';   // 0.15 MW.655
 import { el } from './ui-util.js';
 import * as PU from './part-units.js';   // 0.15 MW.738
 import { t } from './i18n.js';
+import { tw } from './sketch-text-words.js';   // 0.16 MW.1620
+import { pathIds, shownScale } from './sketch-text-path.js';   // 0.16 MW.1620
 import { typed, pointText, commasAsPoints, says, active as commaRule } from './decimal-comma.js';   // MW.1746
 import { fmt } from './vec.js';
 
@@ -30,7 +33,7 @@ export function numericEntry(h) {
   if (!SX.KINDS[ST.numKind]) ST.numKind = 'line';
   const kind = selectInput(Object.keys(SX.KINDS).map((k) => [k, t('app.num.' + k)]), ST.numKind, (v) => { ST.numKind = v; renderProps(); });
   const inputs = SX.KINDS[ST.numKind].map(([key, type], i) => {
-    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-num-' + i, autocomplete: 'off', placeholder: (commaRule() ? HINT_SEMI : HINT)[type] });
+    const inp = el('input', { type: 'text', className: 'pc-input', id: 'pc-num-' + i, autocomplete: 'off', inputMode: 'decimal', placeholder: (commaRule() ? HINT_SEMI : HINT)[type], dataset: { numpadKeys: type === 'point' ? ', @' : type === 'points' ? ', ; @ <' : '' } });
     if (type !== 'point' && type !== 'points') inp.dataset.comma = '';
     const label = type === 'points' && commaRule() ? t('app.num.field.points_semi') : t('app.num.field.' + key);
     return [type === 'point' ? says(label) : label, inp];
@@ -179,20 +182,28 @@ export function textBlocks({ sk, ids, editor, numInput, selectInput, textLink = 
     if (r.file) rows.push(el('p', { className: 'pc-note', dataset: { textFontNote: id } }, t(findFontFile(r.file) ? 'app.sketch.text.font_file' : 'app.sketch.text.font_file_missing', { name: r.fileName, fallback: BUNDLED[r.font].name })));
     if (r.family) rows.push(el('p', { className: 'pc-note', dataset: { textFontNote: id } }, t(knownMissing(r.family) ? 'app.sketch.text.font_missing' : 'app.sketch.text.font_computer', { name: r.family, fallback: BUNDLED[r.font].name })));
     const tick = (label, on, key) => { const box = el('input', { type: 'checkbox', checked: on, dataset: { textFlag: key } }); box.addEventListener('change', () => editor.editText(id, { [key]: box.checked })); if ((key === 'bold' || key === 'italic') && (r.file || (!on && !r.family && !hasStyle(r.font, key === 'bold' || !!r.bold, key === 'italic' || !!r.italic)))) box.disabled = true; return el('label', { className: 'pc-check' }, box, label); };
+    const single = TX.isStrokeText(r);   // 0.16 MW.1777: our own one-stroke letters
     rows.push(tick(t('app.sketch.text.bold'), !!r.bold, 'bold'), tick(t('app.sketch.text.italic'), !!r.italic, 'italic'));
-    if (!r.family && !r.file && !['bold', 'italic'].every((k) => hasStyle(r.font, k === 'bold', k === 'italic'))) rows.push(el('p', { className: 'pc-note', dataset: { textStyleNote: id } }, t('app.sketch.text.no_style', { name: BUNDLED[r.font].name })));
-    const num = (key, label, opts) => { const i = numInput(r[key] ?? 0, (v) => editor.editText(id, { [key]: v }), opts); i.dataset.textField = key; return row(label, i); };
+    if (single) rows.push(el('p', { className: 'pc-note', dataset: { textSingleNote: id } }, t('app.sketch.text.single_note')));
+    if (single && strokeMissing(r.text)) rows.push(el('p', { className: 'pc-note', dataset: { textMissing: id } }, t('app.sketch.text.single_missing', { n: strokeMissing(r.text) })));
+    if (!single && !r.family && !r.file && !['bold', 'italic'].every((k) => hasStyle(r.font, k === 'bold', k === 'italic'))) rows.push(el('p', { className: 'pc-note', dataset: { textStyleNote: id } }, t('app.sketch.text.no_style', { name: BUNDLED[r.font].name })));
+    const num = (key, label, opts) => { const i = numInput(r[key] ?? 0, (v) => editor.editText(id, { [key]: v }), opts); i.dataset.textField = key; if (r.path && ['x', 'y', 'angle'].includes(key)) i.disabled = true; return row(label, i); };
     rows.push(num('size', t('app.sketch.text.size'), { min: 0.01 }), num('x', t('app.sketch.text.x')), num('y', t('app.sketch.text.y')), num('angle', t('app.sketch.text.angle'), { kind: 'angle' }));
-    rows.push(row(t('app.sketch.text.align'), selectInput(TX.ALIGNS.map((a) => [a, t('app.sketch.text.align.' + a)]), r.align, (v) => editor.editText(id, { align: v }))));
+    const align = selectInput(TX.ALIGNS.map((a) => [a, t('app.sketch.text.align.' + a)]), r.align, (v) => editor.editText(id, { align: v }));
+    if (r.path) align.disabled = true;
+    rows.push(row(t('app.sketch.text.align'), align));
+    rows.push(...colorRows({ sk, r, ids, editor }));   // 0.16 MW.1555
+    rows.push(...pathRows({ sk, r, editor, numInput, selectInput, row }));   // 0.16 MW.1275
     // 0.14 MW.550: kerning from the font, letter spacing, equal-width figures
-    rows.push(tick(t('app.sketch.text.kern'), !!r.kern, 'kern'), num('tracking', t('app.sketch.text.tracking'), { min: -20, max: 200 }), tick(t('app.sketch.text.tabular'), !!r.tabular, 'tabular'),
+    if (single) rows.push(num('tracking', t('app.sketch.text.tracking'), { min: -20, max: 200 }));
+    else rows.push(tick(t('app.sketch.text.kern'), !!r.kern, 'kern'), num('tracking', t('app.sketch.text.tracking'), { min: -20, max: 200 }), tick(t('app.sketch.text.tabular'), !!r.tabular, 'tabular'),
       el('p', { className: 'pc-note' }, t('app.sketch.text.spacing_note')));
     if (r.kern && fontIfLoaded(r.font, r.bold, r.italic, r.family, r.file)?.kernPairs === 0) rows.push(el('p', { className: 'pc-note', dataset: { textKernNone: id } }, t('app.sketch.text.kern_none')));
     // 0.13 MW.37: stencil bridges (sketch-text-stencil.js)
     const st = r.stencil, setSt = (changes) => { const n = { width: 1.5, count: 1, angle: 0, ...(st || {}), ...changes }; if (!n.height) delete n.height; return editor.editText(id, { stencil: n }); };
     const stBox = el('input', { type: 'checkbox', checked: !!st, dataset: { textStencil: id } });
     stBox.addEventListener('change', () => editor.editText(id, { stencil: stBox.checked ? { width: Math.max(0.5, +(r.size / 12).toFixed(1)), count: 1, angle: 0 } : null }));
-    rows.push(el('label', { className: 'pc-check' }, stBox, t('app.sketch.text.stencil')));
+    if (!single) rows.push(el('label', { className: 'pc-check' }, stBox, t('app.sketch.text.stencil')));
     if (st) {
       const w = numInput(st.width, (v) => setSt({ width: v }), { min: 0.01 }); w.dataset.textStencil = 'width';
       const a = numInput(st.angle, (v) => setSt({ angle: v }), { kind: 'angle' }); a.dataset.textStencil = 'angle';
@@ -207,9 +218,60 @@ export function textBlocks({ sk, ids, editor, numInput, selectInput, textLink = 
     }
     out.push(el('div', { className: 'pc-block', dataset: { text: id } }, sub(t('app.sketch.text.title', { id })), el('div', { className: 'pc-checks' }, ...rows),
       el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc is-danger', onclick: () => editor.deleteSelection() }, t('app.btn.delete'))),
-      el('p', { className: 'pc-note' }, t('app.sketch.text.note'))));
+      el('p', { className: 'pc-note' }, t(single ? 'app.sketch.text.single_use' : 'app.sketch.text.note'))));
   }
   return out;
+}
+
+/** 0.16 MW.1555: the Color row of a text: the sketch color's swatches and picker, and As the sketch. It sets every picked text. */
+function colorRows({ sk, r, ids, editor }) {
+  const texts = ids.map((id) => TX.textById(sk, id)).filter(Boolean);
+  const now = texts.every((x) => x.color === texts[0].color) ? texts[0].color || null : undefined;
+  const label = texts.length > 1 ? t('app.sketch.text.color_many', { n: texts.length }) : t('app.sketch.text.color');
+  const set = (color) => editor.setTextColor(ids, color);
+  const swatch = ([key, color]) => el('button', { type: 'button', role: 'radio', className: 'pc-skc-swatch', 'aria-checked': String(now === color), 'aria-label': t('skcolor.name.' + key), title: t('skcolor.name.' + key), style: 'background:' + color, dataset: { textColor: color }, onclick: () => set(color) });
+  const other = el('input', { type: 'color', id: 'pc-text-color-' + r.id, value: now || SWATCHES[4][1], dataset: { textColorOther: r.id }, onchange: (e) => set(e.target.value) });
+  return [el('div', { className: 'pc-textcolor', dataset: { textColorRow: r.id } },
+    el('span', { className: 'pc-textcolor-label', title: t('app.sketch.text.color_title') }, label),
+    el('div', { className: 'pc-skc-grid', role: 'radiogroup', 'aria-label': label }, ...SWATCHES.map(swatch)),
+    el('label', { className: 'pc-skc-item pc-skc-other' }, el('span', {}, t('skcolor.other')), other),
+    el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { textColorUsual: r.id }, disabled: texts.every((x) => !x.color), onclick: () => set(null) }, t('app.sketch.text.color_as_sketch')))];
+}
+
+/** 0.16 MW.1275: Along a curve: the button that picks the curve, or how the letters stand on it. */
+function pathRows({ sk, r, editor, numInput, selectInput, row }) {
+  const id = r.id, p = r.path;
+  const button = (key, label, onclick) => el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { [key]: id }, onclick }, label));
+  const note = (key, text) => el('p', { className: 'pc-note', dataset: { [key]: id } }, text);
+  if (!p) return [button('textPath', t('app.sketch.text.path'), () => editor.pickPath(id)), ...(r.pathLost ? [note('textPathLost', t('app.sketch.text.path.lost'))] : [])];
+  const set = (changes) => editor.editText(id, { path: { ...p, ...changes } });
+  const tick = (key, label) => {   // 0.16 MW.1620: upright letters, shrink to fit
+    const box = el('input', { type: 'checkbox', checked: !!p[key], dataset: { textPathField: key } });
+    box.addEventListener('change', () => set({ [key]: box.checked }));
+    return el('label', { className: 'pc-check' }, box, label);
+  };
+  const start = selectInput(TX.PATH_STARTS.map((v) => [v, t('app.sketch.text.path.start.' + v)]), p.start, (v) => set({ start: v }));
+  start.dataset.textPathField = 'start';
+  const across = selectInput(TX.PATH_ACROSS.map((v) => [v, t('app.sketch.text.path.across.' + v)]), p.across, (v) => set({ across: v }));
+  across.dataset.textPathField = 'across';
+  const offset = numInput(p.offset, (v) => set({ offset: v }));
+  offset.dataset.textPathField = 'offset';
+  const other = el('input', { type: 'checkbox', checked: p.side === -1, dataset: { textPathField: 'side' } });
+  other.addEventListener('change', () => set({ side: other.checked ? -1 : 1 }));
+  const onPlain = pathIds(p).some((c) => { const e = S.byId(sk, c); return e && !e.construction; });
+  const scale = shownScale(sk, r);
+  return [
+    row(t('app.sketch.text.path.start'), start), el('label', { className: 'pc-check' }, other, t('app.sketch.text.path.side')),
+    row(t('app.sketch.text.path.across'), across), row(t('app.sketch.text.path.offset'), offset),
+    tick('upright', tw('app.sketch.text.path.upright')), tick('fit', tw('app.sketch.text.path.fit')),
+    ...(scale < 1 ? [note('textPathShown', tw('app.sketch.text.path.shown', { n: scale >= 0.995 ? (Math.floor(scale * 1000) / 10).toFixed(1) : Math.round(scale * 100) }))] : []),
+    ...(r.pathShort ? [note('textPathShort', tw('app.sketch.text.path.short'))] : []),
+    ...(r.dropped ? [note('textPathDropped', t(r.dropped === 1 ? 'app.sketch.text.path.dropped_one' : 'app.sketch.text.path.dropped', { n: r.dropped }))] : []),
+    ...(r.tight ? [note('textPathTight', t('app.sketch.text.path.tight', { r: +r.radius.toFixed(2), size: +r.size.toFixed(2) }))] : []),
+    ...(onPlain ? [note('textPathConstruction', t('app.sketch.text.path.construction'))] : []),
+    button('textPathAgain', tw('app.sketch.text.path.again'), () => editor.pickPath(id)),
+    button('textPathOff', t('app.sketch.text.path.off'), () => editor.editText(id, { path: null })),
+  ];
 }
 
 /** Blocks for what is selected: linked patterns, a control spline's shape, a conic's rho. */

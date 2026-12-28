@@ -5,12 +5,13 @@
  *
  *   { id:'o<n>', kind:'ordinate', view, axis:'x' (measured across) | 'y' (measured up), origin: anchor, points: [anchor…],
  *     side: +1 (above, or right of the view) | -1 (below, or left), offset (sheet mm from the view's edge to the row of
- *     numbers), dec?, jog?: { n: sheet mm a dragged number sits from its point along the row; n 0 = the origin }, color? }
+ *     numbers), dec?, basic? (MW.1244: each number in a thin box), jog?: { n: sheet mm a dragged number sits from its point along the row; n 0 = the origin }, color? }
  *
  * A number is the distance from the origin along the axis, in the view's own directions, never signed; the origin reads 0.
  * Numbers closer than their text height are moved apart along the row, with a bent witness line.
  */
-import { resolveRefs, anchorUv, fmtNum, textWidth } from './drawing-dims.js';
+import { bodyHideTest } from './drawing-body-hide.js';   // MW.1580
+import { resolveRefs, anchorUv, fmtNum, textWidth, boxedRow, frameSegs } from './drawing-dims.js';
 import * as DU from './drawing-units.js';
 import { locale } from './i18n.js';
 import { ORD_TEXT, ORD_GAP, spread } from './dim-figures.js';
@@ -20,9 +21,17 @@ const START = 1, REACH = 1;                  // witness line: gap at the point; 
 
 /** The words of one number. */
 export function ordWords(drawing, series, value, lost = false) {
-  const { units } = DU.unitsOfDim(drawing, {});
-  const words = DU.styleFigure(units ? DU.figure(value, units, { dec: series.dec }) : fmtNum(value, series.dec), DU.dimRules(drawing, locale()), !!units && DU.isInch(units) && units.style !== 'fraction');   // MW.385
+  const words = ordFigure(drawing, series, value);
   return lost ? words + ' (?)' : words;
+}
+/** MW.1244: a basic number as boxedRow takes it (the box round the first figure only). */
+function ordBox(drawing, series, value, lost) {
+  const words = ordFigure(drawing, series, value), i = words.indexOf(' [');
+  return { before: '', figure: i < 0 ? words : words.slice(0, i), after: [i < 0 ? '' : words.slice(i + 1), lost ? '(?)' : ''].filter(Boolean).join(' ') };
+}
+function ordFigure(drawing, series, value) {
+  const { units } = DU.unitsOfDim(drawing, {});
+  return DU.styleFigure(units ? DU.figure(value, units, { dec: series.dec }) : fmtNum(value, series.dec), DU.dimRules(drawing, locale()), !!units && DU.isInch(units) && units.style !== 'fraction');   // MW.385
 }
 
 /** The view point of one anchor of a series. An edge square to the axis is taken at its end nearer the numbers. */
@@ -71,11 +80,16 @@ export function drawOrdinate(drawing, series, model, map, data) {
       line(xy(s[i], knee), xy(at, bend));
       line(xy(at, bend), xy(at, row));
     }
-    const text = ordWords(drawing, series, m.values[n], lost), w = textWidth(text, size);
+    const text = ordWords(drawing, series, m.values[n], lost);
+    const boxed = series.basic ? boxedRow(ordBox(drawing, series, m.values[n], lost), size) : null;   // MW.1244
+    const w = boxed ? boxed.w : textWidth(text, size);
     const from = side > 0 ? row + REACH : row - REACH - w;
     const half = size / 2 + 0.3;
-    if (i === 0) texts.push({ x: at + size * 0.36, y: from, size, text, anchor: 'start', rot: 90 });
-    else texts.push({ x: from, y: at - size * 0.36, size, text, anchor: 'start' });
+    for (const part of boxed ? boxed.parts : [{ text, u: 0 }]) {
+      const q = i === 0 ? { x: at + size * 0.36, y: from + part.u, size, text: part.text, anchor: 'start', rot: 90 }
+        : { x: from + part.u, y: at - size * 0.36, size, text: part.text, anchor: 'start' };
+      texts.push(part.frame ? { ...q, frame: part.frame } : q);
+    }
     const box = i === 0 ? [at - half, from, at + half, from + w] : [from, at - half, from + w, at + half];
     numbers.push({ i: n, text, value: m.values[n], lost, box, at, shift: at - s[i] });
   });
@@ -87,15 +101,19 @@ export function drawOrdinate(drawing, series, model, map, data) {
  * → { thin: [segs], colored: Map(color → segs), texts, items: [{ id, view, axis, numbers, lost, lostRefs }] }
  */
 export function sheetOrdinates(drawing, maps, data, model) {
-  const out = { thin: [], colored: new Map(), texts: [], items: [] };
+  const out = { thin: [], colored: new Map(), texts: [], items: [], boxes: new Map() };
+  const hid = bodyHideTest(drawing, model);   // MW.1580: a series that holds to a hidden body is left out whole
   for (const series of drawing.ordinates || []) {
     const map = maps[series.view];
     if (!map) continue;
+    if ([series.origin, ...(series.points || [])].some((a) => a && hid.ref(series.view, a))) { (out.bodyHidden ||= []).push({ id: series.id, view: series.view, kind: 'ordinate' }); continue; }
     const g = drawOrdinate(drawing, series, model, map, data);
     if (!g) { out.items.push({ id: series.id, view: series.view, axis: series.axis, numbers: [], missing: true, lost: true, lostRefs: [0] }); continue; }
     const color = series.color;
     if (color) { if (!out.colored.has(color)) out.colored.set(color, []); out.colored.get(color).push(...g.segs); }
     else out.thin.push(...g.segs);
+    const boxes = frameSegs(g.texts);   // MW.1244
+    if (boxes.length) out.boxes.set(color || '', [...(out.boxes.get(color || '') || []), ...boxes]);
     out.texts.push(...(color ? g.texts.map((q) => ({ ...q, color })) : g.texts));
     out.items.push({ id: series.id, view: series.view, axis: series.axis, numbers: g.numbers, row: g.row, lost: g.lost, lostRefs: g.lostRefs });
   }

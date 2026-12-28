@@ -61,6 +61,7 @@ export async function run(h) {
   ok(tint >= 2, `the picked faces are tinted in the view (${tint} tinted faces)`);
   await page.click('[data-sim-solve]');
   await page.waitForSelector('[data-sim-max-t]', { timeout: 120000 });
+  ok(await page.isVisible('[data-sim-save-report]') && await page.isVisible('[data-sim-keep]'), 'Save report and Keep this result under the heat results (browser-MW.1763.mjs opens them)');
   const got = await page.evaluate(() => { const d = (s, k) => Number(document.querySelector(s).dataset[k]); return { hi: d('[data-sim-max-t]', 'simMaxT'), lo: d('[data-sim-min-t]', 'simMinT'), qin: d('[data-sim-heat-in]', 'simHeatIn'), qout: d('[data-sim-heat-out]', 'simHeatOut'), imb: d('[data-sim-imbalance]', 'simImbalance') }; });
   const Q = 51.9e-3 * 100 * 100 / 100;
   ok(near(got.hi, 100, 1e-9) && Math.abs(got.lo) < 1e-9 && near(got.qin, Q, 1e-8) && near(got.qout, Q, 1e-8) && Math.abs(got.imb) < 1e-8, `solved in the worker: 0 to 100 °C, heat in ${got.qin.toFixed(6)} W = out ${got.qout.toFixed(6)} W = kAΔT/L ${Q.toFixed(4)} (imbalance ${got.imb.toExponential(1)} W)`);

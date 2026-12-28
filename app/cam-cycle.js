@@ -4,6 +4,9 @@
  * share it; kept apart from cam-paths.js so the post engine does not import it, which would close an import cycle the compute
  * worker's loader refuses).
  */
+/** MW.1751: the Drill cycles that finish a hole that is already drilled, and the kind of tool each one needs. */
+export const HOLE_CYCLES = ['tap', 'ream', 'bore'];
+export const CYCLE_TOOL = { tap: 'tap', ream: 'reamer', bore: 'bore' };
 export const PECK_BACKOFF = 0.254;   // mm: G83/G73 back-off as LinuxCNC documents it (Fanuc: a machine parameter)
 
 /**
@@ -32,6 +35,17 @@ export function expandCycle(m) {
     const [x, y] = hl.at;
     out.push({ k: 'rapid', p: [x, y, z] });
     out.push({ k: 'rapid', p: [x, y, hl.r] });
+    if (HOLE_CYCLES.includes(m.kind)) {
+      // MW.1751: in at the feed; out at the same feed (a tap reverses), or the spindle stops and the tool leaves at rapid (boring bar).
+      // The moves of a tap are for the simulation and the checks only: a post never writes a tap as plain moves.
+      out.push({ k: 'feed', p: [x, y, hl.z], f: m.f });
+      if (m.dwell > 0) out.push({ k: 'dwell', s: m.dwell });
+      if (m.kind === 'bore' && m.out === 'stop') out.push({ k: 'spindle', on: false }, { k: 'rapid', p: [x, y, hl.r] }, { k: 'spindle', on: true });
+      else out.push({ k: 'feed', p: [x, y, hl.r], f: m.f });
+      z = hl.ret === 'r' ? hl.r : m.init;
+      if (z !== hl.r) out.push({ k: 'rapid', p: [x, y, z] });
+      continue;
+    }
     if (m.kind === 'drill' || !(hl.q > 0)) out.push({ k: 'feed', p: [x, y, hl.z], f: m.f });
     else {
       let cur = hl.r, n = 0;

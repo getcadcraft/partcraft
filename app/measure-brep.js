@@ -144,6 +144,24 @@ export function distance(oc, { a, b }) {
   } finally { T.free(); }
 }
 
+/** 0.16 MW.1252: the least distance from each point to the surface made of some faces of a part's body (measure-points.js):
+ *  { part, matrix, faces: [{ index, at }], points: [[x, y, z]] } → [{ distance, p }] (null where OCCT finds none). */
+export function pointDistances(oc, { part, matrix, faces, points }) {
+  const T = arena();
+  try {
+    if (!Array.isArray(points) || points.length > 5000 || !Array.isArray(faces) || !faces.length) throw new Error(tr('model.measure_brep.nothing_picked'));
+    const body = bodyOf(oc, part);
+    const comp = T(new oc.TopoDS_Compound()), bld = T(new oc.TopoDS_Builder());
+    bld.MakeCompound(comp);
+    for (const f of faces) bld.Add(comp, placed(oc, T, subShape(oc, T, body, { kind: 'face', index: f.index, at: f.at }), matrix));
+    return points.map((q) => {
+      const v = subShape(oc, T, body, { kind: 'point', p: q });
+      const d = new oc.BRepExtrema_DistShapeShape(v, comp, 1e-9, undefined, undefined, T(new oc.Message_ProgressRange()));
+      try { return d.IsDone() && d.NbSolution() > 0 ? { distance: d.Value(), p: xyz(T(d.PointOnShape2(1))) } : null; } finally { d.delete(); }
+    });
+  } finally { T.free(); }
+}
+
 /** Exact volume, area, centre of mass and inertia tensor (density 1) of a part's body, in part coordinates. */
 export function massProps(oc, { part }) {
   const T = arena();
@@ -254,6 +272,7 @@ export function assemblyViews(oc, { items, view = 'iso' }) {
 // ---------------------------------------------------------------- worker ops (brep-worker.js imports this module)
 addOps({
   measureDistance(args, { oc }) { return distance(oc, args); },
+  measurePoints(args, { oc }) { return pointDistances(oc, args); },   // MW.1252
   measureMass(args, { oc }) { return massProps(oc, args); },
   asmStep(args, { oc }) { return assemblyStep(oc, args); },
   asmViews(args, { oc }) { return assemblyViews(oc, args); },

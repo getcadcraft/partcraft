@@ -12,6 +12,7 @@ import { startHarness, cliArgs } from './browser-harness.mjs';
 
 const { state, out } = cliArgs();
 const PART = (process.argv.find((a) => a.startsWith('--part='))?.slice(7)) || 'abc';   // a = default kernel, b = Exact Solids, c = path pattern, d = the one-direction, parameter and refused-file checks alone (each under the run's time limit)
+// e / f = MW.1319 (a layer direction with two directions, arrows, copy and paste) on the default kernel / Exact Solids
 const h = await startHarness({ state, out, exact: false });
 const { page, ctx, ok, pc, built, shot } = h;
 const near = (a, b, r = 1e-4) => Math.abs(a - b) <= r * Math.max(1, Math.abs(b));
@@ -151,6 +152,117 @@ try {
     }
   }
   ok(h.problems.length === 0, 'no console errors on the default kernel' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
+  }
+
+  if (PART.includes('e') || PART.includes('f')) {
+    const exactOn = PART.includes('f'), label = exactOn ? 'exact' : 'mesh';
+    console.log(`\n== MW.1319 (${label}): a layer direction of its own with two directions`);
+    if (exactOn) { await pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), 'exact-solids': true }; localStorage.setItem(k, JSON.stringify(p)); }); await h.open(); await pc(() => window.partcraft.exactReady()); }
+    const part = P.newPart('Tilt');
+    const a = S.newSketch(); S.addRect(a, [0, 0], [100, 100]);
+    const s1 = P.addFeature(part, 'sketch', { plane: front, sketch: a });
+    P.addFeature(part, 'extrude', { sketch: s1.id, depth: 5 });
+    const b = S.newSketch(); S.addRect(b, [2, 2], [7, 7]);
+    const s2 = P.addFeature(part, 'sketch', { plane: front, sketch: b });
+    const e = P.addFeature(part, 'extrude', { sketch: s2.id, depth: 10 });
+    const l = S.newSketch(); S.addLine(l, [0, 0], [5, -5 * Math.sqrt(3)]);
+    const s3 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: l });
+    const p = P.addFeature(part, 'lpattern', { seeds: [e.id], dir: { kind: 'world', axis: 'x' }, count: 3, spacing: 20, dir2: { kind: 'world', axis: 'y' }, count2: 2, spacing2: 20 });
+    const line = l.entities.find((x) => x.type === 'line');
+    await openText(P.toJSON(part));
+    if (exactOn) { await page.waitForFunction(() => window.partcraft.regen?.krn, null, { timeout: 120000 }); await built(); }
+    await select(p.id);
+    await type('Layers', 2); await select(p.id);
+    await type('Layer spacing (mm)', 10); await select(p.id);
+    const geo = () => pc((id) => {
+      const w = window.partcraft, r = w.regen;
+      const top = (n) => r.faces.filter((q) => q.name.endsWith(`@${id}#${n}`)).reduce((a, q) => (!a || q.at[2] > a.at[2] ? q : a), null)?.at || null;
+      return { c1: top(1), c7: top(7), c8: top(8), n: (r.mesh?.indices?.length ?? r.stats?.triangles ?? 0), box: JSON.stringify(r.stats.bbox), keys: w.handles.items.map((q) => q.h.key), engine: r.krn ? r.krn.engine : 'mesh' };
+    }, p.id);
+    const opt = () => pc(() => { const el = [...document.querySelectorAll('[data-props] select')].find((s) => [...s.options].some((o) => o.value === 'auto')); return el ? { v: el.value, text: el.selectedOptions[0].textContent } : null; });
+    let r = await read(), g = await geo(), o = await opt();
+    const g0 = g, t0 = await save();
+    ok(!r.bad.length && o?.v === 'auto' && o.text === 'Square to both directions' && near(r.max[2], 20) && near(g.c7[2], 20), `step 1: Layer direction shows "${o?.text}", layers go straight up (top z ${r.max[2]}), engine ${g.engine}`);
+    await control('Layer direction').selectOption(`line:${s3.id}:${line.id}`); await built(); await select(p.id);
+    r = await read(); g = await geo();
+    const d = g.c7.map((v, c) => v - g0.c7[c] + (c === 2 ? 10 : 0));   // against the same copy straight up (both clear of the plate)
+    ok(!r.bad.length && near(Math.hypot(...d), 10) && near(Math.abs(d[2]), 5 * Math.sqrt(3), 1e-3) && near(Math.abs(d[0]), 5, 1e-3) && r.f.layerDirOwn === true, `step 2: layer 1 moved along the line by ${Math.hypot(...d).toFixed(4)} mm (${d.map((x) => x.toFixed(3))}); bad ${r.bad}`);
+    ok(g.keys.includes('spacing') && g.keys.includes('spacing2') && g.keys.includes('layerSpacing'), 'arrows: ' + g.keys);
+    await pc(() => { window.partcraft.view3d.view('iso'); window.partcraft.view3d.fit(); });
+    await page.waitForTimeout(500);
+    await shot(`mw1319-${label}-1-tilted`);
+    for (const key of ['layerSpacing', 'spacing2']) {
+      const grip = () => pc((key) => {
+        const hd = window.partcraft.handles, it = hd.items.find((q) => q.h.key === key), k = hd.size(), r = hd.view.canvas.getBoundingClientRect();
+        const scr = (v) => { const q = v.clone().project(hd.view.camera); return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height]; };
+        const dir = new it.anchor.constructor(...it.h.dir), at = it.anchor.clone().addScaledVector(dir, -k * 0.35), A = scr(at), B = scr(at.clone().addScaledVector(dir, 10));
+        const u = [B[0] - A[0], B[1] - A[1]], m = Math.hypot(...u);
+        const pts = [0.35, 0.7, 0.15, 0.5].map((f) => scr(it.anchor.clone().addScaledVector(dir, -k * f)));
+        return { pts, u: [u[0] / m, u[1] / m] };
+      }, key);
+      const was = (await read()).f[key], undo0 = await pc(() => window.partcraft.undoDepth);
+      const gr = await grip();
+      let moved = false;
+      for (const [x, y] of gr.pts) {
+        await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + gr.u[0] * 60, y + gr.u[1] * 60, { steps: 8 }); await page.mouse.up(); await built(); await page.waitForTimeout(100);
+        if ((await read()).f[key] !== was) { moved = true; break; }
+      }
+      r = await read();
+      ok(moved && !r.bad.length && (await pc(() => window.partcraft.undoDepth)) === undo0 + 1, `dragging the ${key} arrow: ${was} -> ${r.f[key]}, one undo step; "${r.status}"`);
+      await pc(() => window.partcraft.undoRedo(true)); await built(); await select(p.id);
+      ok((await read()).f[key] === was, `undo: ${key} ${was} again`);
+    }
+    await type('Layer spacing (mm)', -30); await select(p.id);
+    r = await read(); g = await geo();
+    const back = g.c7.map((v, c) => v - g0.c7[c] + (c === 2 ? 10 : 0));
+    ok(!r.bad.length && back.every((v, c) => near(v, -3 * d[c], 1e-3)), 'a minus spacing (-30) goes the other way along the line: ' + back.map((x) => x.toFixed(3)));
+    await type('Layer spacing (mm)', 10); await select(p.id);
+    await control('Layer direction').selectOption('auto'); await built(); await select(p.id);
+    r = await read(); g = await geo();
+    ok(!exactOn || g.engine !== 'mesh', 'built by ' + g.engine);
+    ok(!r.bad.length && r.f.layerDir === undefined && r.f.layerDirOwn === undefined && g.n === g0.n && g.box === g0.box && (await save()) === t0, `step 3: worked out again: ${g.n} indices (was ${g0.n}), same box and same file text`);
+    await control('Layer direction').selectOption('world:y'); await built(); await select(p.id);
+    r = await read(); g = await geo();
+    ok(!r.bad.length && near(g.c7[1] - g.c1[1], 10, 1e-3) && near(g.c7[2], g.c1[2], 1e-3), 'step 4: a direction in the plane of the two is allowed');
+    await control('Layer direction').selectOption(`line:${s3.id}:${line.id}`); await built(); await select(p.id);
+    await page.locator('[data-skip-copy="8"] input').check(); await built();
+    g = await geo();
+    ok(!g.c8 && g.c7 && (await read()).f.skip[0] === 8, 'step 5: copy 8 skipped with the direction');
+    await select(p.id);
+    await control('Layer direction').selectOption('auto'); await built(); g = await geo();
+    ok(!g.c8 && g.c7, 'and still copy 8 without it');
+    await select(p.id);
+    await control('Layer direction').selectOption(`line:${s3.id}:${line.id}`); await built();
+    const saved = await save();
+    ok(JSON.parse(saved).version === 196, 'step 6: saved as version ' + JSON.parse(saved).version);
+    await openText(EMPTY); await openText(saved); await select(p.id);
+    r = await read(); o = await opt();
+    ok(!r.bad.length && r.f.layerDir?.entity === line.id && o?.v === `line:${s3.id}:${line.id}`, 'reloaded: the direction is kept, the panel shows ' + o?.text);
+    const gone = JSON.parse(saved); gone.features.find((f) => f.type === 'lpattern').layerDir.entity = 'nope';
+    await openText(JSON.stringify(gone));
+    r = await read();
+    ok(r.bad.length === 1, 'a reference that is gone fails the step: ' + r.bad);
+    await shot(`mw1319-${label}-2-gone`);
+    await openText(saved);
+    await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.partcraft?.regen); if (exactOn) await pc(() => window.partcraft.exactReady());
+    await openText(saved);
+    // copy and paste in the same part, then into another part
+    const clickTree = async (id, mods) => page.click(`.pc-tree [data-id="${id}"]`, mods ? { modifiers: mods } : {});
+    await clickTree(e.id); await clickTree(p.id, ['Control']);   // a pattern is copied with what it repeats
+    await page.waitForTimeout(300); await page.keyboard.press('Control+c'); await page.waitForTimeout(300);
+    const said = await pc(() => document.querySelector('[data-status]')?.textContent);
+    await page.keyboard.press('Control+v'); await page.waitForTimeout(800); await built();
+    console.log('  copy: "' + said + '"; paste: "' + (await read()).status + '"');
+    let fs = await pc(() => JSON.parse(JSON.stringify(window.partcraft.part.features.filter((f) => f.type === 'lpattern'))));
+    ok(fs.length === 2 && fs[1].layers === 2 && fs[1].layerDir?.sketch === s3.id && fs[1].layerDirOwn === true, 'pasted in the same part: the direction is kept ' + JSON.stringify(fs.map((f) => [f.layerDir, f.layerDirOwn])));
+    await clickTree(s2.id); await clickTree(e.id, ['Shift']); await clickTree(p.id, ['Control']);
+    await page.keyboard.press('Control+c');
+    const other = P.newPart('Other'); const oa = S.newSketch(); S.addRect(oa, [0, 0], [100, 100]); const os = P.addFeature(other, 'sketch', { plane: front, sketch: oa }); P.addFeature(other, 'extrude', { sketch: os.id, depth: 5 });
+    await openText(P.toJSON(other));
+    await page.keyboard.press('Control+v'); await built(); await page.waitForTimeout(300);
+    r = await read();
+    ok(r.f?.type === 'lpattern' && r.f.layers === 2 && r.f.layerDir === undefined && !r.bad.length, `pasted into another part: the direction is worked out again (${JSON.stringify(r.f?.layerDir ?? null)}); bad ${r.bad}; "${r.status}"`);
+    await shot(`mw1319-${label}-2-end`);
   }
 
   if (PART.includes('b') || PART.includes('c')) console.log('\n== Exact Solids on');

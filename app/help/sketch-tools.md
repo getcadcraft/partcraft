@@ -3,10 +3,22 @@ title: Splines, trim, offset and other sketch tools
 summary: Draw fit-point and control-point splines, trim and extend curves, offset a chain, mirror about a centerline, add polygons and slots, pattern sketch geometry, project model edges, faces, corners and references, and cut or outline the part, and bring a U or V line of a surface into the sketch.
 section: tasks
 order: 15
-keywords: blend curve, g3, g4, continuity, spline, fit point, control point, b-spline, nurbs, curve, trim, extend, offset, mirror, symmetric, polygon, hexagon, slot, pattern, linear pattern, circular pattern, project, project edge, include, convert entities, intersect, outline, silhouette, reference, section curve, fill a length, least gap, fill a rectangle, second direction, grid of holes, isocurve, line of a surface, u line, v line, surface line
+keywords: blend curve, g3, g4, continuity, spline, fit point, control point, b-spline, nurbs, curve, trim, extend, offset, mirror, symmetric, polygon, hexagon, slot, pattern, linear pattern, circular pattern, project, project edge, include, convert entities, intersect, outline, silhouette, reference, section curve, fill a length, least gap, fill a rectangle, second direction, grid of holes, isocurve, line of a surface, u line, v line, surface line, simplify spline, fewer points, drag several curves, move together, bend line, alt drag, arc bulge
 ---
 
 These tools work in an open sketch. To draw a curve by hand, see [Draw freehand](topic:sketch-curves). For ellipses, conics and weighted splines see [Ellipses, conics, tangent arcs and splines](topic:sketch-curves). For rectangles from the center, at an angle or rounded, more circles, polygons and slots, sketch chamfers and endless construction lines see [More rectangles, circles, polygons, slots, chamfers and construction lines](topic:sketch-shapes). To move, rotate, scale or split what is drawn, find open ends or add relations to a DXF see [Move, rotate, scale, split and check a sketch](topic:sketch-edit). {{ui:Spline}} and {{ui:Trim}} are in the toolbar. The others are under {{ui:More}} at the end of the sketch tools. Each tool is one undo step, and {{key:Esc}} stops it. For the basic drawing tools see [Draw your first sketch](topic:sketch-basics).
+
+## See a tool before you use it
+
+Every sketch tool has a short moving picture: a pointer makes the clicks the tool asks for, a ring marks each click, a small keycap shows a key or a typed number, and the shapes appear as they would in your sketch. The pictures are **in the lab**, not in a released PartCraft yet.
+
+- **On a button.** Rest the pointer on a sketch tool for a moment, in the ribbon, the toolbar, the {{ui:More}} list or the marking menu. A card shows the tool's name, its key and the picture. Moving away, pressing a key or choosing the tool closes it. With the keyboard, the same card comes after the focus rests on the button.
+- **In the Tool guide.** Press {{ui:Lessons}} in the app bar and choose {{ui:Tool guide}}. The tools are grouped as in the sketch toolbar, and the search box looks at their names and at the words of their steps. Choose one to see its picture large, the steps in words and the key. {{ui:Read more}} opens its help. {{ui:Try it}} starts the tool in the sketch you have open; with no sketch open it says so and changes nothing.
+- **Turn the card off** with {{ui:Show moving pictures on sketch tool buttons}} under Settings, Interface. It is on to start with. The Tool guide keeps every picture.
+- **Reduced motion.** If your system asks for less motion, the pictures stand still: you see the finished shape with its clicks numbered 1, 2, 3.
+- A touch screen has no hover, so use the Tool guide there.
+
+The pictures show the clicks; they do not run the tool.
 
 ## Splines
 
@@ -14,25 +26,48 @@ A spline is a smooth curve. There are two kinds.
 
 | Tool | Key | How to draw |
 |---|---|---|
-| {{ui:Spline}} | {{key:B}} | Click the points the curve passes through. End with {{key:Enter}}, {{key:Esc}}, a right-click or a double-click. Click the first point again to close the spline |
+| {{ui:Spline}} | {{key:B}} | Click the points the curve passes through. End with {{key:Enter}}, {{key:Esc}}, a double-click, or a right-click and {{ui:Finish}} ({{ui:Cancel}} there drops it). Click the first point again to close the spline |
 | {{ui:Control-point spline}} (under {{ui:More}}) | | Click the control points. The curve is pulled toward them but only touches the first and last. The dashed control polygon shows while you draw and afterwards |
 
 - **The points are sketch points.** Drag them, or give them relations and dimensions like any other point. A spline's first point can snap onto a line's end, which joins them with a coincident relation.
-- **Tangent at an end.** Select a line, arc or spline that meets one end of a spline, and the spline, then choose {{ui:T Tangent}}. The spline's end direction then follows the line. A tangent away from the spline's ends is refused: "A tangent to a spline needs the line, arc or spline to meet one end of it."
+- **Tangent at an end.** Select a line, arc or spline that meets one end of a spline, and the spline, then choose {{ui:T Tangent}}. The spline's end direction then follows the line. A tangent away from the spline's ends is refused: "A tangent to a spline needs the line, arc or spline to meet one end of it." The exception is an arc with an end lying on the spline: it can be tangent there, part way along (0.16, in the lab; see [Tangent arc](topic:sketch-curves#tangent-arc)).
 - **Ends.** Without a tangent relation, a fit-point spline's ends are natural (no curvature at the very end). The curve is cubic and passes through every point, with its spacing set by the distances between the points.
 - **Closed splines** make a profile on their own. Open splines join lines and arcs into a closed loop like any other curve.
 - Deleting a point inside a spline removes that point and keeps the spline, while it still has at least two points (three when closed).
 
 Extrude and revolve build the spline with the mesh kernel from short straight pieces (true curves need an exact kernel: not built yet in this version). DXF export writes a spline as a polyline that stays within 0.01 mm of the curve, because DXF R12 has no spline entity.
 
+## Simplify a spline
+
+{{ui:Simplify spline}} (under {{ui:More}}, 0.16, in the lab) gives a fit-point spline fewer points. Pick one spline, choose the command and set **Tolerance**, the farthest the new curve may be from the old one (0.05 mm to start). The dashed preview shows the new curve and the points it keeps, with the count and how far it moved. {{ui:OK}} or {{key:Enter}} makes the change as one undo step; {{ui:Cancel}} or {{key:Esc}} leaves the spline as it was.
+
+- The first and last points and the directions there stay. An open spline keeps those directions from then on, as it does after {{ui:Spline end direction}}.
+- A point that carries a relation or dimension, or that another curve is built on, is never taken out. The card says how many were kept for that.
+- If no point can go within the tolerance, the card says so and nothing changes.
+- Not built: control-point splines, blend curves, curves taken from the part, fixed splines and splines in a linked pattern are refused, as are splines of more than 200 points. A long spline takes some seconds to work out.
+
+## Move several curves together
+
+Pick two or more curves ({{key:Shift}}-click adds one, or {{key:Ctrl+A}} picks everything), then press on one of the picked curves and drag. All of them move by the same amount while you drag. Geometry you did not pick follows through its relations, for example a line whose end sits on a picked circle's center. Where a relation or dimension holds one of them, it goes as far as that allows and the others carry on. One {{ui:Undo}} puts everything back. Dragging a curve that is not picked, or a single picked one, works as before. Not built: dragging the picked curves does not change radii, and a typed distance is not taken during the drag (use {{ui:Move}} for that).
+
+## Bend a line by dragging it
+
+With the Select tool, hold {{key:Alt}} (Option on a Mac) over a straight line: the pointer changes to the bend cursor. Drag, and the line becomes an arc through the pointer with its two end points where they were, so the joins to other geometry stay. {{key:Alt}}-drag an arc to change its bulge. Near the straight line between the ends the curve snaps back to a line. {{key:Esc}} during the drag cancels.
+
+- A line that a relation or dimension holds straight (Horizontal, Vertical, Fix, Parallel, Collinear, a length and so on) is not bent, and the message names it. Delete that relation first. The same holds for an arc with a radius or other relation of its own.
+- Regions and features built on the sketch follow the new shape.
+- Some Linux desktops move the window on {{key:Alt}}-drag. Turn that off in the desktop's window settings if the bend does not start.
+- Not built: bending splines, ellipses or curves taken from the part, and bending by touch.
+
 ## A tangent arc without leaving the Line tool
 
-In the Line tool, after the first segment, you can turn the chain with an arc that leaves the last point along the line (or arc) before it.
+In the Line tool, after the first segment, you can turn the chain with an arc that leaves the last point along the line (or arc) before it. When the chain's first point lies along a line, circle, arc or other curve, the same two ways draw an arc that leaves that curve smoothly, before any segment.
 
 - **Drag.** Press on the last point of the chain and drag. A dashed arc with its radius follows the pointer; let go to place it. Drag to the other side of the line and the arc bends the other way. A press that does not move is a plain click.
 - **G.** Press G and click: the next segment is an arc ending at the click. Press G again before clicking to go back to a line. After an arc, the next click is a line.
 - The arc is tangent to the segment before it (the relation is listed under Relations and holds when you drag the line), and its far end is the chain's new last point. Undo takes the arc away in one step and leaves the chain open at the end of the line. Esc while dragging drops only the arc.
 - A and L already pick the Arc and Line tools in a sketch, so the key here is G.
+- **Back and forth.** With a pen, move quickly back and forth while the next piece follows the pointer: it does what G does, to an arc, and again to a line. Nothing is placed by the movement. {{ui:Settings}}, **Pen** turns it off, or lets a mouse do it too; a finger never does. See [With a pen](topic:trackpad-and-touch#with-a-pen).
 - A mouse, a pen and a finger all work. See also [Draw an arc by ten methods](topic:sketch-arc-methods) for the Tangent arc tool.
 
 ## Blend curve
@@ -49,6 +84,8 @@ The blend stays tied to the two ends. Change a dimension that moves either curve
 | {{ui:Extend}} (under {{ui:More}}) | {{key:E}} | Click a line or arc near the end to extend. It grows to the next curve it meets. "There is nothing for that end to reach." when nothing is in the way |
 
 Trim works on lines, arcs, circles, ellipses, splines and conics. Extend works on lines and arcs.
+
+**Against other sketches** (0.16, in the lab). The curves of the other sketches you can see bound Trim and Extend too, as they look when dropped straight onto the plane you are drawing on (while Project, Trim or Extend is on they are drawn thin and dashed): a line of an earlier sketch cuts yours, and a short line extends on to its circle. Only sketches earlier in the history that are shown (not hidden or suppressed) take part; hide a sketch to take it out (switching off {{ui:Other sketches}} on the sketch bar does not: it only stops the faded view under your other tools and the catching of their points). Their curves are never changed, and nothing is tied to them, so your new end stays where it was put if that sketch changes later. A trimmed or extended curve that was following another sketch stops following it. Not built: cutting against sketches later in the history, and relations across sketches.
 
 - A trimmed **circle** becomes an arc. Its radius or diameter dimension moves to the arc.
 - A trimmed **ellipse** stays an ellipse: an elliptical arc between new ends. A trimmed **conic** becomes a control-point spline that follows it exactly.
@@ -130,6 +167,8 @@ Copies along a curve are placed from the point of the path nearest the original.
 An edge is copied onto the sketch plane and fixed (Fix relation). It **follows the part**: when an earlier feature changes, the copy moves with its edge at the next rebuild. PartCraft finds the edge again by the two faces that meet in it. A corner follows its edge, and a reference follows the feature it came from. If the source is gone, or has become another kind of curve, the copy stays where it was, is drawn dotted red, and the sketch is named in the problem list.
 
 A circle or arc whose plane is tilted to the sketch projects to an exact **ellipse** or elliptical arc. A circle seen exactly edge-on is refused, as are edges that point straight out of the sketch. A **free-form edge** (a lofted or filleted curve) is sampled, projected and fitted with one spline using as few fit points as keep it within a thousandth of its size; the status line shows the largest distance between the edge and the spline. It follows the part like the others, with the same number of fit points. A reference plane that lies at an angle to the sketch is refused: only one square to it projects as a line. Press {{key:Q}} to make a copy construction geometry. To stop a copy following, delete it and draw the shape yourself. Projecting works on the mesh kernel wherever the part's faces are named.
+
+**Curves of other sketches** (0.16, in the lab). {{ui:Project edge}} also takes a line, arc, circle, ellipse, spline or conic of an earlier sketch that is shown: it lights up under the pointer like an edge. Where a part edge or corner is also under the pointer, that comes first. With {{ui:Follow}} ticked on the sketch bar (it is to start with) the copy stays tied to that curve and is worked out again when the other sketch changes; the other sketch then has to come first in the history, and deleting it takes this sketch with it, as for any sketch that needs another. If the curve is deleted, or turns into another kind (a changed plane can turn a circle into an ellipse), the copy stays where it was and is drawn dotted red. With {{ui:Follow}} unticked you get a fixed copy with no tie; this also holds for edges and references of the part. A circle on a plane square to yours arrives as a line, and on a slanted plane as an ellipse. A fit spline seen at a slant is fitted again through its dropped points, so it is close to the exact projection rather than equal to it. Not built: copying whole sketches at once, and points of other sketches (the drawing tools catch those). To take sketches from another part file and keep them up to date, see [One layout, several parts](topic:layout-part).
 
 ## A line of a surface
 

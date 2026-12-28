@@ -1,0 +1,17 @@
+{
+  "name": "@getcadcraft/partcraft",
+  "version": "0.16.0",
+  "description": "PartCraft parts from your own program: open, read, change, build and export a part's history in Node, a web worker or a browser.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "worker": "./lib/worker.js", "browser": "./lib/browser.js", "default": "./lib/node.js" },
+    "./browser": { "types": "./index.d.ts", "default": "./lib/browser.js" },
+    "./worker": { "types": "./index.d.ts", "default": "./lib/worker.js" },
+    "./package.json": "./package.json"
+  },
+  "engines": { "node": ">=20.19" },
+  "homepage": "https://getcadcraft.com"
+}

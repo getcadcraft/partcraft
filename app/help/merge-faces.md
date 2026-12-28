@@ -3,7 +3,7 @@ title: Merge faces: remove the seam between faces on one surface
 summary: Touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) become one face, so the seam line goes. Picked faces, all faces of a body, or all faces of the part. A step in the history.
 section: tasks
 order: 72
-keywords: merge faces, combine faces, remove seam, remove edge line, split face, split hole, half cylinder, curved face, coplanar, one face, imported solid, step, clean up
+keywords: merge faces, remove edge, delete edge, combine faces, remove seam, remove edge line, split face, split hole, half cylinder, curved face, coplanar, one face, imported solid, step, clean up
 ---
 
 A part can carry a **seam**: a line between two faces that lie on one surface, for instance where two boxes meet, or in a file from another program that writes a hole or a bend in two halves. **Merge faces** makes them one face. The seam line goes, the face is picked (and, when flat, sketched on) as one, and the shape of the solid does not change.
@@ -22,6 +22,19 @@ A part can carry a **seam**: a line between two faces that lie on one surface, f
 3. A sheet metal part whose bend was written in pieces then converts and lays flat with the whole bend: choose {{ui:Merge faces}} before {{ui:Convert to sheet metal}}.
 
 Two pieces count as one surface when they agree within the accuracy the STEP file states for itself (at least the accuracy of the stored points, and never more than a thousandth of the part's size). Files without surfaces, such as STL, keep their flat faces merged only. An imported part that was saved without its file's accuracy figure gets it when you open the STEP file again. This is in the lab build.
+
+## Remove edge
+
+{{ui:Remove edge}} takes out one seam at a time, by the line itself instead of the faces beside it.
+
+1. Right click the seam and choose {{ui:Remove edge}}. Or click the edge (Shift-click for more) and press {{ui:Remove edge}} in Properties. Or open **More** in the Features group and choose {{ui:Remove edge}}: with nothing picked, the next edge you click goes (Esc stops).
+2. The two faces beside the edge become one, as one {{ui:Merge faces}} step in the history. One Undo brings the seam back.
+
+- An edge between two different surfaces is a **corner** of the part. It is refused in words and nothing changes. When you pick seams and corners together, the seams go and the status line says how many edges were refused.
+- Two faces that share several seams lose all of them: a hole written as two half walls has two seam lines, and both go. The status line says how many edges went.
+- The step takes faces, so another seam between the same faces you picked from goes with them.
+- Edges beside free-form or thread faces are not taken.
+- With the Exact Solids add-on on, this has not been checked; the step is built by the default kernel.
 
 ## Which faces it takes
 

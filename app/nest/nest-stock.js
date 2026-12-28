@@ -24,6 +24,9 @@
  *       `used`, the job's leftovers are added with the next numbers (and numbered in the job's own `remnants`, in place, so nestDxf
  *       draws the numbers); the original stock is not touched.
  *   checkRemnants(job, sheet, { spacing }) → [problems]   the exact re-check: no remnant touches a placed part, each lies inside its plate
+ *   stockFromCsv(text, stock) → { stock, added, updated, renumbered, bad }: rows of a stockCsv file, or a hand-made list with at
+ *       least Width and Height columns (a rectangle), merged into the stock. A row whose number is in the stock and is the same
+ *       piece updates its status and note; the same number on a different piece comes in under a new number (nothing is lost).
  *   stockCsv(stock) → CSV text · stockSummary(stock) → [{ material, thickness, count, area }] · jobReport(job, stock) → [{ kind, … }]
  */
 import { nest, flatten, regionArea, loopArea, placeLoops, rasterize, checkNest } from './nest.js';
@@ -110,10 +113,75 @@ const csvCell = (v) => {
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 const num = (v, d = 2) => (Number.isFinite(v) ? String(Math.round(v * 10 ** d) / 10 ** d) : '');
+const CSV_HEAD = ['Number', 'Status', 'Material', 'Thickness', 'Width', 'Height', 'Area', 'Corners', 'Holes', 'Created', 'Source job', 'Used in', 'Note', 'Outline'];
+// The outline as text, so a list read back keeps each remnant's shape: loops joined by |, points by ;, each "x y" or "x y bulge".
+const loopsText = (loops) => loops.map((l) => l.map((p) => num(p.x, 3) + ' ' + num(p.y, 3) + (p.b ? ' ' + num(p.b, 6) : '')).join(';')).join('|');
+const textLoops = (s) => String(s).split('|').map((l) => l.split(';').map((p) => { const [x, y, b] = p.trim().split(/\s+/).map(Number); return { x, y, ...(b ? { b } : {}) }; }));
+
 /** The stock list as CSV (CRLF; cells that start = + - @ get a leading '): one row per remnant, in number order. */
-export function stockCsv(stock, head = ['Number', 'Status', 'Material', 'Thickness', 'Width', 'Height', 'Area', 'Corners', 'Holes', 'Created', 'Source job', 'Used in', 'Note']) {
-  const rows = stock.items.slice().sort((a, b) => a.number - b.number).map((it) => [it.id, it.status, it.material, num(it.thickness, 3), num(it.w), num(it.h), num(it.area, 1), it.loops[0].length, it.loops.length - 1, it.created, it.source.job, it.usedIn, it.note]);
+export function stockCsv(stock, head = CSV_HEAD) {
+  const rows = stock.items.slice().sort((a, b) => a.number - b.number).map((it) => [it.id, it.status, it.material, num(it.thickness, 4), num(it.w), num(it.h), num(it.area, 1), it.loops[0].length, it.loops.length - 1, it.created, it.source.job, it.usedIn, it.note, loopsText(it.loops)]);
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** CSV text → rows of cells (quoted cells, doubled quotes; comma, or semicolon / tab when the first line uses that). */
+function csvRows(text) {
+  const s = String(text).replace(/^\uFEFF/, '');
+  const first = s.split(/\r?\n/, 1)[0];
+  const sep = [',', ';', '\t'].reduce((a, c) => (first.split(c).length > first.split(a).length ? c : a), ',');
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) { if (c !== '"') cell += c; else if (s[i + 1] === '"') { cell += '"'; i++; } else quoted = false; continue; }
+    if (c === '"' && !cell) quoted = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return { rows: rows.filter((r) => r.some((v) => v.trim())), sep };
+}
+
+export function stockFromCsv(text, stock = newStock()) {
+  const out = cleanStock(JSON.parse(JSON.stringify(stock)));
+  const res = { stock: out, added: 0, updated: 0, renumbered: 0, bad: 0 };
+  const { rows, sep } = csvRows(text);
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
+  const col = (name) => head.indexOf(name);
+  if (col('width') < 0 || col('height') < 0) { res.bad = rows.length + 1; return res; }
+  const at = (r, name) => (col(name) < 0 ? '' : String(r[col(name)] ?? '').trim().replace(/^'(?=[=+\-@])/, ''));
+  const dec = (v) => (v === '' ? NaN : Number(sep === ',' ? v : v.replace(',', '.')));
+  const near = (a, b) => Math.abs(a - b) <= 0.02;
+  for (const r of rows) {
+    const w = dec(at(r, 'width')), h = dec(at(r, 'height'));
+    const thickness = at(r, 'thickness') === '' ? 0 : dec(at(r, 'thickness'));
+    if (!(w > 0 && h > 0 && w <= 1e6 && h <= 1e6) || !(thickness >= 0 && thickness <= 1e4)) { res.bad++; continue; }
+    let loops = [[{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]];
+    const drawn = at(r, 'outline') ? textLoops(at(r, 'outline')) : null;
+    if (drawn && drawn.every(cleanLoop) && drawn.length <= LIMITS.loops) { const b = boxOf(drawn); if (near(b.x1 - b.x0, w) && near(b.y1 - b.y0, h)) loops = drawn; }   // an edited size wins over the old outline
+    const asked = Number(at(r, 'number').replace(/^r-?/i, ''));
+    const status = at(r, 'status').toLowerCase();
+    const row = {
+      material: txt(at(r, 'material')), thickness, w, h, loops, created: at(r, 'created'), source: { job: txt(at(r, 'source job')), sheet: 0 },
+      status: STATUSES.includes(status) ? status : 'available', usedIn: txt(at(r, 'used in')), note: txt(at(r, 'note'), 200),
+    };
+    const numbered = Number.isInteger(asked) && asked >= 1 && asked <= 9999999;
+    const have = numbered ? out.items.find((x) => x.number === asked) : null;
+    if (have && have.material === row.material && Math.abs(have.thickness - thickness) < 0.005 && near(have.w, w) && near(have.h, h)) {
+      Object.assign(have, { status: row.status, usedIn: row.usedIn, note: row.note });
+      res.updated++;
+      continue;
+    }
+    if (out.items.length >= LIMITS.items) { res.bad++; continue; }
+    const number = numbered && !have ? asked : out.next;
+    if (have) res.renumbered++;
+    out.items.push({ ...row, number });
+    out.next = Math.max(out.next, number + 1);
+    res.added++;
+  }
+  res.stock = cleanStock(out);
+  return res;
 }
 
 // ------------------------------------------------------------------------------------------------ grid helpers
@@ -310,7 +378,7 @@ export function leftovers(placed, region, { spacing = 0, minWidth, minArea, res:
 
 // ------------------------------------------------------------------------------------------------ a job on stock
 
-const sameStock = (it, material, thickness) => it.status === 'available' && it.material === material && Math.abs(it.thickness - thickness) < 1e-6;
+const sameStock = (it, material, thickness) => it.status === 'available' && it.material === material && Math.abs(it.thickness - thickness) < 0.005;
 
 /** Loops of what is not material round a remnant: a big rectangle with the remnant's loops inside (even-odd). */
 function complement(it, pad) {

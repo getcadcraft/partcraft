@@ -104,6 +104,80 @@ export async function run(h) {
   await shot('stackup-free');
   await page.click('[data-stackup] [data-stk-close]');
   ok(!(await page.$('[data-stackup]')), 'Close takes the card away');
+  // 0.16 MW.1798: a chain with a turn — 100 ±0.1 along X, a turn of 90° ±0.5° about Z, 200 ±0.1
+  {
+    const set = async (sel, v) => { await page.fill(sel, String(v)); await page.press(sel, 'Tab'); await page.waitForTimeout(150); };
+    const card = '[data-stackup] ';
+    const text = async (sel) => (await page.textContent(card + sel)).replace(/\s+/g, ' ');
+    await h.tool('asm-stackup'); await page.waitForSelector('[data-stackup]');
+    await page.click(card + '[data-stk-new]'); await page.waitForTimeout(150);
+    await page.click(card + '[data-stk-add]'); await page.waitForTimeout(150);
+    await set(card + '[data-stk-nominal="0"]', 100); await set(card + '[data-stk-up="0"]', 0.1); await set(card + '[data-stk-lo="0"]', -0.1);
+    await page.click(card + '[data-stk-add-turn]'); await page.waitForTimeout(150);
+    await set(card + '[data-stk-up="1"]', 0.5); await set(card + '[data-stk-lo="1"]', -0.5);
+    await page.click(card + '[data-stk-add]'); await page.waitForTimeout(150);
+    await set(card + '[data-stk-nominal="2"]', 200); await set(card + '[data-stk-up="2"]', 0.1); await set(card + '[data-stk-lo="2"]', -0.1);
+    const end = await text('[data-stk-end]');
+    ok(/\(100, 200, 0\) mm/.test(end), 'turn chain: the end is at (100, 200, 0) — ' + end);
+    const x = await text('[data-stk-result="o1"]');
+    ok(/Guaranteed range± 1\.8462 mm \(98\.1538 to 101\.8462\), bound slack 0 %/.test(x) && /RSS \(first order\)/.test(x), 'along X: guaranteed ±1.846 with its margin, and the first-order RSS — ' + x);
+    const turnRow = await text('tr[data-stk-turn]');
+    ok(/-3\.4907 mm\/° 99\.7 %/.test(turnRow.replace(/−/g, '-')), 'the turn holds 99.7 % of X — ' + turnRow);
+    ok(await page.isVisible(card + '[data-stk-margin]'), 'a margin field for the guaranteed range');
+    await shot('stackup-turn');
+    await set(card + '[data-stk-up="1"]', 0); await set(card + '[data-stk-lo="1"]', 0);
+    const x0 = await text('[data-stk-result="o1"]');
+    ok(/Guaranteed range± 0\.1 mm \(99\.9 to 100\.1\)/.test(x0), 'the turn exact: X ±0.1 — ' + x0);
+    await set(card + '[data-stk-up="1"]', 0.5); await set(card + '[data-stk-lo="1"]', -0.5);
+    // type a direction, then take it from the top face
+    await set(card + '[data-stk-axis="2-1"]', 1); await set(card + '[data-stk-axis="2-0"]', 0);
+    let l = await pc(() => window.partcraft.asm.stackups.at(-1).links[2]);
+    ok(Math.abs(l.dir[1] - 1) < 1e-9 && Math.abs(l.dir[0]) < 1e-9, 'a typed direction is kept: ' + JSON.stringify(l.dir));
+    await page.click(card + '[data-stk-face="0"]');
+    await page.evaluate(() => { document.querySelector('[data-stackup]').style.pointerEvents = 'none'; });
+    await page.mouse.click(tops[0][0], tops[0][1]); await page.waitForTimeout(300);
+    await page.evaluate(() => { document.querySelector('[data-stackup]').style.pointerEvents = ''; });
+    l = await pc(() => window.partcraft.asm.stackups.at(-1).links[0]);
+    ok(Math.abs(l.dir[1] - 1) < 1e-9, 'Face: the direction is the clicked top face\'s normal ' + JSON.stringify(l.dir));
+    await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+    await page.click(card + '[data-stk-axis="2-0"]'); await set(card + '[data-stk-axis="2-0"]', 1); await set(card + '[data-stk-axis="2-1"]', 0);
+    const dl = page.waitForEvent('download');
+    await page.click(card + '[data-stk-csv]');
+    const d = await dl; const fd = path.join(h.OUT, 'turn-' + d.suggestedFilename()); await d.saveAs(fd);
+    const csv = fs.readFileSync(fd, 'utf8');
+    ok(/Effect on X,Share of X \(%\)/.test(csv) && /Turn,0\.5,'?-3\.4907,99\.67/.test(csv) && /Guaranteed range,/.test(csv), 'CSV with the effects, the shares and the guaranteed range — ' + (csv.split('\r\n').find((r) => /,Turn,/.test(r)) || ''));
+    const before = await text('[data-stk-result="o1"]');
+    const saved = await pc(() => window.partcraft.A.toJSON(window.partcraft.asm));
+    const version = await pc(() => window.partcraft.A.VERSION);
+    ok(JSON.parse(saved).version === version && version >= 48, 'the assembly with a turn link is file version ' + JSON.parse(saved).version);
+    // an assembly saved before turns: a swing link (version 6), then the turn file again
+    const old = JSON.parse(saved);
+    old.version = 6;
+    old.stackups = [{ id: 's1', name: 'Old swing', dir: [1, 0, 0], spec: null, outputs: [{ id: 'o1', name: 'X', dir: [1, 0, 0], spec: null }, { id: 'o2', name: 'Y', dir: [0, 1, 0], spec: null }],
+      links: [{ id: 'l1', label: 'arm', inst: null, sign: 1, nominal: 120, up: 0.15, lo: -0.15, sens: 1, source: 'typed', dir: [1, 0, 0], ang: { axis: [0, 0, 1], up: 0.3, lo: -0.3 } }, { id: 'l2', label: 'leg', inst: null, sign: 1, nominal: 80, up: 0.1, lo: -0.1, sens: 1, source: 'typed', dir: [0, 1, 0] }] }];
+    const reopen = async (t, name) => {
+      await page.click(card + '[data-stk-close]');
+      await pc(([t2, n]) => window.partcraft.openText(t2, n), [t, name]); await pc(() => window.partcraft.asmBuilt()); await page.waitForTimeout(500);
+      await h.tool('asm-stackup'); await page.waitForSelector('[data-stackup]');
+    };
+    await reopen(JSON.stringify(old), 'Old.partcraft-asm.json');
+    const oy = await text('[data-stk-result="o2"]'), ox = await text('[data-stk-result="o1"]');
+    ok(/Worst case± 0\.15 mm/.test(ox) && /Worst case± 0\.7283 mm/.test(oy) && /RSS± 0\.6362 mm/.test(oy), 'a swing link saved before turns shows the same numbers (X ±0.15, Y ±0.7283, RSS ±0.6362) — ' + ox + ' | ' + oy);
+    ok(/Guaranteed range/.test(oy), 'and gains a guaranteed range');
+    await shot('stackup-swing');
+    await reopen(saved, 'Turn.partcraft-asm.json');
+    await page.selectOption(card + '[data-stk-which]', await pc(() => window.partcraft.asm.stackups.at(-1).id)); await page.waitForTimeout(200);
+    const after = await text('[data-stk-result="o1"]');
+    ok(after === before, 'the file with a turn link reopens with the same results — ' + after);
+    // the assistant tools, through the page's own tool server: listed, answering, changing nothing
+    const call = (name, args) => pc(async ([n, a]) => { const r = await window.partcraft.control.handle({ jsonrpc: '2.0', id: Math.floor(performance.now() * 1000), method: 'tools/call', params: { name: n, arguments: a } }, 'mw1798', { name: 'Helper', version: '1' }); return JSON.stringify(r); }, [name, args]);
+    await pc(() => window.partcraft.control.configure({ enabled: true, groups: ['read'] }));
+    const was = await pc(() => window.partcraft.A.toJSON(window.partcraft.asm));
+    const sid = await pc(() => window.partcraft.asm.stackups.at(-1).id);
+    const list = await call('stackup_list', {}), an = await call('stackup_analyze', { id: sid });
+    ok(/turns/.test(list) && /101\.8461/.test(an) && /shares/.test(an) && was === await pc(() => window.partcraft.A.toJSON(window.partcraft.asm)), 'assistant: stackup_list and stackup_analyze answer and change nothing — ' + an.slice(0, 160));
+    await page.click(card + '[data-stk-close]');
+  }
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
 }
 

@@ -475,7 +475,7 @@ async function fontSuite() {
   });
   await button.click();
   let list = await rows();
-  ok(list.length === 19 && list.every((r) => r.face), L(`1: nineteen bundled fonts, each row in its own face: ${list.map((r) => r.label + ' [' + r.face + ']').join('; ')}`));
+  ok(list.length === 20 && list.every((r) => r.face), L(`1: nineteen bundled fonts and Single line, each row in its own face: ${list.map((r) => r.label + ' [' + r.face + ']').join('; ')}`));
   const loaded = await pc(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.family.replace(/"/g, '').startsWith('PC ')).map((f) => f.family.replace(/"/g, '') + ':' + f.status); });
   ok(loaded.length === 19 && loaded.every((x) => x.endsWith(':loaded')), L('1: the preview faces loaded: ' + loaded.join(', ')));
   await search.fill('sten');
@@ -490,7 +490,7 @@ async function fontSuite() {
   await fill('[data-text-words]', 'Hello 42');
   await button.click();
   list = await rows();
-  ok(list.length === 19 && list.every((r) => r.sample === 'Hello 42' && r.face && r.label), L(`702.1: every row writes "Hello 42" in its font, name beside: ${list.map((r) => r.sample + ' | ' + r.label + ' [' + r.face + ']').join('; ')}`));
+  ok(list.length === 20 && list.every((r) => r.sample === 'Hello 42' && r.face && r.label), L(`702.1: every row writes "Hello 42" in its font, name beside: ${list.map((r) => r.sample + ' | ' + r.label + ' [' + r.face + ']').join('; ')}`));
   await shot('fonts-702-1-words');
   await search.fill('stencil');
   list = await rows();
@@ -499,7 +499,7 @@ async function fontSuite() {
   await search.fill('');
   await wordsBox.click(); await wordsBox.fill('AB');
   list = await rows();
-  ok(await open() === 1 && list.length === 19 && list.every((r) => r.sample === 'AB'), L(`702.2: typing "AB" with the list open: ${list.map((r) => r.sample).join(',')}`));
+  ok(await open() === 1 && list.length === 20 && list.every((r) => r.sample === 'AB'), L(`702.2: typing "AB" with the list open: ${list.map((r) => r.sample).join(',')}`));
   await shot('fonts-702-3-typed');
   await wordsBox.fill('');
   list = await rows();
@@ -727,7 +727,7 @@ async function fileSuite() {
   const sid2 = await setup(h);
   await page.locator('[data-fp-button]').click(); await page.waitForTimeout(600);
   const rows = await pc(() => [...document.querySelectorAll('[data-fp-list] [data-fp-value]')].map((o) => ({ v: o.dataset.fpValue, label: (o.querySelector('.cc-fp-name') || o).textContent })));
-  ok(rows.length === 19 && ['humanist', 'geometric', 'joined', 'formal'].every((v) => rows.some((x) => x.v === v)), L(`3: ${rows.length} fonts in the list: ${rows.map((x) => x.label).join('; ')}`));
+  ok(rows.length === 20 && ['humanist', 'geometric', 'joined', 'formal'].every((v) => rows.some((x) => x.v === v)), L(`3: ${rows.length} fonts in the list: ${rows.map((x) => x.label).join('; ')}`));
   await page.locator('[data-fp-value="joined"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(700);
   await shot('file-5-list');
   const faces = await pc(async () => {
@@ -736,7 +736,7 @@ async function fileSuite() {
     await document.fonts.ready;
     return { own: out, status: [...document.fonts].filter((f) => f.family.replace(/"/g, '').startsWith('PC ')).map((f) => f.status) };
   });
-  ok(new Set(faces.own).size === 19 && faces.status.filter((x) => x === 'loaded').length === 19, L(`3: each row in its own face (${new Set(faces.own).size} faces, ${faces.status.filter((x) => x === 'loaded').length} loaded)`));
+  ok(new Set(faces.own).size === 20 && faces.status.filter((x) => x === 'loaded').length === 19, L(`3: each row in its own face (${new Set(faces.own).size} faces, ${faces.status.filter((x) => x === 'loaded').length} loaded)`));
   await page.locator('[data-fp-value="joined"]').click(); await page.waitForTimeout(700);
   await fill(h, '[data-text-words]', 'hello');
   r = await rec(h);
@@ -752,11 +752,225 @@ async function fileSuite() {
   await shot('file-7-joined-cut');
 }
 
+// 0.16 MW.1555: a color of its own for each text. Alone: --only=color
+async function colorSuite() {
+  const L = (m) => `[color] ${m}`;
+  const RED = '#d93a3a', BLUE = '#0e92cc';
+  const wait = (ms) => page.waitForTimeout(ms);
+  const sketchOf = (i) => pc((n) => JSON.parse(JSON.stringify(window.partcraft.part.features.filter((f) => f.type === 'sketch')[n])), i);
+  const textColors = async (i = 0) => (await sketchOf(i)).sketch.texts.map((t) => t.color || null);
+  // the share of sample points [x, y] (page px) with a red (or sky blue) pixel within 1 px; by hue, as thin lines are blended with what is under them
+  const share = async (pts, hex) => {
+    const png = (await page.screenshot()).toString('base64');
+    return pc(async ([b64, list, c]) => {
+      const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      const img = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const k = img.width / window.innerWidth;
+      const is = c === '#d93a3a' ? (r, g2, b) => r - g2 > 45 && Math.abs(b - g2) < 30 : (r, g2, b) => g2 - r > 45 && b - g2 > 20;
+      let hit = 0;
+      for (const [x, y] of list) {
+        const d = g.getImageData(Math.round(x * k) - 1, Math.round(y * k) - 1, 3, 3).data;
+        for (let i = 0; i < d.length; i += 4) if (is(d[i], d[i + 1], d[i + 2])) { hit++; break; }
+      }
+      return hit / Math.max(1, list.length);
+    }, [png, pts, hex]);
+  };
+  // the open sketch: points along the outlines of text n, or along the line
+  const flatPts = (n) => pc((i) => {
+    const w = window.partcraft, ed = w.editor, sk = ed.sk, box = document.querySelector('canvas[data-sketch-canvas]').getBoundingClientRect(), out = [];
+    const loops = i < 0 ? [sk.entities.filter((e) => e.type === 'point').map((p) => [p.x, p.y])] : (() => { const t = sk.texts[i]; const a = (t.angle || 0) * Math.PI / 180; return t.loops.map((l) => { const q = []; for (let j = 0; j < l.length; j += 2) q.push([t.x + l[j] * Math.cos(a) - l[j + 1] * Math.sin(a), t.y + l[j] * Math.sin(a) + l[j + 1] * Math.cos(a)]); q.push(q[0]); return q; }); })();
+    for (const l of loops) for (let j = 0; j + 1 < l.length; j++) for (const u of [0.3, 0.5, 0.7]) { const [x, y] = ed.toScreen([l[j][0] + (l[j + 1][0] - l[j][0]) * u, l[j][1] + (l[j + 1][1] - l[j][1]) * u]); out.push([box.x + x, box.y + y]); }
+    return out;
+  }, n);
+  // the 3D view: the lines of the first sketch in order (the line, then each text's outlines) → their materials' colors and screen points
+  const three = () => pc(() => {
+    const w = window.partcraft, sf = w.part.features.find((f) => f.type === 'sketch'), v = w.view3d, box = v.renderer.domElement.getBoundingClientRect();
+    v.camera.updateMatrixWorld();
+    const lines = v.extra.children.filter((l) => l.userData.sketch === sf.id).map((l) => {
+      const a = l.geometry.attributes.position, pts = [], P = l.position.constructor;
+      for (let i = 0; i + 1 < a.count; i++) for (const u of [0.3, 0.5, 0.7]) { const q = new P(a.getX(i) + (a.getX(i + 1) - a.getX(i)) * u, a.getY(i) + (a.getY(i + 1) - a.getY(i)) * u, a.getZ(i) + (a.getZ(i + 1) - a.getZ(i)) * u).applyMatrix4(l.matrixWorld).project(v.camera); pts.push([box.x + (q.x + 1) / 2 * box.width, box.y + (1 - q.y) / 2 * box.height]); }
+      return { color: '#' + l.material.color.getHexString(), pts };
+    });
+    const n = (sf.sketch.texts || []).map((t) => t.loops.length), ents = lines.length - n.reduce((a, b) => a + b, 0);
+    let at = ents;
+    const group = (list) => ({ colors: [...new Set(list.map((l) => l.color))].join(), pts: list.flatMap((l) => l.pts) });
+    return { line: group(lines.slice(0, ents)), texts: n.map((k) => group(lines.slice(at, (at += k)))) };
+  });
+  const look3d = async (first, why) => {
+    await wait(350);
+    const d = await three();
+    const a = await share(d.texts[0].pts, first), b = await share(d.texts[1].pts, BLUE), c = await share(d.line.pts, BLUE), r = await share(d.texts[1].pts, RED);
+    const alone = await pc(() => window.partcraft.part.features.filter((f) => f.type === 'sketch').length === 1);   // a second sketch's red letters may lie over these
+    ok(d.texts[0].colors === first && d.texts[1].colors === BLUE && d.line.colors === BLUE && a > 0.8 && b > 0.8 && c > 0.8 && (r < 0.05 || alone === false),
+      L(`${why}: 3D first text ${d.texts[0].colors} (${(a * 100).toFixed(0)}% of the letters' pixels), second ${d.texts[1].colors} (${(b * 100).toFixed(0)}%), line ${d.line.colors} (${(c * 100).toFixed(0)}%)`));
+  };
+  const away = () => page.mouse.move(5, 5);
+  const fill = async (sel, v) => { const e = page.locator(sel); await e.fill(String(v)); await e.dispatchEvent('change'); await wait(350); };
+  const enter = async (id) => { await pc((i) => window.partcraft.editSketch(i), id); await page.waitForFunction(() => window.partcraft.mode === 'sketch'); await wait(400); };
+  const leave = async () => { await pc(() => window.partcraft.exitSketch()); await built(); await pc(() => window.partcraft.selectFeature(null)); await wait(300); };
+  const placeText = async (fx, fy, words, x, y) => {
+    await pc(() => document.querySelector('[data-cmd="tool-text"]').click());
+    const cv = await page.locator('canvas[data-sketch-canvas]').boundingBox();
+    await page.mouse.click(cv.x + cv.width * fx, cv.y + cv.height * fy);
+    await page.waitForFunction(() => window.partcraft.editor.sel.size === 1 && window.partcraft.editor.tool === 'select', null, { timeout: 15000 });
+    await fill('[data-text-words]', words); await fill('[data-text-field="size"]', 12); await fill('[data-text-field="x"]', x); await fill('[data-text-field="y"]', y);
+  };
+  const clickText = async (n) => {
+    const [x, y] = await pc((i) => { const ed = window.partcraft.editor, t = ed.sk.texts[i], b = document.querySelector('canvas[data-sketch-canvas]').getBoundingClientRect(), p = ed.toScreen([t.x + t.loops[0][0], t.y + t.loops[0][1]]); return [b.x + p[0], b.y + p[1]]; }, n);
+    await page.mouse.click(x, y);
+    await page.waitForFunction(() => window.partcraft.editor.sel.size === 1, null, { timeout: 8000 });
+  };
+  const unpick = async () => { await pc(() => { const ed = window.partcraft.editor; ed.sel.clear(); ed.hover = null; ed.host.changed(); ed.draw(); }); await away(); await wait(300); };
+
+  console.log('\n== MW.1555: two texts and a line in a blue sketch');
+  const sid = await pc((c) => {
+    const w = window.partcraft, { P, S } = w;
+    return w.commit('MW1555 sketch', () => {
+      const sk = S.newSketch();
+      S.addLine(sk, [-20, -12], [40, -12]);
+      const f = P.addFeature(w.part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+      f.color = c;
+      return f;
+    }).id;
+  }, BLUE);
+  await enter(sid);
+  await placeText(0.35, 0.35, 'ABLE', -20, 10);
+  await placeText(0.65, 0.35, 'HINT', 30, 10);
+  await pc(() => window.partcraft.editor.fit()); await unpick();
+  await clickText(0);
+  ok(await page.locator('[data-text-color]').count() === 8 && await page.locator('[data-text-color-usual]').isDisabled(), L('the text panel has a Color row: eight swatches, a picker, As the sketch (off while unset)'));
+  await shot('color-0-panel');
+  const depth = await pc(() => window.partcraft.undoDepth);
+  await page.locator(`[data-text-color="${RED}"]`).click(); await wait(400);
+  ok((await textColors()).join() === `${RED},` && await pc(() => window.partcraft.undoDepth) === depth + 1, L(`red set on the first text only, one undo step; status "${await h.statusText()}"`));
+  ok(await page.locator(`[data-text-color="${RED}"]`).getAttribute('aria-checked') === 'true', L('the red swatch shows as chosen'));
+  // (b) picked: the selection color; not picked: red
+  await away(); await wait(300);
+  const picked = await share(await flatPts(0), RED);
+  await shot('color-1-open-picked');
+  await unpick();
+  const red1 = await share(await flatPts(0), RED), red2 = await share(await flatPts(1), RED), redL = await share(await flatPts(-1), RED);
+  await shot('color-2-open-unpicked');
+  ok(red1 > 0.8 && red2 < 0.05 && redL < 0.05, L(`open sketch: the first text is red (${(red1 * 100).toFixed(0)}% of its outline pixels), the second (${(red2 * 100).toFixed(0)}%) and the line (${(redL * 100).toFixed(0)}%) are not`));
+  ok(picked < 0.2, L(`(b) picked, it shows the selection color (red on ${(picked * 100).toFixed(0)}%), deselected red again`));
+  await leave();
+  await look3d(RED, '(a) after leaving the sketch');
+  await shot('color-3-3d');
+  await pc((i) => window.partcraft.selectFeature(i), sid); await wait(300);
+  const sel = await three();
+  ok(sel.texts[0].colors === sel.line.colors && sel.line.colors !== BLUE && sel.line.colors !== RED, L(`the sketch picked in the history: all in the selection color ${sel.line.colors}`));
+  await pc(() => window.partcraft.selectFeature(null));
+
+  console.log('\n== MW.1555: As the sketch, undo, redo, several, the picker');
+  await enter(sid); await clickText(0);
+  await page.locator('[data-text-color-usual]').click(); await wait(400);
+  ok((await textColors()).join() === ',', L('(c) As the sketch clears it'));
+  await leave(); await look3d(BLUE, '(c) As the sketch');
+  await pc(() => window.partcraft.undoRedo(true)); await built();
+  ok((await textColors()).join() === `${RED},`, L('(d) Undo brings the red back'));
+  await look3d(RED, '(d) after Undo');
+  await pc(() => window.partcraft.undoRedo(false)); await built();
+  ok((await textColors()).join() === ',', L('(d) Redo takes it away again'));
+  await pc(() => window.partcraft.undoRedo(true)); await built();
+  await enter(sid);
+  await pc(() => { const ed = window.partcraft.editor; ed.sel = new Set(ed.sk.texts.map((t) => t.id)); ed.host.changed(); ed.draw(); }); await wait(300);
+  const d2 = await pc(() => window.partcraft.undoDepth);
+  ok(/2/.test(await page.locator('[data-text-color-row] .pc-textcolor-label').first().textContent()), L('two texts picked: the row says so'));
+  await page.locator('[data-text-color="#2e9e44"]').first().click(); await wait(400);
+  ok((await textColors()).join() === '#2e9e44,#2e9e44' && await pc(() => window.partcraft.undoDepth) === d2 + 1, L('both set together, one undo step'));
+  await pc(() => window.partcraft.undoRedo(true)); await wait(400);
+  ok((await textColors()).join() === `${RED},`, L('one Undo takes both back'));
+  await unpick(); await clickText(1);
+  await pc(() => { const i = document.querySelector('[data-text-color-other]'); i.value = '#123456'; i.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(400);
+  ok((await textColors())[1] === '#123456', L('the picker sets any color'));
+  await page.locator('[data-text-color-usual]').click(); await wait(400);
+
+  console.log('\n== MW.1555: exports, copy and paste, save and open');
+  const exportsOf = () => pc(async () => {
+    const base = '/assets/apps/partcraft/dev/', X = await import(base + 'export.js'), D = await import(base + 'dxf2000-export.js'), O = await import(base + 'outline-svg.js');
+    const sk = window.partcraft.editor.sk, svg = O.fromSketch(sk);
+    return { dxf: X.dxfSketch(sk).text, dxf2000: D.dxf2000Sketch(sk).text, svg: O.svgText(svg.loops.map((p) => ({ ...p, group: 'outer' }))) };
+  });
+  const colored = await exportsOf();
+  await unpick(); await clickText(0); await page.locator('[data-text-color-usual]').click(); await wait(400);
+  const plain = await exportsOf();
+  for (const k of ['dxf', 'dxf2000', 'svg']) if (colored[k] !== plain[k]) { const i = [...colored[k]].findIndex((c, j) => c !== plain[k][j]); console.log('  differs', k, JSON.stringify(colored[k].slice(i - 80, i + 60)), JSON.stringify(plain[k].slice(i - 80, i + 60))); }
+  ok(colored.dxf === plain.dxf && colored.dxf2000 === plain.dxf2000 && colored.svg === plain.svg && colored.dxf.length > 500 && /<path/.test(colored.svg), L(`(h) DXF (${colored.dxf.length}), DXF R2000 (${colored.dxf2000.length}) and SVG (${colored.svg.length} bytes) are the same with and without the color`));
+  await pc(() => window.partcraft.undoRedo(true)); await wait(400);
+  await unpick(); await clickText(0);
+  await page.locator('canvas[data-sketch-canvas]').focus().catch(() => {});
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.press('Control+c'); await wait(300);
+  console.log('    after copy:', await h.statusText());
+  await leave();
+  const s2 = await pc(() => { const w = window.partcraft; return w.commit('MW1555 second', () => w.P.addFeature(w.part, 'sketch', { plane: { kind: 'base', name: 'top' } })).id; });
+  await enter(s2);
+  await page.keyboard.press('Control+v'); await wait(600);
+  console.log('    after paste:', await h.statusText());
+  { const cv = await page.locator('canvas[data-sketch-canvas]').boundingBox(); await page.mouse.click(cv.x + cv.width * 0.5, cv.y + cv.height * 0.4); await wait(600); }   // the copy follows the pointer: put it down
+  const pasted = (await sketchOf(1)).sketch.texts || [];
+  ok(pasted.length === 1 && pasted[0].color === RED, L(`(e) copied and pasted into another sketch: ${pasted.length} text, color ${pasted[0]?.color}`));
+  await leave();
+  const saved = await pc(() => window.partcraft.P.toJSON(window.partcraft.part));
+  await h.open();
+  await pc((tx) => window.partcraft.openText(tx, 'MW1555.partcraft.json'), saved); await built(); await wait(500);
+  await pc(() => window.partcraft.selectFeature(null));
+  ok((await textColors()).join() === `${RED},` && (await textColors(1)).join() === RED, L('(e) saved and reopened: red kept in both sketches'));
+  await look3d(RED, '(e) reopened');
+
+  console.log('\n== MW.1555: a bad value in a file, and a script');
+  const j = JSON.parse(saved);
+  j.features[0].sketch.texts[0].color = 'url(x)';
+  await pc((tx) => window.partcraft.openText(tx, 'MW1555bad.partcraft.json'), JSON.stringify(j)); await built(); await wait(500);
+  await pc(() => window.partcraft.selectFeature(null));
+  ok((await textColors()).join() === ',', L('(g) a file with a bad color opens, the text takes the sketch color'));
+  await look3d(BLUE, '(g) bad value');
+  const script = 'pcscript 1\npart "Colors"\nsketch S\n  on front\n  color 0e92cc\n  point p1 -20, -12\n  point p2 40, -12\n  line l1 p1 p2\n  text t1 "ABLE" sans 12 -20, 10 [color d93a3a]\n  text t2 "HINT" sans 12 30, 10\n';
+  await page.click('[data-tab="params"]'); await page.waitForSelector('[data-script-open]');
+  await page.setInputFiles('[data-script-file]', { name: 'MW1555.pcscript', mimeType: 'text/plain', buffer: Buffer.from(script) });
+  await page.waitForFunction(() => window.partcraft.part.name === 'Colors', null, { timeout: 15000 }); await built(); await wait(1200);
+  await pc(() => window.partcraft.selectFeature(null));
+  ok((await textColors()).join() === `${RED},`, L('(f) a script adds a text with a color'));
+  await look3d(RED, '(f) from the script');
+  await shot('color-4-script');
+
+  console.log('\n== MW.1555: text along a curve, and text in a sketch block');
+  const sc = await pc(() => window.partcraft.part.features.find((f) => f.type === 'sketch').id);
+  await enter(sc);
+  await pc(async () => { const ed = window.partcraft.editor, t = ed.sk.texts[0]; await ed.editText(t.id, { path: { curve: ed.sk.entities.find((e) => e.type === 'line').id, start: 'start', side: 1, across: 'above', offset: 0 } }); });
+  await wait(600); await unpick();
+  const curvePts = await pc(() => { const ed = window.partcraft.editor, b = document.querySelector('canvas[data-sketch-canvas]').getBoundingClientRect(), t = ed.sk.texts[0], out = []; for (const l of t.placed || []) for (let j = 0; j + 3 < l.length; j += 2) { const p = ed.toScreen([(l[j] + l[j + 2]) / 2, (l[j + 1] + l[j + 3]) / 2]); out.push([b.x + p[0], b.y + p[1]]); } return out; });
+  const onCurve = await share(curvePts, RED);
+  ok(curvePts.length > 20 && onCurve > 0.8 && (await textColors())[0] === RED, L(`a red text put along the line stays red (${(onCurve * 100).toFixed(0)}% of its outline pixels)`));
+  await shot('color-5-curve');
+  await pc(() => window.partcraft.undoRedo(true)); await wait(500);
+  const blockPts = await pc(async () => {
+    const w = window.partcraft, BL = await import('/assets/apps/partcraft/dev/sketch-block.js'), BU = await import('/assets/apps/partcraft/dev/sketch-text.js');
+    const sk0 = w.part.features.find((f) => f.type === 'sketch').sketch, rec = JSON.parse(JSON.stringify(sk0.texts[0]));
+    const def = { id: 'mwb', name: 'Word', base: [rec.x, rec.y], seq: 9, entities: [], constraints: [], texts: [rec] };
+    w.commit('MW1555 block', () => { const sk = w.part.features.find((f) => f.type === 'sketch').sketch; sk.texts.shift(); w.part.sketchBlocks = [def]; BL.insertBlock(sk, [def], 'mwb', [-20, 30], 0, 1); });
+    const ed = w.editor, b = document.querySelector('canvas[data-sketch-canvas]').getBoundingClientRect(), out = [];
+    ed.fit();
+    for (const r of BL.instanceTexts(ed.sk, ed.sk.blocks[0])) for (const l of BU.textLoops(r)) for (let j = 0; j + 1 < l.length; j++) { const p = ed.toScreen([(l[j][0] + l[j + 1][0]) / 2, (l[j][1] + l[j + 1][1]) / 2]); out.push([b.x + p[0], b.y + p[1]]); }
+    return out;
+  });
+  await wait(500); await unpick();
+  const inBlock = await share(blockPts, RED);
+  await shot('color-6-block');
+  ok(blockPts.length > 20 && inBlock > 0.8, L(`a copy of a block with the red text is red in the open sketch (${(inBlock * 100).toFixed(0)}%)`));
+  await leave();
+  const reds = await pc(() => window.partcraft.view3d.extra.children.filter((l) => l.userData.sketch && l.material.color.getHexString() === 'd93a3a').length);
+  ok(reds > 0, L(`and in the 3D view (${reds} red outlines)`));
+}
+
 const PC_ONLY = process.env.PC_ONLY || ((process.argv.find((a) => a.startsWith('--only=')) || '').slice(7));   // run.sh does not pass env to the workstation: --only=try works too
 try {
   await ctx.addInitScript(() => localStorage.setItem('cc-autofocus', 'off'));
   await h.open();
   ok(await pc(() => !(window.ccExactSolids && window.ccExactSolids.on)), 'mesh kernel run: Exact Solids is off');
+  if (PC_ONLY === 'color') { await colorSuite(); h.problems = h.problems.filter((p) => !/429/.test(p)); ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : '')); await h.finish(); process.exit(0); }
   if (PC_ONLY === 'try') { await tryFontSuite(); h.problems = h.problems.filter((p) => !/429/.test(p)); ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : '')); await h.finish(); process.exit(0); }
   if (PC_ONLY === 'files') { await fileSuite(); h.problems = h.problems.filter((p) => !/429/.test(p)); ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : '')); await h.finish(); process.exit(0); }
   if (PC_ONLY === 'fonts') { await fontSuite(); h.problems = h.problems.filter((p) => !/429/.test(p)); ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ':\n    ' + h.problems.join('\n    ') : '')); await h.finish(); process.exit(0); }
@@ -776,6 +990,9 @@ try {
   h.problems = h.problems.filter((p) => !/429/.test(p));
   await h.open();
   await spacingSuite();
+  h.problems = h.problems.filter((p) => !/429/.test(p));
+  await h.open();
+  await colorSuite();
   h.problems = h.problems.filter((p) => !/429/.test(p));
   await h.open();
   await stencilSuite();

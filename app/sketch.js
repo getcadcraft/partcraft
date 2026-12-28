@@ -20,7 +20,9 @@
  *          measured to; absent = centres), over? (-1: made where the two edges had passed each other, so it is held that way round),
  *          driven? (a reference dimension: no equation; `value` is what it measures now, refreshed by every solve; ORS4.20),
  *          u? (a point on a spline or conic: where along the curve, a solver variable; ORS4.20),
- *          end? (1 or 2: Perpendicular to a curve, which end of the line meets it; MW.233, file version 31) }
+ *          end? (1 or 2: Perpendicular to a curve, which end of the line meets it; MW.233, file version 31),
+ *          tol?, dec? (MW.1169, a dimension: { plus?, minus? } or { upper?, lower? } and 0-4 decimals of the figure; the solver
+ *          never reads them and a file without them is unchanged) }
  *   A driven Offset dimension (MW.233, file version 31) still holds its pieces parallel / concentric at one common distance: that
  *   distance is then a solver variable instead of the dimension's value.
  *   texts? [text records] (sketch-text.js; 0.13 MW.7): the words, font, size, place; their letters' outlines are closed profiles
@@ -41,6 +43,7 @@ import * as LK from './sketch-link.js';     // ORS4.20 (linked patterns)
 import * as TX from './sketch-text.js';     // 0.13 MW.7 (text as outlines)
 import * as BL from './sketch-block.js';    // 0.14 MW.334 (sketch blocks)
 import { t as tr } from './i18n.js';
+import { fmtNum, sketchTol, tolWords } from './dim-figures.js';   // MW.1169
 
 export const ORIGIN = 'O';
 
@@ -486,7 +489,7 @@ export function applicable(sk, refs) {
     if (CONSTRAINTS[t].auto) continue;
     const m = matchSig(sk, t, refs);
     if (!m) continue;
-    if (needsMeet(sk, t, m) && !endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) continue;
+    if (needsMeet(sk, t, m) && !endMeet(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1])) && !(t === 'tangent' && midTie(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1])))) continue;
     if (t === 'coincident' && m.sig !== 'PP' && pointsOf(byId(sk, m.refs[1])).includes(m.refs[0])) continue;
     if (t === 'symmetric' && m.refs[0] === ORIGIN && m.refs[1] === ORIGIN) continue;
     if (t === 'midpoint' && m.sig === 'PR' && pointsOf(byId(sk, m.refs[1])).includes(m.refs[0])) continue;   // MW.1017: not an arc's own centre or end
@@ -508,6 +511,23 @@ function needsMeet(sk, type, m) {
 /** Does a tangent relation of this signature work at a shared end (rather than anywhere along the curves)? */
 function atEnds(sk, type, m, a, b) { return /S/.test(m.sig) || type === 'curvature' || (/E/.test(m.sig) && !!endMeet(sk, a, b)) || (m.sig === 'RE' || m.sig === 'EE'); }
 
+/**
+ * MW.1764: an arc end held on an ellipse, spline or conic somewhere along it (not at the curve's own end):
+ * { arc, curve, pid (the arc's end), rel (the point-on-curve relation) }, or null. Tangent between the two holds there.
+ */
+export function midTie(sk, a, b) {
+  const [arc, curve] = a?.type === 'arc' ? [a, b] : [b, a];
+  if (arc?.type !== 'arc' || !isBSCurve(curve) || endMeet(sk, arc, curve)) return null;
+  for (const pid of [arc.s, arc.e]) {
+    const set = joinedTo(sk, pid);
+    const rel = sk.constraints.find((k) => k.type === 'coincident' && k.refs[1] === curve.id && set.has(k.refs[0]));
+    if (rel) return { arc, curve, pid, rel };
+    // a fit spline runs through its own points: an arc end on one of them (not an end) is on the curve already
+    if (curve.type === 'spline' && curve.kind === 'fit' && curve.pts.slice(1, curve.closed ? curve.pts.length : -1).some((q) => set.has(q))) return { arc, curve, pid, rel: null };
+  }
+  return null;
+}
+
 function lineVec(sk, id) {
   const l = byId(sk, id);
   const a = pointXY(sk, l.p1), b = pointXY(sk, l.p2);
@@ -528,7 +548,8 @@ export function addConstraint(sk, type, refs, value, extra = {}) {
   if (!m && type === 'arclength') throw new Error(tr('model.sketch.arclength_arc'));
   if (!m && type === 'midpoint' && midpointRefused(sk, refs)) throw new Error(tr('model.sketch.midpoint_needs'));
   if (!m) throw new Error(tr('model.sketch.not_apply', { relation: CONSTRAINTS[type]?.label || type }));
-  if ((type === 'tangent' || type === 'curvature') && atEnds(sk, type, m, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) {
+  const mid = type === 'tangent' && !!midTie(sk, byId(sk, m.refs[0]), byId(sk, m.refs[1]));   // MW.1764
+  if (!mid && (type === 'tangent' || type === 'curvature') && atEnds(sk, type, m, byId(sk, m.refs[0]), byId(sk, m.refs[1]))) {
     const a = byId(sk, m.refs[0]), b = byId(sk, m.refs[1]);
     const meet = endMeet(sk, a, b);
     if (!meet) throw new Error(tr(type === 'tangent' && !m.sig.includes('E') ? 'model.sketch.tangent_spline_end' : 'model.sketch.ends_must_meet'));
@@ -547,6 +568,7 @@ export function addConstraint(sk, type, refs, value, extra = {}) {
   const c = { id: nextId(sk, 'k'), type, refs: m.refs };
   if (type === 'offsetlink') c.of = extra.of;
   if (perpEnd) c.end = perpEnd;
+  if (mid) c.mid = 1;
   const edge = isEdgeDim(type, m.sig);
   if (edge && extra.side) { const side = cleanSide(m.sig, m.refs.map((r) => extra.side[refs.indexOf(r)])); if (side) c.side = side; }   // MW.719: given in the caller's order
   const meas = measure(sk, type, m.refs, m.sig, { side: c.side });
@@ -731,6 +753,11 @@ export function describe(c, fmt = (v) => String(+v.toFixed(4))) {
   const def = CONSTRAINTS[c.type];
   if (!def) return c.type;
   if (!def.dim) return def.label;
+  if (c.tol || c.dec !== undefined) {   // MW.1169: the figure with its decimals, the tolerance after the words
+    const bare = { ...c, tol: undefined, dec: undefined };
+    const text = describe(bare, c.dec === undefined ? fmt : (v) => fmtNum(v, c.dec)), words = c.tol ? tolWords(c.tol, tr) : '';
+    return words ? text + ' ' + words : text;
+  }
   if (c.driven) return tr('model.sketch.describe.driven', { text: describe({ ...c, driven: false }, fmt) });
   if (c.type === 'angle') return tr('model.sketch.describe.angle', { value: fmt(c.value) });
   if (c.type === 'diameter') return tr('model.sketch.describe.diameter', { value: fmt(c.value) });
@@ -790,6 +817,8 @@ export function removeConstraints(sk, ids) {
 function dropOrphanLinks(sk) {
   const masters = new Set(sk.constraints.filter((c) => c.type === 'offset').map((c) => c.id));
   sk.constraints = sk.constraints.filter((c) => c.type !== 'offsetlink' || masters.has(c.of));
+  // MW.1764: a tangent along a curve goes with the point-on-curve relation that says where
+  sk.constraints = sk.constraints.filter((c) => !c.mid || !!midTie(sk, byId(sk, c.refs[0]), byId(sk, c.refs[1])) || !!endMeet(sk, byId(sk, c.refs[0]), byId(sk, c.refs[1])));
 }
 
 /**
@@ -958,6 +987,18 @@ export function equations(sk, x, vars) {
   }
   const dir = (id) => { const [a, b] = L(id); return [b[0] - a[0], b[1] - a[1]]; };
   const sd = (p, id) => signedDist(p, L(id));
+  // the direction of an ellipse, spline or conic where point `pid` lies on it (`iu`: the point-on-curve relation's own variable)
+  const curveTangent = (curve, pid, iu, rel) => () => {
+    if (curve.type === 'ellipse') {
+      const el = ellipseOf(sk, curve, P, R), th = CV.ellipseAngle(el, P(pid)), co = Math.cos(el.phi), si = Math.sin(el.phi);
+      const tx = -el.a * Math.sin(th), ty = el.b * Math.cos(th);
+      return [tx * co - ty * si, tx * si + ty * co];
+    }
+    const bs = curveBS(sk, curve, P, G), [lo, hi] = SP.domain(bs);
+    let u = iu !== undefined ? x[iu] : rel ? rel.u : SP.closestParam(bs, P(pid));
+    if (bs.periodic || bs.closed) u = lo + ((((u - lo) % (hi - lo)) + (hi - lo)) % (hi - lo)); else u = Math.max(lo, Math.min(hi, u));
+    return SP.derivsAt(bs, u, 1)[1];
+  };
 
   for (const c of sk.constraints) {
     if (c.driven && c.type !== 'offset') continue;   // ORS4.20: a reference dimension holds nothing (MW.233: an Offset's pieces stay together)
@@ -966,6 +1007,16 @@ export function equations(sk, x, vars) {
     const r = c.refs, sig = m.sig;
     const deps = [...new Set(r.flatMap(depsE))];
     const E = (id) => ents.get(id);
+    // MW.1764: an arc tangent to an ellipse, spline or conic where its end lies along the curve: the arc's radius there is square to the curve
+    if (c.type === 'tangent' && c.mid) {
+      const tie = midTie(sk, E(r[0]), E(r[1]));
+      if (tie) {
+        const { arc, curve, pid, rel } = tie, iu = vars.get(rel.id + ':u');
+        const along = curveTangent(curve, pid, iu, rel);
+        push(c.id, iu === undefined ? deps : [...deps, iu], () => { const v = along(), p = P(pid), o = P(arc.c); return (v[0] * (p[0] - o[0]) + v[1] * (p[1] - o[1])) / ((Math.hypot(...v) * R(arc)) || 1e-300); });
+        continue;
+      }
+    }
     // tangent / curvature where two curves end together, when one of them is a spline, conic or elliptical arc (ORS4.20)
     if ((c.type === 'tangent' || c.type === 'curvature') && atEnds(sk, c.type, m, E(r[0]), E(r[1]))) {
       const a = E(r[0]), b = E(r[1]), meet = endMeet(sk, a, b);
@@ -1012,17 +1063,7 @@ export function equations(sk, x, vars) {
         const line = E(r[0]), curve = E(r[1]), tie = perpTie(sk, line, curve, c.end);
         const pid = tie ? tie.pid : c.end === 2 ? line.p2 : line.p1;
         const iu = tie?.rel ? vars.get(tie.rel.id + ':u') : undefined;
-        const tangent = () => {
-          if (curve.type === 'ellipse') {
-            const el = ellipseOf(sk, curve, P, R), th = CV.ellipseAngle(el, P(pid)), co = Math.cos(el.phi), si = Math.sin(el.phi);
-            const tx = -el.a * Math.sin(th), ty = el.b * Math.cos(th);
-            return [tx * co - ty * si, tx * si + ty * co];
-          }
-          const bs = curveBS(sk, curve, P, G), [lo, hi] = SP.domain(bs);
-          let u = iu !== undefined ? x[iu] : tie?.rel ? tie.rel.u : SP.closestParam(bs, P(pid));
-          if (bs.periodic || bs.closed) u = lo + ((((u - lo) % (hi - lo)) + (hi - lo)) % (hi - lo)); else u = Math.max(lo, Math.min(hi, u));
-          return SP.derivsAt(bs, u, 1)[1];
-        };
+        const tangent = curveTangent(curve, pid, iu, tie?.rel);
         push(c.id, iu === undefined ? deps : [...deps, iu], () => { const u = dir(r[0]), v = tangent(); return (u[0] * v[0] + u[1] * v[1]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1e-300); });
         break;
       }
@@ -1047,7 +1088,7 @@ export function equations(sk, x, vars) {
         // solution (it is a maximum there), so use "radius at the joint is square to the line" /
         // "the joint and both centres are in line" instead.
         // MW.197: an arc end held on the other circle (a fillet against a whole circle) is the joint too
-        const j = sharedEnd(sk, E(r[0]), E(r[1])) || (sig === 'RR' ? endOnRound(sk, E(r[0]), E(r[1])) : null);
+        const j = sharedEnd(sk, E(r[0]), E(r[1])) || (sig === 'RR' || sig === 'LR' ? endOnRound(sk, E(r[0]), E(r[1])) : null);   // MW.1764: an arc end lying along a line, too
         if (j && sig === 'LR') {
           push(c.id, deps, () => { const u = dir(r[0]), ce = P(E(r[1]).c), p = P(j); return (u[0] * (p[0] - ce[0]) + u[1] * (p[1] - ce[1])) / ((Math.hypot(...u) * R(E(r[1]))) || 1e-300); });
           break;
@@ -1184,8 +1225,11 @@ export function endMeet(sk, a, b) {
 function endOnRound(sk, a, b) {
   for (const [arc, other] of [[a, b], [b, a]]) {
     if (arc.type !== 'arc') continue;
-    const k = sk.constraints.find((c) => c.type === 'coincident' && c.refs[1] === other.id && (c.refs[0] === arc.s || c.refs[0] === arc.e));
-    if (k) return k.refs[0];
+    // MW.1764: also through a point the end is joined to (a point already on the curve), or a line's midpoint
+    for (const pid of [arc.s, arc.e]) {
+      const set = joinedTo(sk, pid);
+      if (sk.constraints.some((c) => (c.type === 'coincident' || (c.type === 'midpoint' && other.type === 'line')) && c.refs[1] === other.id && set.has(c.refs[0]))) return pid;
+    }
   }
   return null;
 }
@@ -1263,6 +1307,7 @@ export function profile(sk, segFull = 64) {
   }
   // MW.7: the letters of every text are closed loops of their own (holes in a, e, o … are loops inside loops)
   for (const tl of TX.allTextLoops(sk)) { loops.push(tl.loop); curves.push({ id: tl.id, loop: loops.length - 1 }); }
+  if (onlySingleLine(sk, loops.length, segs.map((x) => [x.pts[0], x.pts[x.pts.length - 1]]), tol)) return { error: tr('model.sketch.text.no_area') };   // 0.16 MW.1777
   // join ends by position
   const nodes = [];
   const nodeOf = (p) => {
@@ -1304,6 +1349,15 @@ export function profile(sk, segFull = 64) {
 }
 
 const fx = (v) => String(+v.toFixed(3));
+
+/** 0.16 MW.1777: a sketch whose only words are single-line text and that has nothing closed to build from: no closed shape and no two
+ *  curves joined end to end (a broken outline of joined curves still says where it is open). `ends` = [[p, q] …] of the open curves. */
+export function onlySingleLine(sk, closedCount, ends, tol) {
+  if (closedCount || !(sk.texts || []).some(TX.isStrokeText)) return false;
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol * 10;
+  for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) if (ends[i].some((p) => ends[j].some((q) => near(p, q)))) return false;
+  return true;
+}
 
 /** Even-odd point-in-region test against a set of loops. */
 export function insideLoops(loops, p) {
@@ -1373,6 +1427,7 @@ export function readReach(raw) {
   const out = {};
   const s = raw && raw.src;
   if (s && ['plane', 'axis', 'point'].includes(s.kind) && typeof s.feature === 'string' && ID.test(s.feature)) out.src = { kind: s.kind, feature: s.feature };
+  if (s && typeof s.sketch === 'string' && ID.test(s.sketch) && typeof s.entity === 'string' && ID.test(s.entity)) out.src = { sketch: s.sketch, entity: s.entity };   // MW.1250
   const c = raw && raw.cut;
   if (c && (c.kind === 'cut' || c.kind === 'outline') && typeof c.g === 'string' && ID.test(c.g) && Number.isInteger(c.i) && c.i >= 0 && c.i < 5000) out.cut = { g: c.g, kind: c.kind, i: c.i };
   // 0.15 ORS4.24: a swept outline carries the axis it was turned about (an older PartCraft reads the curve as a plain fixed one)
@@ -1430,6 +1485,7 @@ export function readSketch(raw, { copies = false } = {}) {
     if (c.type === 'fix') { if (!Array.isArray(c.value) || !c.value.every(num)) throw new Error(tr('model.sketch.file.bad_fix')); k.value = [...c.value]; }
     else if (CONSTRAINTS[c.type].dim) { if (!num(c.value) || c.value < 0) throw new Error(tr('model.sketch.file.bad_dimension')); k.value = c.value; }
     if (c.driven === true && CONSTRAINTS[c.type].dim) k.driven = true;
+    if (CONSTRAINTS[c.type].dim) Object.assign(k, sketchTol(c));   // MW.1169
     if (c.sign === 1 || c.sign === -1) k.sign = c.sign;
     if (c.kind === 'ext' || c.kind === 'int') k.kind = c.kind;
     if (c.side !== undefined) {   // MW.719: which part of each circle the dimension runs to, one word per ref
@@ -1444,11 +1500,14 @@ export function readSketch(raw, { copies = false } = {}) {
     if (Array.isArray(c.at) && c.at.length === 2 && c.at.every(num)) k.at = [...c.at];
     if (Array.isArray(c.off) && c.off.length === 2 && c.off.every(num)) k.off = [...c.off];
     if (c.type === 'offsetlink') k.of = String(c.of);
-    if ((c.type === 'tangent' && /S/.test(matchSig(sk, k.type, k.refs).sig) || c.type === 'curvature') && !endMeet(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) throw new Error(tr(c.type === 'tangent' && !/E/.test(matchSig(sk, k.type, k.refs).sig) ? 'model.sketch.file.tangent_spline_end' : 'model.sketch.file.ends_must_meet'));
+    if (c.type === 'tangent' && c.mid === 1) k.mid = 1;   // MW.1764: checked once every relation is read
+    else if ((c.type === 'tangent' && /S/.test(matchSig(sk, k.type, k.refs).sig) || c.type === 'curvature') && !endMeet(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) throw new Error(tr(c.type === 'tangent' && !/E/.test(matchSig(sk, k.type, k.refs).sig) ? 'model.sketch.file.tangent_spline_end' : 'model.sketch.file.ends_must_meet'));
     if (c.type === 'coincident' && matchSig(sk, k.type, k.refs).sig === 'PS') k.u = num(c.u) ? c.u : SP.closestParam(curveBS(sk, byId(sk, k.refs[1])), pointXY(sk, k.refs[0]));
     if (c.type === 'symmetric' && k.refs[0] === k.refs[1]) throw new Error(tr('model.sketch.file.symmetric_wrong'));
     sk.constraints.push(k);
   }
+  for (const k of sk.constraints) if (k.mid && !midTie(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) delete k.mid;
+  for (const k of sk.constraints) if (k.type === 'tangent' && !k.mid && /S/.test(matchSig(sk, k.type, k.refs).sig) && !endMeet(sk, byId(sk, k.refs[0]), byId(sk, k.refs[1]))) throw new Error(tr('model.sketch.file.tangent_spline_end'));
   TX.readTexts(sk, raw.texts, take);   // 0.13 MW.7
   if (raw.comb && typeof raw.comb === 'object' && (raw.comb.on === true || num(raw.comb.limit))) sk.comb = { on: raw.comb.on === true, ...(num(raw.comb.limit) && raw.comb.limit > 0 && raw.comb.limit < 1e7 ? { limit: raw.comb.limit } : {}) };   // 0.14 MW.535: the curvature comb switch and radius limit (no file version: an older reader ignores the key)
   for (const k of sk.constraints) if (k.type === 'offsetlink' && !sk.constraints.some((m) => m.id === k.of && m.type === 'offset')) throw new Error(tr('model.sketch.file.offset_lost'));

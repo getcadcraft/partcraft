@@ -46,6 +46,13 @@ function solidOf(r) {
   return { rep, volume, bbox: [lo, hi] };
 }
 
+// MW.1626: the progress callback — faces done of the total, rising to the total
+{
+  const seen = [];
+  const r = readStep(fs.readFileSync(path.join(FIX, 'rounded.step')), { onProgress: (d, t) => seen.push([d, t]) });
+  ok(seen.length > 0 && seen.every(([d, t], i) => t === r.counts.faces && d <= t && (!i || d >= seen[i - 1][0])) && seen.at(-1)[0] === r.counts.faces, `onProgress: ${seen.length} calls up to ${r.counts.faces} faces`);
+}
+
 section('cc-step: OpenCascade\'s files (fixtures/step)');
 for (const [file, x] of Object.entries(facts)) {
   const t0 = performance.now();

@@ -6,8 +6,8 @@
  *
  * Every item is { id:'a<n>', kind, … } and lives either on a sheet (sheet:'s1'…, in sheet millimetres, so it stays put) or on
  * a view (view: id, in view millimetres, so it follows the view as it is moved, scaled or taken to another sheet).
- *   note     { sheet, at:[x,y] (top left), s (MTEXT text, CadCraft's codes; "\P" starts a line), h, w? (wrap width), bold?, frame? }
- *   leader   { view, at:[u,v], off:[mm] (to where the text starts), s, h, bold?, frame?, head:'arrow'|'dot'|'none', ref? }
+ *   note     { sheet, at:[x,y] (top left), s (MTEXT text, CadCraft's codes; "\P" starts a line), h, w? (wrap width), bold?, italic?, frame? }
+ *   leader   { view, at:[u,v], off:[mm] (to where the text starts), s, h, bold?, italic?, frame?, head?: a kind of drawing-ends.js (absent = as the sheet), ref? }
  *   table    { sheet, at:[x,y] (top left), table: a table record of CadCraft's tables.js (draftkit/tables.js) }
  *   hatch    { view|sheet, loops:[[x,y,x,y,…]…] (even-odd), pattern, scale, angle (degrees), outline? }
  *   picture  { sheet, at:[x,y] (lower left), w, h, data:'data:image/jpeg;base64,…' }
@@ -32,10 +32,17 @@ import { readTableCfg } from './drawing-config-table.js';   // 0.14 MW.245
 import { readColor } from './drawing-color.js';
 import { nextOf } from './drawing-dim-store.js';
 import { readAnchor } from './drawing-anchors.js';
+import { END_KINDS } from './drawing-ends.js';   // MW.1725
 import { t } from './i18n.js';
 
+/** ORS4.42: the lines of a pattern file's pattern, as kept on a hatch: [{ angle, x, y, dx, dy, dashes }], or null. */
+export function readPatDef(a) {
+  const n = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e6;
+  if (!Array.isArray(a) || !a.length || a.length > 48 || !a.every((l) => l && n(l.angle) && n(l.x) && n(l.y) && n(l.dx) && n(l.dy) && Math.abs(l.dy) > 1e-9 && Array.isArray(l.dashes) && l.dashes.length <= 12 && l.dashes.every(n))) return null;
+  return a.map((l) => ({ angle: l.angle, x: l.x, y: l.y, dx: l.dx, dy: l.dy, dashes: [...l.dashes] }));
+}
 export const ITEM_KINDS = ['note', 'leader', 'table', 'hatch', 'picture', 'sketch', 'revtag', 'balloon', 'guide'];
-export const HEADS = ['arrow', 'dot', 'none'];
+export const HEADS = END_KINDS;   // MW.1725: absent = as the sheet
 export const PENS = ['visible', 'thin', 'hidden', 'chain'];
 export const ENDS = ['none', 'end', 'both'];
 export const SHAPES = ['line', 'poly', 'rect', 'circle'];
@@ -195,6 +202,7 @@ export function pasteObjects(d, clip, { sheetId = 's1', maps = {}, shift = [6, -
   };
   for (const src of clip?.notes || []) {
     const q = copy(src);
+    delete q.dim;   // MW.1755: pasted alone, a frame is free
     delete q.on; delete q.t;   // MW.79: a copy is not on the line
     if (!rehome(q)) continue;
     let k = 1; const used = new Set((d.notes || []).map((n) => n.id));
@@ -235,6 +243,7 @@ export function readItem(m) {
     if (typeof m.s !== 'string' || !num(m.h, 100) || m.h < 1) return false;
     q.s = cleanText(m.s); q.h = m.h;
     if (m.bold) q.bold = true;
+    if (m.italic) q.italic = true;   // MW.1282
     if (m.frame) q.frame = true;
     return true;
   };
@@ -243,8 +252,8 @@ export function readItem(m) {
     q.at = [...m.at];
     if (m.w !== undefined) { if (!num(m.w, 2000) || m.w < 5) return null; q.w = m.w; }
   } else if (m.kind === 'leader') {
-    if (!onView() || !pt(m.at, 1e6) || !pt(m.off, 3000) || !text() || !HEADS.includes(m.head)) return null;
-    q.at = [...m.at]; q.off = [...m.off]; q.head = m.head;
+    if (!onView() || !pt(m.at, 1e6) || !pt(m.off, 3000) || !text() || (m.head !== undefined && m.head !== null && !HEADS.includes(m.head))) return null;
+    q.at = [...m.at]; q.off = [...m.off]; if (m.head) q.head = m.head;
     if (m.ref !== undefined && m.ref !== null) { const r = readAnchor(m.ref); if (!r || r.k === 'uv') return null; q.ref = r; }
   } else if (m.kind === 'table') {
     if (!onSheet() || !pt(m.at, 5000)) return null;
@@ -260,6 +269,11 @@ export function readItem(m) {
     if (typeof m.pattern !== 'string' || !/^[A-Z0-9_-]{1,31}$/.test(m.pattern)) return null;
     Object.assign(q, { loops: m.loops.map((l) => [...l]), pattern: m.pattern, scale: m.scale, angle: m.angle });
     if (m.outline) q.outline = true;
+    if (m.patdef !== undefined) {   // ORS4.42: a pattern from a .pat file travels with the hatch
+      const lines = readPatDef(m.patdef);
+      if (!lines) return null;
+      q.patdef = lines;
+    }
   } else if (m.kind === 'picture') {
     if (!onSheet() || !pt(m.at, 5000) || !num(m.w, 2000) || !num(m.h, 2000) || !(m.w >= 1 && m.h >= 1)) return null;
     if (typeof m.data !== 'string' || m.data.length > MAX_PICTURE || !PICTURE.test(m.data)) return null;

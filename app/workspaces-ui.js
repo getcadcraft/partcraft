@@ -11,12 +11,14 @@ import { measureCurves as surfaceCurves } from './surfaces-pc.js';
 import { createAnnotations } from './annotations-ui.js';   // 0.14 MW.405
 import { createChecks } from './checks-ui.js';   // 0.14 MW.397
 import { createHoleInspect } from './hole-inspect-ui.js';
+import { createThreadFind } from './thread-find-ui.js';   // 0.16 MW.1427
 import { createMakeCheck } from './make-check-ui.js';   // 0.14 MW.361
 import { massOf } from './agents.js';
 import { THREE } from './view3d.js';
 import { el, swapChildren } from './ui-util.js';
 import { t } from './i18n.js';
 import { createSection } from './section-ui.js';
+import { createSectionPick } from './section-pick.js';   // MW.1759
 import { faceSection } from './section.js';
 import { createDraft } from './draft-ui.js';
 import { createHairs } from './hairs-ui.js';   // 0.14 MW.528
@@ -27,6 +29,7 @@ import { createStackup } from './stackup-ui.js';
 import { createMeasurer } from './stack-follow-ui.js';   // 0.16 MW.1128: a stack link's size follows its part's drawing
 import { createMotion } from './motion-ui.js';
 import { createTraces } from './trace-ui.js';   // 0.14 MW.262: kept motion paths
+import * as MS from './motion-studies.js';   // 0.17 ORS4.43
 import * as A from './assembly.js';
 import { createContact } from './asm-contact-ui.js';
 import { createSlow } from './asm-slow-ui.js';   // 0.13 MW.119: What makes it slow?
@@ -39,6 +42,9 @@ import { createStacks } from './asm-stacks-ui.js';   // 0.15 MW.747: Find hole s
 import { createSocketReach } from './socket-reach-ui.js';   // 0.14 MW.121: Socket reach
 import { faceRef, edgeRef } from './brep.js';
 import { createAsmTools } from './asm-ui.js';
+import { manualFromAssembly, openMade, savePdfOf } from './ws-illustrate.js';   // 0.16 MW.1588: Assemble › Make instructions / Save as PDF
+import { orderManual } from './asm-order-manual.js';
+import { orderWords } from './asm-order-words.js';
 import * as V from './vec.js';
 import * as X from './export.js';
 import { toPdf as drawingPdf } from './drawing.js';
@@ -48,7 +54,7 @@ import { AUTO_THREADS } from './pool.js';
 import { dockEditor, undockEditor } from './ws-script.js';
 
 export function mountWorkspaceUi(ctx) {
-  const { ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root, highlightAsm, rebuildAsm, facePickAt, showMarks } = ctx;
+  const { ST, $, ui, hist, settings, tokens, status, exact, rebuild, built, bodyOverlays, syncAddonBodies, keepFocus, commit, endPick, exitSketch, field, numInput, paramsUI, selectInput, check, btn, GU, renderProps, renderAll, updateTools, buildPart, showInstances, commitAsm, instById, jointById, leaveDrawing, download, fileBase, fileHost, ask, focusStage, root, highlightAsm, rebuildAsm, facePickAt, showMarks, quickMeasure } = ctx;
 
   // ---------------------------------------------------------------- workspaces (workspaces.js, ws-*.js)
   // Design is everything above; another workspace gets the toolbar group(s) it registered, the right panel, picks,
@@ -75,17 +81,30 @@ export function mountWorkspaceUi(ctx) {
     return { data, matrix: null, what: { edge: pick.edge, points } };
   }
 
+  /** 0.16 MW.1574: the edges of the view's selection for Quick measure, in the order they were picked (none while sketching). */
+  function quickSelection() {
+    if (ST.ws !== WS.DESIGN || ST.mode !== 'model' || ST.pendingSketch || !ST.view?.partVisible || !ST.regen?.edges) return [];
+    const list = ST.multi.length ? ST.multi : ST.pick ? [ST.pick] : [];
+    return list.filter((m) => m.kind === 'edge' && m.edge !== undefined).map((m) => ({ build: ST.regen, matrix: null, index: m.edge }));
+  }
+
   ST.measure = createMeasure({
     view: ST.view, THREE, el, exact, stage: ui.gl.parentElement, tokens,
     status, useExact: () => ST.useExact, changed: updateTools,
     send: (m) => ST.shellKit?.host.sendMeasure(m) || false,   // 0.15 MW.604: Send to the assistant
     download, fileBase,   // 0.14 MW.279: Slice saves outlines and the heights table
+    sketches: () => {   // MW.1252: the points of the part's sketches, where they stand
+      if (ST.mode !== 'model' || !ST.regen?.frames) return [];
+      return ST.part.features.filter((f) => f.type === 'sketch' && ST.regen.frames.get(f.id) && !ST.regen.frames.get(f.id).round && ST.regen.results.get(f.id)?.status === 'ok').map((f) => ({ id: f.id, name: f.name, points: (f.sketch?.entities || []).filter((e) => e.type === 'point').map((e) => V.toWorld(ST.regen.frames.get(f.id), e.x, e.y)) }));
+    },
+    main: () => settings.measureMain, setMain: (v) => { settings.measureMain = v; ctx.persistSettings(); },   // 0.16 MW.1252
     both: () => settings.measureBoth !== false, setBoth: (v) => { settings.measureBoth = v; ctx.persistSettings(); },   // 0.15 MW.736
     curves: () => (ST.mode === 'assembly' ? ST.traces?.curves() || [] : ST.ws.id === 'surfaces' ? surfaceCurves() : []),   // 0.14 MW.262; 0.15: the Surfaces curves
     ownUnit: () => (ST.mode !== 'assembly' && ST.part?.sizeUnits?.unit === 'own' ? ST.part.sizeUnits : null),   // 0.15 MW.620
     keeper: () => (ST.mode === 'assembly' ? null : ST.measured),   // 0.16 MW.899: Make parameter
     partBuild: () => (ST.mode === 'assembly' ? null : ST.regen),
     selected: () => plateSelection(),   // 0.15: the edge or body the height label is for
+    quick: () => settings.quickMeasure, setQuick: (v) => quickMeasure(v), selectedEdges: () => quickSelection(),   // 0.16 MW.1574
     // 0.14 MW.256: Measure's own choice is kept in the part or assembly file; until one is made it follows the drawing's unit
     units: () => { const d = ST.mode === 'assembly' ? ST.asm : ST.part; return d?.measureUnits || (d?.drawing?.units ? { ...d.drawing.units, dual: undefined } : null) || (ST.mode !== 'assembly' && d?.sizeUnits ? { ...d.sizeUnits } : null); },   // 0.15 MW.620: until one is made, Measure answers in the part's unit
     setUnits: (u) => {
@@ -95,15 +114,16 @@ export function mountWorkspaceUi(ctx) {
       if (asm) ST.asmDirty = true; else ST.dirty = true;
     },
     blocked: () => (ST.mode === 'sketch' || ST.mode === 'drawing' ? t('app.measure.model_only') : ''),
-    targets: () => {
+    targets: () => pickTargets(),
+  });
+  function pickTargets() {
       if (ST.mode === 'assembly') {
         if (!ST.asm || !ST.asmPlace) return [];
         const shown = ST.asmTools.displayWorld(ST.asmPlace.world);
         return ST.asm.instances.filter((i) => ST.asmBuilds.get(i.part)?.mesh).map((i) => ({ id: i.id, name: i.name, pid: i.part, partName: ST.asm.parts[i.part].name, part: ST.asm.parts[i.part].part, build: ST.cuts.buildOf(i, ST.asmBuilds.get(i.part)), matrix: shown.get(i.id), density: ST.asm.parts[i.part].material?.density ?? null }));
       }
       return ST.regen?.mesh ? [{ id: null, name: ST.part.name, pid: null, partName: ST.part.name, part: ST.part, build: ST.regen, matrix: IDENT4, density: ST.part.material?.density ?? null, materialName: ST.part.material?.name ?? null }] : [];
-    },
-  });
+  }
   ST.notes = createNotes({   // 0.13 MW.65: numbered notes pinned to the part
     view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools,
     part: () => ST.part, regen: () => ST.regen, named: () => !!(ST.regen?.exact || ST.regen?.named), inModel: () => ST.mode === 'model',
@@ -119,8 +139,13 @@ export function mountWorkspaceUi(ctx) {
     instMatrix: (id) => (ST.asm && ST.asmPlace && ST.asmTools ? ST.asmTools.displayWorld(ST.asmPlace.world).get(id) : null),
     changeAsm: (label, fn) => { ctx.asmHist.push(ST.asm, label); fn(); ST.asmDirty = true; },
     sketch: { canvas: ui.sk, editor: ctx.editor, frame: () => ctx.currentFrame(), editing: () => (ST.mode === 'sketch' ? ST.editing : null) },
+    sk3: () => ST.sk3,   // 0.16 MW.1710: notes from the 3D sketch editor
     sketchShown: (id) => {   // drawn in the model view: no feature leans on it, or it is the one selected (sketch-ui.js show3DSketches)
       if (ST.mode !== 'model' || !ST.regen || ST.regen.results.get(id)?.status !== 'ok') return false;
+      const f = ST.part.features.find((g) => g.id === id), iso = ST.isolate?.plan();   // MW.1710: its notes hide with it
+      if (iso) return iso.sketches.has(id);
+      if (f?.hidden === true && ST.skPlace?.id !== id) return false;
+      if (f?.type === 'sketch3d') return true;   // every 3D sketch is drawn, used or not
       if (ST.sel?.kind === 'feature' && ST.sel.id === id) return true;
       return !ST.part.features.some((f) => f.sketch === id);
     },
@@ -135,6 +160,10 @@ export function mountWorkspaceUi(ctx) {
     view: ST.view, el, stage: ui.gl.parentElement, status, changed: updateTools, download, fileBase,
     part: () => ST.part, regen: () => ST.regen, inModel: () => ST.mode === 'model',
   });
+  ST.threadFind = createThreadFind({   // 0.16 MW.1427: Find threads, beside Inspect holes
+    view: ST.view, el, stage: ui.gl.parentElement, status, statusEl: ui.status, changed: updateTools, download, fileBase,
+    part: () => ST.part, regen: () => ST.regen, inModel: () => ST.mode === 'model', built: () => built(), commit: (label, fn) => commit(label, fn), offerOn: () => settings.offerThreads !== false,
+  });
   ST.checks = createChecks({   // 0.14 MW.397: checks an assistant recorded about the part
     view: ST.view, el, stage: ui.gl.parentElement, status, changed: updateTools,
     part: () => ST.part, regen: () => ST.regen, inModel: () => ST.mode === 'model', massOf,
@@ -148,11 +177,20 @@ export function mountWorkspaceUi(ctx) {
     change: (label, fn) => { hist.push(ST.part, label); fn(); ST.dirty = true; },
     color: (tok) => { const v = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(v); const n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; },
   });
+  // MW.1759: Through picks reads the same placed builds Measure does
+  const sectionPicker = createSectionPick({
+    view: ST.view, targets: () => pickTargets(),
+    refs: () => (ST.mode === 'assembly' ? null : ST.regen?.refGeom),
+    refName: (id) => ST.part?.features?.find((f) => f.id === id)?.name || id,
+  });
   ST.section = createSection({
+    pickItem: (x, y, wanted) => sectionPicker(x, y, wanted),
+    stamp: () => (ST.mode === 'assembly' ? ST.asmPlace : ST.regen?.mesh),
     view: ST.view, el, stage: ui.gl.parentElement, status, changed: updateTools,
     blocked: () => (ST.mode === 'sketch' || ST.mode === 'drawing' ? t('section.blocked') : ''),
-    // a flat face: the exact kernel's face record (placed by the instance's matrix in an assembly); the mesh kernel has
-    // no face records, so the clicked facet's plane stands in
+    hidden: () => !!ST.asmDraw?.active,   // MW.1550: no stepping behind an assembly drawing
+    // a flat face: its face record (placed by the instance's matrix in an assembly); where there is none, the clicked
+    // facet's plane stands in
     facePlane: (h) => {
       if (!h || h.kind !== 'face') throw new Error(t('section.need_flat'));
       const build = h.inst !== undefined ? ST.asmBuilds.get(instById(h.inst)?.part) : ST.regen;
@@ -211,7 +249,7 @@ export function mountWorkspaceUi(ctx) {
   });
   // 0.14 MW.147: the open part against another part, STEP or mesh file (compare-ui.js); display only
   ST.compare = createCompare({
-    view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools, built, buildPart, download, fileBase,
+    view: ST.view, THREE, el, stage: ui.gl.parentElement, status, changed: updateTools, built, buildPart, download, fileBase, record: () => ST.exportRec /* MW.1434 */, useExact: () => ST.useExact /* MW.1439 */,
     blocked: () => (ST.ws !== WS.DESIGN || ST.mode !== 'model' ? t('compare.blocked') : ''),
     part: () => ST.part, regen: () => ST.regen, units: () => readoutUnits(),
     color: (tok) => { const v = getComputedStyle(document.documentElement).getPropertyValue(tok).trim(); const m = /^#?([0-9a-f]{6})$/i.exec(v); const n = m ? parseInt(m[1], 16) : 0x808080; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; },
@@ -241,7 +279,8 @@ export function mountWorkspaceUi(ctx) {
     asm: () => (ST.mode === 'assembly' ? ST.asm : null), builds: () => ST.asmBuilds, M: () => ST.M,
     instName: (id) => (ST.asm && instById(id)?.name) || '', download, fileBase: () => ST.asm?.name || fileBase(),
     // 0.8 EG.7 (round 3): the study's settings kept in the assembly file, and the scrub bar's pose (shown only; the joint keeps its value)
-    save: (spec) => { if (!ST.asm) return; ST.asm.motion = spec; ST.asmDirty = true; },
+    save: (spec) => { if (!ST.asm) return; MS.saveStudy(ST.asm, spec); ST.asmDirty = true; },
+    changed: () => { ST.asmDirty = true; }, commit: commitAsm,   // 0.17 ORS4.43: several named studies
     keepTrace: (what) => ST.traces.keep(what),   // 0.14 MW.262
     pose: (jid, key, v) => { const x = ST.asm && jointById(jid); if (!x) return; const keep = x[key]; x[key] = v; try { ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds, { hold: new Set([jid + '.' + key]), start: ST.asmPlace?.loops?.values }); } finally { x[key] = keep; } showInstances(); },
     unpose: () => { if (!ST.asm) return; ST.asmPlace = A.placeAll(ST.asm, ST.asmBuilds); showInstances(); },
@@ -372,6 +411,17 @@ export function mountWorkspaceUi(ctx) {
     idle: () => ST.mode === 'assembly' && !ST.jointPick && !document.querySelector('dialog[open], .modal.show'),   // 0.14 MW.556: Follow the file may rebuild now
     openDrawing: () => ctx.openAsmDrawing(), exportDrawingSheet: async () => { await ctx.openAsmDrawing(); if (ST.asmDraw?.active) await ctx.exportDrawing(); },   // ORS4.14: the assembly drawing
     get asm() { return ST.asm; }, get builds() { return ST.asmBuilds; }, get place() { return ST.asmPlace; }, M: () => ST.M,   // 0.16 MW.1034: Slide until it touches
+    orderManual: (o) => {   // MW.1588: a manual with one view and one step per step of the build order
+      try {
+        const made = orderManual(manualFromAssembly(ST.asm, ST.asmBuilds, ST.asmPlace.world), ST.asm, o.steps, o.boxes, o.how);
+        if (made.cut) status(orderWords('mw1588.too_many'), true);
+        return made;
+      } catch (err) { status(err.message, true); return null; }
+    },
+    openManual: async (made) => { if (setWorkspace('illustrate') === false) return; await openMade(host, made); },
+    savePdf: async (made) => {
+      try { const r = await savePdfOf(host, made); status(orderWords('mw1588.pdf_saved', r), true); } catch (err) { status(err.message, true); }
+    },
     useExact: () => ST.useExact, status, download, ask, bed: () => settings.bed || null,   // 0.14 MW.442: the printer's build volume
     computeWorker: (modules, opts) => host.computeWorker(modules, opts),   // 0.14 MW.442: Pack in a volume runs in a worker
     commitAsm, showInstances: () => { if (ST.asm && ST.asmPlace) showInstances(); }, renderAll,
@@ -406,7 +456,9 @@ export function mountWorkspaceUi(ctx) {
       return true;
     },
     refreshProblems: () => ST.problemsSync?.(),
+    formHide: (h) => { if (!h && !ST.formHide) return; ST.formHide = h && { ...h, regen: ST.regen }; ST.refreshFormHidden?.(); },   // MW.1730
     markDirty: () => { ST.dirty = true; },   // data kept outside the part's undo (the Surfaces patch set)
+    keepData: (fn) => { hist.adopt(ST.part, fn); ST.dirty = true; },   // MW.1763: saved with the part (and autosaved), but not an undo step
     study: (key) => P.study(ST.part, key),
     setStudy: (key, value, label = t('app.undo.change_study')) => (host.commit(label, () => P.setStudy(ST.part, key, value), { rebuild: false }), ST.problemsSync?.()),
     downloadBlob: (name, blob, mime) => download(blob, name, mime || blob.type || 'application/octet-stream'),
@@ -474,6 +526,7 @@ export function mountWorkspaceUi(ctx) {
     if (!next || next === ST.ws) { syncWsSwitcher(); return false; }
     const why = next === WS.DESIGN ? '' : wsBlocked(next);
     if (why) { status(why); syncWsSwitcher(); return false; }
+    if (ST.dfile && next !== WS.DESIGN) { status(t('mw1433.only_sheets')); syncWsSwitcher(); return false; }   // MW.1433
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
     if (ST.mode === 'drawing') leaveDrawing();

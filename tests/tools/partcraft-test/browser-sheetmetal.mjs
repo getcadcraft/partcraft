@@ -43,7 +43,7 @@ export async function run(h) {
   if ((await page.evaluate(() => document.querySelector('main').dataset.activeWorkspace)) !== 'design') { await page.selectOption('[data-workspace]', 'design'); await page.waitForTimeout(300); }
   await pc(() => window.partcraft.exactReady());
   const items = await page.evaluate(() => [...document.querySelectorAll('[data-features-menu] [data-cmd]')].map((b) => b.dataset.cmd).join());
-  ok(/sheetbase,sheetflange/.test(items), 'More holds Base flange and Edge flange');
+  ok(/(^|,)sheetbase,(sheetloft,)?sheetflange(,|$)/.test(items), 'More holds Base flange and Edge flange');
   // a closed sketch 100 × 60 → a plate; thickness 3 from the panel
   await openPart(() => {
     const { P, S } = window.partcraft;
@@ -200,7 +200,7 @@ export async function run(h) {
   const reopen = async () => {
     await h.open();
     await page.waitForTimeout(1500);
-    await pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { x.close(); x.remove(); } });
+    await pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { if (typeof x.close === "function") x.close(); x.remove(); } });
   };
   await reopen();
   // a 200 × 120 plate, t 1.5, with a 40 flange up on the far long edge
@@ -319,9 +319,10 @@ export async function run(h) {
   ok(!(await perfBtn()), 'with a sketch selected Perforate can be chosen');
   await menu('perforate');
   g = (await grids())[0];
-  const across = await h.statusText();
-  ok(g.status === 'error' && /reaches into a bend: holes across a bend are not built/.test(g.message) && /reaches into a bend/.test(across) && nearRel(await vol(), vol0, 1e-9), `a sketch outline across the bend line: refused ("${across}"), the part as it was`);
-  await shot('perforate-refused');
+  // ORS4.30: the holes go round the bend and on up the flange, and the flat pattern has them whole
+  const flatAcross = await pc(async () => { const U = await import('/assets/apps/partcraft/dev/sheet-unfold.js'); const w = window.partcraft; const fl = U.flatFromRegen(w.part, w.regen); const ys = fl.segs.flatMap((s) => (s.type === 'poly' ? s.pts.map((p) => p[1]) : s.type === 'circle' ? [s.c[1] + s.r] : [])); return { highest: Math.max(...ys), area: fl.area, polys: fl.segs.filter((s) => s.type === 'poly').length, circles: fl.segs.filter((s) => s.type === 'circle').length }; });
+  ok(g.status === 'ok' && g.info.across > 0 && g.info.bends === 1 && (await vol()) < vol0 && flatAcross.highest > 124 && flatAcross.highest <= 135 - 6 + 0.01 && flatAcross.polys + flatAcross.circles === g.info.cells, `a sketch outline across the bend line: ${g.info?.cells} holes, ${g.info?.across} round the bend or on the flange; flat: ${flatAcross.circles} circles + ${flatAcross.polys} outlines, highest hole edge y ${flatAcross.highest.toFixed(3)} ${g.message}`);
+  await shot('perforate-across-bend');
   // a Cell grid made before (no new fields) builds as before: 19 hexagons in a 60 × 30 outline on a plate
   await openPart(() => {
     const { P, S } = window.partcraft;
@@ -362,7 +363,7 @@ async function page_reopenMesh(h) {   // the mesh kernel alone, as a person has 
   await h.page.addInitScript(() => { try { localStorage.removeItem('partcraft.exactKernel'); } catch { /* no storage */ } });
   await h.open();
   await h.page.waitForTimeout(1500);
-  await h.pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { x.close(); x.remove(); } });
+  await h.pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { if (typeof x.close === "function") x.close(); x.remove(); } });
 }
 const ok0 = (h) => h.ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
 
@@ -675,7 +676,7 @@ export async function runSlit(h, kernel) {
   const sd = await saved, sf = path.join(h.OUT, kernel + '-slit.partcraft.json'); await sd.saveAs(sf);
   const text = fs.readFileSync(sf, 'utf8');
   await h.open();
-  await pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { x.close?.(); x.remove(); } });
+  await pc(() => { const x = document.querySelector('[data-autosave-dialog]'); if (x) { if (typeof x.close === "function") x.close(); x.remove(); } });
   await open(text);
   await select();
   ok((await flange()).relief === 'slit' && (await control('Bend relief').inputValue()) === 'slit' && JSON.parse(text).version >= 89, `saved, reloaded, opened: Slit kept (file version ${JSON.parse(text).version})`);

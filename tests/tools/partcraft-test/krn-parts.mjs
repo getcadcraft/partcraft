@@ -228,6 +228,14 @@ function chamferAngle() {
   Object.assign(m.ids.ch, { mode: 'angle', d: 4, angle: 30 });
   return m;
 }
+/** MW.1623: the three edges of one corner of a 30 cube, chamfer 3, with the chosen corner shape. */
+function chamferCorner(cornerCut) {
+  const part = P.newPart(cornerCut === 'flat' ? 'CornerFlat' : 'CornerMitred'), b = box(part, 30, 30, 30);
+  const xs = lineWhere(b.sk.sk, b.sk.lines, (q) => Math.abs(q[1]) < 1e-9), ys = lineWhere(b.sk.sk, b.sk.lines, (q) => Math.abs(q[0]) < 1e-9);
+  const sx = `${b.ex.id}.side:${xs}`, sy = `${b.ex.id}.side:${ys}`;
+  const ch = P.addFeature(part, 'chamfer', { edges: [edge(b.top, sx), edge(b.top, sy), edge(sx, sy)], d: 3, cornerCut });
+  return { part, ids: { b, ch } };
+}
 function mirroredBody() {
   // a 50 × 40 × 30 block with a Ø8 hole, mirrored in the Right plane it stands against: the two halves share a face (it merges)
   const part = P.newPart('MirroredBody'), b = box(part, 50, 40, 30);
@@ -332,16 +340,20 @@ export const PARTS = [
   { key: 'up-to-next', engine: 'nurbs', tol: 1e-9, make: upToNext, volume: 240000 - 60 * 60 * 15 + 25 * PI * 35, note: 'a boss from above down to the next face (a slot floor)' },
   { key: 'chamfer-two', engine: 'nurbs', tol: 1e-9, make: chamferTwo, volume: 240000 - 0.5 * 3 * 6 * 100, note: 'a two-distance chamfer 3 × 6 along a 100 mm edge' },
   { key: 'chamfer-angle', engine: 'nurbs', tol: 1e-9, make: chamferAngle, volume: 240000 - 0.5 * 4 * 4 * Math.tan(PI / 6) * 100, note: 'a distance-angle chamfer 4 at 30°' },
+  { key: 'chamfer-corner-flat', engine: 'nurbs', tol: 1e-9, make: () => chamferCorner('flat'), volume: 27000 - 1.5 * 9 * 30 + (2 / 3) * 27, note: 'three chamfers 3 at a corner, cut off flat (MW.1623)' },
+  { key: 'chamfer-corner-mitred', engine: 'nurbs', tol: 1e-9, make: () => chamferCorner('miter'), volume: 27000 - 1.5 * 9 * 30 + 0.75 * 27, note: 'three chamfers 3 at a corner, mitred (MW.1623)' },
   { key: 'mirrored-body', engine: 'nurbs', tol: 1e-9, make: mirroredBody, volume: 2 * (60000 - PI * 16 * 30), note: 'a block with a hole, mirrored as a whole in the plane it stands against' },
   { key: 'patterned-body', engine: 'nurbs', tol: 1e-9, make: patternedBody, volume: 3 * (50 * 40 * 30 - PI * 16 * 30), note: 'the whole body copied twice along x as two new bodies (0.13; before, the copies were joined into one solid), overlapping: the part volume is the sum of its bodies' },
-  { key: 'draft', engine: 'nurbs', tol: 1e-9, make: draftPart, volume: FRUSTUM, note: 'four sides of a block drafted 5° about the sketch plane (the frustum again)' },
+  { key: 'draft', engine: 'smlib', tol: 1e-7, make: draftPart, volume: FRUSTUM, note: 'four sides of a block drafted 5° about the sketch plane (the frustum again), by the draft of the smlib engine' },
   { key: 'sweep', engine: 'smlib', tol: 1e-7, make: sweepPart, volume: PI * 9 * (20 + 10 * PI / 2 + 20), note: 'a circle r 3 along a line, a quarter bend R 10, a line (Pappus)' },
   { key: 'sweep-offset', engine: 'smlib', tol: 1e-7, make: sweepOffset, volume: 24 * (20 + 9 * PI / 2 + 20), note: 'a 4 × 6 rectangle NOT centred on the path: the solid is where the sketch is (Pappus: the centroid is 9 from the bend\'s axis)' },
   { key: 'loft', engine: 'smlib', tol: 1e-7, make: loftPart, volume: 28000, note: 'a ruled loft between a 40 square and a 20 square 30 apart (a frustum)' },
   { key: 'loft-round', engine: 'smlib', tol: 1e-7, make: loftRound, volume: coneF(10, 5, 20), note: 'a ruled loft between circles r 10 and r 5 (a cone frustum)' },
+  // built since the lab build 1.0.2-heal5 (the engine's other ways to offset a body, each checked); before that a stated refusal
+  { key: 'shell-one-round', engine: 'smlib', tol: 1e-7, make: shellOneRound, volume: 15848.592864600265, note: 'ONE top edge rounded, then shelled open at the top, walls 2' },
 ];
-/** Beyond the gate: a case the smlib engine still refuses (stated; it must fall back and say so, never pass). */
-export const REFUSED = [{ key: 'shell-one-round', make: shellOneRound, volume: 15848.592864600265, why: 'shell_failed', note: 'ONE top edge rounded, then shelled open at the top: SMLib refuses (phase 4 § 8.1)' }];
+/** Beyond the gate: cases the smlib engine still refuses (stated; each must fall back and say so, never pass). None at present. */
+export const REFUSED = [];
 export { S, P };
 
 // ---- the two timing parts (browser-krn.mjs --perf) and the part for "a sketch dimension changes, the references stay"

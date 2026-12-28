@@ -12,6 +12,7 @@
  */
 import { parse } from './expr.js';
 import { t } from './i18n.js';
+import { tidy } from './history-folders.js';
 
 const stepKey = (id) => String(id).split('.')[0];
 const usesOf = (expr) => { const r = parse(String(expr)); return r && r.ok ? r.uses : null; };   // null: unreadable, so unsure
@@ -40,7 +41,7 @@ export function stepCopy(part, which, opts = {}) {
   if (out.folders) {
     const ids = out.features.map((f) => f.id);
     const fo = out.folders.filter((x) => keep.has(x.first)).map((x) => (keep.has(x.last) ? x : { ...x, last: ids[ids.length - 1] }));
-    if (fo.length) out.folders = fo; else delete out.folders;
+    if (fo.length) { out.folders = fo; tidy(out); } else delete out.folders;   // 0.16 MW.1604: an outer folder cut down to its inner one
   }
   const p = out.params;
   if (p) {

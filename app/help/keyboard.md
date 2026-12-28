@@ -51,10 +51,12 @@ In a number box, these keys copy and paste text as usual. Selected text in a pan
 |---|---|
 | {{key:S}} | Sketch on the selected plane or flat face; with nothing picked, choose where by clicking |
 | {{key:F}} | Fit the part in the view |
-| {{key:M}} | Measure, in every workspace and in an assembly; {{key:Esc}} clears the picks, {{key:Esc}} again closes it (see [Measure distances, angles and mass](topic:measure)) |
+| {{key:M}} | Measure, in every workspace and in an assembly; {{key:Esc}} clears the picks, {{key:Esc}} again closes it (see [Measure distances, angles and mass](topic:measure)). In the Design workspace with a sketch selected in the model view, {{key:M}} is [Move sketch](topic:sketch-edit#move-or-turn-a-whole-sketch) instead |
 | {{key:X}} | Section view on or off, in every workspace and in an assembly; {{key:Esc}} closes it (see [Look inside with a section view](topic:section-view)) |
+| {{key:[}} / {{key:]}} and `{` / `}` | While a section view is on: the cut 1 mm back / deeper, and 10 mm. {{key:Alt}} and the wheel does the same. See [Move the cut with keys or the wheel](topic:section-view#move-the-cut-with-keys-or-the-wheel). In the lab |
 | {{key:Delete}} | Delete the selected feature (asks if others use it) |
 | {{key:0}} … {{key:9}}, {{key:.}} | With a feature selected: type its main number (an Extrude's depth, a Hole's diameter, a pattern's count, a fillet's radius …), then {{key:Enter}}. {{key:Esc}} keeps the old one |
+| {{key:Shift+Enter}} | With the Properties of a step, a Surfaces card, a Form or a sketch number box open: keep it and [start the same tool again](topic:edit-history#start-the-same-tool-again). In the lab |
 | {{key:Backspace}} | Delete the selected feature, when one is selected |
 | {{key:Esc}} | Stop choosing a sketch plane, or clear the selection (including edges or faces picked with {{key:Shift}}) |
 | {{key:Shift+F}} | Selection filter: step through faces, edges, points, bodies, sketch items and back to everything. {{key:Shift+Alt+F}} turns it off. See [Selection filter](topic:selection-filter) |
@@ -70,6 +72,8 @@ Click in the view first so it has the keyboard focus.
 |---|---|
 | {{key:Home}} | The home view saved with the design, else isometric and fitted. See [Home and saved views](topic:view-cube#home) |
 | {{key:Alt+left}} / {{key:Alt+right}} | Roll the view counterclockwise / clockwise by the roll step (Option on a Mac). {{ui:Level view}} sets it upright: see [Roll and level](topic:view-cube#roll-and-level) |
+| {{key:Shift+Alt}} and drag | With Turning style Free: keep the view level while the keys are down. See [Roll and level](topic:view-cube#roll-and-level) |
+| {{key:Esc}} | Release a held view, when nothing else takes Esc. See [Hold a side view](topic:view-cube#hold) |
 | {{key:Left}} {{key:Right}} {{key:Up}} {{key:Down}} | Turn the view 15 degrees |
 | {{key:Shift+Left}} and the other arrows | Pan |
 | {{key:Plus}} or {{key:=}} | Zoom in |
@@ -98,6 +102,7 @@ With **Turning the view: Middle button** in [PartCraft settings](topic:settings)
 | {{key:Esc}} or {{key:Enter}} | Finish picking (same as {{ui:Done}}) |
 | {{key:F}} | Fit |
 | Arrow keys, with the view focused | Turn; with {{key:Shift}}, pan |
+| {{key:Alt+Shift}} with an arrow; {{key:Alt}} with {{key:Up}} or {{key:Down}} with the view focused | Turn the view one degree (hold to keep turning; see [View cube](topic:view-cube)) |
 
 ## On the drawing sheet
 
@@ -137,6 +142,7 @@ With **Turning the view: Middle button** in [PartCraft settings](topic:settings)
 | {{key:M}} | Mirror |
 | {{key:S}} | Select |
 | {{key:Q}} | Switch the selected curves to construction and back |
+| {{key:V}} | Square to the sketch, and back to the view you had (in the lab). See [Keep the view](topic:sketch-basics#keep-the-view) |
 | {{key:Enter}} | End a line chain or a spline |
 | {{key:Delete}} or {{key:Backspace}} | Delete the selection |
 | {{key:Mod+A}} | Select everything in the sketch |
@@ -153,7 +159,8 @@ With **Turning the view: Middle button** in [PartCraft settings](topic:settings)
 | Drag a point, line or circle edge (Select) | Move it; relations hold |
 | Drag a dimension's number (Select) | Move the label |
 | Double-click a dimension | Change its value |
-| Double-click or right-click while drawing lines | End the chain |
+| Double-click while drawing lines | End the chain |
+| Right-click while drawing, without dragging | End the chain. In the lab: a menu with {{ui:Finish}} and {{ui:Cancel}} ([Finish or cancel](topic:sketch-basics#finish-or-cancel-what-you-are-drawing)) |
 | Drag with the right or middle button | Pan |
 | Roll the wheel | Zoom at the pointer |
 
@@ -171,10 +178,16 @@ Clicking away also applies the value.
 | Key | Action |
 |---|---|
 | {{key:Tab}} | Reach the list |
-| {{key:Up}} / {{key:Down}} | Move between rows |
-| {{key:Enter}} or {{key:Space}} | Select the row |
+| {{key:Up}} / {{key:Down}} | Move between rows, the rows inside an open row included |
+| {{key:Right}} | Open a closed row; on an open row, go to the first row inside it |
+| {{key:Left}} | Close an open row; on any other row, go to the row that holds it |
+| {{key:Home}} / {{key:End}} | Go to the first or the last row shown |
+| {{key:Enter}} or {{key:Space}} | Select the row ({{key:Enter}} does not rename it) |
 | {{key:Alt+Up}} / {{key:Alt+Down}} | Move the selected feature up or down, where the history allows |
-| {{key:F2}} | Change the feature's main number in its row; {{key:Enter}} sets it, {{key:Esc}} keeps the old one |
+| {{key:F2}} | On a step with a main number, change the number in its row. On every other row (a folder, a sketch, a step without a number, a named spot), rename it in the row |
+| {{key:Shift+F2}} | Rename any row in place, a step with a number too |
+
+In the box, {{key:Enter}} keeps what you typed and {{key:Esc}} keeps the old value. An empty name is not taken. A rename is one undo step, and the right-click menu of a row has {{ui:Rename}} too. The arrow keys, {{key:Home}} and {{key:End}} work the same way in an assembly's parts, in the steps listed under a body and in the parts list shown as a tree. {{key:F2}} also renames a part, a sub-assembly or a rigid group of an assembly, and a body on its row in the Bodies list.
 
 | Mouse | Action |
 |---|---|

@@ -1,0 +1,23 @@
+% input width = 400 in 100..1200 step 5
+% input depth = 300 in 100..1200 step 5
+% input height = 80 in 30..400 step 5
+% input wall = 15 in 5..40 step 1
+% input lid = 12 in 4..30 step 1
+% input open = 30 in 0..100 step 5
+% A frame of four rails with a lid on a hinge along the back edge.
+x0 = -width / 2;
+z0 = -depth / 2;
+asm_part('front', 'Long rail');
+asm_box('front', [0 0 0], [width height wall]);
+asm_place('front', [x0, 0, z0 + depth - wall]);
+asm_copy('front', 'back');
+asm_place('back', [x0, 0, z0]);
+asm_part('left', 'Short rail');
+asm_box('left', [0 0 0], [wall, height, depth - 2 * wall]);
+asm_place('left', [x0, 0, z0 + wall]);
+asm_copy('left', 'right');
+asm_place('right', [x0 + width - wall, 0, z0 + wall]);
+asm_part('lid', 'Lid');
+asm_box('lid', [0 0 0], [width lid depth]);
+asm_place('lid', [x0 height z0]);
+asm_joint('hinge', 'lid-hinge', 'back', 'lid', 'at', [0 height z0], 'axis', [-1 0 0], 'min', 0, 'max', 100, 'value', open);

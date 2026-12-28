@@ -46,7 +46,7 @@ const sameSrc = (a, b) => a.f === b.f && a.k === b.k && a.field === b.field;
 /** The figure and place a model dimension is remembered by, should its source go. */
 export function lastOf(m, g, map) {
   const at = g.shape === 'linear' ? [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2] : g.shape === 'radial' ? g.c : g.shape === 'leader' ? g.to : g.lines[0][0];
-  return { value: g.value, text: textLine(dimText({ ...m, tol: undefined, pre: undefined, post: undefined, paren: false }, { ...g, lost: false })), at: [Math.round(at[0] * 1e4) / 1e4, Math.round(at[1] * 1e4) / 1e4] };
+  return { value: g.value, text: textLine(dimText({ ...m, tol: undefined, pre: undefined, post: undefined, paren: false, basic: false }, { ...g, tol: undefined, lost: false })), at: [Math.round(at[0] * 1e4) / 1e4, Math.round(at[1] * 1e4) / 1e4] };
 }
 
 /** The inside of a composed sheet's border, for tidy. */

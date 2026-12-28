@@ -53,6 +53,7 @@ const download = async () => { const [d] = await Promise.all([page.waitForEvent(
 const cmd = async (c) => { await page.click('[data-export-menu] summary'); await page.click(`[data-export-menu] [data-cmd="${c}"]`); };
 const inside = (os, W, D) => os.every((o) => o.x0 >= -1e-6 && o.y0 >= -1e-6 && o.x1 <= W + 1e-6 && o.y1 <= D + 1e-6);
 
+const setNum = async (sel, v) => { await page.fill(sel, String(v)); await page.dispatchEvent(sel, 'change'); await page.waitForTimeout(150); };
 try {
   await ctx.addInitScript(() => localStorage.setItem('cc-autofocus', 'off'));
   await h.open();
@@ -76,7 +77,7 @@ try {
   await page.selectOption('[data-pc-copies]', 'n'); await page.fill('[data-pc-number]', '12'); await page.waitForTimeout(200);
   ok(await page.getAttribute('[data-pc-summary]', 'data-pc-shown') === '12', 'typed 12: ' + await sum());
   await page.fill('[data-pc-number]', '99'); await page.waitForTimeout(200);
-  ok(await page.locator('[data-pc-only]').count() === 1 && /Only 31 fit/.test(await page.textContent('[data-pc-notes]')), 'typed 99 says: ' + (await page.textContent('[data-pc-notes]')).trim());
+  ok(await page.locator('[data-pc-plates="4"]').count() === 1 && await page.locator('[data-pc-plate]').count() === 4 && await page.locator('[data-pc-copy]').count() === 99, 'typed 99 goes on 4 plates (MW.1490): ' + (await page.textContent('[data-pc-notes]')).trim());
   await page.fill('[data-pc-number]', '12'); await page.waitForTimeout(200);
   d = await download(); objs = read3mf(d.data);
   ok(d.name === 'Block x12.3mf' && objs.length === 12 && inside(objs, 220, 220) && apart(objs, 5), d.name + ': 12 objects inside the bed, apart');

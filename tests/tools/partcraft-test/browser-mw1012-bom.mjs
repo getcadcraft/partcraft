@@ -33,7 +33,7 @@ const wait = async () => { await pc(() => window.partcraft.asmBuilt()); await pa
 const cells = () => page.$$eval('[data-bom] tbody tr', (rows) => rows.map((r) => {
   if (r.matches('[data-bom-fasteners]')) return { heading: true, name: '—', item: '', qty: '' };
   const td = r.querySelectorAll('td'), own = r.matches('[data-bom-own-row]');
-  return { item: td[0].textContent.trim(), own, qty: own ? td[1].querySelector('input').value : td[1].textContent.trim(), name: own ? td[3].querySelector('input').value : td[3].textContent.trim(), mass: td[7].textContent.trim() };
+  return { item: td[0].textContent.trim(), own, qty: own ? td[1].querySelector('input').value : td[1].textContent.trim(), name: own ? td[3].querySelector('input').value : td[3].textContent.trim(), mass: td[8].textContent.trim() };
 }));
 const names = async () => (await cells()).map((r) => r.name).join('|');
 const items = async () => (await cells()).filter((r) => !r.heading).map((r) => r.item + ':' + r.name).sort().join('|');

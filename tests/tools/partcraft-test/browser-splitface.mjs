@@ -9,6 +9,7 @@
  *  4. A sketched line at an angle as the cutter: two pieces adding up to the top. A side face picked as the cutter.
  *  5. A cutter that misses and a curved face: refused in words.
  *  6. A wider box: the split follows; Undo; save and open; Exact Solids on; the help topic.
+ *  7. MW.1415: two separate blocks, a face on each: listed per solid, a miss names face and solid, reload, a changed height.
  *   PC_EXACT=0 node tools/partcraft-test/browser-splitface.mjs [--state <file>] [--out <dir>]
  */
 import fs from 'node:fs';
@@ -34,7 +35,8 @@ const state1 = () => page.evaluate(() => {
 });
 const idAt = (n) => pc((n) => window.partcraft.part.features[n < 0 ? window.partcraft.part.features.length + n : n]?.id, n);
 const feat = (id) => pc((i) => JSON.parse(JSON.stringify(window.partcraft.part.features.find((f) => f.id === i) || null)), id);
-const menu = async (cmd) => { await page.click('.pc-tools [data-features-menu] summary'); await page.click(`.pc-tools [data-features-menu] [data-cmd="${cmd}"]`); await settle(); };
+// the More menu is longer than the screen: bring the item into the menu's own view, then click it with the mouse where it is
+const menu = async (cmd) => { await page.click('.pc-tools [data-features-menu] summary'); await page.waitForTimeout(400); const [x, y] = await page.locator(`.pc-tools [data-features-menu] [data-cmd="${cmd}"]`).evaluate((b) => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await page.waitForTimeout(200); await page.mouse.click(x, y); await settle(); };
 const toPage = (w) => pc((w) => { const v = window.partcraft.view, r = v.canvas.getBoundingClientRect(), p = new v.camera.position.constructor(...w).project(v.camera); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, w);
 const newPart = async () => { await pc(() => window.partcraft.openText(JSON.stringify({ format: 'partcraft', version: 2, name: 'Part1', units: 'mm', resolution: 64, seq: 1, rollback: null, features: [] }), 'Part1.partcraft.json')); await settle(); };
 const setField = async (key, v) => { const i = page.locator(`input[data-param-key="${key}"]`).first(); await i.fill(String(v)); await i.press('Enter'); await settle(); };
@@ -61,7 +63,7 @@ try {
   await page.click('.pc-tools [data-features-menu] summary');
   const items = await page.$$eval('.pc-tools [data-features-menu] [data-cmd]', (b) => b.map((x) => x.textContent.trim()));
   ok(items.includes('Split face'), 'the Features > More menu lists Split face');
-  await page.click('.pc-tools [data-features-menu] summary');
+  await page.$eval('.pc-tools [data-features-menu] summary', (e) => e.click());   // the open menu covers its own button
 
   // 1. box, click the top, Split face
   const B = await addBox();
@@ -183,6 +185,63 @@ try {
   // the help topic is in the compiled help
   const help = await pc(async () => { const r = await fetch('/assets/apps/partcraft/dev/help/help.en.js', { cache: 'no-store' }); return (await r.text()).includes('split-face'); });
   ok(help, 'the help index lists the Split face topic');
+
+  // 7. MW.1415: two separate blocks, the top of each picked with real clicks, cut by a plane
+  console.log('\n== MW.1415 faces on several solids');
+  await newPart();
+  const W = await pc(async () => {
+    const P = await import('/assets/apps/partcraft/dev/part.js'), S = await import('/assets/apps/partcraft/dev/sketch.js'); const ids = {};
+    window.partcraft.host.commit('Blocks', () => {
+      const part = window.partcraft.part;
+      [['a', -30, 10], ['b', 10, 5]].forEach(([k, x0, hz]) => {
+        const g = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' } });
+        const c = [[x0, -hz], [x0 + 20, -hz], [x0 + 20, hz], [x0, hz]].map(([x, y]) => S.addPoint(g.sketch, x, y)); c.forEach((q, i) => S.addLine(g.sketch, q, c[(i + 1) % 4]));
+        ids[k] = P.addFeature(part, 'extrude', { sketch: g.id, depth: 10 }).id;
+      });
+      ids.plane = P.addFeature(part, 'plane', { mode: 'offset', planes: [{ kind: 'base', name: 'front' }], d: 0 }).id;
+    });
+    return ids;
+  });
+  await settle(); await iso();
+  const vols = () => pc(async () => { const B = await import('/assets/apps/partcraft/dev/body-shells.js'); return B.listBodies(window.partcraft.part, window.partcraft.regen).map((x) => +x.volume.toFixed(3)); });
+  ok((await vols()).join() === '4000,2000', 'two separate blocks: ' + await vols());
+  await click((await faceAt(W.a + '.end')).at); await menu('splitface');
+  const S8 = await idAt(-1);
+  ok((await feat(S8))?.faces.length === 1 && (await page.locator('[data-splitface-solid]').count()) === 0, 'one top picked: one face, no solid headings');
+  await pick(S8); await page.click('[data-props] button:has-text("Pick faces")'); await settle(); await iso();
+  await click((await faceAt(W.b + '.end')).at); await settle();
+  ok((await feat(S8)).faces.map((x) => x.name).join() === `${W.a}.end,${W.b}.end`, 'the top of the second block is picked by a click: ' + JSON.stringify((await feat(S8)).faces.map((x) => x.name)));
+  await escape(); await pick(S8); await cutter('ref:' + W.plane);
+  s = await state1();
+  const heads = () => page.$$eval('[data-splitface-solid]', (e) => e.map((x) => x.textContent.trim()));
+  const rows = () => page.$$eval('[data-splitface-areas]', (e) => e.map((x) => x.textContent.trim()));
+  ok(!s.bad.length && s.closed && (await areas()).length === 4, 'four faces on top: ' + await areas() + ' ' + s.bad.join());
+  ok((await heads()).join() === 'Solid 1,Solid 2' && (await rows()).length === 2 && /200 mm².*200 mm²/.test((await rows())[0]) && /100 mm².*100 mm²/.test((await rows())[1]), 'listed under Solid 1 and Solid 2 with two areas each: ' + await heads() + ' | ' + await rows());
+  ok((await vols()).join() === '4000,2000', 'each block keeps its volume: ' + await vols());
+  await escape(); await iso(); await shot('mw1415-1-two-solids'); await pick(S8); await shot('mw1415-2-panel');
+  const names8 = () => pc(() => window.partcraft.regen.faces.filter((x) => x.type === 'plane' && x.n[1] > 0.999).map((x) => x.name).sort().join());
+  const n8 = await names8();
+  // the plane moved past the second block (it is 10 wide, the first 20)
+  await pick(W.plane); await setField(W.plane + '.d', 7);
+  s = await state1();
+  const missed = s.bad.find((m) => /does not cross/.test(m)) || '';
+  ok(missed.startsWith(S8 + ':error') && /Extrude2 end face on Solid 2/.test(missed) && (await areas()).length === 2 && (await vols()).join() === '4000,2000', 'the plane moved: the missed face and its solid are named, the part is as before: ' + s.bad.join(' | '));
+  await pick(S8); await shot('mw1415-3-miss');
+  await pick(W.plane); await setField(W.plane + '.d', 0);
+  // save, reload the page, open; then the first block higher
+  const saved8 = await pc(async () => (await import('/assets/apps/partcraft/dev/part.js')).toJSON(window.partcraft.part));
+  await h.open(); await page.waitForFunction(() => window.partcraft, null, { timeout: 60000 });
+  await pc((t) => window.partcraft.openText(t, 'two.partcraft.json'), saved8); await settle();
+  s = await state1();
+  ok(!s.bad.length && (await areas()).length === 4 && await names8() === n8 && (await feat(S8)).faces.length === 2, 'reload and open: the step and the four faces are there: ' + await names8());
+  await pick(W.a); await setField(W.a + '.depth', 14);
+  s = await state1();
+  ok(!s.bad.length && await names8() === n8 && (await vols()).join() === '5600,2000', 'first block 14 high: rebuilt, same face names: ' + await names8() + ' ' + await vols());
+  await pick(S8);
+  ok((await heads()).join() === 'Solid 1,Solid 2', 'still listed under the two solids');
+  const help8 = await pc(async () => (await (await fetch('/assets/apps/partcraft/dev/help/help.en.js', { cache: 'no-store' })).text()));
+  const help8b = await pc(async () => (await (await fetch('/assets/apps/partcraft/dev/help/help.js', { cache: 'no-store' })).text()));
+  ok(/Faces on several solids/.test(help8 + help8b), 'the help has Faces on several solids');
 
   const errs = h.problems.filter((x) => !/429/.test(x));
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ' (429 lines from the Library excused)'));

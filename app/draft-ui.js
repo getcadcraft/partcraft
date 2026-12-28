@@ -10,6 +10,8 @@
  * with each class's share of the area. Display only: nothing is saved or changed. Design workspace, the part (not
  * assemblies, sketches or drawings).
  *
+ * MW.1759: Show › Face kinds: the faces colored by their kind of surface (analysis-kinds.js), a legend that selects them.
+ *
  * 0.15 MW.729: Show › Symmetry check (View › Views › Symmetry check): the faces colored by whether they have a mirror twin
  * across a plane (analysis-symmetry.js). The plane and tolerance are kept in the part (part.symmetryCheck; not an undo step).
  *
@@ -22,6 +24,7 @@
  *           refPlanes() → [{ id, name, o, n }], keepSymmetry({ plane, tol }), selectFaces([face], [triangle]) }
  */
 import { PULLS, draftAnalysis, zebraColors, curvatureColors } from './analysis.js';
+import { FACE_KINDS, faceKinds, faceKindColors } from './analysis-kinds.js';   // MW.1759
 import { curvatureAt, nearestOnMesh, curvatureMapColors } from './analysis-point.js';   // 0.14 MW.261
 import { isInch, perOf, markFor } from './drawing-units.js';
 import { symmetryAnalysis, symmetryColors, flatPlaneOfFace, SYM_TOL, SYM_BASE } from './analysis-symmetry.js';   // 0.15 MW.729
@@ -35,13 +38,16 @@ const isCurv = (m) => Object.hasOwn(CURV, m);
 // symmetry: three colors that also differ in lightness; `mix` thins the first token with the second
 const SYM = { twin: ['--layer-blue', '--sheet-2', 0.55], self: ['--sheet-2', '--sheet-2', 1], none: ['--layer-orange', '--layer-orange', 1] };
 const SYM_CLASSES = ['twin', 'self', 'none'];
+// MW.1759: one color per kind of surface; "other" is a gray (`mix` thins the first token with the second)
+const KIND = { plane: ['--layer-blue'], cylinder: ['--layer-green'], cone: ['--layer-orange'], sphere: ['--layer-magenta'], torus: ['--layer-violet'], spline: ['--layer-cyan'], thread: ['--layer-ochre'], other: ['--ink', '--sheet-2', 0.35] };
 const num = (v) => (v === 0 ? '0' : String(+v.toPrecision(4)));
 
 export function createDraft(ctx) {
   const { el } = ctx;
   const st = { active: false, mode: 'draft', picking: false, key: '+y', face: null, reverse: false, min: 1, areas: null, stripes: 16, lim: null, range: null, points: [], seq: 0, doc: null, readMesh: null, gone: '' };
   let card = null, camOff = null, camT = 0;
-  const MODES = ['draft', 'zebra', ...Object.keys(CURV), 'symmetry'];
+  const MODES = ['draft', 'zebra', ...Object.keys(CURV), 'symmetry', 'kind'];
+  let kinds = null;   // the last face-kind result (MW.1759)
   let sym = null;   // the last symmetry result: { res, plane } | { gone: true }
   let textures = [];
 
@@ -56,6 +62,12 @@ export function createDraft(ctx) {
     if (st.mode !== 'symmetry' || !mesh) { sym = null; ctx.view.setOverlay('sym-plane', null); }
     if (!mesh) { st.areas = null; st.lim = null; ctx.view.setFaceColors(null); return; }
     if (st.mode === 'symmetry') { applySymmetry(mesh); return; }
+    if (st.mode === 'kind') {
+      kinds = faceKinds(mesh, ctx.faces());
+      const colors = Object.fromEntries(FACE_KINDS.map((k) => { const [a, b, w] = KIND[k], x = ctx.color(a); return [k, b ? x.map((v, i) => v * w + ctx.color(b)[i] * (1 - w)) : x]; }));
+      ctx.view.setFaceColors(faceKindColors(mesh, kinds, colors));
+      return;
+    }
     if (st.mode === 'zebra') { ctx.view.setFaceColors(zebraColors(mesh, ctx.viewDir(), st.stripes, { dark: ctx.color('--ink'), light: ctx.color('--sheet-2') })); return; }
     if (st.mode === 'curvature') { const r = curvatureColors(mesh, { concave: ctx.color('--layer-blue'), flat: ctx.color('--sheet-2'), convex: ctx.color('--layer-red') }); st.lim = r.lim; ctx.view.setFaceColors(r.colors); return; }
     if (isCurv(st.mode)) {
@@ -63,7 +75,7 @@ export function createDraft(ctx) {
       st.lim = r.lim; st.range = [r.min, r.max]; ctx.view.setFaceColors(r.colors); return;
     }
     const colors = Object.fromEntries(Object.entries(TOKENS).map(([k, tok]) => [k, ctx.color(tok)]));
-    const r = draftAnalysis(mesh, pull(), st.min, colors);
+    const r = draftAnalysis(mesh, pull(), st.min, colors, ctx.faces());
     st.areas = r.areas;
     ctx.view.setFaceColors(r.colors);
   }
@@ -156,6 +168,24 @@ export function createDraft(ctx) {
       el('span', { className: 'pc-muted', dataset: { symCount: String(res.count[c]) } }, t('symmetry.figures', { n: res.count[c], pct: share(c) })));
     const chord = res.chord > 0 ? [el('p', { className: 'pc-note', 'data-sym-chord': '' }, t('symmetry.chord', { d: String(+((2 * res.chord) / u.per).toPrecision(2)), u: u.mark }))] : [];
     return [...rows, el('ul', { className: 'pc-draft-legend' }, ...SYM_CLASSES.map(row)), ...chord, el('p', { className: 'pc-note' }, t('symmetry.note'))];
+  }
+
+  // ---------------------------------------------------------------- face kinds (MW.1759)
+  function selectKind(k) {
+    const ids = kinds?.ids[k];
+    if (!ids?.length) return;
+    ctx.selectFaces(ids, ids.flatMap((i) => kinds.tris.get(i)));
+    ctx.status(t('facekind.selected', { n: ids.length, name: t('facekind.kind.' + k) }));
+  }
+  function kindRows() {
+    if (!kinds) return [];
+    const swatch = (k) => { const [a, b, w] = KIND[k]; return `background:${b ? `color-mix(in srgb, var(${a}) ${w * 100}%, var(${b}))` : `var(${a})`};outline:1px solid var(--ink)`; };   // i18n-ignore: CSS
+    const shown = FACE_KINDS.filter((k) => kinds.count[k] > 0 || (k === 'other' && kinds.loose > 0));
+    const row = (k) => el('li', { dataset: { kindClass: k } },
+      el('i', { className: 'cs-swatch', style: swatch(k), 'aria-hidden': 'true' }),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('facekind.select.title'), disabled: !kinds.count[k], 'data-kind-select': k, onclick: () => selectKind(k) }, t('facekind.kind.' + k)),
+      el('span', { className: 'pc-muted', dataset: { kindCount: String(kinds.count[k]) } }, t('facekind.count', { n: kinds.count[k] })));
+    return [el('ul', { className: 'pc-draft-legend' }, ...shown.map(row)), el('p', { className: 'pc-note' }, t('facekind.note'))];
   }
 
   /** Zebra stripes follow the view: redraw when the camera moves (a little after, so dragging stays smooth). */
@@ -288,6 +318,7 @@ export function createDraft(ctx) {
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-draft-close': '', title: t('draft.close.title'), onclick: stop }, t('draft.close')));
     const showRow = el('div', { className: 'pc-section-row' }, el('span', { className: 'k' }, t('analysis.show')), modeSel);
     if (st.mode === 'symmetry') { card.replaceChildren(head, showRow, ...symmetryRows()); return; }
+    if (st.mode === 'kind') { card.replaceChildren(head, showRow, ...kindRows()); return; }
     if (st.mode === 'zebra') {
       const n = el('input', { type: 'number', className: 'pc-input', min: '4', max: '64', step: '2', value: String(st.stripes), 'aria-label': t('analysis.stripes'), 'data-zebra-stripes': '' });
       n.addEventListener('change', () => { const v = Math.round(Number(n.value)); if (v >= 4 && v <= 64) { st.stripes = v; apply(); } else n.value = String(st.stripes); });
@@ -388,5 +419,5 @@ export function createDraft(ctx) {
   /** The menu: the same mode again closes the card; another mode switches it. */
   const menuMode = () => (isCurv(st.mode) ? 'curvature' : st.mode);   // the Views menu has one Curvature entry for the four maps
   const toggle = (mode = 'draft') => (st.active && menuMode() === mode ? stop() : st.active ? setMode(mode) : start(mode));
-  return { start, stop, toggle, setMode, pick, read, keydown, refresh, get active() { return st.active; }, get mode() { return st.mode; }, get menuMode() { return menuMode(); }, get picking() { return st.picking; }, get reading() { return st.active && (isCurv(st.mode) || st.mode === 'symmetry'); }, state: st };
+  return { start, stop, toggle, setMode, pick, read, keydown, refresh, get active() { return st.active; }, get mode() { return st.mode; }, get menuMode() { return menuMode(); }, get picking() { return st.picking; }, get reading() { return st.active && (isCurv(st.mode) || st.mode === 'symmetry' || st.mode === 'kind'); }, state: st };
 }

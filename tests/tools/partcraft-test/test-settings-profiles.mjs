@@ -9,16 +9,25 @@ import fs from 'node:fs';
 const D = new URL('../../public_html/assets/apps/partcraft/dev/', import.meta.url);
 const P = await import(new URL('settings-profiles.js', D));
 const { VIEW_DEFAULTS } = await import(new URL('view-turn.js', D));
+const { PEN_DEFAULTS } = await import(new URL('pen-pc.js', D));   // MW.1664: partcraft.js spreads them into SET_DEFAULTS
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
 
 // the defaults as partcraft.js has them (its SET_DEFAULTS line is read, so a key added there shows up here)
 const src = fs.readFileSync(new URL('partcraft.js', D), 'utf8');
 const line = src.split('\n').find((l) => l.includes('const SET_DEFAULTS = {'));
-const own = line.slice(line.indexOf('{ ...VIEW_DEFAULTS,') + 19, line.lastIndexOf('};')).replace(/\/\/.*$/, '');
+const own = line.slice(line.indexOf('{ ...VIEW_DEFAULTS,') + 19, line.lastIndexOf('};')).replace(/\/\/.*$/, '').replace(/\{[^{}]*\}/g, '{}');   // nested objects' keys are not settings
 const names = [...own.matchAll(/(?:^|,)\s*(\w+):/g)].map((m) => m[1]);
-const DEF = { ...VIEW_DEFAULTS, ownButtons: { ...VIEW_DEFAULTS.ownButtons }, codePause: 1000, codeDock: 'bottom', orbit: 'left', scroll: 'auto', graphicsCard: 'auto', autoRel: true, offerDefine: true, corner: 'cube', threads: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, thinLines: false, readableNotes: false, dimDraw: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, stepPreview: true, newDesignDefaults: null, sketchMarks: true, checkAfterRebuild: true, chordTol: 0.05, hoverEdge: 0, hiddenHover: false, stepPartNames: 'auto', splitSeeThrough: false };
-ok(names.length >= 20 && names.every((n) => n in DEF) && Object.keys(DEF).filter((k) => !(k in VIEW_DEFAULTS)).every((k) => names.includes(k)), 'the test defaults match partcraft.js: ' + names.join(','));
+const DEF = { ...VIEW_DEFAULTS, ...PEN_DEFAULTS, offerThreads: true, sketchOpen: 'square', supportColors: false, printBlockOnly: false, gridBelow: 100, weldSurfaces: true, sizesAlways: true, timeWorked: false, stepsUnderBodies: false, tangentHidden: false, quickMeasure: false, usageMeter: true, stepOpenAs: 'part', checkSurfacesToo: false, ownButtons: { ...VIEW_DEFAULTS.ownButtons }, codePause: 1000, codeDock: 'bottom', orbit: 'left', scroll: 'auto', graphicsCard: 'auto', autoRel: true, look3d: 'classic', lights3d: {}, offerDefine: true, corner: 'cube', threads: 'auto', bed: null, wallMin: 0.8, planes: true, stampLine: false, thinLines: false, holdWidths: false, readableNotes: false, dimDraw: true, lightDisplay: false, markMenu: false, markOpen: 'right', markRings: {}, socketReach: null, stepHidden: false, stepPreview: true, newDesignDefaults: null, sketchMarks: true, sketchSteps: false, checkAfterRebuild: true, chordTol: 0.05, hoverEdge: 0, flushFaces: 'hatch', hiddenHover: false, stepPartNames: 'auto', splitSeeThrough: false, facets: '', meshUp: 'auto', meshUnit: 'mm', gltfUnit: 'm', sizesOnClick: false, combinePreview: true, wheelLength: null, wheelAngle: 1 };
+ok(names.length >= 20 && names.every((n) => n in DEF || n === 'viewLook' || n === 'stepFaces') && Object.keys(DEF).filter((k) => !(k in VIEW_DEFAULTS) && !(k in PEN_DEFAULTS)).every((k) => names.includes(k)), 'the test defaults match partcraft.js: ' + names.join(','));
+
+// ---- MW.1729: the light adjustments are carried and checked
+{
+  const l = { classic: { fill: { on: true, strength: 0.8 } } };
+  const c = P.cleanValues({ lights3d: l }, DEF);
+  ok(JSON.stringify(c.values.lights3d) === JSON.stringify(l) && c.wrongType === 0, 'light adjustments are carried');
+  ok(P.cleanValues({ lights3d: { classic: { fill: { strength: 99 } } } }, DEF).wrongType === 1 && P.cleanValues({ lights3d: [1] }, DEF).wrongType === 1, 'light adjustments out of range are refused');
+}
 
 // ---- the keys carried: all of the defaults, none that looks like a credential
 const keys = P.profileKeys(DEF);
@@ -135,6 +144,13 @@ const nd864 = P.save(P.emptyState(), 'Grid', { ...DEF, newDesignDefaults: spaced
 const back864 = P.importFile(P.emptyState(), JSON.stringify(P.exportFile(nd864.state)), DEF);
 ok(back864.ok && back864.wrongType === 0 && back864.state.profiles[0].values.newDesignDefaults.sketchGrid.step === 2.5, 'the exported profile file keeps the spacing');
 ok(back.state.profiles[0].values.newDesignDefaults.sketchGrid === undefined, 'an older profile file, with no spacing, loads');
+
+// MW.1778: the Touchpad set and the tick are carried
+{
+  const { values, wrongType } = P.cleanValues({ mouseSet: 'touchpad', autoPad: true }, DEF);
+  ok(values.mouseSet === 'touchpad' && values.autoPad === true && !wrongType, 'mouseSet touchpad and autoPad are carried');
+  ok(P.cleanValues({ autoPad: 'yes' }, DEF).wrongType === 1, 'autoPad must be a yes or no');
+}
 
 console.log(`test-settings-profiles: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

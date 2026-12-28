@@ -20,6 +20,9 @@ import * as THREE from 'three';
 import { BoxTree } from './bvh.js';
 
 export const MIN_TRIS = 3000, MIN_SEGS = 3000;
+// MW.1534: from BLOCK_FROM items on, the tree is over runs of BLOCK items in index order (the engine writes triangles that lie
+// near each other one after the other): a tree of millions of boxes took seconds of the page's time. The same items are tested.
+export const BLOCK_FROM = 300000, BLOCK = 32;
 
 const _inv = new THREE.Matrix4(), _ray = new THREE.Ray(), _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vector3();
 const _pt = new THREE.Vector3(), _ptW = new THREE.Vector3(), _sphere = new THREE.Sphere();
@@ -45,7 +48,9 @@ function treeOf(obj, per) {
   const want = keyOf(obj, per);
   if (sameKey(obj.__rcb && obj.__rcb.key, want)) return obj.__rcb;
   const { start, end, ix } = range(obj, per);
-  const n = Math.max(0, (end - start) / per), pos = obj.geometry.attributes.position, boxes = new Float64Array(n * 6);
+  const n = Math.max(0, (end - start) / per), pos = obj.geometry.attributes.position;
+  if (n >= BLOCK_FROM) { obj.__rcb = { key: want, tree: new BoxTree(blockBoxes(obj.geometry, start, n, per)), start, n, per, block: BLOCK }; return obj.__rcb; }
+  const boxes = new Float64Array(n * 6);
   let ext = 0;
   const v = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
@@ -64,6 +69,29 @@ function treeOf(obj, per) {
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { boxes[i * 6 + k] -= pad; boxes[i * 6 + 3 + k] += pad; } }
   obj.__rcb = { key: want, tree: new BoxTree(boxes), start, n, per };
   return obj.__rcb;
+}
+
+/** MW.1534: one box round every run of BLOCK items, read from the arrays themselves. */
+function blockBoxes(g, start, n, per) {
+  const nb = Math.ceil(n / BLOCK), boxes = new Float64Array(nb * 6), pos = g.attributes.position, ix = g.index;
+  const P = pos.isInterleavedBufferAttribute ? null : pos.array, I = ix ? ix.array : null;
+  const v = new THREE.Vector3();
+  let ext = 0;
+  for (let b = 0; b < nb; b++) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let j = start + b * BLOCK * per, e = start + Math.min(n, (b + 1) * BLOCK) * per; j < e; j++) {
+      const vi = I ? I[j] : j;
+      let x, y, z;
+      if (P && !pos.normalized) { x = P[vi * 3]; y = P[vi * 3 + 1]; z = P[vi * 3 + 2]; } else { v.fromBufferAttribute(pos, vi); x = v.x; y = v.y; z = v.z; }
+      if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z;
+      if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z;
+    }
+    boxes[b * 6] = x0; boxes[b * 6 + 1] = y0; boxes[b * 6 + 2] = z0; boxes[b * 6 + 3] = x1; boxes[b * 6 + 4] = y1; boxes[b * 6 + 5] = z1;
+    ext = Math.max(ext, x1 - x0, y1 - y0, z1 - z0);
+  }
+  const pad = 1e-6 * Math.max(ext, 1e-9) + 1e-12;
+  for (let b = 0; b < nb; b++) for (let k = 0; k < 3; k++) { boxes[b * 6 + k] -= pad; boxes[b * 6 + 3 + k] += pad; }
+  return boxes;
 }
 
 /** Ray against a box grown by `grow` (the slab test of BoxTree.ray with room for a line threshold). */
@@ -87,7 +115,11 @@ function candidates(r, ray, grow) {
   const o = [ray.origin.x, ray.origin.y, ray.origin.z], d = [ray.direction.x, ray.direction.y, ray.direction.z];
   const out = [];
   r.tree.walk(slab(o, [1 / d[0], 1 / d[1], 1 / d[2]], grow, Infinity), (i) => { out.push(i); });
-  return out.sort((a, b) => a - b);
+  out.sort((a, b) => a - b);
+  if (!r.block) return out;
+  const items = [];
+  for (const b of out) for (let i = b * r.block, e = Math.min(r.n, i + r.block); i < e; i++) items.push(i);
+  return items;
 }
 
 // ---------------------------------------------------------------- triangles (three.js Mesh.raycast, same tests)

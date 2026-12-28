@@ -2,8 +2,10 @@
 /**
  * asm-print-plate.js — 0.13 MW.62: the parts of an assembly laid on the print bed, each in its print orientation. No DOM.
  *
- *   printParts(asm, { buildPart }) → [{ key, name, pids, count, color, mesh }]   one entry per different part (same part, same configuration),
- *       count = placements that are not hidden (sub-assembly parts are placements like any other); buildPart(pid) → the part's mesh (its own axes, Y up)
+ *   printParts(asm, { buildPart, extras }) → [{ key, name, pids, count, placed, extra, color, mesh }]   one entry per different part (same part, same configuration),
+ *       placed = placements that are not hidden (sub-assembly parts are placements like any other); buildPart(pid) → the part's mesh (its own axes, Y up)
+ *       count = placed, plus with `extras` the copies added for printing only (asm.print.parts[pid].extra, 0.16 MW.1388); a part with extras and no shown placement is listed too
+ *   setExtra(asm, pids, key, n) → the extras kept (0 … 999), written on `key` and taken off the other pids of the same part
  *   suggestDown(mesh) → { down: [x,y,z], area, kind: 'flat' | 'box', reason }   the direction (part axes) of the face that goes on the bed
  *   downRot(down, turns = 0) → 3x3 (row major, 9 numbers): part axes (Y up) → print axes (Z up) with `down` pointing to −Z, then turned about Z
  *   orientMesh(mesh, rot, extraTurns = 0) → { positions, indices }   Z up, lowest point at Z 0, box starting at 0,0
@@ -46,7 +48,24 @@ export function downRot(down, turns = 0) {
 
 // ---------------------------------------------------------------- the parts
 
-export function printParts(asm, { buildPart }) {
+/** 0.16 MW.1388: copies added for the print plate only, on top of the placed ones. */
+export const EXTRA_MAX = 999;
+export const extraOf = (asm, pid) => { const v = asm.print?.parts?.[pid]?.extra; return Number.isInteger(v) && v >= 1 && v <= EXTRA_MAX ? v : 0; };
+/** Sets the extras of one part (`pids`: the ids that are that same part); call it inside an undo step. */
+export function setExtra(asm, pids, key, n) {
+  const extra = Number.isFinite(n) ? Math.min(EXTRA_MAX, Math.max(0, Math.floor(n))) : 0;
+  const print = { ...PRINT_DEFAULTS(), ...(asm.print || {}), parts: { ...(asm.print?.parts || {}) } };
+  for (const pid of new Set([...pids, key])) {
+    const c = { ...(print.parts[pid] || {}) };
+    delete c.extra;
+    if (pid === key && extra) c.extra = extra;
+    if (Object.keys(c).length) print.parts[pid] = c; else delete print.parts[pid];
+  }
+  asm.print = print;
+  return extra;
+}
+
+export function printParts(asm, { buildPart, extras = false }) {
   const counts = new Map();
   for (const i of asm.instances || []) if (!i.hidden && asm.parts[i.part]) counts.set(i.part, (counts.get(i.part) || 0) + 1);
   // The color a part shows in the view: a copy's own color, else the first placement's tint (view3d.js paintInstances, the light theme's).
@@ -54,12 +73,13 @@ export function printParts(asm, { buildPart }) {
   (asm.instances || []).filter((i) => !i.hidden && asm.parts[i.part]).forEach((i, n) => { if (!tint.has(i.part)) tint.set(i.part, TINTS[n % TINTS.length]); if (i.color && !own.has(i.part)) own.set(i.part, i.color); });
   const byKey = new Map(), out = [];
   for (const pid of Object.keys(asm.parts)) {
-    if (!counts.has(pid)) continue;
+    const placed = counts.get(pid) || 0, extra = extras ? extraOf(asm, pid) : 0;
+    if (!placed && !extra) continue;
     const sig = JSON.stringify(asm.parts[pid].part);
     let e = byKey.get(sig);
-    if (!e) { e = { key: pid, name: asm.parts[pid].name, pids: [], count: 0, mesh: null }; byKey.set(sig, e); out.push(e); }
-    e.pids.push(pid); e.count += counts.get(pid);
-    if (!e.own && own.has(pid)) { e.own = true; e.color = own.get(pid); } else if (!e.color) e.color = tint.get(pid);
+    if (!e) { e = { key: pid, name: asm.parts[pid].name, pids: [], count: 0, placed: 0, extra: 0, mesh: null }; byKey.set(sig, e); out.push(e); }
+    e.pids.push(pid); e.placed += placed; e.extra += extra; e.count += placed + extra;
+    if (!e.own && own.has(pid)) { e.own = true; e.color = own.get(pid); } else if (!e.color) e.color = tint.get(pid) || TINTS[0];
     if (!e.mesh) e.mesh = buildPart(pid) || null;
   }
   return out;
@@ -198,7 +218,9 @@ const safeName = (s) => {
 export function plate3mf(objects, { name = 'plate', app = 'PartCraft' } = {}) {
   const out = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n',
     ` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">${xmlEsc(app)}</metadata>\n <resources>\n`];
-  objects.forEach((o, k) => {
+  // MW.1302: an entry { name, parts: [{ name, mesh }] } is written as the objects of its parts and one components object made of them
+  const list = objects.flatMap((o) => o.parts || [o]);
+  list.forEach((o, k) => {
     const P = o.mesh.positions, I = o.mesh.indices;
     out.push(`  <object id="${k + 1}" type="model" name="${xmlEsc(o.name)}">\n   <mesh>\n    <vertices>\n`);
     for (let i = 0; i < P.length; i += 3) out.push(`     <vertex x="${num(P[i])}" y="${num(P[i + 1])}" z="${num(P[i + 2])}"/>\n`);
@@ -206,8 +228,14 @@ export function plate3mf(objects, { name = 'plate', app = 'PartCraft' } = {}) {
     for (let f = 0; f < I.length; f += 3) out.push(`     <triangle v1="${I[f]}" v2="${I[f + 1]}" v3="${I[f + 2]}"/>\n`);
     out.push('    </triangles>\n   </mesh>\n  </object>\n');
   });
+  let meshId = 0, wholeId = list.length;
+  const build = objects.map((o) => {
+    if (!o.parts) return ++meshId;
+    out.push(`  <object id="${++wholeId}" type="model" name="${xmlEsc(o.name)}">\n   <components>\n`, ...o.parts.map(() => `    <component objectid="${++meshId}"/>\n`), '   </components>\n  </object>\n');
+    return wholeId;
+  });
   out.push(' </resources>\n <build>\n');
-  objects.forEach((o, k) => out.push(`  <item objectid="${k + 1}" transform="1 0 0 0 1 0 0 0 1 ${num(o.x || 0)} ${num(o.y || 0)} 0"/>\n`));
+  objects.forEach((o, k) => out.push(`  <item objectid="${build[k]}" transform="1 0 0 0 1 0 0 0 1 ${num(o.x || 0)} ${num(o.y || 0)} 0"/>\n`));
   out.push(' </build>\n</model>\n');
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>\n';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>\n';
@@ -250,6 +278,18 @@ export function meshVolumeOf(mesh) {
   return Math.abs(v / 6);
 }
 
+// ---------------------------------------------------------------- many ways at once (Lay all down)
+
+/** Writes the ways of many parts into `print.parts` in one go. list [{ key, down, auto }]; auto: chosen by Lay all down, not by hand. */
+export function setDowns(print, list) {
+  for (const { key, down, auto } of list) {
+    const c = { ...(print.parts[key] || {}), down: [...down] };
+    if (auto) c.auto = true; else delete c.auto;
+    print.parts[key] = c;
+  }
+  return print;
+}
+
 // ---------------------------------------------------------------- what the assembly keeps (asm.print; older readers ignore the key)
 
 export const PRINT_DEFAULTS = () => ({ bed: [220, 220], gap: 5, copies: 'placed', parts: {} });
@@ -261,14 +301,17 @@ export function readPrint(raw, partIds = null) {
   if (Array.isArray(raw.bed) && raw.bed.length === 2 && raw.bed.every((v) => fin(v, 1, 5000))) o.bed = [raw.bed[0], raw.bed[1]];
   if (fin(raw.gap, 0, 500)) o.gap = raw.gap;
   if (raw.copies === 'one') o.copies = 'one';
+  if (Number.isInteger(raw.plates) && raw.plates >= 1 && raw.plates <= 9999) o.plates = raw.plates;   // 0.16 MW.1490: plates of the last downloaded layout
   { const c = cleanChoice(raw.choice); if (c) o.choice = c; }   // 0.14 MW.369: { printer, nozzle, material } copies; no file version (an older reader ignores the key)
   if (raw.parts && typeof raw.parts === 'object') {
     for (const [k, v] of Object.entries(raw.parts).slice(0, 2000)) {
       if (!/^p\d{1,9}$/.test(k) || (partIds && !partIds.has(k)) || !v || typeof v !== 'object') continue;
       const e = {};
       if (Array.isArray(v.down) && v.down.length === 3 && v.down.every((x) => fin(x, -1.0000001, 1.0000001)) && Math.hypot(...v.down) > 0.5) e.down = norm(v.down);
+      if (v.auto === true && e.down) e.auto = true;   // the way was set by Lay all down (older builds drop the key)
       if (Number.isInteger(v.turns) && v.turns % 4 !== 0) e.turns = ((v.turns % 4) + 4) % 4;
       if (v.skip === true) e.skip = true;
+      if (Number.isInteger(v.extra) && v.extra >= 1 && v.extra <= EXTRA_MAX) e.extra = v.extra;   // 0.16 MW.1388 (older builds drop the key)
       { const m = cleanMaterial(v.material); if (m) e.material = m; }   // 0.14 MW.369: this part prints in its own material
       { const p = cleanPrinter(v.printer); if (p) e.printer = p; }   // 0.15 MW.847: and on its own printer (a copy)
       if (Object.keys(e).length) o.parts[k] = e;

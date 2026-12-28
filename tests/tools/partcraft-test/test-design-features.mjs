@@ -19,6 +19,118 @@ const REPO = path.resolve(HERE, '../..');
 const DEV = path.join(REPO, 'public_html/assets/apps/partcraft/dev/');
 const PI = Math.PI;
 
+/** MW.1458: a plane that touches any face at the point nearest a chosen one, on real faces of the Exact Solids build (no OpenCascade). */
+export async function runTouchPlaneTests({ ok, section }) {
+  const S = await import(DEV + 'sketch.js'), P = await import(DEV + 'part.js'), B = await import(DEV + 'brep.js'), V = await import(DEV + 'vec.js');
+  const { exactBuilder } = await import('./mw1272-bodies.mjs');
+  const build = await exactBuilder();
+  const front = { kind: 'base', name: 'front' };
+  const near = (a, b, t = 1e-9) => Math.abs(a - b) <= t;
+  const vec = (a, b, t = 1e-9) => V.len(V.sub(a, b)) <= t;
+  const sketchOn = (part, plane, draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane, sketch: sk }); };
+  const fixed = (...p) => ({ kind: 'fixed', p });
+  const msg = async (part, pl) => (await build(part)).results.get(pl.id).message || '';
+  /** A solid of revolution about the sketch's X axis from a profile drawn by draw(sk). */
+  const turned = (draw) => {
+    const part = P.newPart();
+    const sk = sketchOn(part, front, draw);
+    const rv = P.addFeature(part, 'revolve', { sketch: sk.id, axis: { kind: 'world', axis: 'x' }, angle: 360 });
+    return { part, rv };
+  };
+  const faceOf = async (part, type, pick = () => true) => {
+    const r = await build(part), f = r.faces.find((x) => x.type === type && pick(x));
+    if (!f) throw new Error(`no ${type} face: ${r.faces.map((x) => x.type + ' ' + x.name)} ${[...r.results.values()].map((x) => x.message).filter(Boolean)}`);
+    return B.faceRef(f);
+  };
+  section('design: a plane that touches a face at a point (MW.1458)');
+  {
+    const { part } = turned((sk) => { const a = S.addArc(sk, [0, 0], [20, 0], [-20, 0]); S.addLine(sk, a.e, a.s); });
+    const face = await faceOf(part, 'sphere');
+    const psk = sketchOn(part, front, (sk) => S.addPoint(sk, 30, 0));
+    const dot = S.loosePoints(psk.sketch)[0];   // the sketch point, moved below
+    const pl = P.addFeature(part, 'plane', { mode: 'tangent', face, points: [{ kind: 'sketch', sketch: psk.id, entity: dot.id }] });
+    const on = sketchOn(part, { kind: 'ref', feature: pl.id }, (sk) => S.addCircle(sk, [0, 0], 3));
+    let r = await build(part), g = r.refGeom.get(pl.id);
+    ok(r.results.get(pl.id).status === 'ok' && vec(g.frame.o, [20, 0, 0]) && vec(g.frame.n, [1, 0, 0]) && near(g.dist, 10), `sphere Ø40, sketch point (30, 0): plane at x 20, normal +X, 10 away (${g?.frame.o}, ${r.results.get(pl.id).message || g?.dist})`);
+    dot.x = 0; dot.y = 30;
+    r = await build(part); g = r.refGeom.get(pl.id);
+    ok(vec(g.frame.o, [0, 20, 0]) && vec(g.frame.n, [0, 1, 0]) && near(r.frames.get(on.id).o[1], 20), 'the point moved to (0, 30): the plane and the sketch on it follow to y 20');
+    dot.x = 0; dot.y = 0;
+    ok(/center/.test(await msg(part, pl)), 'a point at the sphere\'s center is refused: ' + await msg(part, pl));
+    dot.x = 0; dot.y = 10; r = await build(part); g = r.refGeom.get(pl.id);
+    ok(vec(g.frame.o, [0, 20, 0]) && near(g.dist, 10), 'a point inside the sphere: the place nearest it, 10 away');
+  }
+  {
+    // cone: radius 20 at x 0 to radius 10 at x 30
+    const { part } = turned((sk) => { const a = S.addLine(sk, [0, 0], [30, 0]), b = S.addLine(sk, a.p2, [30, 10]), c = S.addLine(sk, b.p2, [0, 20]); S.addLine(sk, c.p2, a.p1); });
+    const face = await faceOf(part, 'cone');
+    const pl = P.addFeature(part, 'plane', { mode: 'tangent', face, points: [fixed(15, 25, 0)] });
+    let r = await build(part), g = r.refGeom.get(pl.id);
+    const ruling = V.norm([30, -10, 0]), n = V.norm([10, 30, 0]);
+    ok(r.results.get(pl.id).status === 'ok' && vec(g.frame.n, n) && near(V.dot(g.frame.n, ruling), 0) && near(V.dot(V.sub([0, 20, 0], g.frame.o), g.frame.n), 0) && near(V.dot(g.frame.n, [0, 0, 1]), 0), `cone: the plane holds the straight line through the foot (${g?.frame.n} ${r.results.get(pl.id).message || ''})`);
+    pl.points = [fixed(15, 0, 0)];
+    ok(/axis/.test(await msg(part, pl)), 'a point on the cone\'s axis is refused: ' + await msg(part, pl));
+    pl.points = [fixed(60, 12, 0)];
+    ok(/past the edge/.test(await msg(part, pl)), 'a point whose nearest place is past the cone\'s end is refused');
+    pl.points = [fixed(15, 0, -25)]; r = await build(part); g = r.refGeom.get(pl.id);
+    ok(g && vec(g.frame.n, V.norm([10, 0, -30])), 'the other side of the cone, across its seam');
+  }
+  {
+    // ring: tube radius 5 about a circle of radius 30
+    const { part } = turned((sk) => S.addCircle(sk, [0, 30], 5));
+    const face = await faceOf(part, 'torus');
+    const pl = P.addFeature(part, 'plane', { mode: 'tangent', face, points: [fixed(10, 30, 0)] });
+    let r = await build(part), g = r.refGeom.get(pl.id);
+    ok(g && vec(g.center, [5, 30, 0]) && vec(g.frame.n, [1, 0, 0]) && near(g.dist, 5), `ring: touches the tube (${g?.center} n ${g?.frame.n} d ${g?.dist} ${r.results.get(pl.id).message || ''})`);
+    pl.points = [fixed(7, 0, 0)];
+    ok(/axis/.test(await msg(part, pl)), 'a point on the ring\'s axis is refused');
+    pl.points = [fixed(0, 0, 30)];
+    ok(/center/.test(await msg(part, pl)), 'a point on the tube\'s center circle is refused');
+  }
+  {
+    // a 100 × 60 × 40 block with a Ø20 boss on top
+    const part = P.newPart();
+    const s = sketchOn(part, front, (sk) => S.addRect(sk, [0, 0], [100, 60]));
+    const e = P.addFeature(part, 'extrude', { sketch: s.id, depth: 40 });
+    const cyl = sketchOn(part, { kind: 'face', feature: e.id, face: 'end' }, (sk) => S.addCircle(sk, [50, 30], 10));
+    P.addFeature(part, 'extrude', { sketch: cyl.id, depth: 20 });
+    const top = await faceOf(part, 'plane', (x) => x.name === `${e.id}.end`);
+    const pl = P.addFeature(part, 'plane', { mode: 'tangent', face: top, points: [fixed(10, 10, 90)] });
+    let r = await build(part), g = r.refGeom.get(pl.id);
+    ok(g && vec(g.center, [10, 10, 40]) && vec(g.frame.n, [0, 0, 1]) && near(g.dist, 50), `flat face: its own plane through the foot (${g?.center} ${r.results.get(pl.id).message || ''})`);
+    pl.points = [fixed(50, 30, 90)];   // over the hole the boss leaves in the top face
+    ok(/past the edge/.test(await msg(part, pl)), 'a place inside a hole of the face is past its edge');
+    pl.points = [fixed(200, 10, 90)];
+    ok(/past the edge/.test(await msg(part, pl)), 'a place beyond the face\'s rim is past its edge');
+    pl.points = [fixed(100, 10, 40)];
+    r = await build(part);
+    ok(r.results.get(pl.id).status === 'ok', 'a corner on the rim counts as on the face');
+    // the cylinder keeps the arithmetic it always had, to the last digit
+    pl.face = await faceOf(part, 'cylinder');
+    for (const p of [[80, 30, 50], [61.3, 44.7, 200]]) {
+      pl.points = [fixed(...p)];
+      r = await build(part); g = r.refGeom.get(pl.id);
+      const w = [p[0] - 50, p[1] - 30, 0], n = V.norm(w), o = V.add([50, 30, p[2]], V.mul(n, 10));
+      ok(g && vec(g.frame.n, n, 1e-15) && vec(g.center, o, 1e-12), `cylinder, point ${p}: the same plane as before (${g?.center})`);
+    }
+    // a vertex of the part as the point
+    const edge = r.edges.find((x) => x.type === 'line' && near(x.a[1], 0) && near(x.b[1], 0) && near(x.a[2], 40) && near(x.b[2], 40));
+    pl.points = [{ kind: 'vertex', edge: B.edgeRef(edge), p: [100, 0, 40] }];
+    r = await build(part);
+    ok(r.results.get(pl.id).status === 'ok', 'a corner of the part as the point: ' + (r.results.get(pl.id).message || ''));
+  }
+  {
+    // MW.1548: the mesh kernel builds it now; a face that is not on the part is named as lost
+    const K = await import(DEV + 'kernel.js');
+    const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
+    const M = await Module(); M.setup();
+    const { part } = turned((sk) => S.addCircle(sk, [0, 30], 5));
+    const pl = P.addFeature(part, 'plane', { mode: 'tangent', face: { name: 'x', at: [0, 0, 0] }, points: [fixed(1, 2, 3)] });
+    const r = K.regenerate(part, M);
+    ok(/is gone/.test(r.results.get(pl.id).message || ''), 'mesh kernel: ' + r.results.get(pl.id).message);
+  }
+}
+
 export async function runDesignFeatureTests({ ok, section, oc, skip = (m) => console.log('  skip ' + m), M = null }) {
   const S = await import(DEV + 'sketch.js');
   const P = await import(DEV + 'part.js');
@@ -40,6 +152,9 @@ export async function runDesignFeatureTests({ ok, section, oc, skip = (m) => con
     const e = P.addFeature(part, 'extrude', { sketch: s.id, depth: 40 });
     return { part, s, e };
   };
+
+  // ======================================================================================
+  await runTouchPlaneTests({ ok, section });
 
   // ======================================================================================
   section('design: reference planes, axes and points');
@@ -217,6 +332,17 @@ export async function runDesignFeatureTests({ ok, section, oc, skip = (m) => con
   // ======================================================================================
   section('design: loft');
   let loftPart = null;
+  {
+    // MW.1771: a section with an opening is for Exact Solids; this path says so, and the saved choice of loops is read back
+    const part = P.newPart('Openings');
+    const draw = (sk) => { S.addCircle(sk, [0, 0], 20); S.addCircle(sk, [0, 0], 5); };
+    const a = sketchOn(part, top, draw);
+    const b = sketchOn(part, { kind: 'fixed', o: [0, 30, 0], n: [0, 1, 0] }, draw);
+    const lf = P.addFeature(part, 'loft', { sections: [{ sketch: a.id }, { sketch: b.id }], ruled: false, holes: [[0, 0]] });
+    const r = xb(part);
+    ok(r.results.get(lf.id).status === 'error' && /Exact Solids/.test(r.results.get(lf.id).message), 'a section with an opening says it needs Exact Solids: ' + r.results.get(lf.id).message);
+    ok(JSON.stringify(P.readPart(P.toJSON(part)).features.find((f) => f.id === lf.id).holes) === '[[0,0]]', 'the choice of loops is read back');
+  }
   for (const ruled of [true, false]) {
     // squares 40 × 40 (top plane) and 20 × 20 (offset plane, 30 up): frustum h/3·(A + B + √AB) = 10·(1600 + 400 + 800) = 28000
     const part = P.newPart('Loft');
@@ -706,6 +832,9 @@ export async function runDesignFeatureTests({ ok, section, oc, skip = (m) => con
     tamper((j) => { find(j, 'plane').points = [{ kind: 'vertex', edge: { faces: ['x', 'y'] }, p: [0, 0, 0] }]; }, 'vertex reference with bad face names');
     tamper((j) => { find(j, 'loft').sections = [{ sketch: find(j, 'loft').id }, { sketch: 'f1' }]; }, 'loft section pointing at a loft');
     tamper((j) => { find(j, 'loft').op = 'explode'; }, 'loft operation');
+    tamper((j) => { find(j, 'loft').match = [[{ corner: 0 }]]; }, 'loft matching line with one entry for two sections');   // MW.1770
+    tamper((j) => { find(j, 'loft').match = [[{ corner: -1 }, { corner: 0 }]]; }, 'loft matching point at a corner below 0');
+    tamper((j) => { find(j, 'loft').match = [[{ side: 0, t: 2 }, { corner: 0 }]]; }, 'loft matching point past the end of its side');
     tamper((j) => { find(j, 'sweep').path = [{ edge: { faces: ['f1.side:<script>', 'f1.end'] } }]; }, 'sweep path edge with a bad name');
     tamper((j) => { find(j, 'sweep').orient = 'wobbly'; }, 'sweep orientation');
     tamper((j) => { find(j, 'sweep').scale = 0; }, 'sweep scale');
@@ -828,6 +957,27 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const section = (t) => console.log('\n== ' + t);
   const I18N = await import(DEV + 'i18n.js');
   I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(path.join(DEV, 'lang/en.json'), 'utf8')) });   // the messages asserted below are English
+  {   // MW.1571: a part path is one item to a sketch, the whole sketch when nothing is left out, and it is read back as saved
+    section('MW.1571: part of a sketch as the path');
+    const P = await import(DEV + 'part.js'), S = await import(DEV + 'sketch.js'), R = await import(DEV + 'path-runs.js');
+    const part = P.newPart('Pick'), a = S.newSketch(), b = S.newSketch();
+    S.addCircle(a, [0, 0], 3);
+    const l1 = S.addLine(b, [0, 0], [40, 0]), l2 = S.addLine(b, l1.p2, [40, 30]), cl = S.addLine(b, [0, 9], [9, 9], { construction: true });
+    const prof = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'right' }, sketch: a }), path = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: b });
+    let items = R.withCurves([], path.id, b, [l2.id]);
+    ok(JSON.stringify(items) === JSON.stringify([{ sketch: path.id, entities: [l2.id] }]), 'one curve: a list of one');
+    items = R.withCurves(items, path.id, b, [l1.id]);
+    ok(JSON.stringify(items) === JSON.stringify([{ sketch: path.id }]), 'every curve that is not construction: the whole sketch');
+    ok(R.withCurves(items, path.id, b, [cl.id])[0].entities.length === 3, 'a construction curve that was clicked is listed');
+    const sw = P.addFeature(part, 'sweep', { sketch: prof.id, path: [{ sketch: path.id, entities: [l1.id] }] });
+    const back = P.readPart(P.toJSON(part)), read = (back.part || back).features.find((f) => f.id === sw.id);
+    ok(JSON.stringify(read.path) === JSON.stringify([{ sketch: path.id, entities: [l1.id] }]), 'saved and read back with its curves');
+  }
+  if (process.argv.includes('--touch')) {   // only the MW.1458 planes (no OpenCascade load)
+    await runTouchPlaneTests({ ok, section });
+    console.log(`\n${pass} passed, ${fail} failed`);
+    process.exit(fail ? 1 : 0);
+  }
   const { default: occtInit } = await import(path.join(REPO, 'public_html/assets/vendor/replicad-opencascadejs/current/replicad_single.js'));
   const oc = await occtInit({ print: () => {}, printErr: () => {} });
   const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));

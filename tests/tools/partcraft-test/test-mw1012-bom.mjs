@@ -71,14 +71,58 @@ eq(BOM.viewRows(g, { text: 'grease' }).from, -1, 'no fastener shown: no heading'
 
 const csv = (rows, o) => BOM.bomCsv(rows, o).replace(/^﻿/, '').trim().split('\r\n');
 const c = csv(all);
-ok(c[0].endsWith('Mass total (g),Unit'), 'Unit is the last column');
-eq(c[4], '4,0.2,,Grease,,,,,,,,kg', 'the own row');
-eq(c[5], ',3,,Total,,,,,,,24,', 'total of the parts only');
+ok(c[0].endsWith('Mass total (g),Order number,Unit'), 'Unit is the last column, after Order number');
+eq(c[4], '4,0.2,,Grease,,,,,,,,,kg', 'the own row');
+eq(c[5], ',3,,Total,,,,,,,24,,', 'total of the parts only');
 BOM.setExtra(back, 'x1', 'unit', '');
-ok(csv(BOM.bomRows(back, builds, { extra: true }))[0].endsWith('Mass total (g)'), 'no unit: no Unit column');
+ok(csv(BOM.bomRows(back, builds, { extra: true }))[0].endsWith('Mass total (g),Order number'), 'no unit: no Unit column');
+// MW.1774: an order number on a row of your own and on a part, as text, through the file, sort and filter
+BOM.setExtra(back, 'x1', 'orderNo', '00042');
+back.parts[Object.keys(back.parts)[1]].orderNo = '007';
+const again = A.readAssembly(A.toJSON(back));
+eq([again.bomExtra[0].orderNo, again.parts[Object.keys(again.parts)[1]].orderNo], ['00042', '007'], 'order numbers kept with their zeros');
+const on = BOM.bomRows(again, builds, { extra: true });
+eq(on.map((r) => r.orderNo), ['', '007', '', '00042'], 'rows carry them');
+eq(BOM.filterRows(on, '0004').map((r) => r.name), ['Grease'], 'filtered by order number');
+eq(BOM.sortRows(on, { col: 'orderNo' }).map((r) => r.orderNo), ['007', '00042', '', ''], 'sorted, empties last');
+ok(csv(on)[2].endsWith(',007') && csv(on)[4].endsWith(',00042'), 'in the CSV');
 BOM.setExtra(back, 'x1', 'name', '=1+1');
 ok(csv(BOM.bomRows(back, builds, { extra: true }))[4].includes(",'=1+1,"), 'formula text guarded');
 BOM.removeExtra(back, 'x1');
 ok(back.bomExtra === undefined && !A.toJSON(back).includes('bomExtra'), 'removing the last row removes the field');
+// ---- MW.520: an add-on's rows after the parts
+{
+  const AR = await import(DEV + '/asm-addon-rows.js'), PL = await import(DEV + '/asm-parts-list.js');
+  const bom = BOM.bomRows(back, builds), plain = PL.partsRows(PL.newPartsList(), bom);
+  eq(AR.listRows(back, 3), [], 'no provider: no rows');
+  eq(PL.partsRows(PL.newPartsList(), bom, AR.listRows(back, 0)), plain, 'and the list is as it was');
+  const given = [{ kind: 'connector', key: 'connector', name: 'Connector', description: 'X1, X2', qty: 2, unit: 'pcs' }, { kind: 'wire', key: 'w', name: 'Wire 1.5', description: 'W1, W2', qty: 2, unit: 'pcs', length: 2580 }, { name: 'bad', qty: -1 }];
+  const off = AR.addRowProvider('harness3d', ({ data }) => (data ? given : []));
+  eq(AR.listRows(back, 0), [], 'nothing kept in the assembly: no rows');
+  back.addonData = { harness3d: { wires: [] } };
+  const rows = AR.listRows(back, 7);
+  eq(rows.map((r) => [r.item, r.kind, r.name, r.qty, r.length]), [[8, 'Harness', 'Connector', 2, ''], [9, 'Harness', 'Wire 1.5', 2, '2580 mm']], 'numbered on, a bad row left out, lengths in millimeters');
+  back.sizeUnits = { unit: 'in', style: 'decimal' };
+  ok(AR.listRows(back, 0)[1].length === '101.5748"', 'a length in the assembly\'s unit: ' + AR.listRows(back, 0)[1].length);
+  delete back.sizeUnits;
+  const pl = PL.newPartsList(), list = PL.partsRows(pl, bom, AR.listRows(back));
+  const top = Math.max(...plain.map((r) => r.item));
+  eq(list.map((r) => [r.item, r.kind]), [...plain.map((r) => [r.item, 'Part']), [top + 1, 'Harness'], [top + 2, 'Harness']], 'the drawing list: after the parts, numbered after them');
+  const cols = PL.listCols(pl, list);
+  eq(cols.slice(0, 4), ['item', 'kind', 'qty', 'length'], 'Kind and Length columns'); ok(!PL.listCols(pl, plain).includes('kind'), 'and none without harness rows');
+  const csvH = csv([...BOM.bomRows(back, builds), ...rows]);
+  ok(csvH[0].endsWith('Kind,Length') && csvH.some((l) => l.endsWith(',Harness,2580 mm') && l.includes('Wire 1.5')) && csvH.some((l) => l.endsWith(',Part,')), 'CSV has the rows and the Kind column');
+  eq(csvH[csvH.length - 1].split(',')[1], String(BOM.bomRows(back, builds).reduce((s, r) => s + r.qty, 0)), 'the part count leaves the harness rows out');
+  back.harnessRows = false;
+  eq(AR.listRows(back), [], 'Harness rows off: the parts alone');
+  const again = A.readAssembly(A.toJSON(back));
+  ok(again.harnessRows === false && JSON.stringify(again.addonData) === JSON.stringify(back.addonData), 'the box and the add-on\'s data round-trip in the file');
+  delete back.harnessRows;
+  const bad = AR.addRowProvider('boom', () => { throw new Error('x'); }), warn = console.warn; let said = ''; console.warn = (m) => { said = m; };
+  eq(AR.listRows(back).length, 2, 'a provider that throws is left out');
+  console.warn = warn; ok(said.includes('boom'), 'and named in the console');
+  bad(); off();
+  ok(A.readAssembly(A.toJSON(back)).addonData.harness3d && AR.listRows(back).length === 0, 'add-on off: no rows, the data stays in the file');
+}
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(fails ? 1 : 0);

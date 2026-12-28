@@ -330,5 +330,16 @@ section('Bend by radius, wrap');
   ok(okAll(rw) && (Math.max(...zs) - 0) > 30 === (wp.radius > 0) && Math.abs(Math.max(...zs)) > 20, `the wrapped bar curls to the line's side (z range ${Math.min(...zs).toFixed(1)}..${Math.max(...zs).toFixed(1)})`);
   void fw; void deg;
 }
+section('MW.1625: the bodies field');
+{
+  const p = bar(100, 10), f = deform(p, { kind: 'bend', amount: 60, lo: 0, hi: 100 });
+  const text = P.toJSON(p), j = JSON.parse(text);
+  ok(!('bodies' in j.features.at(-1)) && j.version < 234 && !D.usesDeformBodies(p) && !('bodies' in JSON.parse(P.toJSON(P.readPart(j))).features.at(-1)), 'a wrap with no bodies saves as before: ' + j.version);
+  const q = JSON.parse(text); q.features.at(-1).bodies = ['f99']; let said = '';
+  try { P.readPart(q); } catch (e) { said = e.message; }
+  ok(!!said, 'an unknown body in a file is refused: ' + said);
+  ok(f.type === 'deform', 'step made');
+}
+
 console.log(`\n${pass} passed, ${fail} failed (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 process.exit(fail ? 1 : 0);

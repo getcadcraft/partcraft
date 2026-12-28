@@ -6,7 +6,7 @@ order: 52
 keywords: nesting, offcut, remnant, stock, leftover, plate, sheet, reuse, material, thickness, CSV
 ---
 
-When you nest parts on plates, each plate's usable leftover (not slivers) can be kept as a **remnant**: a numbered outline (R-0001, R-0002 …) with the material, the thickness, its size and the job it came from. The list is saved with the file and can be saved as a CSV.
+When you nest parts on plates, each plate's usable leftover (not slivers) can be kept as a **remnant**: a numbered outline (R-0001, R-0002 …) with the material, the thickness, its size and the job it came from. The list is saved with the file. {{ui:Save stock list (CSV)}} writes it out (sizes in millimeters) and {{ui:Read stock list (CSV)…}} adds a list back: one saved by PartCraft or by CadCraft's Nesting add-on, or one you typed with at least the columns Width and Height (Material and Thickness too, so it matches your job). A row with the number of a remnant already in the list updates its status and note when it is the same piece; a different piece with that number comes in under a new number.
 
 ## Use them again
 

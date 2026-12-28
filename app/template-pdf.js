@@ -14,7 +14,7 @@ import { boxFor, tileGrid, tileMarks, MAX_PAGES, DEFAULT_OVERLAP, TILE_MARGIN } 
 import { toPdf, paperOf, sheetLabel, PAPERS } from './drawing.js';
 import { pointXY, arcAngles, curveBS, isBSCurve } from './sketch.js';
 import { tessellateTol } from './sketch-spline.js';
-import { allTextLoops } from './sketch-text.js';
+import { allTextLoops, allTextStrokes } from './sketch-text.js';
 import { t } from './i18n.js';
 
 /** Arcs go into the PDF as chords no further than this from the true curve (mm). */
@@ -43,7 +43,7 @@ function outline(cut, bends = []) {
 export function outlineOfFlat(flat) {
   const cut = flat.segs.map((s) => (s.type === 'line' ? [s.a, s.b] : s.type === 'circle' ? circle(s.c, s.r) : s.type === 'arc' ? degArc(s) : s.pts));
   for (const s of flat.slits || []) cut.push([s.a, s.b]);
-  return outline(cut, flat.bends.map((b) => (b.arc ? degArc(b.arc) : [b.a, b.b])));
+  return outline(cut, [...flat.bends, ...(flat.rollMarks || [])].map((b) => (b.arc ? degArc(b.arc) : [b.a, b.b])));
 }
 
 export function outlineOfSketch(sk) {
@@ -56,6 +56,7 @@ export function outlineOfSketch(sk) {
     else if (isBSCurve(e)) { try { cut.push(tessellateTol(curveBS(sk, e), CHORD_TOL)); } catch { /* a curve with too few points draws nothing, as in the DXF */ } }
   }
   for (const tl of allTextLoops(sk)) cut.push([...tl.loop, tl.loop[0]]);
+  for (const tl of allTextStrokes(sk)) cut.push(tl.line);   // 0.16 MW.1777
   return outline(cut);
 }
 

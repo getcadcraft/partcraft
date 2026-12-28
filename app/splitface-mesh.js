@@ -8,13 +8,16 @@
  * such an edge (the walls beside the face too) is divided with it, so the body stays closed. The triangles on one side of the cut then
  * move to a run of their own with a new original id whose one surface is the same plane under a new name (`<feature>.flat:<k>`).
  * A boolean keeps each triangle's original id, so later steps keep the two faces apart.
- * Result: { body, info: { splitFace: { faces: [{ face, made, areas: [kept, made] }], volume0, volume } } }.
+ * Result: { body, info: { splitFace: { solids, faces: [{ face, made, areas: [kept, made], solid }], volume0, volume } } }.
+ * The part's one mesh holds every separate solid, so faces on several solids are cut by the one step (0.16); `solid` is 1-based.
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { findFace } from './brep.js';
 import { pointXY } from './sketch.js';
 import { surfTables, putSurfs } from './scaleface-mesh.js';
+import { listBodies } from './body-shells.js';
+import { wordsOfFace } from './directface-mesh.js';
 import { t } from './i18n.js';
 
 const MAX_LINES = 64;
@@ -48,11 +51,11 @@ function chainOf(sk, frame, tol, fail) {
 }
 
 /** The cutter on one face (outward normal n, a point c) → { lines: [{ o, m }] (m: unit, in the face), side(p) → true on the new face's side }. */
-function cutterOn(n, c, cutter, tol, fail, face) {
+function cutterOn(n, c, cutter, tol, fail, face, miss) {
   if (cutter.plane) {
     const { o, m } = cutter.plane;
     const inFace = V.sub(m, V.mul(n, V.dot(m, n))), l = V.len(inFace);
-    if (l < 1e-6) fail(t('splitface.err.misses', { face }));
+    if (l < 1e-6) miss();
     // the line where the two planes meet, inside the face's plane: s(p) = (p − o)·m / l
     const u = V.mul(inFace, 1 / l), p0 = V.add(c, V.mul(u, -V.dot(V.sub(c, o), m) / l));
     return { lines: [{ o: p0, m: u }], side: (p) => V.dot(V.sub(p, p0), u) > 0 };
@@ -105,6 +108,31 @@ function soup(gm) {
   const pos = (i) => [vp[rep[i] * np], vp[rep[i] * np + 1], vp[rep[i] * np + 2]];
   return { np, vp, rep, from, to, tris, pos };
 }
+
+/**
+ * The separate solids of a mesh, numbered from 1 in the order the body list counts them (body-shells.js). vertProperties with its
+ * merge vectors, triVerts, and a face number per triangle → { n, of(triangle) }.
+ */
+function solidsOf(part, gm) {
+  const S = soup({ ...gm, numProp: gm.numProp, runIndex: [0, gm.triVerts.length], faceID: null });
+  const positions = new Float32Array(S.vp.length / S.np * 3);
+  for (let i = 0; i < positions.length / 3; i++) positions.set(S.pos(i), i * 3);
+  const indices = Uint32Array.from(gm.triVerts, (v) => S.rep[v]);
+  const list = listBodies(part, { mesh: { positions, indices, triFace: new Int32Array(indices.length / 3) } });
+  const of = new Int32Array(indices.length / 3);
+  list.forEach((b, i) => { for (const ti of b.tris) of[ti] = i + 1; });
+  return { n: list.length, of: (ti) => of[ti] };
+}
+
+/** A face in words for a message: the half a Split face made has its own word; the others as directface-mesh.js says them. */
+function faceLabel(part, name) {
+  const m = /^(f\d+)\.flat:(\d+)/.exec(name || '');
+  const g = m && part.features.find((x) => x.id === m[1] && x.type === 'splitface');
+  return g ? t('app.face.words', { feature: g.name, kind: t('splitface.ui.half', { n: m[2] }) }) : wordsOfFace(part, name);
+}
+
+/** A place of a triangle that stays the same however the mesh orders its triangles and corners. */
+const triKey = (corners) => corners.map((p) => p.map(Math.fround).join(',')).sort().join(';');
 
 /** Divide every triangle that uses an edge of face `pick` which crosses the line. */
 function divide(S, pick, line, tol) {
@@ -188,6 +216,8 @@ export function installSplitfaceMesh(FEATURES, { fail, bodyFaces, sketchOf }) {
       if (B.faces[j].type !== 'plane') fail(t('splitface.err.cutter_round', { face: T.face.name }));
       if (picked.has(j)) fail(t('splitface.err.cutter_self', { face: T.face.name }));
       cutter = { plane: { o: B.faces[j].o, m: V.norm(B.faces[j].n) } };
+    } else if (T.kind === 'plane') {
+      cutter = { plane: { o: T.o, m: T.n } };   // draft-parting.js hands the plane itself (never read from a file)
     } else {
       const { sk, frame } = sketchOf(ctx, f.sketch);
       cutter = { chain: chainOf(sk, frame, tol, fail) };
@@ -197,13 +227,19 @@ export function installSplitfaceMesh(FEATURES, { fail, bodyFaces, sketchOf }) {
     const list = [...picked.keys()];
     for (const tr of S.tris) tr.pick = list.indexOf(B.triFace[tr.at]);
 
-    const done = [], fresh = [];
+    const done = [], fresh = [], keep = [];
+    let before0 = null;   // the solids as they are before the step, counted only when a message needs them
     list.forEach((j, k) => {
       const face = B.faces[j], name = picked.get(j);
       const n = V.norm(face.n), c = face.at;
       // a point of the plane itself (the face's middle can be off it by the float positions' rounding)
       const on = V.sub(c, V.mul(n, V.dot(V.sub(c, face.o), n)));
-      const C = cutterOn(n, on, cutter, tol, fail, name);
+      const miss = () => {
+        before0 ||= solidsOf(ctx.part, gm);
+        const words = faceLabel(ctx.part, name);
+        fail(before0.n > 1 ? t('splitface.err.misses_solid', { face: words, solid: before0.of(B.triFace.indexOf(j)) }) : t('splitface.err.misses_face', { face: words }));
+      };
+      const C = cutterOn(n, on, cutter, tol, fail, name, miss);
       for (const line of C.lines) divide(S, k, line, tol);
       const areas = [0, 0], mine = [];
       for (const tr of S.tris) if (tr.pick === k) {
@@ -211,9 +247,10 @@ export function installSplitfaceMesh(FEATURES, { fail, bodyFaces, sketchOf }) {
         areas[isNew ? 1 : 0] += areaOf(S, tr);
         if (isNew) mine.push(tr);
       }
-      if (!(areas[0] > tol * tol * 100) || !(areas[1] > tol * tol * 100)) fail(t('splitface.err.misses', { face: name }));
+      if (!(areas[0] > tol * tol * 100) || !(areas[1] > tol * tol * 100)) miss();
       const made = `${f.id}.flat:${k + 1}`;   // i18n-ignore: a face name (identifier)
       for (const tr of mine) tr.made = k;
+      keep.push(triKey(S.tris.find((tr) => tr.pick === k && tr.made === undefined).v.map(S.pos)));
       done.push({ face: name, made, areas });
       fresh.push({ name: made, n, o: on, from: gm.runOriginalID[S.tris.find((tr) => tr.pick === k).run] });
     });
@@ -256,6 +293,16 @@ export function installSplitfaceMesh(FEATURES, { fail, bodyFaces, sketchOf }) {
       return { ref: { face: 'flat', entity: String(k + 1) }, frame: frame || V.frameFor(x.n, V.mul(x.n, V.dot(x.o, x.n))) };
     }));
 
-    return { body, info: { splitFace: { faces: done, volume0: before, volume: body.volume() } } };
+    // which solid each face is on, counted on the body as it is now
+    const gm2 = body.getMesh(), now = solidsOf(ctx.part, gm2);
+    if (now.n > 1) {
+      const at = new Map(keep.map((k, i) => [k, i])), np = gm2.numProp;
+      for (let ti = 0; ti < gm2.triVerts.length / 3; ti++) {
+        const k = at.get(triKey([0, 1, 2].map((c) => { const v = gm2.triVerts[ti * 3 + c] * np; return [gm2.vertProperties[v], gm2.vertProperties[v + 1], gm2.vertProperties[v + 2]]; })));
+        if (k !== undefined) done[k].solid = now.of(ti);
+      }
+    } else for (const d of done) d.solid = 1;
+
+    return { body, info: { splitFace: { solids: now.n, faces: done, volume0: before, volume: body.volume() } } };
   };
 }

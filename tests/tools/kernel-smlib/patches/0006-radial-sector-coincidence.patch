@@ -1,0 +1,110 @@
+--- a/source/SMLib/src/SmEdge.cpp	2026-11-24 02:06:18.207344826 +0000
++++ b/source/SMLib/src/SmEdge.cpp	2026-12-26 00:39:23.914550790 +0000
+@@ -1165,6 +1165,8 @@
+   double dLast2Min = 0.0;
+   double dAng1 = 0.0, dAng2 = 0.0, dAng3 = 0.0;
+   double dLastStepoffDistance = 0.0;
++  // Modified by CadCraft: the step-off distance this pass was measured at and the one before it (see the coincidence check below).
++  double dCcStepNow = 0.0, dCcStepBefore = 0.0, dCcAngBefore = 0.0;
+ 
+   // detect special case: all planar surfaces
+   SmBoolean bAllPlanes = FALSE;
+@@ -1186,6 +1188,7 @@
+       
+   while (!bDone) 
+     {
++      dCcStepNow = dStepoffDistance;   // Modified by CadCraft: see the coincidence check below
+       // starting at the edge and moving inward as needed 
+       //   to resolve tangent-noncoincident faces,
+       // get vectors pointing towards inner part of the
+@@ -1609,8 +1612,31 @@
+       // for this check to go wrong in either direction.
+       SmBoolean bCoincidence = FALSE;
+ 
++      // Modified by CadCraft: faces that touch along the edge and then curve apart (a plane and a cylinder it is tangent to
++      // along a ruling) also show a very small binormal angle at every small step-off, and eight such passes in a row were
++      // taken for coincidence before the step-off had grown enough to tell them apart (seen with tight tolerances: the
++      // step-off starts at the tolerance and at most triples per pass, so the eighth pass can still be microns from the edge).
++      // What tells the two cases apart is how the measures grow with the step-off: between faces that curve apart the angle
++      // grows in step with it (their relative curvature times the step-off) and the distance faster than it (as its square);
++      // between coincident faces neither does (numeric noise), and between faces at a small fixed angle the angle stays.
++      // While either growth is measured well above numeric noise, a pass is not counted as coincident: stepping goes on until
++      // the points are apart by more than the tolerance (the exit above), a surface is stepped off, or the pass limit is
++      // reached, and the answer is then in or out by the binormals as for any other face.
++      SmBoolean bCcMovingApart = FALSE;
++      const double dCcAng = smos_Min(dAng2, dAng3);
++      if (lCount > 2 && dCcStepBefore > 0.0 && dCcStepNow > dCcStepBefore)
++        {
++          if (   dMinDist > 1.0e-4 * dTolerance
++              && dMinDist * dCcStepBefore > 1.5 * dLastMin * dCcStepNow)
++            { bCcMovingApart = TRUE; }
++          if (   dCcAng > 1.0e3 * SM_EFF_ZERO
++              && dCcAng * dCcStepBefore > 0.5 * dCcAngBefore * dCcStepNow)
++            { bCcMovingApart = TRUE; }
++        }
++
+       // when minDist is not changing over several iterations
+       if (   lCount > 2 
++          && !bCcMovingApart   // Modified by CadCraft: see above
+           && smos_Fabs(dMinDist-dLastMin)  < dMinDist/100.0+SM_EFF_ZERO
+           && smos_Fabs(dMinDist-dLast2Min) < dMinDist/100.0+SM_EFF_ZERO) 
+         {
+@@ -1619,6 +1645,7 @@
+ 
+       // when angle between binormals has been very small over several iterations
+       if (   lCount > 2 
++          && !bCcMovingApart   // Modified by CadCraft: see above
+           && (   dAng2 < SM_DEG2RAD( 0.01 )   // was 0.001 [B162]
+               || dAng3 < SM_DEG2RAD( 0.01 ))) 
+         {
+@@ -1645,7 +1672,40 @@
+         {
+           if (dAng2 < SM_DEG2RAD(0.001) || dAng3 < SM_DEG2RAD(0.001)) 
+             {
+-              bCoincidence = TRUE;
++              // Modified by CadCraft: two planes at a very small angle were called coincident whatever their size. They are
++              // one plane to the kernel only while they stay within the tolerance of each other: as far as the smaller of
++              // the two faces reaches from this edge they part by that reach times the sine of the angle, and when that is
++              // more than the tolerance they are two faces, in or out by their binormals like any other (a block cut by a
++              // plane a millionth of a radian off its top came back empty at every working size).
++              SmBoolean bCcApart = FALSE;
++              {
++                const SmFace *pCcOn = (dAng2 <= dAng3) ? cpEU->GetFace() : cpEURadial->GetFace();
++                const SmFace *apCcFaces[2] = { pCcOn, cpEdgeuseToClassify->GetFace() };
++                double dCcTanLen = sTan1.Length();
++                double dCcReach  = SM_BIG_DOUBLE;
++                for (ULONG iCc = 0; iCc < 2 && dCcTanLen > SM_EFF_ZERO; iCc++)
++                  {
++                    SmExtent3d sCcBox;
++                    if (apCcFaces[iCc]->CalculateBoundingBox(sCcBox) != SM_SUCCESS) { dCcReach = 0.0; break; }
++                    SmTArray<SmPoint3d> sCcCorners;
++                    sCcBox.GetCorners(sCcCorners);
++                    double dCcFar = 0.0;
++                    for (ULONG jCc = 0; jCc < sCcCorners.GetSize(); jCc++)
++                      {
++                        SmVector3d sCcTo = sCcCorners[jCc] - sStartPoint;
++                        double dCcDist = (sCcTo * sTan1).Length() / dCcTanLen;
++                        if (dCcDist > dCcFar) dCcFar = dCcDist;
++                      }
++                    if (dCcFar < dCcReach) dCcReach = dCcFar;
++                  }
++                if (dCcTanLen > SM_EFF_ZERO && dCcReach < SM_BIG_DOUBLE
++                    && dCcReach * sin(smos_Min(dAng2, dAng3)) > dTolerance)
++                  { bCcApart = TRUE; }
++              }
++              if (!bCcApart)
++                {
++                  bCoincidence = TRUE;
++                }
+             }
+         }
+ 
+@@ -1711,6 +1771,8 @@
+ 
+       dLast2Min = dLastMin;
+       dLastMin  = dMinDist;
++      dCcStepBefore = dCcStepNow;   // Modified by CadCraft: see the coincidence check above
++      dCcAngBefore  = smos_Min(dAng2, dAng3);
+ 
+     } // end while !bDone
+ 

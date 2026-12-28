@@ -35,6 +35,7 @@
  *   sheetmiter  { edges: [EdgeRef…] (one chain on one face), angle, length, flip, gap }
  *   sheetjog    { sketch (one line on the sheet), offset, angle, r (null = the sheet's), flip, swap }
  *   sheetbend   { sketch (one line on the sheet), angle, r (null = the sheet's), flip, swap }   a sketched bend
+ *              0.16: bump?: { radius, count | step } — the bend made as a row of small bends (bumpPlan); written only when used
  *   sheetcorner { flanges: [id, id], corner: 'miter'|'overlap'|'underlap'|'trim', gap }   closes the corner between two 90° flanges,
  *              or (0.15, 'trim', any angle) cuts both walls back to the other wall's bend so they stand `gap` apart
  *   sheetconvert{ face: FaceRef (the face to view the flat from), r, k, table? }   a thin solid taken as sheet metal
@@ -52,9 +53,12 @@
  *              path's direction, −1 right); refuses a leg too short for its bends
  *   flatOfProfile(bp, t, k) → { length, lines: [{ at, from, to, angle, r, ba }] }   the developed length and bend lines
  */
+import { cleanRuleTag } from './sheet-rules.js';   // 0.17 ORS4.30
 import { t as tr } from './i18n.js';
 import { registerParamField } from './params-part.js';
 import { formNumbersOk, formDefaults } from './sheet-form.js';
+import { gussetDefaults, gussetNumbersOk, bendRefOk, GUSSET_MAX } from './sheet-gusset.js';
+import { copyPunch } from './sheet-punch.js';   // 0.16 MW.1676
 import { add2 as add, cross2 as cross, dot2 as dot, len2 as len, scale2 as mul, sub2 as sub } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
 // numbers a parameter or equation can drive (params-part.js)
@@ -62,6 +66,19 @@ registerParamField('sheetbase', 't', { get label() { return tr('sheet.param.t');
 registerParamField('sheetbase', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: 0, max: 1000 });
 registerParamField('sheetbase', 'k', { get label() { return tr('sheet.param.k'); }, kind: 'number', min: 0, max: 0.5 });
 registerParamField('sheetbase', 'depth', { get label() { return tr('sheet.param.depth'); }, kind: 'length', min: 0.01, max: 1e5 });
+registerParamField('sheetloft', 't', { get label() { return tr('sheet.param.t'); }, kind: 'length', min: 0.01, max: 100 });
+registerParamField('sheetloft', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: 0, max: 1000 });
+registerParamField('sheetloft', 'k', { get label() { return tr('sheet.param.k'); }, kind: 'number', min: 0, max: 0.5 });
+registerParamField('sheetloft', 'tol', { get label() { return tr('sheet.loft.tol'); }, kind: 'length', min: 0.01, max: 100 });
+registerParamField('sheetroll', 'angle', { get label() { return tr('sheet.param.angle'); }, kind: 'angle', min: 1, max: 360 });   // MW.1430
+registerParamField('sheetroll', 'gap', { get label() { return tr('sheet.roll.gap'); }, kind: 'length', min: 0.001, max: 1000, when: (f) => f.angle >= 360 });
+registerParamField('sheetroll', 'radius', { get label() { return tr('sheet.roll.radius'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => !!f.edge });
+registerParamField('sheetroll', 't', { get label() { return tr('sheet.param.t'); }, kind: 'length', min: 0.01, max: 100, when: (f) => f.t !== undefined && !f.edge });
+registerParamField('sheetroll', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: 0, max: 1000, when: (f) => f.t !== undefined && !f.edge });
+registerParamField('sheetroll', 'k', { get label() { return tr('sheet.param.k'); }, kind: 'number', min: 0, max: 0.5, when: (f) => f.t !== undefined && !f.edge });
+registerParamField('sheetroll', 'unrollR', { get label() { return tr('sheet.roll.unroll_r'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => f.unroll === 'radius' });
+registerParamField('sheetroll', 'unrollL', { get label() { return tr('sheet.roll.unroll_l'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => f.unroll === 'length' });
+registerParamField('sheetroll', 'reliefWidth', { get label() { return tr('sheet.param.relief_width'); }, kind: 'length', min: 0.01, max: 100, when: (f) => !!f.edge && f.relief === 'rect' });
 registerParamField('sheetflange', 'angle', { get label() { return tr('sheet.param.angle'); }, kind: 'angle', min: 1, max: 180, when: (f) => !f.segments });
 registerParamField('sheetflange', 'length', { get label() { return tr('sheet.param.length'); }, kind: 'length', min: 0.01, max: 1e5, when: (f) => !f.segments });
 registerParamField('sheetflange', 'upOffset', { get label() { return tr('sheet.param.up_offset'); }, kind: 'length', min: -1e5, max: 1e5, when: (f) => !!f.upTo });   // 0.14 MW.137
@@ -71,24 +88,33 @@ registerParamField('sheetflange', 'ownK', { get label() { return tr('sheet.param
 registerParamField('sheetflange', 'ownBa', { get label() { return tr('sheet.param.own_ba'); }, kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.unfold === 'allowance' });
 
 // the types' names for people, read when shown (getters: never translated at import)
-export const SHEET_TYPE_LIST = ['sheetbase', 'sheetflange', 'sheetcontour', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetconvert'];
+export const SHEET_TYPE_LIST = ['sheetbase', 'sheetloft', 'sheetflange', 'sheetcontour', 'sheetroll', 'sheetmiter', 'sheethem', 'sheetjog', 'sheetbend', 'sheetcorner', 'sheetseam', 'sheetjoin', 'sheetrip', 'sheetform', 'sheetgusset', 'sheetconvert', 'sheetflatcut', 'sheetprojcut'];
 export const SHEET_LABELS = Object.defineProperties({}, Object.fromEntries(SHEET_TYPE_LIST.map((k) => [k, { enumerable: true, get: () => tr('model.feature.' + k) }])));
-export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetseam: 'CornerSeam', sheetjoin: 'JoinBend', sheetrip: 'Rip', sheetform: 'FormedShape', sheetconvert: 'ConvertSheet' };
+export const SHEET_BASE = { sheetbase: 'BaseFlange', sheetloft: 'LoftedSheet', sheetflange: 'EdgeFlange', sheetcontour: 'ContourFlange', sheetroll: 'ContourRoll', sheetmiter: 'MiterFlange', sheethem: 'Hem', sheetjog: 'Jog', sheetbend: 'SketchedBend', sheetcorner: 'Corner', sheetseam: 'CornerSeam', sheetjoin: 'JoinBend', sheetrip: 'Rip', sheetform: 'FormedShape', sheetgusset: 'BendGusset', sheetconvert: 'ConvertSheet', sheetflatcut: 'FlatCut', sheetprojcut: 'ProjectedCut' };
 export const SHEET_EXACT_ONLY = [];   // 0.12 ORS4.3: the mesh kernel builds every sheet feature
 /** The features that start a sheet (their t, r, k and bend table are the sheet's). */
-export const SHEET_STARTS = ['sheetbase', 'sheetconvert'];
+export const SHEET_STARTS = ['sheetbase', 'sheetloft', 'sheetconvert'];
+/** Does this feature start a sheet? Also a contour roll made as a part's first sheet feature (it carries its own t, r, k). */
+export const startsSheet = (f) => SHEET_STARTS.includes(f.type) || (f.type === 'sheetroll' && f.t !== undefined && !f.edge);
+export const ROLL_UNROLL = ['middle', 'radius', 'length'];   // MW.1430
+export const ROLL_AXES = ['line', 'ref', 'axis', 'world', 'edge'];
 export const SHEET_DEFAULTS = {
   sheetbase: () => ({ t: 2, r: 2, k: 0.44, depth: 50, reverse: false }),
   sheetflange: () => ({ edge: null, angle: 90, length: 20, flip: false, offsets: [0, 0], relief: 'rect', reliefWidth: 2 }),
   sheetcontour: () => ({ edge: null, sketch: null, flip: false, offsets: [0, 0] }),
+  sheetloft: () => ({ a: null, b: null, tol: 0.5, output: 'bends', reverse: false, flipB: false, t: 1, r: 1, k: 0.44, reliefWidth: 2 }),
+  sheetroll: () => ({ sketch: null, axis: null, edge: null, angle: 90, reverse: false, flip: false, gap: 1, radius: 20, offsets: [0, 0], relief: 'rect', reliefWidth: 2, unroll: 'middle', unrollR: 50, unrollL: 100 }),
   sheetmiter: () => ({ edges: [], angle: 90, length: 20, flip: false, gap: 0.5 }),
   sheethem: () => ({ edge: null, hem: 'closed', length: 10, gap: 1, r: 1, angle: 210, flip: false, offsets: [0, 0] }),
   sheetjog: () => ({ sketch: null, offset: 10, angle: 90, r: null, flip: false, swap: false }),
   sheetbend: () => ({ sketch: null, angle: 90, r: null, flip: false, swap: false }),
   sheetcorner: () => ({ flanges: [], corner: 'overlap', gap: 0.2 }),
   sheetconvert: () => ({ face: null, r: 2, k: 0.44 }),
+  sheetflatcut: () => ({ sketch: null, piece: null }),
+  sheetprojcut: () => ({ sketch: null, through: 'all', flip: false, tol: 0.005 }),
   sheetrip: () => ({ edge: null, sketch: null, gap: null }),
   sheetform: () => ({ sketch: null, face: null, ...formDefaults('dimple') }),
+  sheetgusset: () => gussetDefaults(),
   sheetseam: () => ({ edges: [], seam: 'half', gap: 0.2, relief: 'none', size: 4 }),
   sheetjoin: () => ({ edges: [], r: null }),
 };
@@ -150,8 +176,37 @@ export const RELIEFS = ['rect', 'slit', 'none'];
 /** 0.15 MW.896: Convert with a new inside radius for the bends of the solid (an older PartCraft would keep the solid's radii, so such a file is versioned: part.js). */
 export const usesRebend = (part) => part.features.some((f) => f.type === 'sheetconvert' && ((f.bendR !== undefined && f.bendR !== null) || (Array.isArray(f.bends) && f.bends.length > 0)));
 export const usesSlitRelief = (part) => part.features.some((f) => f.type === 'sheetflange' && f.relief === 'slit');
-export const LIMITS = { t: [0.01, 100], r: [0, 1000], k: [0, 0.5], depth: [0.01, 1e5], angle: [1, 180], length: [0.01, 1e5], offset: [0, 1e5],
-  upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170], ownBa: [1e-6, 1e5] };
+export const LIMITS = { tol: [0.01, 100], seamGap: [0.001, 1000], t: [0.01, 100], r: [0, 1000], k: [0, 0.5], depth: [0.01, 1e5], angle: [1, 180], length: [0.01, 1e5], offset: [0, 1e5],
+  upOffset: [-1e5, 1e5], hemAngle: [181, 330], gap: [0, 100], jogOffset: [0.02, 1e4], jogAngle: [5, 150], bendAngle: [1, 170], ownBa: [1e-6, 1e5], rollAngle: [1, 360], rollGap: [0, 1000], rollRadius: [0.01, 1e5] };
+export const BUMP = { radius: [0.5, 1e5], step: [0.1, 1e5], count: [2, 60] };
+/**
+ * 0.16: a wide bend made as a row of small bends. `angle` (degrees) through inside radius `radius` wanted, on a sheet
+ * `thickness` thick whose small bends have inside radius innerR; bump = { radius, count } or { radius, step (widest step) }.
+ * The bend lines are chords of the wanted arc's neutral line R = radius + k·t: pitch = 2·R·sin(each/2) apart in the flat,
+ * and the metal strays from that arc by at most R·(1 − cos(each/2)). From a step: the smallest count whose pitch fits.
+ * A strip between two bends is measured like a flange, on the outside face between the sharp corners:
+ * pitch − allowance + 2·(innerR + t)·tan(each/2); it may not be under minFlange. allow(theta) = a small bend's allowance.
+ * → { n, each (degrees), pitch, chordError, straight (flat between two allowances), strip, max (the largest count that
+ *     works, 0 none), ok, why: null | 'flange' | 'many' (the step asks for more than 60) }
+ */
+export function bumpPlan(angle, radius, thickness, innerR, bump, { k = 0.44, minFlange = 0, allow = null } = {}) {
+  const [lo, hi] = BUMP.count, R = radius + k * thickness;
+  const at = (n) => {
+    const each = angle / n, th = each * Math.PI / 180;
+    const pitch = 2 * R * Math.sin(th / 2), ba = allow ? allow(th) : th * (innerR + k * thickness), straight = pitch - ba;
+    const strip = straight + 2 * (innerR + thickness) * Math.tan(th / 2);
+    return { n, each, pitch, chordError: R * (1 - Math.cos(th / 2)), straight, strip, fits: straight > 1e-6 && strip >= minFlange - 1e-9 };
+  };
+  let max = 0;
+  for (let n = hi; n >= lo; n--) if (at(n).fits) { max = n; break; }
+  let n = bump.count, many = false;
+  if (n === undefined || n === null) {
+    for (n = lo; n <= hi && at(n).pitch > bump.step + 1e-9; n++);
+    if (n > hi) { n = hi; many = true; }
+  }
+  const { fits, ...plan } = at(n);
+  return { ...plan, max, ok: fits && !many, why: many ? 'many' : fits ? null : 'flange' };
+}
 const UNFOLDS = ['k', 'allowance'];   // 0.16: a flange's own unfold figure
 
 const num = (v, [lo, hi]) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -165,11 +220,21 @@ for (const [type, key, label, kind, [min, max]] of [
   ['sheetconvert', 'r', 'sheet.param.r', 'length', LIMITS.r], ['sheetconvert', 'k', 'sheet.param.k', 'number', LIMITS.k], ['sheetconvert', 'bendR', 'sheet.ui.bendr', 'length', LIMITS.r],
   ['sheetseam', 'gap', 'sheet.param.gap', 'length', LIMITS.gap],
 ]) registerParamField(type, key, { get label() { return tr(label); }, kind, min, max });
+// 0.16: a sketched bend made as a row of small bends (the numbers live in f.bump; params-part.js reads them there)
+registerParamField('sheetbend', 'bumpRadius', { get label() { return tr('sheet.bump.radius'); }, kind: 'length', min: 0.5, max: 1e5, when: (f) => !!f.bump });
+registerParamField('sheetbend', 'bumpCount', { get label() { return tr('sheet.bump.count'); }, kind: 'count', min: 2, max: 60, integer: true, when: (f) => f.bump?.count !== undefined });
+registerParamField('sheetbend', 'bumpStep', { get label() { return tr('sheet.bump.step'); }, kind: 'length', min: 0.1, max: 1e5, when: (f) => f.bump?.step !== undefined });
 // 0.15 MW.484: a join's own radius (else the sheet's)
 registerParamField('sheetjoin', 'r', { get label() { return tr('sheet.param.r'); }, kind: 'length', min: LIMITS.r[0], max: LIMITS.r[1], when: (f) => f.r !== null });
 // 0.14 MW.277: a rip's gap is a number only when it is not left at the smallest
 registerParamField('sheetrip', 'gap', { get label() { return tr('sheet.param.gap'); }, kind: 'length', min: LIMITS.gap[0], max: LIMITS.gap[1], when: (f) => f.gap !== null });
 registerParamField('sheetseam', 'size', { get label() { return tr('sheet.seam.size'); }, kind: 'length', min: LIMITS.t[0], max: LIMITS.t[1], when: (f) => f.relief !== 'none' });
+
+// 0.16: a gusset across a bend
+for (const [key, label, kind, min, max, when] of [
+  ['width', 'sheet.gusset.width', 'length', 0.1, 1000], ['reach', 'sheet.gusset.reach', 'length', 0.1, 1000], ['count', 'sheet.gusset.count', 'count', 1, GUSSET_MAX],
+  ['from', 'sheet.gusset.from', 'length', 0, 1e5, (f) => f.spacing !== 'even'], ['spacing', 'sheet.gusset.distance', 'length', 0.1, 1e5, (f) => f.spacing !== 'even'],
+]) registerParamField('sheetgusset', key, { get label() { return tr(label); }, kind, min, max, ...(kind === 'count' ? { integer: true } : {}), ...(when ? { when } : {}) });
 
 /** Feature ids the sheet metal fields depend on (part.js dependsOn adds the rest: sketch, an `edges` list). */
 export function sheetDeps(f, nameFeatures) {
@@ -177,7 +242,16 @@ export function sheetDeps(f, nameFeatures) {
   if (!SHEET_TYPE_LIST.includes(f.type)) return d;
   if (f.edge && Array.isArray(f.edge.faces)) for (const n of f.edge.faces) d.push(...nameFeatures(n));
   if (f.face && f.face.name) d.push(...nameFeatures(f.face.name));
+  if (f.type === 'sheetform' && f.place === 'bend' && f.bend) d.push(f.bend.slice(0, f.bend.lastIndexOf('.')));   // MW.1676
+  if (f.type === 'sheetgusset' && f.bend) d.push(f.bend.slice(0, f.bend.lastIndexOf('.')));   // the feature that made the bend
   if (f.type === 'sheetflange' && f.profile) d.push(f.profile);   // the leg's outline sketch
+  if (f.type === 'sheetloft') d.push(...[f.a, f.b].filter(Boolean));   // MW.1431: the two profiles
+  if (f.type === 'sheetflatcut' && f.piece) d.push(f.piece.slice(0, f.piece.lastIndexOf(':')));   // MW.1523: the feature that made the piece
+  if (f.type === 'sheetroll' && f.axis) {   // MW.1430: what the roll is turned about
+    if (f.axis.sketch) d.push(f.axis.sketch);
+    if (f.axis.feature) d.push(f.axis.feature);
+    for (const n of f.axis.edge?.faces || []) d.push(...nameFeatures(n));
+  }
   const up = f.type === 'sheetflange' ? f.upTo : null;   // 0.14 MW.137
   if (up?.kind === 'sketch') d.push(up.sketch);
   if (up?.kind === 'ref') d.push(up.feature);
@@ -218,6 +292,7 @@ export function upToLength(f, measure) {
 /** An edge flange with its leg's outline from a sketch (an older PartCraft would build a rectangle: the file is versioned). */
 export const usesFlangeProfile = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.profile);
 /** 0.16: an edge flange whose bend unfolds by its own figure (an older PartCraft would lay it flat by the sheet's). */
+export const usesBumpBend = (part) => part.features.some((f) => f.type === 'sheetbend' && !!f.bump);   // 0.16: an older PartCraft would make one sharp bend
 export const usesSheetOwnBend = (part) => part.features.some((f) => f.type === 'sheetflange' && !!f.unfold);
 /** A flange's own unfold figure for bendOf: { k } | { ba } | undefined (the sheet's setting). */
 export const ownBendOf = (f) => (f.type !== 'sheetflange' || !f.unfold ? undefined : f.unfold === 'k' ? { k: f.ownK } : { ba: f.ownBa });
@@ -233,12 +308,13 @@ export function readSheet(f, g, c, R) {
   const sketchRef = () => { need(c.ids.has(f.sketch) && c.types.get(f.sketch) === 'sketch', 'model.file.bad.its_sketch'); return f.sketch; };
   const offsets = () => { need(Array.isArray(f.offsets) && f.offsets.length === 2 && f.offsets.every((o) => num(o, LIMITS.offset)), 'model.file.bad.its_offsets'); return [...f.offsets]; };
   const table = () => { if (f.table === undefined || f.table === null) return {}; const tb = cleanTable(f.table); need(tb, 'sheet.file.bad_table'); return { table: tb }; };
+  const rule = () => { const r = cleanRuleTag(f.rule); return r ? { rule: r } : {}; };   // 0.17 ORS4.30: informational, an older build ignores it
   const order = () => { if (f.bendOrder === undefined || f.bendOrder === null) return {}; const o = cleanBendOrder(f.bendOrder); return o.length ? { bendOrder: o } : {}; };   // 0.14 MW.399: optional, an older build ignores it
   switch (f.type) {
     case 'sheetbase':
       sketchRef();
       need(num(f.t, LIMITS.t) && num(f.r, LIMITS.r) && num(f.k, LIMITS.k) && num(f.depth, LIMITS.depth), 'model.file.bad.its_thickness_radius_k_factor_or_depth');
-      Object.assign(g, { sketch: f.sketch, t: f.t, r: f.r, k: f.k, depth: f.depth, reverse: f.reverse === true, ...table(), ...order() });
+      Object.assign(g, { sketch: f.sketch, t: f.t, r: f.r, k: f.k, depth: f.depth, reverse: f.reverse === true, ...table(), ...order(), ...rule() });
       return true;
     case 'sheetflange':
       need(num(f.angle, LIMITS.angle) && num(f.length, LIMITS.length), 'model.file.bad.its_angle_or_length');
@@ -265,9 +341,40 @@ export function readSheet(f, g, c, R) {
         Object.assign(g, { upTo: lostPoint(f.upTo, c) || R.pointRef(f.upTo), upOffset: f.upOffset ?? 0 });
       }
       return true;
+    case 'sheetloft': {   // 0.16 MW.1431
+      const prof = (v) => { need(c.ids.has(v) && c.types.get(v) === 'sketch', 'model.file.bad.its_sketch'); return v; };
+      need(num(f.t, LIMITS.t) && num(f.r, LIMITS.r) && num(f.k, LIMITS.k) && num(f.tol, LIMITS.tol) && LOFT_OUTPUTS.includes(f.output) && num(f.reliefWidth, LIMITS.t), 'sheet.file.bad_values');
+      Object.assign(g, { a: prof(f.a), b: prof(f.b), tol: f.tol, output: f.output, reverse: f.reverse === true, flipB: f.flipB === true, t: f.t, r: f.r, k: f.k, reliefWidth: f.reliefWidth, ...table(), ...order(), ...rule() });
+      if (f.seam !== undefined && f.seam !== null) {
+        need(typeof f.seam === 'object' && num(f.seam.at, [0, 1]) && num(f.seam.gap, LIMITS.seamGap), 'sheet.file.bad_values');
+        g.seam = { at: f.seam.at, gap: f.seam.gap };
+      }
+      for (const key of ['startA', 'startB']) if (f[key] !== undefined && f[key] !== null) { need(num(f[key], [0, 1]), 'sheet.file.bad_values'); g[key] = f[key]; }
+      return true;
+    }
     case 'sheetcontour':
       Object.assign(g, { edge: edgeOrNull(f.edge), sketch: sketchRef(), flip: f.flip === true, offsets: offsets() });
       return true;
+    case 'sheetroll': {   // 0.16 MW.1430
+      need(num(f.angle, LIMITS.rollAngle) && num(f.gap, LIMITS.rollGap) && num(f.radius, LIMITS.rollRadius) && num(f.unrollR, LIMITS.rollRadius) && num(f.unrollL, LIMITS.length)
+        && ROLL_UNROLL.includes(f.unroll) && ['rect', 'none'].includes(f.relief) && num(f.reliefWidth, LIMITS.t), 'sheet.file.bad_values');
+      let axis = null;
+      if (f.axis) {
+        const a = f.axis;
+        need(typeof a === 'object' && ROLL_AXES.includes(a.kind), 'sheet.file.bad_values');
+        if (a.kind === 'edge') axis = { kind: 'edge', edge: R.edgeRef(a.edge) };
+        else if (a.kind === 'world') { need(['x', 'y', 'z'].includes(a.axis), 'sheet.file.bad_values'); axis = { kind: 'world', axis: a.axis }; }
+        else if (a.kind === 'line') { need(c.ids.has(a.sketch) && typeof a.entity === 'string' && a.entity.length <= 40, 'sheet.file.bad_values'); axis = { kind: 'line', sketch: a.sketch, entity: a.entity }; }
+        else { need(c.ids.has(a.feature), 'sheet.file.bad_values'); axis = { kind: a.kind, feature: a.feature }; }
+      }
+      Object.assign(g, { sketch: f.sketch === null || f.sketch === undefined ? null : sketchRef(), axis, edge: edgeOrNull(f.edge), angle: f.angle, reverse: f.reverse === true, flip: f.flip === true, gap: f.gap, radius: f.radius,
+        offsets: offsets(), relief: f.relief, reliefWidth: f.reliefWidth, unroll: f.unroll, unrollR: f.unrollR, unrollL: f.unrollL });
+      if (f.t !== undefined) {   // the first sheet feature of a part: it carries the sheet
+        need(num(f.t, LIMITS.t) && num(f.r, LIMITS.r) && num(f.k, LIMITS.k), 'model.file.bad.its_thickness_radius_k_factor_or_depth');
+        Object.assign(g, { t: f.t, r: f.r, k: f.k, ...table(), ...order(), ...rule() });
+      }
+      return true;
+    }
     case 'sheetmiter':
       need(num(f.angle, LIMITS.angle) && num(f.length, LIMITS.length) && num(f.gap, LIMITS.gap), 'sheet.file.bad_values');
       need(Array.isArray(f.edges) && f.edges.length <= 64, 'sheet.file.bad_values');
@@ -284,6 +391,11 @@ export function readSheet(f, g, c, R) {
     case 'sheetbend':
       need(num(f.angle, LIMITS.bendAngle) && (f.r === null || num(f.r, LIMITS.r)), 'sheet.file.bad_values');
       Object.assign(g, { sketch: sketchRef(), angle: f.angle, r: f.r, flip: f.flip === true, swap: f.swap === true });
+      if (f.bump !== undefined && f.bump !== null) {   // 0.16: written only when used
+        const b = f.bump, byCount = b.count !== undefined;
+        need(typeof b === 'object' && num(b.radius, BUMP.radius) && byCount !== (b.step !== undefined) && (byCount ? Number.isInteger(b.count) && num(b.count, BUMP.count) : num(b.step, BUMP.step)), 'sheet.file.bad_values');
+        g.bump = byCount ? { radius: b.radius, count: b.count } : { radius: b.radius, step: b.step };
+      }
       return true;
     case 'sheetcorner':
       need(CORNERS.includes(f.corner) && num(f.gap, LIMITS.gap) && Array.isArray(f.flanges) && (f.flanges.length === 0 || (f.flanges.length === 2 && f.flanges.every((x) => c.ids.has(x)))), 'sheet.file.bad_values');
@@ -295,13 +407,24 @@ export function readSheet(f, g, c, R) {
       return true;
     case 'sheetform':   // 0.15: formed shapes at sketch points
       need(formNumbersOk(f), 'sheet.file.bad_values');
-      Object.assign(g, { sketch: sketchRef(), face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), shape: f.shape, diameter: f.diameter, depth: f.depth, top: f.top, length: f.length, width: f.width,
+      Object.assign(g, { sketch: f.place === 'bend' && !f.sketch ? null : sketchRef(), face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), shape: f.shape, diameter: f.diameter, depth: f.depth, top: f.top, length: f.length, width: f.width,
         height: f.height, angle: f.angle, flip: f.flip === true });
       if (f.shape === 'knockout') Object.assign(g, { tabs: f.tabs, tabWidth: f.tabWidth, offset: f.offset });   // 0.16: only the new shapes carry their own numbers (a file of the four old shapes reads and writes as before)
+      if (f.shape === 'body') {   // MW.1676: the punch travels with the step
+        Object.assign(g, { punch: copyPunch(f.punch), form: f.form });
+      }
+      if (f.place === 'bend') {   // MW.1676: a shape across a bend
+        need(bendPlaceOk(f), 'sheet.file.bad_values');
+        Object.assign(g, { place: 'bend', bend: f.bend, from: f.from, across: f.across, count: f.count, spacing: f.spacing });
+      }
       if (f.shape === 'own') {
         need(f.outline === null || (typeof f.outline === 'string' && c.ids.has(f.outline) && c.types.get(f.outline) === 'sketch'), 'model.file.bad.its_sketch');
         Object.assign(g, { outline: f.outline, form: f.form, loops: f.loops.map((l) => l.map((p) => [p[0], p[1]])), lean: f.lean, open: f.open });
       }
+      return true;
+    case 'sheetgusset':   // 0.16: a gusset across a bend (sheet-gusset.js)
+      need(gussetNumbersOk(f), 'sheet.file.bad_values');
+      Object.assign(g, { bend: f.bend, style: f.style, width: f.width, reach: f.reach, count: f.count, from: f.from, spacing: f.spacing, flip: f.flip === true });
       return true;
     case 'sheetjoin':   // 0.15 MW.484
       need((f.r === null || num(f.r, LIMITS.r)) && Array.isArray(f.edges) && f.edges.length <= 2, 'sheet.file.bad_values');
@@ -316,9 +439,21 @@ export function readSheet(f, g, c, R) {
       // 0.15 MW.896: a new inside radius for every bend of the solid and/or for picked bends (optional; an older PartCraft refuses the file by its version)
       need((f.bendR === undefined || f.bendR === null || num(f.bendR, LIMITS.r)) && (f.bends === undefined || f.bends === null || (Array.isArray(f.bends) && f.bends.length <= 200
         && f.bends.every((b) => b && typeof b === 'object' && num(b.r, LIMITS.r) && b.at && typeof b.at === 'object'))), 'sheet.file.bad_values');
-      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table(), ...order(),
+      Object.assign(g, { face: f.face === null || f.face === undefined ? null : R.faceRef(f.face), r: f.r, k: f.k, ...table(), ...order(), ...rule(),
         ...(f.bendR !== undefined && f.bendR !== null ? { bendR: f.bendR } : {}),
+        // 0.16 MW.1523: a round shell: the point the tube is ripped through and the gap there
+        ...(f.round ? { round: true } : {}),
+        ...(Array.isArray(f.rip) && f.rip.length === 3 && f.rip.every(Number.isFinite) ? { rip: [...f.rip] } : {}),
+        ...(num(f.gap, LIMITS.gap) && f.gap > 0 ? { gap: f.gap } : {}),
         ...(Array.isArray(f.bends) && f.bends.length ? { bends: f.bends.map((b) => ({ at: Array.isArray(b.at.faces) ? R.edgeRef(b.at) : R.faceRef(b.at), r: b.r })) } : {}) });
+      return true;
+    case 'sheetflatcut':   // 0.16 MW.1523: the closed loops of the sketch, in flat pattern coordinates of one piece
+      need((f.sketch === null || f.sketch === undefined || typeof f.sketch === 'string') && (f.piece === null || f.piece === undefined || (typeof f.piece === 'string' && f.piece.length <= 80)), 'sheet.file.bad_values');
+      Object.assign(g, { sketch: f.sketch ?? null, piece: f.piece ?? null });
+      return true;
+    case 'sheetprojcut':   // 0.16 MW.1801: the closed loops of the sketch projected along its normal onto the walls
+      need((f.sketch === null || f.sketch === undefined || typeof f.sketch === 'string') && PROJCUT_THROUGH.includes(f.through ?? 'all') && (f.tol === undefined || (Number.isFinite(f.tol) && f.tol >= 0.001 && f.tol <= 1)), 'sheet.file.bad_values');
+      Object.assign(g, { sketch: f.sketch ?? null, through: f.through ?? 'all', flip: !!f.flip, tol: f.tol ?? 0.005 });
       return true;
   }
   return false;
@@ -464,11 +599,26 @@ export function bendOf(sheet, theta, r, own) {
 /** 0.15 MW.484: a Join by bend (an older PartCraft does not know the feature, so the file is versioned: part.js). */
 /** 0.15: a Formed shape (an older PartCraft does not know the feature, so the file is versioned: part.js). */
 export const usesSheetForm = (part) => part.features.some((f) => f.type === 'sheetform');
+const inRange = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+function bendPlaceOk(f) {
+  return bendRefOk(f.bend) && inRange(f.from, -1e5, 1e5) && inRange(f.across, -1e5, 1e5) && Number.isInteger(f.count) && f.count >= 1 && f.count <= 200 && (f.spacing === 'even' || inRange(f.spacing, 0.1, 1e5));
+}
+/** MW.1676: a form from a body, or a formed shape across a bend: an older PartCraft must say the file is newer. */
+export const usesSheetFormMore = (part) => part.features.some((f) => f.type === 'sheetform' && (f.shape === 'body' || f.place === 'bend'));
+export const usesSheetLoft = (part) => part.features.some((f) => f.type === 'sheetloft');   // MW.1431
+export const LOFT_OUTPUTS = ['bends', 'formed'];
+export const usesSheetRoll = (part) => part.features.some((f) => f.type === 'sheetroll');   // MW.1430
+/** MW.1801: an older PartCraft must say the file is newer. */
+export const usesSheetProjCut = (part) => part.features.some((f) => f.type === 'sheetprojcut');
+export const PROJCUT_THROUGH = ['all', 'first'];
+/** MW.1523: a cut on the flat, or a round shell taken as sheet metal. */
+export const usesSheetFlatCut = (part) => part.features.some((f) => f.type === 'sheetflatcut' || (f.type === 'sheetconvert' && !!(f.round || f.rip || f.gap)));
+export const usesSheetGusset = (part) => part.features.some((f) => f.type === 'sheetgusset');
 export const usesSheetJoin = (part) => part.features.some((f) => f.type === 'sheetjoin');
 /** A part with sheet metal features says file version 3 (a version-2 reader would refuse the type anyway). */
 export const usesSheetMetal = (part) => part.features.some((f) => SHEET_LABELS[f.type]);
 /** The base flange (or converted solid) a feature at index i builds on: the last one before it (null: none). */
-export function sheetOf(part, i) { for (let j = i - 1; j >= 0; j--) if (SHEET_STARTS.includes(part.features[j].type) && !part.features[j].suppressed) return part.features[j]; return null; }
+export function sheetOf(part, i) { for (let j = i - 1; j >= 0; j--) if (startsSheet(part.features[j]) && !part.features[j].suppressed) return part.features[j]; return null; }
 /** A bend table, or a feature a 0.11 PartCraft does not know: the file says the newest version, so it is not read by half. */
 export const usesSheetNewer = (part) => part.features.some((f) => f.table || (SHEET_TYPE_LIST.includes(f.type) && f.type !== 'sheetbase' && f.type !== 'sheetflange'));
 

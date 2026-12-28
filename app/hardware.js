@@ -55,21 +55,32 @@
  * disjoint shells of one manifold: volume, STL and the print check see all of them.
  */
 import { registerParamField } from './params-part.js';
-import { pulleyProblem, pulleyShows, pulleyFacts, usesPulley, PULLEY_FIELDS, PULLEY_DEFAULTS, PULLEY_NUMBERS, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS, PULLEY_CURVE_DEFAULTS, PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES, PULLEY_PROFILES_CHECKED } from './pulley.js';   // 0.15 MW.774, MW.35
+import { POCKET_SHAPES, pocketArea } from './magnet-shape.js';   // 0.16 MW.1552
+import { pulleyProblem, pulleyShows, pulleyFacts, usesPulley, PULLEY_FIELDS, PULLEY_DEFAULTS, PULLEY_NUMBERS, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS, PULLEY_CURVE_DEFAULTS, PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES, PULLEY_PROFILES_CHECKED, pulleyTurned } from './pulley.js';   // 0.15 MW.774, MW.35
 import { t } from './i18n.js';
 import { seatpadProblem, seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES, BUMPERS } from './seatpad.js';   // 0.14 MW.525
 export { seatpadShows, SEAT_SHAPES, SEAT_FACINGS, SEAT_PLANES, SEAT_AXES };
-import { channelProblem, chainProblem, CABLE_FITTINGS, CABLE_KINDS, CHAIN_MAX_LINKS } from './cable-parts.js';   // 0.15 MW.650
+import { channelProblem, chainProblem, CABLE_FITTINGS, CABLE_KINDS, CHAIN_MAX_LINKS, CHAIN_ENDS, CHAIN_END_SCREWS, CHAIN_END_DEFAULTS, chainEnded } from './cable-parts.js';   // 0.15 MW.650
+import { goodRows, PATH_PLACES } from './cable-path.js';   // 0.16 MW.1629
+import { channelWords } from './cable-path-words.js';
 import { fanplateProblem, FANPLATE_KINDS, FANPLATE_DEFAULTS, FANPLATE_FIELDS, FAN_SIZES, FAN_GRILLES, PLATE_SQUARES, GUARD_MAX } from './fanplate.js';   // 0.15 MW.646
-import { WALLMOUNT_KINDS, WALLMOUNT_FIELDS, WALLMOUNT_DEFAULTS, WALLMOUNT_NUMBERS, CLEAT_SIDES, ZIP_STYLES, BEVEL_MIN, BEVEL_MAX, wallmountProblem, PEG_STYLES, PEG_MAX_COLUMNS, JOIN_STYLES, JOIN_MAX_ROWS, JOIN_SLOT_DEFAULTS } from './wallmount.js';
+import { WALLMOUNT_KINDS, WALLMOUNT_FIELDS, WALLMOUNT_DEFAULTS, WALLMOUNT_NUMBERS, CLEAT_SIDES, ZIP_STYLES, BEVEL_MIN, BEVEL_MAX, wallmountProblem, PEG_STYLES, PEG_MAX_COLUMNS, JOIN_STYLES, JOIN_MAX_ROWS, JOIN_SLOT_DEFAULTS, SLOT_MAX } from './wallmount.js';
+import { OPENING_KINDS } from './boardopenings.js';   // 0.16 MW.1271
+import { PLAIN_DEFAULTS, plainProblem } from './plainbearing.js';   // 0.16 MW.1271
 import { BOARD_HOLE_MODES, BOARD_HOLE_SHAPES, BOARD_HOLE_KINDS } from './boardpanel.js';   // 0.15 MW.645
-import { TONGUE_DEFAULTS, SLOT_BOARD_DEFAULTS, TURN_DIRS } from './wallmount.js';
+import { TONGUE_DEFAULTS, SLOT_BOARD_DEFAULTS, TURN_DIRS, LOCK_DEFAULTS, pegLocked, placesOf } from './wallmount.js';
+import { SLOTPEG_FRONTS } from './slotpeg.js';   // 0.16 MW.1591
 import { BOX_NUMBERS, BOX_WALLS, openboxShows, openboxExtrasProblem, readOpenboxExtras, cupArea, labelVolume, notchGeometry } from './openbox.js';   // 0.15
 export { openboxShows };
+import { DRAWER_DEFAULTS, DRAWER_FIELDS, drawerShows, drawerProblem, readDrawer } from './drawerbox.js';   // 0.16 MW.1596
+import { TRAY_DEFAULTS, TRAY_NUMBERS, TRAY_ZERO_OK, TRAY_COUNTS, trayShows, trayProblem, readTray } from './tray.js';   // 0.16 MW.1728
+export { drawerShows };
+import { ADAPTER_DEFAULTS, ADAPTER_FIELDS, adapterShows, adapterProblem, readAdapter } from './adapter.js';   // 0.16 MW.1627
+export { adapterShows };
 import { SPRING_KINDS, SPRING_FORMS, SPRING_FIELDS, SPRING_DEFAULTS, SPRING_MAX, springShows, springProblem } from './spring.js';   // 0.15 MW.677
 import { NFC_KINDS, NFC_FIELDS, NFC_DEFAULTS, NFC_SIZE_KEYS, NFC_SHAPES, NFC_MAX_LAYERS, nfcProblem } from './nfc-pocket.js';   // 0.15 MW.671
 
-export const HARDWARE_KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'pulley', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', ...WALLMOUNT_KINDS, ...FANPLATE_KINDS, ...CABLE_KINDS, ...NFC_KINDS, ...SPRING_KINDS];
+export const HARDWARE_KINDS = ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'plainbearing', 'pulley', 'spline', 'cableclip', 'magnetpocket', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', ...WALLMOUNT_KINDS, ...FANPLATE_KINDS, ...CABLE_KINDS, ...NFC_KINDS, ...SPRING_KINDS, 'drawerbox', 'adapter', 'tray'];
 export { PULLEY_PROFILE_KEYS, profileOf, pulleyProfileSet, pulleyFormSwitch, PULLEY_PROFILES, PULLEY_PROFILES_CHECKED };   // 0.16 MW.1130
 export { pulleyShows, pulleyFacts, usesPulley, PULLEY_GROOVES, PULLEY_CENTRES, PULLEY_COLLARS, PULLEY_FORMS, usesPulleyTeeth, pulleyGrooveSwitch, beltFacts, driveFacts, usesBeltDrive, PULLEY_DRIVE_FITS, PULLEY_BELT_FORMS };
 export const CLAMP_PIECES = [1, 2];   // 0.14 MW.459
@@ -114,10 +125,13 @@ export const SCREWS = {
 export const SCREW_NAMES = Object.keys(SCREWS);
 
 const FIELDS = {
+  drawerbox: DRAWER_FIELDS,   // 0.16 MW.1596
+  tray: TRAY_NUMBERS,   // 0.16 MW.1728
+  adapter: ADAPTER_FIELDS,   // 0.16 MW.1627
   ...WALLMOUNT_FIELDS,   // 0.15 MW.645
   pulley: PULLEY_FIELDS,   // 0.15 MW.774
   cablechannel: ['width', 'height', 'wall', 'baseT', 'hole', 'run', 'bed', 'pieceLen', 'length', 'tongue', 'thick', 'skirtH', 'hook', 'clearance', 'allow', 'gap'],   // 0.15 MW.650
-  cablechain: ['width', 'height', 'wall', 'links', 'pitch', 'bend', 'pin', 'clearance', 'layer'],
+  cablechain: ['width', 'height', 'wall', 'links', 'pitch', 'bend', 'pin', 'clearance', 'layer', 'endLen', 'coverT'],   // the last two: MW.1459, listed only with end brackets
   seatpad: ['size', 'length', 'width', 'height', 'draft', 'fillet', 'hole', 'depth', 'sink', 'wall'],   // 0.14 MW.525
   ...FANPLATE_FIELDS,   // 0.15 MW.646
   clamp: ['pipe', 'play', 'wall', 'thick', 'width', 'gap', 'clearance', 'earLen', 'hole', 'cboreD', 'cboreDepth', 'standoffT', 'slotW', 'slotPitch', 'slotDepth'],
@@ -129,6 +143,7 @@ const FIELDS = {
   honeypanel: ['length', 'width', 'thick', 'cell', 'cellWall', 'rim', 'skin'],
   openbox: ['boxD', 'boxFlat', 'length', 'width', 'height', 'wall', 'radius', 'bottom', 'labelW', 'labelH', 'labelT', 'gripW', 'gripD'],
   bearing: ['bore', 'od', 'width', 'balls', 'ball', 'clearance', 'chamfer', 'wall'],
+  plainbearing: ['bore', 'od', 'width', 'clearance', 'ridge', 'chamfer', 'wall'],   // 0.16 MW.1271
   spline: ['root', 'teeth', 'toothH', 'toothW', 'length', 'clearance', 'entry', 'hubOd', 'hubLen', 'gap', 'wall'],
   standoff: ['size', 'height', 'hole', 'depth', 'wall', 'stud', 'studH', 'flange', 'flangeT', 'fillet', 'ribs', 'ribT', 'ribH', 'ribL', 'ribAngle'],   // ORS4.29: ribs
   clip: ['length', 'width', 'thick', 'tip', 'hook', 'lead', 'ret', 'base', 'fillet', 'clearance', 'wall', 'allow', 'gap'],
@@ -201,6 +216,7 @@ export const HARDWARE_DEFAULTS = {
 };
 /** 0.14 MW.187: the starting values of a kind where they differ from the shared ones (our own choices). */
 const KIND_DEFAULTS = {
+  plainbearing: PLAIN_DEFAULTS,   // 0.16 MW.1271
   ...FANPLATE_DEFAULTS,   // 0.15 MW.646
   pulley: { op: 'new', ...PULLEY_DEFAULTS },   // 0.15 MW.774
   ...WALLMOUNT_DEFAULTS,   // 0.15 MW.645
@@ -214,6 +230,9 @@ const KIND_DEFAULTS = {
   spring: SPRING_DEFAULTS,   // 0.15 MW.677
   honeypanel: { op: 'new', length: 120, width: 80, thick: 6 },
   openbox: { op: 'new', length: 80, width: 60, height: 40, wall: 2, radius: 3 },
+  drawerbox: DRAWER_DEFAULTS,   // 0.16 MW.1596
+  tray: TRAY_DEFAULTS,   // 0.16 MW.1728
+  adapter: ADAPTER_DEFAULTS,   // 0.16 MW.1627
   standoff: { ribs: 0, ribT: 1.2, ribH: 0, ribL: 4, ribAngle: 0, ribDraft: 0 },   // ORS4.29: no ribs unless asked; ribH 0 = two thirds of the height (our own starting sizes)
   seatpad: { shape: 'round', size: 12, length: 16, width: 12, height: 3, holeMode: 'none', hole: 3.2, depth: 0, fillet: 0, wall: 1.2 },   // 0.14 MW.525
 };
@@ -243,21 +262,22 @@ function baseDefaults(kind) {
   };
 }
 
-const label = (key) => ({ get label() { return t('hardware.field.' + key.toLowerCase()); } });
+const NEUTRAL = ['count', 'columns'];   // these two started as one kind's words
+const label = (key) => ({ get label() { return t('hardware.field.' + key.toLowerCase() + (NEUTRAL.includes(key) ? '_n' : '')); } });
 const on = (...ks) => (f) => ks.includes(f.kind);
 const L = (key, kinds, min = 1e-6, max = 1e6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max, when: on(...kinds) });
-L('size', ['standoff', 'knob', 'seatpad']); L('height', ['standoff', 'knob', 'openbox', 'seatpad', 'cleat', 'fanblank', 'cablechannel', 'cablechain', 'boardpanel']); L('depth', ['standoff', 'seatpad', 'adhesive', 'fanmount'], 0); L('stud', ['standoff'], 0); L('studH', ['standoff']);
-L('flange', ['standoff'], 0); L('flangeT', ['standoff']); L('fillet', ['standoff', 'clip', 'bracket', 'seatpad'], 0); L('sink', ['seatpad']);
+L('size', ['standoff', 'knob', 'seatpad']); L('height', ['adapter', 'drawerbox', 'standoff', 'knob', 'openbox', 'seatpad', 'cleat', 'fanblank', 'cablechannel', 'cablechain', 'boardpanel']); L('depth', ['standoff', 'seatpad', 'adhesive', 'fanmount'], 0); L('stud', ['standoff'], 0); L('studH', ['standoff']);
+L('flange', ['standoff'], 0); L('flangeT', ['standoff', 'slotpeg']); L('fillet', ['standoff', 'clip', 'bracket', 'seatpad'], 0); L('sink', ['seatpad']);
 registerParamField('hardware', 'hole', { ...label('hole'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => ((f.kind === 'standoff' || f.kind === 'bracket' || f.kind === 'hook' || f.kind === 'seatpad') && f.holeMode === 'typed') || ((f.kind === 'cableclip' || f.kind === 'cablechannel') && f.baseStyle === 'screw') || (f.kind === 'boardpanel' && f.holeMode === 'typed' && f.screwHoles === true) || (f.kind === 'clamp' && (f.clampStyle === 'strap' || f.clampStyle === 'pclip') && f.holeMode === 'typed') });
 for (const [k, min] of [['earLen', 1e-6], ['cboreD', 0], ['cboreDepth', 0]]) registerParamField('hardware', k, { ...label(k), kind: 'length', min, max: 1e6, when: (f) => f.kind === 'clamp' && (f.clampStyle === 'strap' || (k === 'earLen' && f.clampStyle === 'pclip')) });
-L('length', ['clip', 'hinge', 'spline', 'honeypanel', 'openbox', 'seatpad', 'cleat', 'adhesive', 'zipslot', 'zipanchor', 'monitorplate', 'cablechannel', 'boardjoiner']); L('width', ['clip', 'hinge', 'bracket', 'hook', 'bearing', 'pulley', 'cableclip', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', 'adhesive', 'monitorplate', 'cablechannel', 'cablechain', 'boardpegs', 'boardpanel']); L('thick', ['clip', 'hinge', 'bracket', 'hook', 'honeypanel', 'cleat', 'monitorplate', 'cablechannel', 'spring', 'boardjoiner', 'clamp']); L('tip', ['clip', 'hook']); L('hook', ['clip', 'cablechannel']);
+L('length', ['drawerbox', 'clip', 'hinge', 'spline', 'honeypanel', 'openbox', 'seatpad', 'cleat', 'adhesive', 'zipslot', 'zipanchor', 'monitorplate', 'cablechannel', 'boardjoiner']); L('width', ['drawerbox', 'clip', 'hinge', 'bracket', 'hook', 'bearing', 'plainbearing', 'pulley', 'cableclip', 'honeypanel', 'openbox', 'clamp', 'handle', 'seatpad', 'adhesive', 'monitorplate', 'cablechannel', 'cablechain', 'boardpegs', 'boardpanel', 'slotpeg']); L('thick', ['clip', 'hinge', 'bracket', 'hook', 'honeypanel', 'cleat', 'monitorplate', 'cablechannel', 'spring', 'boardjoiner', 'clamp']); L('tip', ['clip', 'hook']); L('hook', ['clip', 'cablechannel']);
 registerParamField('hardware', 'lead', { ...label('lead'), kind: 'angle', min: 5, max: 85, when: on('clip') });
 registerParamField('hardware', 'ret', { ...label('ret'), kind: 'angle', min: 20, max: 90, when: on('clip') });
-L('base', ['clip'], 0); L('clearance', ['clip', 'hinge', 'knob', 'bearing', 'pulley', 'spline', 'magnetpocket', 'clamp', 'handle', 'keyhole', 'zipslot', 'zipanchor', 'cablechannel', 'cablechain', 'nfcpocket', 'boardpegs', 'boardjoiner'], 0, 100); L('wall', ['standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'pulley', 'spline', 'cableclip', 'magnetpocket', 'openbox', 'clamp', 'handle', 'seatpad', ...WALLMOUNT_KINDS, 'fanmount', 'monitorplate', 'cablechannel', 'cablechain', 'nfcpocket', 'spring'], 1e-6, 1e5); L('allow', ['clip', 'hinge', 'cablechannel'], 0, 100);
-L('gap', ['clip', 'hinge', 'spline', 'cableclip', 'clamp', 'cleat', 'cablechannel'], 0);
-L('keyD', ['keyhole'], 0); L('keyS', ['keyhole'], 0); L('travel', ['keyhole']); L('pocket', ['keyhole'], 0); L('tieW', ['zipslot', 'zipanchor']); L('tieT', ['zipslot', 'zipanchor']); L('spacing', ['zipslot', 'boardpegs', 'boardjoiner', 'boardpanel']);   // 0.15 MW.645
-L('boardT', ['boardpegs', 'boardjoiner', 'boardpanel']); L('margin', ['boardpanel']); L('screwSpacing', ['boardpanel'], 0); L('bossD', ['boardpanel'], 0); L('standoff', ['boardpanel'], 0); L('bedW', ['boardpanel'], 0); L('bedD', ['boardpanel'], 0); L('wireD', ['boardpegs']); L('holeEdge', ['boardjoiner']); L('seam', ['boardjoiner'], 0);   // 0.15 MW.794 (holeD, clearance, wall, width and tipH are shared, see their lists)
-registerParamField('hardware', 'columns', { ...label('columns'), kind: 'count', min: 1, max: PEG_MAX_COLUMNS, when: on('boardpegs') });
+L('base', ['clip'], 0); L('clearance', ['clip', 'hinge', 'knob', 'bearing', 'plainbearing', 'pulley', 'spline', 'magnetpocket', 'clamp', 'handle', 'keyhole', 'zipslot', 'zipanchor', 'cablechannel', 'cablechain', 'nfcpocket', 'boardpegs', 'boardjoiner', 'slotback', 'wallpeg', 'slotpeg', 'drawerbox', 'tray'], 0, 100); L('wall', ['tray', 'adapter', 'drawerbox', 'standoff', 'clip', 'hinge', 'knob', 'bracket', 'hook', 'bearing', 'plainbearing', 'pulley', 'spline', 'cableclip', 'magnetpocket', 'openbox', 'clamp', 'handle', 'seatpad', ...WALLMOUNT_KINDS, 'fanmount', 'monitorplate', 'cablechannel', 'cablechain', 'nfcpocket', 'spring'], 1e-6, 1e5); registerParamField('hardware', 'allow', { ...label('allow'), kind: 'length', min: 0, max: 100, when: (f) => f.kind === 'clip' || f.kind === 'hinge' || f.kind === 'cablechannel' || f.kind === 'slotpeg' || pegLocked(f) });
+L('gap', ['clip', 'hinge', 'spline', 'cableclip', 'clamp', 'cleat', 'cablechannel', 'tray'], 0);
+L('keyD', ['keyhole'], 0); L('keyS', ['keyhole'], 0); L('travel', ['keyhole', 'slotback']); L('pocket', ['keyhole', 'slotback', 'wallpeg'], 0); L('headD', ['slotback', 'wallpeg']); L('neckD', ['slotback', 'wallpeg']); L('baseD', ['wallpeg']); L('tieW', ['zipslot', 'zipanchor']); L('tieT', ['zipslot', 'zipanchor']); L('spacing', ['zipslot', 'boardpegs', 'boardjoiner', 'boardpanel', 'slotback', 'wallpeg']);   // 0.15 MW.645
+L('boardT', ['boardpegs', 'boardjoiner', 'boardpanel', 'slotpeg']); L('margin', ['boardpanel', 'slotpeg']); L('screwSpacing', ['boardpanel'], 0); L('bossD', ['boardpanel'], 0); L('standoff', ['boardpanel'], 0); L('bedW', ['boardpanel'], 0); L('bedD', ['boardpanel'], 0); L('wireD', ['boardpegs']); L('holeEdge', ['boardjoiner']); L('seam', ['boardjoiner'], 0);   // 0.15 MW.794 (holeD, clearance, wall, width and tipH are shared, see their lists)
+registerParamField('hardware', 'columns', { ...label('columns'), kind: 'count', min: 1, max: SLOT_MAX, when: on('boardpegs', 'slotback') });   // board pegs take 1..6 (boardProblem says so)
 registerParamField('hardware', 'bevel', { ...label('bevel'), kind: 'angle', min: BEVEL_MIN, max: BEVEL_MAX, when: on('cleat') });
 registerParamField('hardware', 'knuckles', { ...label('knuckles'), kind: 'count', min: 3, max: 15, when: (f) => f.kind === 'hinge' && f.mode !== 'living' });
 registerParamField('hardware', 'snap', { ...label('snap'), kind: 'number', min: 0, max: 60, when: (f) => f.kind === 'hinge' && f.mode === 'clickon' });   // 0.14 MW.460
@@ -275,7 +295,7 @@ registerParamField('hardware', 'overhang', { ...label('overhang'), kind: 'angle'
 L('knuckle', ['hinge']); L('pin', ['hinge', 'handle', 'cablechain']);
 registerParamField('hardware', 'holes', { ...label('holes'), kind: 'count', min: 0, max: 12, when: on('hinge', 'hook', 'cleat') });
 L('fluteD', ['knob']); L('edgeS', ['knob']); L('skirt', ['knob'], 0); L('skirtH', ['knob', 'cablechannel']); L('pointW', ['knob']); L('pointH', ['knob']);
-L('bore', ['knob', 'bearing', 'pulley']); L('flat', ['knob', 'pulley']); L('boreDepth', ['knob']); L('setH', ['knob', 'pulley']); L('setD', ['knob', 'pulley']);
+L('bore', ['knob', 'bearing', 'plainbearing', 'pulley']); L('flat', ['knob', 'pulley']); L('boreDepth', ['knob']); L('setH', ['knob', 'pulley']); L('setD', ['knob', 'pulley']);
 registerParamField('hardware', 'flutes', { ...label('flutes'), kind: 'count', min: 6, max: 60, when: (f) => f.kind === 'knob' && f.grip === 'fluted' });
 registerParamField('hardware', 'lobes', { ...label('lobes'), kind: 'count', min: 3, max: 8, when: (f) => f.kind === 'knob' && f.grip === 'lobed' });
 L('legA', ['bracket']); L('legB', ['bracket']); L('first', ['bracket'], 0); L('pitch', ['bracket', 'cablechain'], 0); L('gussetT', ['bracket']);
@@ -283,24 +303,33 @@ registerParamField('hardware', 'slot', { ...label('slot'), kind: 'length', min: 
 registerParamField('hardware', 'corner', { ...label('corner'), kind: 'angle', min: 45, max: 135, when: on('bracket') });
 registerParamField('hardware', 'holesA', { ...label('holesA'), kind: 'count', min: 0, max: 6, when: on('bracket') });
 registerParamField('hardware', 'holesB', { ...label('holesB'), kind: 'count', min: 0, max: 6, when: on('bracket') });
-registerParamField('hardware', 'rows', { ...label('rows'), kind: 'count', min: 1, max: JOIN_MAX_ROWS, when: on('bracket', 'boardjoiner') });   // a bracket takes 1 or 2 (bracketProblem says so)
+registerParamField('hardware', 'rows', { ...label('rows'), kind: 'count', min: 1, max: SLOT_MAX, when: on('bracket', 'boardjoiner', 'slotback') });   // a bracket takes 1 or 2 (bracketProblem says so)
 registerParamField('hardware', 'gussetSize', { ...label('gussetSize'), kind: 'number', min: 0.2, max: 1, when: (f) => f.kind === 'bracket' && f.gusset !== 'none' });
-L('plateH', ['hook']); L('reach', ['hook', 'boardjoiner']); L('bend', ['hook', 'cablechain']); L('tipH', ['hook', 'boardpegs']); L('arm', ['hook']); L('radius', ['hook', 'openbox', 'monitorplate', 'boardpanel'], 0); L('armAt', ['hook'], 0); L('opening', ['hook'], 0);
-registerParamField('hardware', 'lip', { ...label('lip'), kind: 'length', min: 0, max: 1e6, when: (f) => (f.kind === 'hook' && f.hookShape !== 'u') || f.kind === 'keyhole' });
-registerParamField('hardware', 'od', { ...label('od'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'bearing' || (f.kind === 'pulley' && f.groove !== 'teeth') });   // MW.35: a toothed pulley's outside diameter is worked out
-L('ball', ['bearing'], 0); L('chamfer', ['bearing'], 0);
+L('plateH', ['hook']); L('reach', ['hook', 'boardjoiner', 'slotpeg']); L('bend', ['hook', 'cablechain']); L('tipH', ['hook', 'boardpegs', 'slotpeg']); L('arm', ['hook', 'slotpeg']); L('radius', ['drawerbox', 'hook', 'openbox', 'monitorplate', 'boardpanel'], 0); L('armAt', ['hook'], 0); L('opening', ['hook'], 0);
+registerParamField('hardware', 'lip', { ...label('lip'), kind: 'length', min: 0, max: 1e6, when: (f) => (f.kind === 'hook' && f.hookShape !== 'u') || f.kind === 'keyhole' || f.kind === 'slotback' || f.kind === 'wallpeg' });
+registerParamField('hardware', 'od', { ...label('od'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'bearing' || f.kind === 'plainbearing' || (f.kind === 'pulley' && f.groove !== 'teeth') });   // MW.35: a toothed pulley's outside diameter is worked out
+L('ball', ['bearing'], 0); L('chamfer', ['bearing', 'plainbearing'], 0); L('ridge', ['plainbearing']);   // 0.16 MW.1271
 registerParamField('hardware', 'balls', { ...label('balls'), kind: 'count', min: 0, max: 200, when: on('bearing') });
 L('root', ['spline']); L('toothH', ['spline']); L('toothW', ['spline'], 0); L('entry', ['spline'], 0); L('hubOd', ['spline', 'pulley']); L('hubLen', ['spline', 'pulley'], 0);
 registerParamField('hardware', 'teeth', { ...label('teeth'), kind: 'count', min: 4, max: 40, when: on('spline') });
 L('pipe', ['clamp']); L('play', ['clamp'], 0); registerParamField('hardware', 'pipe2', { ...label('pipe2'), kind: 'length', min: 0, max: 1e6, when: (f) => f.kind === 'clamp' && f.pipe2 > 0 });   // 0.15 MW.741
 for (const k of ['cornerU', 'cornerV']) registerParamField('hardware', k, { ...label(k), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'magnetpocket' && f.corners === true }); L('gripLen', ['handle']); L('bar', ['handle']); L('notch', ['handle'], 0);
-L('cable', ['cableclip']); L('baseT', ['cableclip', 'cablechannel']);   // 0.14 MW.187
+for (const k of ['legT', 'legL', 'catchH', 'pegD', 'pegLen', 'lipD', 'lipT']) L(k, ['slotpeg']);   // 0.16 MW.1591
+registerParamField('hardware', 'pegTilt', { ...label('pegTilt'), kind: 'angle', min: 0, max: 30, when: on('slotpeg') });
+L('cable', ['cableclip']); L('baseT', ['cableclip', 'cablechannel', 'wallpeg']);   // 0.14 MW.187
 L('run', ['cablechannel']); L('bed', ['cablechannel']); L('pieceLen', ['cablechannel'], 0); L('tongue', ['cablechannel']);   // 0.15 MW.650
+registerParamField('hardware', 'endLen', { ...label('endlen'), kind: 'length', min: 0, max: 1e6, when: (f) => f.kind === 'cablechain' && chainEnded(f) });   // 0.16 MW.1459
+registerParamField('hardware', 'coverT', { ...label('covert'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'cablechain' && chainEnded(f) && f.endCover === true });
 registerParamField('hardware', 'links', { ...label('links'), kind: 'count', min: 2, max: CHAIN_MAX_LINKS, when: on('cablechain') });
-registerParamField('hardware', 'count', { ...label('count'), kind: 'count', min: 1, max: 6, when: on('cableclip') });
+registerParamField('hardware', 'count', { ...label('count'), kind: 'count', min: 1, max: SLOT_MAX, when: on('cableclip', 'wallpeg') });
 registerParamField('hardware', 'mouth', { ...label('mouth'), kind: 'number', min: 0.3, max: 0.95, when: on('cableclip') });
+registerParamField('hardware', 'pocketTurn', { get label() { return t('hardware.field.pocketturn'); }, kind: 'angle', min: -360, max: 360, when: (f) => f.kind === 'magnetpocket' && f.pocketShape === 'hex' });   // 0.16 MW.1552
 L('magnetD', ['magnetpocket']); L('magnetH', ['magnetpocket']); L('wellD', ['magnetpocket'], 0); L('wellH', ['magnetpocket'], 0); L('cover', ['magnetpocket'], 0);
-L('cell', ['honeypanel', 'fanmount']); L('cellWall', ['honeypanel']); L('rim', ['honeypanel']); L('skin', ['honeypanel'], 0); L('bottom', ['openbox'], 0);
+L('cell', ['honeypanel', 'fanmount']); L('cellWall', ['honeypanel']); L('rim', ['honeypanel']); L('skin', ['honeypanel'], 0); L('bottom', ['openbox', 'drawerbox'], 0);
+// 0.16 MW.1596: the drawer box's own sizes
+for (const k of ['topT', 'drWall', 'drFloor', 'railW', 'frontT', 'overlap', 'bevelW', 'frameW', 'frameD', 'pullZ', 'knobD', 'pullLen', 'pullClear', 'cupW', 'cupDepth', 'notchW', 'notchD']) registerParamField('hardware', k, { ...label(k), kind: 'length', min: k === 'pullZ' ? -1e6 : k === 'overlap' ? 0 : 1e-6, max: 1e6, when: (f) => f.kind === 'drawerbox' && drawerShows(f, k) });
+// 0.16 MW.1728: the Insert tray's own sizes
+for (const k of ['trFloor', 'trHigh', 'trRest', 'trL', 'trW', 'trDiv', 'trNotchW']) registerParamField('hardware', k, { ...label(k), kind: TRAY_COUNTS.includes(k) ? 'count' : 'length', min: TRAY_COUNTS.includes(k) ? 1 : TRAY_ZERO_OK.includes(k) ? 0 : 1e-6, max: TRAY_COUNTS.includes(k) ? 12 : 1e6, when: (f) => f.kind === 'tray' && trayShows(f, k) });
 registerParamField('hardware', 'draft', { ...label('draft'), kind: 'angle', min: 0, max: 30, when: on('seatpad') });   // 0.14 MW.525
 registerParamField('hardware', 'proud', { ...label('proud'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.kind === 'seatpad' && !!f.bumper });   // 0.15 MW.649
 L('ribT', ['standoff']); L('ribH', ['standoff'], 0); L('ribL', ['standoff']);   // ORS4.29
@@ -309,18 +338,26 @@ registerParamField('hardware', 'ribAngle', { ...label('ribangle'), kind: 'angle'
 // 0.15: slots on the perforated board and the tongues for them; the open box's cup, label holder and grip notch (listed only while used)
 const only = (key, when, min = 1e-6) => registerParamField('hardware', key, { ...label(key), kind: 'length', min, max: 1e6, when });
 const slotted = (f) => (f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots') || (f.kind === 'boardjoiner' && f.joinFor === 'slots');   // 0.16 MW.1066: the joiner's slot plate
-for (const k of ['slotH', 'spacingUp']) only(k, slotted);
+only('slotH', (f) => slotted(f) || f.kind === 'slotpeg'); only('spacingUp', slotted);
 const slottedBore = (f) => f.kind === 'clamp' && f.clampStyle !== 'strap' && f.slots === true;   // 0.16 MW.904: the clamp shares the name slotW
-only('slotW', (f) => slotted(f) || slottedBore(f));
+only('slotW', (f) => slotted(f) || slottedBore(f) || f.kind === 'slotpeg');
 only('slotPitch', slottedBore); only('slotDepth', slottedBore);
 only('standoffT', (f) => f.kind === 'clamp' && f.clampStyle === 'strap' && f.standoff === true);
 for (const k of ['tongueT', 'tongueW', 'turnL']) only(k, (f) => f.kind === 'boardpegs' && f.pegStyle === 'slots');
+for (const k of ['lockCatch', 'lockT']) only(k, pegLocked);   // 0.16: the lock tongue on round-hole pegs
 for (const k of BOX_NUMBERS) only(k, (f) => f.kind === 'openbox' && openboxShows(f, k), k === 'boxFlat' ? 0 : 1e-6);
 L('fanPitch', ['fanmount', 'fanblank'], 0); L('holeD', ['fanmount', 'fanblank', 'monitorplate', 'boardpegs', 'boardjoiner', 'boardpanel'], 0); L('openD', ['fanmount', 'fanblank'], 0); L('rib', ['fanmount']); L('air', ['fanmount']);   // 0.15 MW.646
 registerParamField('hardware', 'guard', { ...label('guard'), kind: 'count', min: 0, max: GUARD_MAX, when: on('fanmount') });
+// 0.16 MW.1627: the adapter's own sizes
+for (const k of ADAPTER_FIELDS) {
+  if (k === 'height' || k === 'wall') continue;
+  const count = k.endsWith('Sides'), turn = k === 'adTurn', off = k === 'adOffX' || k === 'adOffY';
+  registerParamField('hardware', k, { ...label(k), kind: turn ? 'angle' : count ? 'count' : 'length', min: turn ? -3600 : off ? -1e6 : count ? 3 : k.endsWith('Col') || k.endsWith('Rad') ? 0 : 1e-6, max: turn ? 3600 : count ? 64 : 1e6, when: (f) => f.kind === 'adapter' && adapterShows(f, k) });
+}
 registerParamField('hardware', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600 });
 // 0.15 MW.774: the pulley's own sizes (od, width, bore, flat, hubOd, hubLen, setH, setD, clearance and wall are shared, see their lists).
 for (const [k, min] of [['vTop', 1e-6], ['grooveDepth', 1e-6], ['ropeD', 1e-6], ['seatD', 1e-6], ['seatW', 1e-6], ['lipW', 1e-6], ['seatFit', 0], ['collarD', 1e-6], ['collarH', 1e-6]]) registerParamField('hardware', k, { ...label(k), kind: 'length', min, max: 1e6, when: (f) => f.kind === 'pulley' && pulleyShows(f, k) });
+registerParamField('hardware', 'boreTurn', { get label() { return t('gear.field.bore_turn'); }, kind: 'angle', min: -360, max: 360, when: (f) => f.kind === 'pulley' && pulleyShows(f, 'boreTurn') });   // 0.16 MW.1219
 registerParamField('hardware', 'splines', { ...label('splines'), kind: 'count', min: 4, max: 60, when: (f) => f.kind === 'pulley' && pulleyShows(f, 'splines') });   // 0.16 MW.1116
 registerParamField('hardware', 'splineRoot', { ...label('splineRoot'), kind: 'length', min: 1e-6, max: 1e6, when: (f) => f.kind === 'pulley' && pulleyShows(f, 'splineRoot') });
 registerParamField('hardware', 'vAngle', { ...label('vAngle'), kind: 'angle', min: 10, max: 150, when: (f) => f.kind === 'pulley' && f.groove === 'v' });
@@ -346,7 +383,7 @@ export function hardwareProblem(f) {
   if (!pos(f.wall) || !nn(f.gap)) return ['hardware.err.positive'];
   if (f.kind === 'seatpad') return seatpadProblem(f, pos, nn);   // 0.14 MW.525
   if (f.kind === 'cablechannel') return channelProblem(f, pos, nn);   // 0.15 MW.650
-  if (f.kind === 'cablechain') return chainProblem(f, pos, nn);
+  if (f.kind === 'cablechain') return chainProblem(f, pos, nn, SCREWS);
   if (FANPLATE_KINDS.includes(f.kind)) return fanplateProblem(f, pos, nn);   // 0.15 MW.646
   if (WALLMOUNT_KINDS.includes(f.kind)) return wallmountProblem(f, pos, nn, SCREWS, bracketHole);   // 0.15 MW.645
   if (f.kind === 'clamp') return clampProblem(f, pos, nn);   // 0.14 MW.459
@@ -357,6 +394,9 @@ export function hardwareProblem(f) {
   if (f.kind === 'spring') return springProblem(f);   // 0.15 MW.677
   if (f.kind === 'honeypanel') return honeyProblem(f, pos, nn);
   if (f.kind === 'openbox') return openboxProblem(f, pos, nn);
+  if (f.kind === 'drawerbox') return drawerProblem(f);   // 0.16 MW.1596
+  if (f.kind === 'tray') return trayProblem(f);   // 0.16 MW.1728
+  if (f.kind === 'adapter') return adapterProblem(f);   // 0.16 MW.1627
   if (f.kind === 'knob') return knobProblem(f, pos, nn);
   if (f.kind === 'pulley') {   // 0.15 MW.774
     const bad = pulleyProblem(f, pos, nn, SCREWS, PULLEY_SHAFTS, KNOB_SCREWS);
@@ -365,6 +405,7 @@ export function hardwareProblem(f) {
   if (f.kind === 'bracket') return bracketProblem(f, pos, nn);
   if (f.kind === 'hook') return hookProblem(f, pos, nn);
   if (f.kind === 'bearing') return bearingProblem(f, pos, nn);
+  if (f.kind === 'plainbearing') return plainProblem(f);   // 0.16 MW.1271
   if (f.kind === 'spline') return splineProblem(f, pos, nn);
   if (f.kind === 'standoff') {
     if (!HARDWARE_SHAPES.includes(f.shape) || !HARDWARE_HOLES.includes(f.holeMode)) return ['hardware.err.kind'];
@@ -1069,13 +1110,16 @@ export function cableclipFacts(f) {
 /** The magnet pocket's sizes (mm): pocket and well diameter, the depth where the pocket starts, where the magnet's seat is and the total depth. */
 export function magnetGeometry(f) {
   const pocket = f.magnetD + f.clearance, well = f.wellD > 0 ? f.wellD : 0.6 * f.magnetD, wellH = well > 0 ? f.wellH : 0;
-  return { pocket, well, wellH, top: f.cover, seat: f.cover + f.magnetH, depth: f.cover + f.magnetH + wellH };
+  return { pocket, well, wellH, top: f.cover, seat: f.cover + f.magnetH, depth: f.cover + f.magnetH + wellH,
+    // 0.16 MW.1552: a six-sided pocket is `pocket` across its flats; `turn` is its own turn plus the step's
+    shape: f.pocketShape === 'hex' ? 'hex' : 'round', turn: (f.pocketTurn || 0) + (f.angle || 0) };
 }
 
 function magnetProblem(f, pos, nn) {
   if (!(pos(f.magnetD) && pos(f.magnetH) && nn(f.clearance) && nn(f.wellD) && nn(f.wellH) && nn(f.cover))) return ['hardware.err.positive'];
   const g = magnetGeometry(f);
-  if (g.wellH > 0 && !(g.well < g.pocket - 1e-9)) return ['hardware.err.magnet_well', { max: R6(g.pocket) }];
+  if (g.shape === 'hex' && !Number.isFinite(f.pocketTurn || 0)) return ['hardware.err.positive'];
+  if (g.wellH > 0 && !(g.well < g.pocket - 1e-9)) return [g.shape === 'hex' ? 'hardware.err.magnet_well_hex' : 'hardware.err.magnet_well', { max: R6(g.pocket) }];
   return null;
 }
 
@@ -1085,7 +1129,7 @@ export const wallState = (least, min) => (least <= 1e-4 ? 'through' : least < mi
 /** The pocket's volume as typed (mm³), for a pocket wholly inside the part. */
 export function magnetFacts(f) {
   const g = magnetGeometry(f);
-  return { ...g, volume: Math.PI / 4 * (g.pocket * g.pocket * f.magnetH + g.well * g.well * g.wellH) };
+  return { ...g, volume: g.shape === 'hex' ? pocketArea(g.pocket, 'hex') * f.magnetH + pocketArea(g.well, 'round') * g.wellH : Math.PI / 4 * (g.pocket * g.pocket * f.magnetH + g.well * g.well * g.wellH) };
 }
 
 function honeyProblem(f, pos, nn) {
@@ -1191,7 +1235,7 @@ export function readHardware(f, g, c) {
   need(f.holeMode === undefined || HARDWARE_HOLES.includes(f.holeMode), 'hardware.file.bad.choice');
   need(f.mode === undefined || HARDWARE_MODES.includes(f.mode), 'hardware.file.bad.choice');
   need(f.relief === undefined || HINGE_RELIEFS.includes(f.relief), 'hardware.file.bad.choice');   // 0.14 MW.460
-  for (const k of ['snap', 'strip', 'stripW', 'nozzle', 'layer']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
+  for (const k of ['snap', 'strip', 'stripW', 'nozzle', 'layer']) need(f[k] === undefined || num(f[k], 0, BIG) || (k === 'strip' && f.kind === 'wallpeg' && typeof f[k] === 'boolean'), 'hardware.file.bad.size');   // the wall peg's strip is a tick
   need(f.fold === undefined || num(f.fold, 1, 360), 'hardware.file.bad.size');
   need(f.overhang === undefined || num(f.overhang, 1, 89), 'hardware.file.bad.size');
   need(f.screw === undefined || (typeof f.screw === 'string' && SCREWS[f.screw]), 'hardware.file.bad.choice');
@@ -1206,7 +1250,7 @@ export function readHardware(f, g, c) {
   need(f.gussetSize === undefined || num(f.gussetSize, 0.2, 1), 'hardware.file.bad.size');
   need(f.holesA === undefined || (Number.isInteger(f.holesA) && f.holesA >= 0 && f.holesA <= 6), 'hardware.file.bad.size');
   need(f.holesB === undefined || (Number.isInteger(f.holesB) && f.holesB >= 0 && f.holesB <= 6), 'hardware.file.bad.size');
-  need(f.rows === undefined || f.rows === 1 || f.rows === 2 || f.kind === 'boardjoiner', 'hardware.file.bad.size');   // 0.15 MW.805: the joiner's rows are checked above
+  need(f.rows === undefined || f.rows === 1 || f.rows === 2 || f.kind === 'boardjoiner' || f.kind === 'slotback' || (f.kind === 'boardpegs' && typeof f.rows === 'number'), 'hardware.file.bad.size');   // 0.15 MW.805: the joiner's rows are checked above
   need(f.holeShape === undefined || BRACKET_SHAPES.includes(f.holeShape), 'hardware.file.bad.choice');
   need(f.gusset === undefined || BRACKET_GUSSETS.includes(f.gusset), 'hardware.file.bad.choice');
   need((f.kind !== 'bracket' && f.kind !== 'hook') || f.holeMode === undefined || BRACKET_MODES.includes(f.holeMode), 'hardware.file.bad.choice');
@@ -1220,8 +1264,17 @@ export function readHardware(f, g, c) {
   need(f.driveFit === undefined || PULLEY_DRIVE_FITS.includes(f.driveFit), 'hardware.file.bad.pulley');
   need(f.beltForm === undefined || PULLEY_BELT_FORMS.includes(f.beltForm), 'hardware.file.bad.pulley');
   need(f.race === undefined || BEARING_RACES.includes(f.race), 'hardware.file.bad.choice');
+  need(f.ridge === undefined || num(f.ridge, 0, BIG), 'hardware.file.bad.size');   // 0.16 MW.1271
   need(f.piece === undefined || SPLINE_PIECES.includes(f.piece), 'hardware.file.bad.choice');
-  need(f.count === undefined || (Number.isInteger(f.count) && f.count >= 1 && f.count <= 6), 'hardware.file.bad.size');
+  need(f.count === undefined || (Number.isInteger(f.count) && f.count >= 1 && f.count <= (f.kind === 'wallpeg' ? SLOT_MAX : 6)), 'hardware.file.bad.size');
+  if (f.kind === 'slotback' || f.kind === 'wallpeg') {   // 0.16
+    for (const k of ['columns', 'rows', 'count']) need(f[k] === undefined || (Number.isInteger(f[k]) && f[k] >= 1 && f[k] <= SLOT_MAX), 'hardware.file.bad.size');
+    need(f.kind !== 'wallpeg' || ((f.strip === undefined || typeof f.strip === 'boolean') && (f.screw === undefined || (typeof f.screw === 'string' && Object.hasOwn(SCREWS, f.screw)))), 'hardware.file.bad.choice');
+  }
+  if (f.kind === 'slotpeg') {   // 0.16 MW.1591
+    need((f.legs === undefined || f.legs === 1 || f.legs === 2) && (f.front === undefined || SLOTPEG_FRONTS.includes(f.front)) && (f.flatSide === undefined || typeof f.flatSide === 'boolean'), 'hardware.file.bad.choice');
+    need(f.pegTilt === undefined || num(f.pegTilt, 0, 90), 'hardware.file.bad.size');
+  }
   need(f.mouth === undefined || num(f.mouth, 0.3, 0.95), 'hardware.file.bad.size');
   need(f.baseStyle === undefined || CLIP_BASES.includes(f.baseStyle), 'hardware.file.bad.choice');
   need(f.pieces === undefined || CLAMP_PIECES.includes(f.pieces), 'hardware.file.bad.choice');   // 0.14 MW.459
@@ -1253,6 +1306,10 @@ export function readHardware(f, g, c) {
     need(num(f.cornerU, 1e-6, BIG) && num(f.cornerV, 1e-6, BIG), 'hardware.file.bad.size');
     Object.assign(out, { corners: true, cornerU: f.cornerU, cornerV: f.cornerV });
   }
+  // 0.16 MW.1552: the pocket's shape, written only when six-sided (a round pocket is as before)
+  need(f.pocketShape === undefined || POCKET_SHAPES.includes(f.pocketShape), 'hardware.file.bad.choice');
+  need(f.pocketTurn === undefined || num(f.pocketTurn, -360, 360), 'hardware.file.bad.size');
+  if (f.kind === 'magnetpocket' && f.pocketShape === 'hex') { out.pocketShape = 'hex'; if (f.pocketTurn) out.pocketTurn = f.pocketTurn; }
   need(f.pipe2 === undefined || num(f.pipe2, 0, BIG), 'hardware.file.bad.size');
   need(f.screws === undefined || CLAMP_SCREWS.includes(f.screws), 'hardware.file.bad.size');
   if (f.kind === 'clamp' && f.pipe2 > 0) out.pipe2 = f.pipe2;
@@ -1282,10 +1339,23 @@ export function readHardware(f, g, c) {
     if (f.slots) { out.slots = true; for (const k of Object.keys(SLOT_BORE_DEFAULTS)) out[k] = f[k] ?? SLOT_BORE_DEFAULTS[k]; }
   }
   if (f.kind === 'cablechain' && f.followClearance === true) out.followClearance = true;   // 0.15 MW.650
+  if (f.kind === 'cablechannel' && f.fitting === 'path') {   // 0.16 MW.1629: the path's rows, written only with that piece
+    if (!(goodRows(f.path) && (f.pathLid === undefined || PATH_PLACES.includes(f.pathLid)))) throw new Error(channelWords('hardware.file.bad.path'));
+    out.path = f.path.map((r) => ({ len: r.len, angle: r.angle, radius: r.radius, dir: r.dir }));
+    if (f.pathLid === 'on') out.pathLid = 'on';
+  }
+  if (f.kind === 'cablechain' && f.ends !== undefined && f.ends !== 'none') {   // 0.16 MW.1459: end brackets, written only when used
+    need(CHAIN_ENDS.includes(f.ends) && (f.endScrew === undefined || CHAIN_END_SCREWS.includes(f.endScrew)) && (f.endCover === undefined || typeof f.endCover === 'boolean'), 'hardware.file.bad.choice');
+    for (const k of ['endLen', 'coverT']) need(f[k] === undefined || num(f[k], 0, BIG), 'hardware.file.bad.size');
+    out.ends = f.ends;
+    for (const k of Object.keys(CHAIN_END_DEFAULTS)) out[k] = f[k] ?? CHAIN_END_DEFAULTS[k];
+  }
   if (f.kind === 'pulley' && f.groove === 'teeth' && f.toothForm === 'curved') {   // 0.16 MW.1130: written only for the Curved form, so a file with the other forms is as before
     need(f.profile === undefined || f.profile === 'typed' || Object.hasOwn(PULLEY_PROFILES, f.profile), 'hardware.file.bad.pulley');
     for (const k of Object.keys(PULLEY_CURVE_DEFAULTS)) out[k] = f[k] === undefined ? PULLEY_CURVE_DEFAULTS[k] : f[k];
   } else if (f.kind === 'pulley') for (const k of ['profile', 'curveR', 'flankR', 'tipR']) delete out[k];
+  need(f.boreTurn === undefined || num(f.boreTurn, -360, 360), 'hardware.file.bad.pulley');   // 0.16 MW.1219: written only for a turned D, hex or splined pulley bore
+  if (pulleyTurned({ type: 'hardware', ...out, boreTurn: f.boreTurn })) out.boreTurn = f.boreTurn;
   if (f.kind === 'pulley' && f.drive === true) out.drive = true;   // MW.889: written only when on, so a part without it keeps its file as before
   if (f.kind === 'seatpad' && f.bumper !== undefined && f.bumper !== null) {   // 0.15 MW.649: written only when used
     need(Object.hasOwn(BUMPERS, f.bumper), 'hardware.file.bad.choice');
@@ -1299,6 +1369,11 @@ export function readHardware(f, g, c) {
   const size = (v) => num(v, 0, BIG), choice = (ok) => need(ok, 'hardware.file.bad.choice');
   const take = (d) => { for (const k of Object.keys(d)) { out[k] = f[k] === undefined ? d[k] : f[k]; if (typeof d[k] === 'number') need(size(out[k]), 'hardware.file.bad.size'); } };
   choice(f.boardHoles === undefined || BOARD_HOLE_KINDS.includes(f.boardHoles));
+  if (f.kind === 'boardpanel' && f.openings !== undefined && f.openings !== null) {   // 0.16 MW.1271: written only when openings are cut
+    const o = f.openings;
+    need(typeof o === 'object' && OPENING_KINDS.includes(o.kind) && [o.rib, o.size, o.ring].every((v) => size(v)) && Number.isInteger(o.seed ?? 1) && (o.seed ?? 1) >= 0 && (o.seed ?? 1) <= 1e9, 'hardware.file.bad.boardpanel');
+    out.openings = { kind: o.kind, rib: o.rib, size: o.size, ring: o.ring, seed: o.seed ?? 1 };
+  }
   if (f.kind === 'boardpanel' && f.boardHoles === 'slot') { out.boardHoles = 'slot'; take({ slotW: SLOT_BOARD_DEFAULTS.slotW, slotH: SLOT_BOARD_DEFAULTS.slotH, spacingUp: SLOT_BOARD_DEFAULTS.spacingUp }); }
   if (f.kind === 'boardjoiner' && f.joinFor === 'slots') {   // 0.16 MW.1066: the slot plate takes the slot grid's starting sizes where the file has none
     out.joinFor = 'slots';
@@ -1306,7 +1381,18 @@ export function readHardware(f, g, c) {
     out.spacing = f.spacing ?? JOIN_SLOT_DEFAULTS.spacing; out.holeEdge = f.holeEdge ?? JOIN_SLOT_DEFAULTS.holeEdge;
   }
   if (f.kind === 'boardpegs' && f.pegStyle === 'slots') { const { spacing, ...d } = TONGUE_DEFAULTS; take(d); choice(TURN_DIRS.includes(out.turnDir)); }
+  if (f.kind === 'boardpegs' && typeof f.places === 'string') {   // 0.16 MW.1576: wrong letters or length are tidied
+    const grid = placesOf({ columns: f.columns ?? 2, lower: f.lower !== false, rows: Number.isFinite(f.rows) ? f.rows : undefined, places: f.places.slice(0, 64) });
+    out.rows = grid.rows; out.places = grid.places;
+  }
   if (f.kind === 'openbox') readOpenboxExtras(f, out, choice, size);
+  if (f.kind === 'drawerbox') readDrawer(f, out, choice, size);   // 0.16 MW.1596
+  if (f.kind === 'tray') readTray(f, out, choice, size);   // 0.16 MW.1728
+  if (f.kind === 'adapter') readAdapter(f, out, (ok) => need(ok, 'hardware.file.bad.adapter'), size);   // 0.16 MW.1627
+  if (f.kind === 'boardpegs' && f.lock !== undefined && f.lock !== null) {   // 0.16: written only while Lock tongue is ticked
+    choice(typeof f.lock === 'boolean' && (!f.lock || f.pegStyle === undefined || f.pegStyle === 'pegs'));
+    if (f.lock) { const { lock, ...d } = LOCK_DEFAULTS; out.lock = lock; take(d); }
+  }
   Object.assign(g, out);
 }
 
@@ -1314,6 +1400,8 @@ export function readHardware(f, g, c) {
 export function hardwareDeps(f, nameFeatures) {
   if (f.type !== 'hardware' || !f.plane) return [];
   const d = new Set();
+  // 0.16 MW.1728: a tray under a rim face waits for that face. Its box step is not listed: tray-mesh.js says itself what became of it.
+  if (f.kind === 'tray') { if (f.trFor === 'rim' && f.trRim?.name) nameFeatures(f.trRim.name).forEach((x) => d.add(x)); return [...d]; }
   if (f.plane.kind === 'face') { d.add(f.plane.feature); if (f.plane.name) nameFeatures(f.plane.name).forEach((x) => d.add(x)); }
   return [...d];
 }
@@ -1321,16 +1409,29 @@ export function hardwareDeps(f, nameFeatures) {
 export const usesHardware = (part) => part.features.some((f) => f.type === 'hardware');
 /** 0.15 MW.650: the cable channel and cable chain: an older reader does not know the kinds. */
 export const usesCableParts = (part) => part.features.some((f) => f.type === 'hardware' && CABLE_KINDS.includes(f.kind));
+/** 0.16 MW.1629: a cable channel along a path: an older PartCraft does not know the piece. */
+export const usesChannelPath = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'cablechannel' && f.fitting === 'path');
+/** 0.16 MW.1459: a cable chain with end brackets: an older PartCraft would build the chain without them. */
+export const usesChainEnds = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'cablechain' && chainEnded(f));
 /** 0.14 MW.138: kinds an older reader does not know; such a file says a newer version, so it is refused as newer and not as damaged. */
 export const usesBearingSpline = (part) => part.features.some((f) => f.type === 'hardware' && (f.kind === 'bearing' || f.kind === 'spline'));
 /** 0.14 MW.187: the same for the cable clip, magnet pocket, honeycomb panel and open box. */
 /** 0.14 MW.460: a hinge that clicks on or is a living strip: an older reader refuses the mode as damaged, so the file says a newer version. */
 export const usesHingeModes = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'hinge' && (f.mode === 'clickon' || f.mode === 'living'));
+/** 0.16 MW.1596: the drawer box: an older PartCraft does not know the kind. */
+/** 0.16 MW.1627: the adapter: an older PartCraft does not know the kind. */
+export const usesAdapter = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'adapter');
+export const usesDrawerbox = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'drawerbox');
+export const usesHexPocket = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'magnetpocket' && f.pocketShape === 'hex');   // 0.16 MW.1552
 export const usesHardware187 = (part) => part.features.some((f) => f.type === 'hardware' && ['cableclip', 'magnetpocket', 'honeypanel', 'openbox'].includes(f.kind));
 /** 0.14 MW.459: the pipe clamp and the folding handle. Older readers do not know them, so such a file says a newer version. */
 /** 0.14 MW.525: the seating pad. Older readers do not know the kind, so such a file says a newer version. */
 export const usesWallmount = (part) => part.features.some((f) => f.type === 'hardware' && WALLMOUNT_KINDS.includes(f.kind));   // 0.15 MW.645
 /** 0.15: slots, tongues, a cup, a label holder or a grip notch: an older PartCraft would build the part without them. */
+/** 0.16 MW.1576: board pegs with their own grid of places; an older PartCraft would build the old two rows. */
+export const usesPegPlaces = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'boardpegs' && typeof f.places === 'string');
+/** 0.16: a lock tongue on board pegs; an older PartCraft would drop it, so the file says a newer version. */
+export const usesPegLock = (part) => part.features.some((f) => f.type === 'hardware' && pegLocked(f));
 export const usesSlotsBoxExtras = (part) => part.features.some((f) => f.type === 'hardware' && ((f.kind === 'boardpanel' && f.boardHoles === 'slot') || (f.kind === 'boardpegs' && f.pegStyle === 'slots') || (f.kind === 'boardjoiner' && f.joinFor === 'slots')
   || (f.kind === 'openbox' && (f.boxShape === 'round' || f.labelOn === true || f.gripOn === true))));
 export const usesSeatpad = (part) => part.features.some((f) => f.type === 'hardware' && f.kind === 'seatpad');

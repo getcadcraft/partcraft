@@ -5,7 +5,10 @@
  * size, depth, thread and the hand of that thread.
  *
  *   inspectHoles(part, regen) → [{ n, kind, dia, depth (null = through), cbore, csink, far, thread, threadDepth,
- *                                  hand: 'right'|'left'|'', notes: [code], center, o, d, lo, hi, reach, tris: [triangle] }] or null
+ *                                  hand: 'right'|'left'|'', notes: [code], center, o, d, lo, hi, reach, tris: [triangle],
+ *                                  stages: [{ kind, d, depth, from, angle?, thread?, threadDepth?, hand?, through? }] mouth first
+ *                                  (hole-stages.js), same: 'A'|'B'… (rows with alike stages), steps: the features' names }] or null
+ *   Rows of separate Hole steps on one axis of one body that touch are one row.
  *   measureHand(mesh, tris, o, d, { pitch, starts, radius }) → 'right' | 'left' | null   read from the built thread form
  *   holeCsv(header, rows) → the file's text
  *
@@ -17,7 +20,8 @@ import { holeGroups } from './drawing.js';
 import { holeThread, holeForm } from './design-features.js';
 import { nameFeatures } from './part.js';
 import { threadDims, threadName } from './threads.js';
-import { farApplies } from './hole-far.js';
+import { farApplies, sinkDepth } from './hole-far.js';
+import { stepSpans, profile, letters } from './hole-stages.js';
 
 export const KINDS = { simple: 'plain', cbore: 'cbore', csink: 'csink', tapped: 'tapped', nut: 'nut', insert: 'insert', selftap: 'selftap', rivetnut: 'rivetnut' };
 
@@ -163,13 +167,31 @@ export function inspectHoles(part, regen) {
         if (!sameLine(h, c) || !(Math.min(h.hi, run.hi) - Math.max(h.lo, run.lo) > tol)) continue;
         hit = true; h.born = Math.max(h.born, index.get(fid));
         h.thread = { ...thread, depth: it.depth < h.hi - h.lo - tol ? it.depth : null };
+        h.run = run; h.runDir = c.flip ? -1 : 1;
       }
       if (hit) continue;
       const bore = span(it.bore ?? it.depth);
       list.push({ fid: null, born: index.get(fid), o: c.o, d: c.d, r: it.face, ...bore, reach: Math.max(it.face, it.major / 2 + thread.clearance),
-        thread: { ...thread, depth: it.depth < (it.bore ?? it.depth) - tol ? it.depth : null }, boreDepth: it.open ? null : it.bore ?? it.depth });
+        thread: { ...thread, depth: it.depth < (it.bore ?? it.depth) - tol ? it.depth : null }, boreDepth: it.open ? null : it.bore ?? it.depth,
+        run, runDir: c.flip ? -1 : 1 });
     }
   }
+
+  // a Hole step whose own bore was taken up by another step's (a countersink or a thread added to a hole) has no group of its own
+  const holeF = new Map(part.features.filter((f) => f.type === 'hole').map((f) => [f.id, f]));
+  const grouped = new Set(list.map((h) => h.fid));
+  for (const f of holeF.values()) {
+    if (grouped.has(f.id) || !(regen.threads?.has?.(f.id) || regen.faces.some((fr) => fr?.name && nameFeatures(fr.name).includes(f.id)))) continue;
+    const thread = f.kind === 'tapped' ? tappedThread(f) : null;
+    for (const a of regen.holeAxes?.get?.(f.id) || []) {
+      const host = list.find((h) => h.fid !== f.id && onLine(h, a.o, a.d));
+      if (!host) continue;
+      list.push({ fid: f.id, ghost: host, born: index.get(f.id), o: host.o, d: host.d, r: (thread ? holeThread(f.size)[2] : f.d) / 2, lo: host.lo, hi: host.hi, reach: host.reach, thread });
+    }
+  }
+
+  // each step's cuts, as places along its own axis (p0 the mouth side)
+  for (const h of list) stepPlaces(part, regen, mesh, h, h.fid ? holeF.get(h.fid) : null, tol);
 
   // body mirrors, in feature order: the reflection of each earlier hole, where its wall is really there
   for (const m of planes) {
@@ -179,7 +201,9 @@ export function inspectHoles(part, regen) {
       const dir = (v) => V.sub(v, V.mul(n, 2 * V.dot(v, n)));
       const c = canonical(V.add(po, dir(V.sub(h.o, po))), dir(h.d));
       const a = c.flip ? -(h.lo + c.shift) : h.lo + c.shift, b = c.flip ? -(h.hi + c.shift) : h.hi + c.shift;
-      const copy = { ...h, born: m.i, o: c.o, d: c.d, lo: Math.min(a, b), hi: Math.max(a, b) };
+      const place = (x) => (c.flip ? -(x + c.shift) : x + c.shift);
+      // h.d reflected is c.d or its opposite: places keep their order, or turn round
+      const copy = { ...h, born: m.i, o: c.o, d: c.d, lo: Math.min(a, b), hi: Math.max(a, b), spans: h.spans.map((s) => ({ ...s, p0: place(s.p0), p1: place(s.p1) })), copy: true };
       if ([...list, ...add].some((x) => sameLine(x, copy) && touch(x, copy, tol))) continue;
       const rMax = h.thread?.modelled ? Math.max(h.r, h.thread.major / 2 + h.thread.clearance) : h.r;
       if (hasWall(mesh, copy.o, copy.d, h.r, rMax, copy.lo, copy.hi, tol)) add.push(copy);
@@ -187,7 +211,6 @@ export function inspectHoles(part, regen) {
     list.push(...add);
   }
 
-  const holeF = new Map(part.features.filter((f) => f.type === 'hole').map((f) => [f.id, f]));
   const rows = list.map((h) => {
     const f = h.fid ? holeF.get(h.fid) : null, notes = [];
     const gap = f && f.followHole === true && f.kind !== 'tapped' && f.holeGap > 0 ? f.holeGap : 0;
@@ -204,8 +227,9 @@ export function inspectHoles(part, regen) {
     }
     const farCut = !!f && farApplies(f) && !!regen.results?.get?.(f.id)?.far?.includes(h.pt);
     return {
+      fid: h.fid, ghost: !!h.ghost, spans: h.spans.map((s) => (s.kind === 'thread' ? { ...s, hand: hand || s.hand } : s)),
       feature: f ? f.name : part.features[h.born]?.name || '', order: f ? index.get(f.id) : h.born,
-      kind: f ? (thread ? 'tapped' : KINDS[f.kind] || 'plain') : 'tapped', dia: 2 * h.r - 2 * gap,
+      kind: f ? (thread ? 'tapped' : KINDS[f.kind] || 'plain') : 'tapped', dia: f && (f.kind === 'cbore' || f.kind === 'csink' || f.kind === 'nut') ? Math.min(2 * h.r - 2 * gap, f.d) : 2 * h.r - 2 * gap,
       depth: f ? (f.through ? null : f.depth) : h.boreDepth,
       cbore: f?.kind === 'cbore' ? { d: f.cboreD, depth: f.cboreDepth } : null,
       csink: f?.kind === 'csink' ? { d: f.csinkD, angle: f.csinkAngle } : null,
@@ -214,10 +238,125 @@ export function inspectHoles(part, regen) {
       o: h.o, d: h.d, lo: h.lo, hi: h.hi, reach: h.reach, center: V.add(h.o, V.mul(h.d, (h.lo + h.hi) / 2)), tris,
     };
   });
+  const out = joinSteps(rows, mesh, regen, tol);
   const c = (r, k) => Math.round(r.center[k] * 1e4);
-  rows.sort((a, b) => a.order - b.order || c(b, 1) - c(a, 1) || c(a, 0) - c(b, 0) || c(a, 2) - c(b, 2));
-  rows.forEach((r, i) => { r.n = i + 1; });
-  return rows;
+  out.sort((a, b) => a.order - b.order || c(b, 1) - c(a, 1) || c(a, 0) - c(b, 0) || c(a, 2) - c(b, 2));
+  const same = letters(out);
+  out.forEach((r, i) => { r.n = i + 1; r.same = same[i]; });
+  return out;
+}
+
+const COS = Math.cos(0.1 * Math.PI / 180), OFF = 0.01;
+/** Is the line through p along u the hole h's line (0.01 mm, 0.1 degree)? */
+const onLine = (h, p, u) => Math.abs(V.dot(h.d, V.norm(u))) >= COS && polar(p, h.o, h.d)[0] <= OFF;
+
+/** Is there a floor (a flat face square to the axis, inside the bore) at the place x? */
+function floorAt(mesh, tris, o, d, x, r, tol) {
+  return tris.some((t) => {
+    const q = [0, 1, 2].map((k) => polar(pointOf(mesh.positions, mesh.indices[t * 3 + k]), o, d));
+    return q.every(([rr, hh]) => Math.abs(hh - x) <= tol && rr <= r + tol);
+  });
+}
+
+/**
+ * h.spans = the cuts of h's step as places along h.d. The mouth is the step's sketch point where h is on it; a pattern copy takes
+ * the open end of a blind hole, else the wider end, else the way the first copy was drilled.
+ */
+function stepPlaces(part, regen, mesh, h, f, tol) {
+  const gap = f && f.followHole === true && f.kind !== 'tapped' && f.holeGap > 0 ? f.holeGap : 0;
+  // the step's own drill size: another step may have taken its bore's face, leaving only its counterbore in the group
+  const dia = !f ? 2 * h.r : f.kind === 'tapped' ? holeThread(f.size)?.[2] ?? f.d : f.d;
+  const farCut = !!f && farApplies(f) && !!regen.results?.get?.(f.id)?.far?.includes(h.pt);
+  const through = f ? !!f.through : h.boreDepth === null;
+  const sink = f?.kind === 'csink' ? sinkDepth(f.csinkD, dia, f.csinkAngle) : 0;
+  const farSink = farCut && f.far === 'csink' ? sinkDepth(f.farD, dia, f.farAngle) : 0;
+  const axes = f ? regen.holeAxes?.get?.(f.id) || [] : [];
+  const at = axes.find((a) => onLine(h, a.o, a.d));
+  let dir, mouth;
+  if (at) { dir = V.dot(at.d, h.d) > 0 ? -1 : 1; mouth = V.dot(V.sub(at.o, h.o), h.d); }
+  else if (!f) { dir = h.runDir; mouth = dir > 0 ? h.run.lo : h.run.hi; }
+  else {
+    const tris = trisNear(mesh, h.o, h.d, h.reach, h.lo, h.hi, tol);
+    const lo = !through && floorAt(mesh, tris, h.o, h.d, h.lo, h.r, tol), hi = !through && floorAt(mesh, tris, h.o, h.d, h.hi, h.r, tol);
+    const wideAt = (x) => extentAt(mesh, tris, h.o, h.d, x, tol);
+    const wider = wideAt(h.lo) - wideAt(h.hi);
+    if (lo !== hi) dir = hi ? 1 : -1;
+    else if (Math.abs(wider) > 10 * tol && (f.kind === 'cbore' || f.kind === 'nut' || farCut)) dir = (wider > 0) === (f.kind === 'cbore' || f.kind === 'nut') ? 1 : -1;
+    else dir = axes[0] && V.dot(axes[0].d, h.d) > 0 ? -1 : 1;
+    mouth = (dir > 0 ? h.lo : h.hi) - dir * sink;
+  }
+  const length = f ? (through ? ((dir > 0 ? h.hi : h.lo) - mouth) * dir + farSink : f.depth) : h.boreDepth ?? (dir > 0 ? h.hi - mouth : mouth - h.lo);
+  let thread = null;
+  if (h.thread) {
+    let from = 0, to = f?.threadDepth && (f.through || f.threadDepth < f.depth) ? f.threadDepth : length;
+    if (h.run) [from, to] = [(h.run.lo - mouth) * dir, (h.run.hi - mouth) * dir].sort((a, b) => a - b);
+    thread = { name: h.thread.name, hand: h.thread.hand, from: Math.max(0, from), to };
+  }
+  const far = farCut ? { type: f.far, d: f.farD, depth: f.farDepth, angle: f.farAngle, at: length - (f.far === 'cbore' ? f.farDepth : farSink) } : null;
+  h.spans = stepSpans({ f, dia, length, through, thread, far }).map(({ x0, x1, ...s }) => ({ ...s, p0: mouth + dir * x0, p1: mouth + dir * x1 }));
+}
+
+/** The farthest radius of the hole's surface points at the place x. */
+function extentAt(mesh, tris, o, d, x, tol) {
+  let reach = 0;
+  for (const t of tris) for (let k = 0; k < 3; k++) {
+    const [r, h] = polar(pointOf(mesh.positions, mesh.indices[t * 3 + k]), o, d);
+    if (Math.abs(h - x) <= 10 * tol && r > reach) reach = r;
+  }
+  return reach;
+}
+
+/** Rows of separate Hole steps on one line of one body whose reaches touch are one hole; every row gets its stages. */
+function joinSteps(rows, mesh, regen, tol) {
+  const body = (r) => (regen.faceBody && r.tris.length ? regen.faceBody[mesh.triFace[r.tris[0]]] : undefined);
+  const gap = Math.max(tol, OFF);
+  const ends = (a, b) => [b.lo, b.hi].map((x) => V.dot(V.sub(V.add(b.o, V.mul(b.d, x)), a.o), a.d)).sort((p, q) => p - q);
+  const joins = (a, b) => {
+    if (a.fid === null || b.fid === null || a.fid === b.fid) return false;
+    if (!onLine(a, V.add(b.o, V.mul(b.d, (b.lo + b.hi) / 2)), b.d)) return false;
+    const [lo, hi] = ends(a, b), ba = body(a), bb = body(b);
+    return a.lo <= hi + gap && lo <= a.hi + gap && (a.ghost || b.ghost || ba === bb);
+  };
+  const sets = [];
+  for (const r of rows) {
+    const hit = sets.filter((s) => s.some((q) => joins(q, r)));
+    const set = [...hit.flat(), r];
+    for (const s of hit) sets.splice(sets.indexOf(s), 1);
+    sets.push(set);
+  }
+  return sets.filter((s) => s.some((r) => !r.ghost)).map((set) => {
+    set.sort((a, b) => a.order - b.order);
+    const head = set.find((r) => !r.ghost);
+    const along = (r, x) => V.dot(V.sub(V.add(r.o, V.mul(r.d, x)), head.o), head.d);
+    // mouth first along the earliest step's own way in
+    const first = set[0].spans[0], way = first && along(set[0], first.p1) < along(set[0], first.p0) ? -1 : 1;
+    let spans = set.flatMap((r) => r.spans.map(({ p0, p1, ...s }) => {
+      const [x0, x1] = [along(r, p0) * way, along(r, p1) * way].sort((a, b) => a - b);
+      return { ...s, x0, x1 };
+    }));
+    const start = Math.min(...spans.map((s) => s.x0)), end = Math.max(...spans.map((s) => s.x1)) - start;
+    spans = spans.map((s) => ({ ...s, x0: s.x0 - start, x1: s.x1 - start }));
+    const stages = profile(spans);
+    for (const s of stages) if (s.through) s.depth = end;
+    const { fid, ghost, spans: _, ...base } = head;
+    if (set.length === 1) return { ...base, steps: [base.feature], stages };
+    const real = set.filter((r) => !r.ghost);
+    const lo = Math.min(...real.map((r) => ends(head, r)[0])), hi = Math.max(...real.map((r) => ends(head, r)[1]));
+    const first1 = (k) => set.find((r) => r[k])?.[k] ?? null;
+    const threaded = set.find((r) => r.thread);
+    const steps = [...new Set(set.map((r) => r.feature))];
+    return {
+      ...base, feature: steps.join(' + '), steps, order: set[0].order,
+      kind: threaded ? 'tapped' : set.find((r) => r.kind !== 'plain')?.kind || 'plain',
+      dia: Math.min(...set.map((r) => r.dia)),
+      depth: set.some((r) => r.depth === null) ? null : Math.max(...set.map((r) => r.depth)),
+      cbore: first1('cbore'), csink: first1('csink'), far: first1('far'),
+      thread: threaded?.thread || '', threadDepth: threaded?.threadDepth ?? null, hand: threaded?.hand || '',
+      notes: [...new Set(set.flatMap((r) => r.notes))],
+      lo, hi, reach: Math.max(...real.map((r) => r.reach)), center: V.add(head.o, V.mul(head.d, (lo + hi) / 2)),
+      tris: [...new Set(real.flatMap((r) => r.tris))], stages,
+    };
+  });
 }
 
 /** A body mirror's plane in the built part's coordinates, or null when f is not one that built. */

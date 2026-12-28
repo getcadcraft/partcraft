@@ -49,10 +49,10 @@ export function createEngine({ makeWorker, onPrint = () => {}, onDisplay = () =>
     get lost() { return lost.slice(); },
     get stub() { return !!(info && info.stub); },
     /** Run source; print/display arrive through onPrint/onDisplay while it runs. */
-    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params, typeCheck, partApplies } = {}) {
+    async run(source, { lang = 'craft', file = '', budget, files, libBase, part, params, typeCheck, partApplies, partPicture, stepSource, wantValue } = {}) {
       running++;
       try {
-        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(typeCheck === false ? { typeCheck } : {}), ...(partApplies ? { partApplies: true } : {}), ...(part !== undefined ? { part } : {}), ...(params ? { params } : {}) }, {
+        const r = await call('csRun', { source: String(source), lang, file, budget, files, libBase, packs: packsForWorker(), ...(typeCheck === false ? { typeCheck } : {}), ...(partApplies ? { partApplies: true } : {}), ...(wantValue ? { wantValue: true } : {}), ...(partPicture ? { partPicture } : {}), ...(part !== undefined ? { part } : {}), ...(stepSource ? { stepSource } : {}), ...(params ? { params } : {}) }, {
           onProgress: (m) => {
             if (!m || typeof m !== 'object') return;
             if (typeof m.print === 'string') onPrint(m.print);
@@ -93,7 +93,10 @@ const frameText = (f) => (f && typeof f === 'object' ? (Number.isInteger(f.line)
 export function normResult(r) {
   if (!r || typeof r !== 'object') return { ok: false, error: { message: t('script.client.no_answer'), line: 0, col: 0 } };
   const out = { ok: !!r.ok, ms: Number.isFinite(r.ms) ? r.ms : null, vars: Array.isArray(r.vars) ? r.vars.filter((x) => typeof x === 'string') : [], stopped: !!r.stopped };
-  if (r.ok && Array.isArray(r.partSteps) && r.partSteps.length) out.partSteps = r.partSteps.slice(0, 200);   // MW.1096: the steps a TypeScript script gathered (applied by ws-script-part.js)
+  if (r.ok && Array.isArray(r.partSteps) && r.partSteps.length) { out.partSteps = r.partSteps.slice(0, 200); if (typeof r.partStamp === 'string') out.partStamp = r.partStamp; }   // MW.1096: the steps a TypeScript script gathered (applied by ws-script-part.js)
+  if (r.ok && Array.isArray(r.partExpects) && r.partExpects.length) { out.partExpects = r.partExpects.slice(0, 100); if (typeof r.partStamp === 'string') out.partStamp = r.partStamp; }   // MW.1686
+  if (r.ok && r.value !== undefined) out.value = r.value;
+  if (r.ok && r.asm && typeof r.asm === 'object') out.asm = r.asm;   // MW.1669: the record of a sub-assembly script (asm-gen.js checks it)
   if (!r.ok) {
     const e = r.error && typeof r.error === 'object' ? r.error : { message: String(r.error || t('script.client.failed')) };
     out.error = { message: String(e.message || t('script.client.failed')).slice(0, 2000), line: Number.isInteger(e.line) && e.line > 0 ? e.line : 0, col: Number.isInteger(e.col) && e.col > 0 ? e.col : 0, file: typeof e.file === 'string' ? e.file.slice(0, 120) : '', stack: Array.isArray(e.stack) ? e.stack.slice(0, 20).map(frameText) : null };

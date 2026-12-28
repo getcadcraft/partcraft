@@ -215,7 +215,7 @@ export async function run(h) {
   ok(near(Math.min(...xs), 5, 1e-9) && near(a, 200, 1e-6), `Move with a typed @5,-3: the rectangle now starts at x = ${Math.min(...xs)} (exactly 5), area ${a}`);
   await pc(() => { const e = window.partcraft.editor; e.sel = new Set(e.sk.entities.filter((x) => x.type === 'line').map((x) => x.id)); e.host.changed(); e.draw(); });
   await menu('tool-sk-copy');
-  await clickSk([5, -3]); await typeCoord('@30,0');
+  await clickSk([5, -3]); await typeCoord('@30,0'); await page.keyboard.press('Enter'); await page.waitForTimeout(80);   // MW.1758: Enter ends the Copy to run
   s = await sk();
   ok(s.entities.filter((e) => e.type === 'line').length === 8 && near(Math.max(...(await xsOf())), 55, 1e-9), 'Copy to @30,0: a second rectangle, its far side at x = 55');
   await pc(() => { const e = window.partcraft.editor; const ids = e.sk.entities.filter((x) => x.type === 'line').slice(0, 4).map((x) => x.id); e.sel = new Set(ids); e.host.changed(); e.draw(); });

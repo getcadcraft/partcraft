@@ -9,8 +9,11 @@
 import * as P from './part.js';
 import { reportFromLists } from './open-report.js';
 import { el } from './ui-util.js';
+import { carded, isStopped } from './open-read.js';   // 0.16: Stop while the file opens
+import { busy as card } from './app-busy.js';
+import { orStopped, painted } from './open-stop.js';
 import { t } from './i18n.js';
-import { readFcstdBytes, planImport } from './fcstd-part.js';
+import { planImport } from './fcstd-part.js';
 
 const MAX_LINES = 60;
 
@@ -54,26 +57,28 @@ export function fcstdOpenReport(file, report, rows = reportRows(report)) {
 }
 
 export async function openFcstdFile({ ST, ui, status, ask, ready, openText, download }, file) {
-  const busy = async (text) => { ui.busy.hidden = false; ui.busyText.textContent = text; await new Promise((r) => setTimeout(r, 15)); };   // let the note paint
   const refuse = async (err) => {
     if (ST.engineOpen && await ST.engineOpen(file, { fallback: true })) return;   // 0.14 CVT.1: what this reader refuses, the conversion engine tries
     const why = err && err.code ? t(err.code, err.vars) : String(err && err.message ? err.message : err);
     status(t('ccfc.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = file.name.replace(/\.fcstd$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
   let history = true;
   let doc;
+  try {
   for (;;) {
     let plan;
     try {
-      await busy(t('ccfc.ui.reading', { name: file.name }));
       await ready;
       if (!ST.M) throw new Error(t('ccfc.err.no_kernel'));
-      doc ||= await readFcstdBytes(file.bytes ? await file.bytes() : new Uint8Array(await file.arrayBuffer()));   // a host file (host.js) or a File
-      plan = await planImport(doc, { M: ST.M, name: base, history, progress: (what) => busy(t('ccfc.ui.working', { what })) });
-    } catch (err) { ui.busy.hidden = true; await refuse(err); return; } finally { ui.busy.hidden = true; }
+      const planned = (d, job) => planImport(d, { M: ST.M, name: base, history, progress: (what) => { job.stage(t('ccfc.ui.working', { what })); return painted(); } });
+      if (!doc) {   // 0.16: read off the page under the card; Stop drops the read, and the planning that needs the kernel
+        const r = await carded(t, file, 'fcstd', {}, { after: (out, job) => planned(out.doc, job) });
+        doc = r.out.doc; plan = r.after;
+      } else plan = await card({ title: t('app.open.h', { name: file.name }) }, (job) => orStopped(job, planned(doc, job)));
+    } catch (err) { if (isStopped(err)) { status(t('app.open.stopped', { name: file.name }), true); return; } await refuse(err); return; }
     const { part, report } = plan;
     const rows = reportRows(report);
     const section = ([key, heading]) => {
@@ -103,4 +108,5 @@ export async function openFcstdFile({ ST, ui, status, ask, ready, openText, down
     }
     return;
   }
+  } finally { doc?.dispose?.(); }
 }

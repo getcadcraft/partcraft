@@ -32,6 +32,12 @@ Under **Sheets**:
 
 Press {{ui:Nest}}. The preview shows every sheet; the facts say how many plates (or how much of the roll) it used and how much of the material the parts take up. Anything that did not fit is named.
 
+## Figures for a quote
+
+Under the preview each nest shows the **cut length** (every outline and hole, each cut once), the number of **pierces** (one for each outline or hole) and the **scrap** (the share of the sheets that is neither a part nor kept as a remnant).
+
+Under **Cost and cut time** enter your own numbers: the price of one new plate, the cutting speed in millimeters a minute and the time one pierce takes. The **plate cost** is the price times the new plates (remnants are not charged; a roll has no plate price). The **cut time** is the cut length at your speed plus the pierces; rapid moves and lead-ins are not counted. An empty field leaves its figure out. The numbers are kept in this browser.
+
 ## Save it
 
 {{ui:Save DXF}} writes the layout as a DXF (R12, millimeters), one sheet under the next: the sheets' outlines on the layer SHEET, the parts on PARTS (arcs kept as arcs), each part's name on LABELS.

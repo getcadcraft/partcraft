@@ -17,6 +17,7 @@
 import * as P from './part.js';
 import * as AD from './addons/addon-data.js';
 import * as RC from './restore-core.js';
+import { snap, inflate } from './assist-pack.js';   // 0.16 MW.1512
 
 export const KEY = 'restorepoints';
 /** The add-on data of one part file may hold 4,000,000 characters as JSON (addon-data.js); the points stay well under it. */
@@ -24,9 +25,15 @@ export const LIMITS = { maxPoints: 20, maxTotal: 3_200_000 };
 export const PICTURE = { w: 160, h: 120 };
 export { RC };
 
+// 0.16 MW.1512: a part too large for a whole copy keeps a point as its text with the large pieces (meshes) named by content: a
+// piece the part still has is not written again; one it has lost is written once, under part.pointBlobs.
+const pieces = new Map();        // hash → the piece, as seen in this window
+const owner = new WeakMap();     // point → the part it was read from
 export function readData(part) {
   const raw = AD.get(part, KEY);
-  return { list: RC.cleanList(raw && raw.list, LIMITS), auto: !!(raw && raw.auto === true), stopped: raw && Number.isFinite(raw.stopped) ? raw.stopped : 0 };
+  const list = RC.cleanList(raw && raw.list, LIMITS);
+  for (const p of list) if (p.split) owner.set(p, part);
+  return { list, auto: !!(raw && raw.auto === true), stopped: raw && Number.isFinite(raw.stopped) ? raw.stopped : 0 };
 }
 export function writeData(part, data) {
   const keep = data && (data.list.length || data.auto);
@@ -43,6 +50,9 @@ export function snapshotText(part) {
   delete rest[KEY];
   const copy = { ...part };
   delete copy.attachments;   // 0.15 MW.691: attached files are not geometry, and would not fit a point
+  delete copy.talk;   // 0.16 MW.1447: the kept conversation is no state of the part
+  delete copy.assistSteps;   // 0.16 MW.1512: nor is the list of assistant steps
+  delete copy.pointBlobs;
   if (Object.keys(rest).length) copy.addonData = rest; else delete copy.addonData;
   return P.toJSON(copy);
 }
@@ -51,6 +61,10 @@ const newId = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1
 export async function makePoint(part, name, { img = null, auto = false, at = Date.now() } = {}) {
   const text = snapshotText(part);
   const p = { id: newId(), name: String(name).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'Restore point', at, bytes: text.length, z: await RC.packSnapshot(text) };
+  if (p.z.length + (img ? img.length : 0) + RC.pointsBytes(readData(part).list) > LIMITS.maxTotal) {
+    const s = snap(part);
+    if (s.refs.size) { p.z = await RC.packSnapshot(s.text); p.split = 1; p.refs = [...s.refs.keys()]; for (const [h, v] of s.refs) pieces.set(h, v); owner.set(p, part); }
+  }
   if (img) p.img = img;
   if (auto) p.auto = true;
   return p;
@@ -85,11 +99,26 @@ export function stripPoints(text) {
   const size = n ? JSON.stringify(raw.list).length : 0;
   if (raw && raw.auto === true) a[KEY] = { list: [], auto: true }; else delete a[KEY];
   if (!Object.keys(a).length) delete j.addonData;
+  delete j.pointBlobs;   // MW.1512: only the points used them
   return { text: JSON.stringify(j), n, size };
 }
 
-export async function textOf(point) {
-  const text = await RC.unpackSnapshot(point.z);
+/** Before the part is written: the pieces its points need and it no longer has go under part.pointBlobs. */
+export async function syncPieces(part) {
+  const need = new Set(readData(part).list.flatMap((p) => p.refs || []));
+  if (!need.size) { delete part.pointBlobs; return; }
+  const have = snap(part).refs, out = {};
+  for (const h of need) if (!have.has(h)) { const z = part.pointBlobs?.[h] || (pieces.has(h) ? await RC.packSnapshot(pieces.get(h)) : null); if (z) out[h] = z; }
+  if (Object.keys(out).length) part.pointBlobs = out; else delete part.pointBlobs;
+}
+
+export async function textOf(point, part = owner.get(point)) {
+  let text = await RC.unpackSnapshot(point.z);
+  if (point.split) {
+    const have = new Map(part ? snap(part).refs : []);
+    for (const h of point.refs) if (!pieces.has(h) && !have.has(h) && part?.pointBlobs?.[h]) have.set(h, await RC.unpackSnapshot(part.pointBlobs[h]));
+    text = inflate(text, (h) => pieces.get(h) ?? have.get(h));
+  }
   JSON.parse(text);   // a point that does not read is refused before anything changes
   return text;
 }
@@ -99,6 +128,10 @@ export function putBack(part, text, keepPoints = true) {
   const keep = keepPoints ? AD.get(part, KEY) : null;
   const next = P.readPart(text);
   if (keepPoints && part.attachments) next.attachments = part.attachments;   // 0.15 MW.691: a point has none; Revert (keepPoints false) takes the saved list
+  if (keepPoints) { if (part.talk) next.talk = part.talk; else delete next.talk; }   // 0.16 MW.1447: going back keeps what was said
+  if (keepPoints) { if (part.assistSteps) next.assistSteps = part.assistSteps; else delete next.assistSteps; }   // 0.16 MW.1512
+  if (keepPoints) { if (part.pointBlobs) next.pointBlobs = part.pointBlobs; else delete next.pointBlobs; }
+  if (part.workedSeconds) next.workedSeconds = part.workedSeconds; else delete next.workedSeconds;   // MW.1760: going back keeps the time worked
   for (const k of Object.keys(part)) delete part[k];
   Object.assign(part, next);
   if (keep) AD.set(part, KEY, keep); else AD.set(part, KEY, null);

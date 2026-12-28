@@ -9,6 +9,9 @@
  *       added             Join: the tools outside the target.   removed: Cut: target ∩ tools; Intersect: target − (target ∩ tools)
  *       kept              Intersect: target ∩ every tool.        empty: the part that should have shown is nothing (a word for the panel)
  *       tooLarge          the triangles handed in are over the budget: nothing is computed ({ tooLarge: true, tris })
+ *   previewCombine(M, targets[], tools, op, keep, opts) → { parts: [{ kind, positions, indices }], empty?, tooLarge?, tris }   (MW.1779)
+ *       several targets: a cut or intersect shows each target's own result, a join folds the other targets in like tools;
+ *       opts.keepTarget adds each target as an 'original' ghost; a tool that goes away is a 'tool' outline
  *   meshVolume(mesh) → mm³ (signed sum, so a solid reads positive)
  *   PREVIEW_BUDGET    triangles handed to the kernel in all (300,000: two 200,000-triangle bodies took 1.7 s in Node, so they get the plain see-through words; measured in tools/partcraft-test/test-combine-preview.mjs)
  *   PREVIEW_MIN_SHARE pieces smaller than this share of the smaller body are dropped (slivers of bodies that only touch)
@@ -74,6 +77,20 @@ export function previewParts(M, target, tools, op, keep = false, opts = {}) {
   } finally {
     for (const s of own) { try { s.delete(); } catch { /* already freed */ } }
   }
+}
+
+/** MW.1779: the preview of a Combine with one or more targets, as the parts the view draws. */
+export function previewCombine(M, targets, tools, op, keep = false, opts = {}) {
+  const tris = [...targets, ...tools].reduce((n, m) => n + triCount(m), 0);
+  if (tris > (opts.budget ?? PREVIEW_BUDGET)) return { parts: [], tooLarge: true, tris };
+  if (!targets.length || !tools.length) return { parts: [], empty: true, tris };
+  const each = op === 'join' ? [previewParts(M, targets[0], [...targets.slice(1), ...tools], op, keep, { ...opts, budget: Infinity })]
+    : targets.map((tg) => previewParts(M, tg, tools, op, keep, { ...opts, budget: Infinity }));
+  const parts = [];
+  for (const r of each) for (const kind of ['added', 'removed', 'kept']) if (r[kind]) parts.push({ kind, ...r[kind] });
+  if (op !== 'join' && !keep) for (const m of tools) parts.push({ kind: 'tool', ...m });   // the tool goes away: a thin outline
+  if (opts.keepTarget) for (const m of targets) parts.push({ kind: 'original', ...m });
+  return { parts, tris, empty: op === 'intersect' ? each.some((r) => r.empty) : each.every((r) => r.empty) };
 }
 
 /** The newest ask wins: at most one run per `ms`, a late answer to an old ask is dropped (run may be async). */

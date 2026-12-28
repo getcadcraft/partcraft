@@ -87,13 +87,16 @@ export function sheetData(study, result, opts = {}) {
         row.ops.push(i + 1);
       }
       const ext = extents(list);
-      const over = isNum(prm.stepover) && tool ? prm.stepover * tool.d : isNum(prm.engagement) && tool ? prm.engagement * tool.d : null;
+      const even = prm.clearing === 'even';   // 0.16 MW.1804: the deep step and the cutting width stand for step-down and stepover
+      const over = even ? p.info?.evenWidth ?? null : isNum(prm.stepover) && tool ? prm.stepover * tool.d : isNum(prm.engagement) && tool ? prm.engagement * tool.d : null;
       return {
         n: i + 1, id: op.id, name: op.name, kind: OP_TYPES[op.type] || op.type, manual: p.kind === 'manual' ? (p.lines || op.lines || []).length : null,
         tool: tool ? tool.number : null,
         rpm: sp && !sp.probe && !sp.lathe ? sp.rpm : null, css: sp?.lathe && sp.css != null ? sp.css : null, latheRpm: sp?.lathe && sp.css == null ? sp.rpm : null,
         feed: sp ? sp.feed : null, perRev: !!sp?.lathe, plunge: sp && !sp.probe && !sp.lathe ? sp.plunge : null,
-        stepdown: p.kind === 'manual' || p.info?.chamferDepth !== undefined ? null : isNum(prm.stepdown) ? prm.stepdown : isNum(prm.peck) && prm.cycle !== 'drill' ? prm.peck : null,
+        stepdown: p.kind === 'manual' || p.info?.chamferDepth !== undefined ? null : even ? p.info?.deepStep ?? null : isNum(prm.stepdown) ? prm.stepdown : isNum(prm.peck) && (prm.cycle === 'peck' || prm.cycle === 'chipbreak') ? prm.peck : null,
+        // MW.1751: tap, ream or bore, and a tap's pitch
+        cycle: p.info?.cycle || null, pitch: p.info?.pitch ?? null,
         // 0.16 MW.1013: a Drill operation's hole order (when not the usual one) and its chamfer at the rim
         order: p.info?.order && p.info.order !== 'near' ? p.info.order : null, chamferDia: p.info?.chamferDepth !== undefined ? prm.chamferDia : null,
         stepover: p.kind === 'manual' ? null : over,
@@ -108,7 +111,8 @@ export function sheetData(study, result, opts = {}) {
     const total = side ? result.time?.sides?.[side] ?? ops.reduce((a, o) => a + o.seconds, 0) : result.time?.seconds ?? ops.reduce((a, o) => a + o.seconds, 0);
     const whole = wholeSeconds(ops.map((o) => o.seconds), total);
     ops.forEach((o, i) => { o.seconds = whole[i]; });
-    return { side, tools, ops, totals: { seconds: Math.round(total), toolChanges: side ? changesBy[side] : changes, extents: extents(mine) } };
+    const plain = side ? result.time?.plainSides?.[side] : result.time?.plain;   // 0.16 MW.1757: present only when acceleration was planned
+    return { side, tools, ops, totals: { seconds: Math.round(total), ...(plain ? { plain: Math.round(plain) } : {}), toolChanges: side ? changesBy[side] : changes, extents: extents(mine) } };
   });
 
   let pins = null;
@@ -242,6 +246,7 @@ export function sheetHtml(data, { pictures = [] } = {}) {
       + sd.ops.map((o) => {
         const head = `<td>${o.n}${o.warn ? ' <strong data-s="warn" title="' + e(t('mfg.sheet.warn')) + '">⚠</strong>' : ''}</td><td><span data-s="name">${e(o.name)}</span><br><span class="sub">${e(o.kind)}</span>`
           + (o.order ? `<br><span class="sub" data-s="order">${e(t('mfg.sheet.order', { order: t('mfg.choice.order.' + o.order) }))}</span>` : '')
+          + (o.cycle ? `<br><span class="sub" data-s="cycle">${e(t('mfg.choice.cycle.' + o.cycle))}${o.pitch ? ' · ' + e(t('mfg.sheet.pitch', { pitch: L(o.pitch) })) : ''}</span>` : '')
           + (o.chamferDia ? `<br><span class="sub" data-s="chamfer">${e(t('mfg.sheet.chamfer', { dia: L(o.chamferDia) }))}</span>` : '') + '</td>';
         if (o.manual !== null) return `<tr data-op>${head}<td colspan="8">${e(t('mfg.sheet.own_lines', { n: o.manual }))}</td><td class="r" data-s="time">${e(timeWords(o.seconds))}</td></tr>`;
         const rpm = o.rpm !== null ? e(o.rpm) : o.latheRpm !== null ? e(o.latheRpm) : o.css !== null ? e(PU.sentence(o.css + ' m/min', u)) : '–';
@@ -253,7 +258,7 @@ export function sheetHtml(data, { pictures = [] } = {}) {
     if (warned.length) out.push('<p class="sub" data-s="warnings">' + warned.slice(0, 6).map((o) => `⚠ ${o.n}: ${e(o.warnings.slice(0, 2).join(' '))}`).join('<br>') + '</p>');
     const x = sd.totals.extents;
     out.push('<dl>'
-      + row(t(two ? (sd.side === 'b' ? 'mfg.sides.time_b' : 'mfg.sides.time_a') : 'mfg.sim.cycle'), `<strong>${e(timeWords(sd.totals.seconds))}</strong> <span class="sub">${e(t('mfg.sheet.time_note'))}</span>`, 'total')
+      + row(t(two ? (sd.side === 'b' ? 'mfg.sides.time_b' : 'mfg.sides.time_a') : 'mfg.sim.cycle'), `<strong>${e(sd.totals.plain ? t('mfg.time.both', { time: timeWords(sd.totals.seconds), plain: timeWords(sd.totals.plain) }) : timeWords(sd.totals.seconds))}</strong> <span class="sub">${e(t('mfg.sheet.time_note'))}</span>`, 'total')
       + row(t('mfg.sim.tool_changes'), e(sd.totals.toolChanges), 'changes')
       + (x ? row(t('mfg.sheet.deepest'), e(L(x.min[2])), 'totaldeep') + row(t('mfg.sheet.lowest'), e(xyz(x.min) + ' ' + lu), 'lowest') + row(t('mfg.sheet.highest'), e(xyz(x.max) + ' ' + lu), 'highest') : '')
       + '</dl>');

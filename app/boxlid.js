@@ -17,11 +17,13 @@ import { registerParamField } from './params-part.js';
 import { t } from './i18n.js';
 import { SCREWS } from './hardware.js';
 import { BOXLID_GRIPS, SCREW_DEFAULTS, SCREW_KEYS, screwDims, notchDims } from './boxlid-screw.js';   // 0.14 MW.462: the screw-in style
-import { SNAP_KEYS, SLIDE_KEYS, SEAL_KEYS, SEAL_STYLES, closureFieldsOk, closureProblem, snapOf, snapFacts, slideFacts, slideOverFacts, SLIDEOVER_KEYS, sealDims, offsetArea, beadVolume, LATCH_KEYS, STACK_KEYS, LATCH_STYLES, STACK_RIM, extrasProblem, latchFacts, stackOf } from './boxlid-closures.js';   // 0.15 MW.644: snap-on, sliding, seal; MW.740: latches, stacking
+import { SNAP_KEYS, SLIDE_KEYS, SEAL_KEYS, SEAL_STYLES, closureFieldsOk, closureProblem, snapOf, snapFacts, slideFacts, slideOverFacts, SLIDEOVER_KEYS, sealDims, offsetArea, beadVolume, isGasket, ringEdges, ringRise, CORD_KEYS, RING_KEYS, LATCH_KEYS, STACK_KEYS, LATCH_STYLES, STACK_RIM, extrasProblem, latchFacts, stackOf } from './boxlid-closures.js';   // 0.15 MW.644: snap-on, sliding, seal; MW.740: latches, stacking
 import { CAP_STYLES, CAP_LUGS, CAP_DEFAULTS, SCREWCAP_KEYS, BAYONET_KEYS, TETHER_KEYS, CAP_ALL_KEYS, capDims, capFacts } from './boxlid-caps.js';   // 0.15: screw-on and bayonet caps
 
-import { LID_KEYS, lidsProblem, lidFieldsOk, usesLidExtras, lidFacts } from './boxlid-lids.js';   // 0.16 MW.1102: cap, latch, magnets, label and hinge on separate lids
-import { BOXLID_LIDS, CELL_KEYS, CELLS_MAX, LEAST_DIVIDER, cellsOf, cellsProblem, cellsFacts, dividerVolume, hasDividers, separateLids } from './boxlid-cells.js';   // 0.16 MW.908: compartments and a lid for each
+import { LID_KEYS, lidsProblem, lidFieldsOk, usesLidExtras, usesHexLidMagnets, lidFacts } from './boxlid-lids.js';
+import { boxlidClickStrings } from './boxlid-click-words.js';   // 0.16 MW.1696
+import { boxlidDoorStrings } from './boxlid-doors-words.js';   // 0.16 MW.1606   // 0.16 MW.1102: cap, latch, magnets, label and hinge on separate lids
+import { BOXLID_LIDS, CELL_KEYS, CELLS_MAX, LEAST_DIVIDER, cellsOf, cellsProblem, cellsFacts, dividerVolume, hasDividers, separateLids, isDoors, DOOR_GAP_MIN, DOOR_GAP_MAX } from './boxlid-cells.js';   // 0.16 MW.908: compartments and a lid for each
 
 export const BOXLID_MODES = ['sizes', 'opening'];
 export const BOXLID_STYLES = ['plug', 'cap', 'both', 'flat', 'screw', 'snap', 'slide', 'slideover', ...CAP_STYLES];   // 0.14 MW.462: screw (round openings only); 0.15 MW.644: snap, slide
@@ -54,9 +56,15 @@ registerParamField('boxlid', 'wall', { ...label('wall'), kind: 'length', min: 1e
 registerParamField('boxlid', 'floor', { ...label('floor'), kind: 'length', min: 1e-6, max: 1e5, when: sizes });
 registerParamField('boxlid', 'radius', { ...label('radius'), kind: 'length', min: 0, max: 1e5, when: sizes });
 registerParamField('boxlid', 'divider', { ...label('divider'), kind: 'length', min: 0.6, max: 1e5, when: (f) => hasDividers(f) });   // 0.16 MW.908
+registerParamField('boxlid', 'doorGap', { get label() { boxlidDoorStrings(); return t('boxlid.field.door_gap'); }, kind: 'length', min: DOOR_GAP_MIN, max: DOOR_GAP_MAX, when: isDoors });   // 0.16 MW.1606
 registerParamField('boxlid', 'thick', { ...label('thick'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'depth', { ...label('depth'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('boxlid', 'clearance', { ...label('clearance'), kind: 'length', min: 0, max: 100 });
+// 0.16 MW.1552: the lids' magnet and label sizes, so they can be typed (and driven) in Properties
+for (const [k, key, kind, min, max, on] of [['magnetD', 'magnet_d', 'length', 1e-6, 1e4, 'lidMagnet'], ['magnetT', 'magnet_t', 'length', 1e-6, 1e4, 'lidMagnet'], ['magnetFit', 'magnet_fit', 'length', 0, 10, 'lidMagnet'],
+  ['magnetTurn', 'magnet_turn', 'angle', -360, 360, 'lidMagnet'], ['labelL', 'label_l', 'length', 1e-6, 1e5, 'lidLabel'], ['labelW', 'label_w', 'length', 1e-6, 1e5, 'lidLabel'], ['labelDepth', 'label_depth', 'length', 1e-6, 1e4, 'lidLabel']]) {
+  registerParamField('boxlid', k, { get label() { return t('boxlid.field.' + key); }, kind, min, max, when: (f) => separateLids(f) && !!f[on] && (k !== 'magnetTurn' || f.magnetShape === 'hex') });
+}
 registerParamField('boxlid', 'pitch', { ...label('pitch'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'screw' || f.style === 'screwcap' });
 registerParamField('boxlid', 'threadDepth', { ...label('thread_depth'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'screw' || f.style === 'screwcap' });
 for (const [k, key] of [['lugW', 'lug_w'], ['lugH', 'lug_h'], ['lugD', 'lug_d']]) registerParamField('boxlid', k, { ...label(key), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'bayonet' });
@@ -66,9 +74,15 @@ registerParamField('boxlid', 'bead', { ...label('bead'), kind: 'length', min: 1e
 registerParamField('boxlid', 'skirtWall', { ...label('skirt_wall'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'snap' || f.style === 'slideover' });
 registerParamField('boxlid', 'allow', { ...label('allow'), kind: 'number', min: 0, max: 100, when: (f) => f.style === 'snap' });
 registerParamField('boxlid', 'groove', { ...label('groove'), kind: 'length', min: 1e-6, max: 1e4, when: (f) => f.style === 'slide' || f.style === 'slideover' });
-registerParamField('boxlid', 'cord', { ...label('cord'), kind: 'length', min: 0.1, max: 100, when: (f) => !!f.seal });
-registerParamField('boxlid', 'squeeze', { ...label('squeeze'), kind: 'number', min: 5, max: 40, when: (f) => !!f.seal });
-registerParamField('boxlid', 'fill', { ...label('fill'), kind: 'number', min: 40, max: 95, when: (f) => !!f.seal });
+const corded = (f) => !!f.seal && !isGasket(f);
+registerParamField('boxlid', 'cord', { ...label('cord'), kind: 'length', min: 0.1, max: 100, when: corded });
+registerParamField('boxlid', 'squeeze', { ...label('squeeze'), kind: 'number', min: 5, max: 40, when: corded });
+registerParamField('boxlid', 'fill', { ...label('fill'), kind: 'number', min: 40, max: 95, when: corded });
+// 0.16 MW.1569: the printed ring's typed sizes
+registerParamField('boxlid', 'grooveW', { ...label('groove_w'), kind: 'length', min: 0.1, max: 100, when: isGasket });
+registerParamField('boxlid', 'grooveD', { ...label('groove_d'), kind: 'length', min: 0.1, max: 100, when: isGasket });
+registerParamField('boxlid', 'gasketH', { ...label('gasket_h'), kind: 'length', min: 0.1, max: 100, when: isGasket });
+registerParamField('boxlid', 'gasketPlay', { ...label('gasket_play'), kind: 'length', min: 0, max: 0.5, when: isGasket });
 const latched = (f) => !!f.latch;   // 0.15 MW.740
 registerParamField('boxlid', 'latchWidth', { ...label('latch_width'), kind: 'length', min: 1, max: 1e4, when: latched });
 registerParamField('boxlid', 'latchLength', { ...label('latch_length'), kind: 'length', min: 1e-6, max: 1e4, when: latched });
@@ -92,6 +106,8 @@ export const fitOf = (c) => Object.keys(BOXLID_FITS).find((k) => Math.abs(BOXLID
 
 /** [message key, values] when the sizes cannot make the box and lid, else null. The words say what to change. */
 export function boxlidProblem(f) {
+  boxlidDoorStrings();   // 0.16 MW.1606
+  boxlidClickStrings();   // 0.16 MW.1696
   const pos = (v) => Number.isFinite(v) && v > 0;
   if (!BOXLID_STYLES.includes(f.style)) return ['boxlid.err.style'];
   if (!(pos(f.thick) && Number.isFinite(f.clearance) && f.clearance >= 0 && Number.isFinite(f.gap) && f.gap >= 0)) return ['boxlid.err.positive'];
@@ -252,6 +268,7 @@ export const roundedArea = (L, W, r) => L * W - (4 - Math.PI) * r * r;
  */
 export function boxlidFacts(f) {
   const F = baseFacts(f);
+  if (isGasket(f)) F.ring = ringFacts(f, F.screw || null);   // 0.16 MW.1569
   if (hasDividers(f) || separateLids(f)) {   // 0.16 MW.908: the dividers add to the box; a lid cut or divided has no closed form here
     Object.assign(F, cellsFacts(f));
     F.box += dividerVolume(f, f.style === 'slide' ? slideFacts(f).sill : f.height);
@@ -335,6 +352,23 @@ export function sealGroove(f, thread = null) {
   return (offsetArea(sl, sw, sr, 0) - offsetArea(sl, sw, sr, -d.cut)) * d.width;
 }
 
+/**
+ * The printed ring of a box typed in sizes (closed form, true arcs), or null: { where, length (its middle line), middle (that line's offset
+ * from the outline it follows), across (its width in the flat), rise (its height on the plate), section: [w, h], volume, squeeze (mm it is
+ * pressed), share (percent of its height), proud (mm it stands out of the groove) }.
+ */
+export function ringFacts(f, thread = null) {
+  if (!isGasket(f) || !SEAL_STYLES.includes(f.style)) return null;
+  const d = sealDims(f, sealRoom(f, f.wall, thread));
+  if (d.error) return null;
+  const { length: L, width: W, radius: r, wall: w, clearance: c } = f;
+  const [bl, bw, br] = d.where === 'plug' ? [L - 2 * w - 2 * c, W - 2 * w - 2 * c, Math.max(Math.max(r - w, 0) - c, 0)] : [L, W, r];
+  const [a, b] = ringEdges(d), m = (a + b) / 2, R = br > 0 ? Math.max(br + m, 0) : 0, rise = ringRise(d);
+  const proud = d.gasket.h - d.depth, squeeze = d.where === 'plug' ? proud - c : proud;
+  return { where: d.where, length: 2 * (bl + bw + 4 * m) - (8 - 2 * Math.PI) * R, middle: m, across: b - a, rise, section: [d.gasket.w, d.gasket.h],
+    volume: (offsetArea(bl, bw, br, b) - offsetArea(bl, bw, br, a)) * rise, squeeze, share: 100 * squeeze / d.gasket.h, proud };
+}
+
 /** Read one boxlid from a file (untrusted); `c` is part.js's reader context. Throws Error with a plain message. */
 export function readBoxlid(f, g, c, goodName, nameFeatures) {
   const need = (ok, key) => { if (!ok) throw new Error(t(key, { name: g.name })); };
@@ -370,7 +404,7 @@ export function readBoxlid(f, g, c, goodName, nameFeatures) {
   Object.assign(g, cp);
   // 0.15 MW.644: the snap, slide and seal fields (only their own style, or a ticked seal, carries them)
   const cl = {};
-  const carried = [...(f.style === 'snap' ? SNAP_KEYS : []), ...(f.style === 'slide' ? SLIDE_KEYS : []), ...(f.style === 'slideover' ? SLIDEOVER_KEYS : []), ...(f.seal ? ['seal', ...SEAL_KEYS] : []),
+  const carried = [...(f.style === 'snap' ? SNAP_KEYS : []), ...(f.style === 'slide' ? SLIDE_KEYS : []), ...(f.style === 'slideover' ? SLIDEOVER_KEYS : []), ...(f.seal ? ['seal', ...(f.sealKind === 'ring' ? ['sealKind', ...RING_KEYS] : CORD_KEYS)] : []),
     ...(f.latch ? ['latch', ...LATCH_KEYS] : []), ...(f.stack ? ['stack', ...STACK_KEYS] : [])];   // MW.740
   for (const k of carried) if (f[k] !== undefined) cl[k] = f[k];
   need(closureFieldsOk(cl) && (f.seal === undefined || (f.seal === true && SEAL_STYLES.includes(f.style))), 'boxlid.file.bad.closure');
@@ -386,13 +420,14 @@ export function readBoxlid(f, g, c, goodName, nameFeatures) {
   need(whole(ce.cellsL, 1) && whole(ce.cellsW, 1) && whole(ce.lidGroup, 2) && (ce.divider === undefined || num(ce.divider, LEAST_DIVIDER, 1e5))
     && (ce.lids === undefined || BOXLID_LIDS.includes(ce.lids)) && (ce.lidGroup === undefined || ce.lids === 'group')
     && (ce.lids !== 'group' || (ce.lidGroup ?? 2) <= (ce.cellsL ?? 1)), 'boxlid.file.bad.cells');
+  need(ce.doorGap === undefined || (ce.lids === 'doors' && num(ce.doorGap, DOOR_GAP_MIN, DOOR_GAP_MAX)), 'boxlid.file.bad.cells');   // 0.16 MW.1606
   for (const k of CELL_KEYS) delete g[k];
   Object.assign(g, ce);
   // 0.16 MW.1102: what separate lids carry (only with separate lids; a key left out is at its start value)
   const lx = {};
   for (const k of LID_KEYS) if (f[k] !== undefined) lx[k] = f[k];
   need(lidFieldsOk(lx) && (!Object.keys(lx).length || (f.mode === 'sizes' && (ce.lids ?? 'one') !== 'one')), 'boxlid.file.bad.lids');
-  need(!['magnetD', 'magnetT', 'magnetFit'].some((k) => lx[k] !== undefined) || lx.lidMagnet, 'boxlid.file.bad.lids');
+  need(!['magnetD', 'magnetT', 'magnetFit', 'magnetShape', 'magnetTurn'].some((k) => lx[k] !== undefined) || lx.lidMagnet, 'boxlid.file.bad.lids');
   need(!['labelL', 'labelW', 'labelDepth'].some((k) => lx[k] !== undefined) || lx.lidLabel, 'boxlid.file.bad.lids');
   for (const k of LID_KEYS) delete g[k];
   Object.assign(g, lx);
@@ -427,12 +462,19 @@ export const usesBoxCap = (part) => part.features.some((f) => f.type === 'boxlid
 export const usesBoxScrew = (part) => part.features.some((f) => f.type === 'boxlid' && f.style === 'screw');
 /** 0.15 MW.644: a snap-on or sliding lid or a seal groove (an older PartCraft would refuse the style or drop the groove). */
 export const usesBoxClosure = (part) => part.features.some((f) => f.type === 'boxlid' && (f.style === 'snap' || f.style === 'slide' || !!f.seal));
+/** 0.16 MW.1696: a click at each divider (an older PartCraft would leave the key out without a word, so the file says a newer version). */
+export const usesBoxClickEach = (part) => part.features.some((f) => f.type === 'boxlid' && f.style === 'slide' && f.clickEach === true);
+/** 0.16 MW.1569: a printed seal ring (an older PartCraft would cut the cord's groove and make no ring, so the file says a newer version). */
+export const usesPrintedRing = (part) => part.features.some((f) => f.type === 'boxlid' && isGasket(f));
 /** 0.16 MW.1018: a lid that slides on over the box: an older PartCraft does not know the style, so the file says a newer version. */
 export const usesSlideOver = (part) => part.features.some((f) => f.type === 'boxlid' && f.style === 'slideover');
 /** 0.15 MW.740: latches or a stacking rim (an older PartCraft would drop them, so the file says its version). */
 export const usesBoxLatch = (part) => part.features.some((f) => f.type === 'boxlid' && (!!f.latch || !!f.stack));
 /** 0.16 MW.1102: a cap, latch, magnets, label or hinge on separate lids (an older PartCraft would drop them or refuse the cap, so the file says its version). */
+export const usesHexLidPockets = (part) => part.features.some((f) => f.type === 'boxlid' && usesHexLidMagnets(f));   // 0.16 MW.1552
 export const usesBoxLidExtras = (part) => part.features.some((f) => f.type === 'boxlid' && usesLidExtras(f));
+/** 0.16 MW.1606: two doors (an older PartCraft refuses the value as damaged, so the file says its version). */
+export const usesBoxDoors = (part) => part.features.some((f) => f.type === 'boxlid' && f.lids === 'doors');
 /** 0.16 MW.908: compartments or separate lids (an older PartCraft would drop them and build one open box with one lid). */
 export const usesBoxCompartments = (part) => part.features.some((f) => f.type === 'boxlid' && CELL_KEYS.some((k) => f[k] !== undefined));
 /** The screw fields with their starting values filled in. */

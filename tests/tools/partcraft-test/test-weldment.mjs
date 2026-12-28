@@ -301,6 +301,180 @@ export async function runWeldmentTests({ ok, section, M = null }) {
     const g2 = build(f1.part);
     ok(g2.results.get(f1.m.id).info.plates.items[0].t === 14 && lens(g2, f1.m.id).every((v, k) => Math.abs(v - (l0[k] - 14)) < 0.06), 'the thickness through a parameter: the plates and the member lengths follow');
   }
+  // 0.16 MW.1174: drives (a belt drive, a pair of gears) on a slotted frame's members, and their cut list rows
+  {
+    section('structural members: drives on a slotted frame');
+    const F = await import(DEV + 'frame-drives.js'), SF = await import(DEV + 'slot-frame.js');
+    const part = P.newPart('Drives');
+    const sk = S.newSketch(); const r = S.addRect(sk, [0, 0], [300, 200]);
+    const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    const m = P.addFeature(part, 'member', { segs: r.lines.map((l) => ({ sketch: s.id, line: l })), section: 'SL20X20', corner: 'butt' });
+    const labels = { head: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], member: 'M', square: 'sq', drive_pulley: 'Pulley', drive_belt: 'Belt', drive_gear: 'Gear', driveSize: F.driveSizeText };
+    const built = (g) => (x) => g.results.get(x.id)?.status === 'ok';
+    let g = build(part);
+    const info = g.results.get(m.id).info;
+    const before = W.cutList(info), csv = W.cutListCsv(before, labels);
+    ok(!SF.driveRows(part, m.id, built(g)).length && W.cutListCsv(W.cutList(info, []), labels) === csv && before.every((x) => x.kind === 'member'), 'no drive: the rows and the CSV of a frame as before');
+    const belt = F.driveReach('belt', F.BELT_START), dir = F.faceList(info, 0)[0].dir;
+    ok(F.faceList(info, 0)[0].outer && belt.centre === 100, 'the outer face comes first; 20 and 20 teeth of pitch 2: centers 100');
+    const spot = F.driveSpot(info, 0, 150, dir, belt);
+    const pl = P.addFeature(part, 'hardware', F.newBeltDrive(spot, F.BELT_START));
+    const gs = F.driveSpot(info, 2, 100, F.faceList(info, 2)[0].dir, F.driveReach('gear', F.GEAR_START));
+    const gr = P.addFeature(part, 'gear', F.newGearPair(gs, F.GEAR_START));
+    ok(!F.driveProblem('belt', pl) && !F.driveProblem('gear', gr), 'both new steps pass their own checks');
+    g = build(part);
+    ok(g.results.get(pl.id).status === 'ok' && g.results.get(gr.id).status === 'ok', 'both build on the member\'s face');
+    const rows = W.cutList(g.results.get(m.id).info, SF.driveRows(part, m.id, built(g)));
+    const d = rows.filter((x) => x.kind === 'drive').map((x) => `${x.qty} ${x.what}: ${F.driveSizeText(x)}`).join(' | ');
+    ok(d === '2 pulley: 20 teeth, pitch 2, bore 5 | 1 belt: 120 teeth, pitch 2, 240.0 long, 6 wide | 1 gear: module 1, 20 teeth, 8 wide | 1 gear: module 1, 40 teeth, 8 wide', `drive rows: ${d}`);
+    ok(W.cutListCsv(rows, labels).startsWith(csv) && W.cutListCsv(rows, labels).includes('Belt,,"120 teeth, pitch 2, 240.0 long, 6 wide"'), 'the CSV: the lines of before, then the drives');
+    const DT = await import(DEV + 'drawing-cut-table.js');
+    const tab = DT.cutTableRows(part, g);
+    ok(DT.hasDriveRows(part, g) && tab.filter((x) => x[2] === 'Pulley' || x[2] === 'Belt' || x[2] === 'Gear').length === 4, 'the table placed on a drawing has the drive rows');
+    // a click on a member's face names that member's face, though the four tops are one plane: a step made by hand there is listed
+    const i2 = g.results.get(m.id).info, m3 = i2.members[2], top = i2.drive.faces[2].find((c) => c.look === 'up');
+    const hit = K.faceRefAt(g, m.id, top.n, [(m3.a[0] + m3.b[0]) / 2, top.o[1], (m3.a[2] + m3.b[2]) / 2]);
+    ok(hit.kind === 'face' && hit.entity === top.entity, `a picked face: ${hit.entity}`);
+    pl.suppressed = true;
+    g = build(part);
+    ok(SF.driveRows(part, m.id, built(g)).every((x) => x.what === 'gear'), 'a suppressed drive is not counted');
+    delete pl.suppressed;
+    gr.plane = { ...gr.plane, feature: 'f999' };
+    ok(SF.driveRows(part, m.id).every((x) => x.what !== 'gear'), 'a drive on another feature\'s face is not counted');
+    gr.plane = { ...gr.plane, feature: m.id };
+    // the member 400 long and moved: the drive stays on its face, the same distance from the start
+    const off = (q) => { const fr = K.planeFrame(pl.plane, q, part), mm = q.results.get(m.id).info.members[0]; const o = [fr.o[0] - mm.a[0], fr.o[1] - mm.a[1], fr.o[2] - mm.a[2]]; return o.map((v) => Math.round(v * 100) / 100); };
+    g = build(part);
+    const o0 = off(g);
+    for (const e of s.sketch.entities) if (e.type === 'point') { if (e.x === 300) e.x = 400; e.x += 50; e.y += 30; }
+    g = build(part);
+    ok(g.results.get(pl.id).status === 'ok' && JSON.stringify(off(g)) === JSON.stringify(o0) && g.results.get(m.id).info.members[0].length === 420, `moved and lengthened: the face's start stays with the member (${o0})`);
+    ok(F.driveSpot(g.results.get(m.id).info, 3, 150, '+u', belt).error === 'too_long' && F.driveSpot(g.results.get(m.id).info, 0, 500, dir, belt).error === 'past_end', 'refusals: too long for what is left, past the end');
+    const back = P.readPart(P.toJSON(part));
+    const g2 = build(back);
+    ok(JSON.stringify(SF.driveRows(back, m.id, built(g2))) === JSON.stringify(SF.driveRows(part, m.id, built(g))), 'saved and read back: the same drive rows');
+    part.features.find((x) => x.id === m.id).suppressed = true;
+    g = build(part);
+    ok(/suppressed/i.test(g.results.get(pl.id).message || '') && g.results.get(gr.id).status !== 'ok', 'frame suppressed: the drive steps say so');
+  }
+  section('structural members: corners one by one (0.16 MW.1727)');
+  {
+    const SQ = 'CFSHS40x40x3.0';
+    const rect = (props = {}) => {
+      const part = P.newPart('Corners');
+      const sk = S.newSketch(); const r = S.addRect(sk, [0, 0], [600, 400]);
+      const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+      const m = P.addFeature(part, 'member', { segs: r.lines.map((l) => ({ sketch: s.id, line: l })), section: SQ, ...props });
+      return { part, m, s, sk, r };
+    };
+    const F = (f) => f.part.features.find((x) => x.id === f.m.id);
+    const run = (f) => { const g = build(f.part); const res = g.results.get(f.m.id); return { g, res, info: res.info }; };
+    const len = (q) => q.info.members.map((m) => m.length);
+    const ang = (q) => q.info.members.map((m) => m.angles.join('/'));
+    const f = rect();
+    const base = run(f);
+    ok(base.res.status === 'ok' && base.info.corners.length === 4 && base.info.corners.every((c) => c.kind === 'corner' && c.type === 'miter' && !c.own.length && c.angle === 90) && !base.info.lostCorners.length, 'a 600 x 400 frame lists 4 corners at 90 degrees, mitred by the frame');
+    ok(P.fileVersion(f.part) === 5, `no own corners: the file stays version 5 (${P.fileVersion(f.part)})`);
+    const keys = base.info.corners.map((c) => c.key);
+    const opp = base.info.corners.filter((c) => keys.indexOf(c.key) >= 0).filter((c, i, a) => c === a[0] || (c.a !== a[0].a && c.a !== a[0].b && c.b !== a[0].a && c.b !== a[0].b));
+    ok(opp.length === 2 && keys.every((k) => k.split('|').join('|') === k.split('|').sort().join('|')), 'keys are the two lines in sorted order; two corners are opposite');
+    F(f).corners = Object.fromEntries(opp.map((c) => [c.key, { type: 'butt', gap: 2 }]));
+    const q = run(f);
+    const touched = new Set(opp.flatMap((c) => [c.a, c.b]));
+    ok(q.res.status === 'ok' && q.info.corners.filter((c) => c.type === 'butt' && c.gap === 2 && c.own.includes('gap')).length === 2 && q.info.corners.filter((c) => c.type === 'miter').length === 2, 'two opposite corners butt with gap 2, the other two mitred');
+    // every member has one butt and one mitre end; through member runs to the far face (+20), the other stops 20 + 2 short
+    const butts = q.info.corners.filter((c) => c.type === 'butt');
+    const want = butts.flatMap((c) => [[c.through, 'through'], [c.a === c.through ? c.b : c.a, 'stop']]);
+    ok(want.every(([i, k]) => { const m = q.info.members[i], L = i % 2 ? 400 : 600; const full = k === 'through' ? L + 20 + 20 : L - 20 - 2 + 20; return Math.abs(m.length - full) < 0.05 && m.angles.includes(0) && m.angles.includes(45); }), `butt with a gap: lengths ${len(q).join(', ')}, ends ${ang(q).join(' ')}`);
+    ok(touched.size === 4, 'the two opposite corners touch all four members');
+    ok(P.fileVersion(f.part) > 250, `own corners: the file takes the new version (${P.fileVersion(f.part)})`);
+    // Runs through swaps the lengths
+    const c0 = butts[0], other = c0.through === c0.a ? c0.b : c0.a;
+    const before = [q.info.members[c0.through].length, q.info.members[other].length];
+    F(f).corners[c0.key].through = W.segName(F(f).segs[other]);
+    const sw = run(f);
+    const L = (i) => (i % 2 ? 400 : 600);
+    ok(sw.info.corners.find((c) => c.key === c0.key).through === other && Math.abs(sw.info.members[other].length - (L(other) + 40)) < 0.05 && Math.abs(sw.info.members[c0.through].length - (L(c0.through) - 2)) < 0.05, `Runs through: the other member runs through (${before.join('/')} -> ${[sw.info.members[c0.through].length, sw.info.members[other].length].join('/')})`);
+    // a sketch corner moved: settings stay on their corners
+    for (const e of f.sk.entities) if (e.type === 'point' && e.x === 600) e.x = 650;
+    const mv = run(f);
+    ok(mv.res.status === 'ok' && !mv.info.lostCorners.length && mv.info.corners.filter((c) => c.gap === 2).map((c) => c.key).sort().join() === opp.map((c) => c.key).sort().join(), 'moved corners keep their settings');
+    // the saved file reads back the same
+    const back = P.readPart(P.toJSON(f.part));
+    ok(Object.entries(F(f).corners).every(([k, v]) => Object.entries(v).every(([n, w]) => back.features.find((x) => x.id === f.m.id).corners[k][n] === w)), 'saved and read back: the same corners');
+    // delete one line: its corners are listed as lost, the frame still builds
+    const gone = f.r.lines[0];
+    f.sk.entities = f.sk.entities.filter((e) => e.id !== gone);
+    const dl = run(f);
+    ok(dl.res.status === 'ok' && dl.info.goneSegs.length === 1 && dl.info.lostCorners.length === 1 && dl.info.members.length === 3, `a deleted line: ${dl.info?.lostCorners.length} corner no longer a corner (${dl.res.message || 'ok'})`);
+    // no own corners: a gone line is still an error
+    const h = rect(); h.sk.entities = h.sk.entities.filter((e) => e.id !== h.r.lines[0]);
+    ok(run(h).res.status === 'error', 'without own corners a gone line stays an error');
+
+    // mitre with a gap, with gussets on
+    const mg = rect({ gap: 4, gussets: { size: 60, t: 6 } });
+    const m4 = run(mg);
+    ok(m4.res.status === 'ok' && m4.info.members.every((m, i) => Math.abs(m.length - (L(i) + 40 - 2 * 2 * Math.SQRT2)) < 0.1) && m4.info.gussets.length === 4 && !m4.info.corners.some((c) => c.gussetShort), `mitre gap 4: each long point moves ${(2 * Math.SQRT2).toFixed(2)} per end (${len(m4).join(', ')})`);
+    const bbox = m4.g.stats.bbox;
+    ok(m4.g.stats.volume > 0 && bbox.max[0] - bbox.min[0] <= 640.1, 'the gapped frame with gussets builds');
+    ok(P.fileVersion(mg.part) > 250, 'a frame weld gap takes the new version');
+    ok(run(rect({ gap: 900 })).res.status === 'error' && /shorter/.test(run(rect({ gap: 900 })).res.message), 'a gap longer than a member is refused in words');
+
+    // cope with clearance on round tubes: the coped end stands off
+    const cp = rect({ section: 'CHS48.3x3.2', corner: 'cope' });
+    const c1 = run(cp);
+    cp.part.features.find((x) => x.id === cp.m.id).clear = 1;
+    const c2 = run(cp);
+    const coped = c1.info.members.map((m, i) => [m, i]).filter(([m]) => m.ends.includes('fit'));
+    ok(c2.res.status === 'ok' && coped.length > 0 && c2.g.stats.volume < c1.g.stats.volume - 1 && c2.info.members.every((m) => m.ends.join() === c1.info.members[m.i].ends.join()), `clearance 1 cuts more (${c1.g.stats.volume.toFixed(0)} -> ${c2.g.stats.volume.toFixed(0)}), ends still "fit"`);
+    cp.part.features.find((x) => x.id === cp.m.id).gap = 3;
+    const c3 = run(cp);
+    ok(c3.res.status === 'ok' && coped.every(([, i]) => c3.info.members[i].length < c2.info.members[i].length - 1), `gap 3 shortens the coped members (${len(c2).join(',')} -> ${len(c3).join(',')})`);
+    const sqc = run(rect({ corner: 'cope', clear: 1 })), sqc0 = run(rect({ corner: 'cope' }));
+    const cm = sqc0.info.members.findIndex((m) => m.ends.includes('fit'));
+    const off = sqc0.info.members[cm].length - sqc.info.members[cm].length, fits = sqc0.info.members[cm].ends.filter((e) => e === 'fit').length;
+    ok(sqc.res.status === 'ok' && off >= fits - 0.05 && off <= 6 * fits, `square tube: the coped end stands at least 1 off (${sqc0.info.members[cm].length} -> ${sqc.info.members[cm].length}; the tips into the rounded corners go too)`);
+
+    // a T joint
+    const t1 = rect();
+    const xb = S.addLine(t1.sk, [300, 0], [300, 400]);
+    F(t1).segs.push({ sketch: t1.s.id, line: xb.id });
+    const u0 = run(t1);
+    const tees = u0.info.corners.filter((c) => c.kind === 'tee');
+    ok(tees.length === 2 && tees.every((c) => c.type === 'cope' && c.angle === 90) && u0.info.members[4].ends.join() === 'fit,fit', 'two T joints, cut to fit as before');
+    F(t1).corners = { [tees[0].key]: { type: 'butt', gap: 3 } };
+    const u1 = run(t1);
+    ok(u1.res.status === 'ok' && u1.info.members[4].ends.includes('square') && Math.abs(u1.info.members[4].length - (360 + 6 - 3)) < 0.05, `T butt with gap 3: ${u0.info.members[4].length} -> ${u1.info.members[4].length}, one square end`);
+    F(t1).corners = { [tees[0].key]: { type: 'miter' } };
+    const u2 = run(t1);
+    ok(u2.res.status === 'ok' && u2.info.corners.find((c) => c.key === tees[0].key).refused === 'miter' && u2.info.members[4].length === u0.info.members[4].length, 'a mitred T is refused: it stays cut to fit');
+    // three ends: listed, not settable
+    const y = rect(); const d = S.addLine(y.sk, [0, 0], [300, 200]);
+    const yid = y.sk.entities.find((e) => e.id === d.id);
+    F(y).segs.push({ sketch: y.s.id, line: yid.id });
+    const yr = run(y);
+    const many = yr.info?.corners.filter((c) => c.kind === 'many') || [];
+    ok(yr.res.status === 'ok' && many.length === 1 && many[0].members.length === 3, `three ends at a node: listed as not settable (${yr.res.message || many.length})`);
+    // end plates on a T that is butted with a gap stand the gap off the face they meet
+    const tp = rect(); const xl = S.addLine(tp.sk, [300, 0], [300, 400]);
+    F(tp).segs.push({ sketch: tp.s.id, line: xl.id });
+    F(tp).plates = { t: 5, over: 5, where: 'tees', holes: null };
+    const p0 = run(tp); F(tp).gap = 3; const p1 = run(tp);
+    ok(p0.res.status === 'ok' && p1.res.status === 'ok' && p1.info.plates.items.length === 2 && Math.abs(p0.info.members[4].length - p1.info.members[4].length - 6) < 0.05, `plated T ends with gap 3: ${p0.info.members[4].length} -> ${p1.info.members[4].length}`);
+
+    // cleaning and refusals
+    const bad = (mut) => { const j = JSON.parse(P.toJSON(f.part)); const m = j.features.find((x) => x.type === 'member'); mut(m); try { P.readPart(JSON.stringify(j)); return false; } catch { return true; } };
+    ok(bad((m) => { m.corners = { 'x': { type: 'butt' } }; }) && bad((m) => { m.corners = { 'a:b|c:d': { type: 'weld' } }; }) && bad((m) => { m.corners = { 'a:b|c:d': { gap: -1 } }; }) && bad((m) => { m.corners = { 'a:b|c:d': { through: 'z:z' } }; }) && bad((m) => { m.gap = -2; }) && bad((m) => { m.clear = 'x'; }), 'bad corner settings are refused');
+    const j = JSON.parse(P.toJSON(rect().part)); j.features.find((x) => x.type === 'member').gap = 0;
+    ok(!('gap' in P.readPart(JSON.stringify(j)).features.find((x) => x.type === 'member')), 'a zero gap is not kept');
+    // slotted frames: not offered
+    const sl = rect({ section: '2020', corner: 'butt', gap: 3 });
+    const slr = run(sl);
+    ok(!slr.res.info?.corners, 'slotted frames list no corners');
+    // a gapped frame: loose pieces, one mesh, nothing throws
+    const ex = run(rect({ gap: 2, corner: 'butt' }));
+    ok(ex.res.status === 'ok' && ex.g.stats.volume > 0, `a gapped frame builds (${Object.keys(ex.g).join(' ')}; ${JSON.stringify(ex.g.stats).slice(0, 200)})`);
+  }
   K.clearCheckpoints();
 }
 

@@ -8,8 +8,8 @@
  *
  * Source check: tools/shell-test/packed-imports-urls.php lists, per app, the shell files its dev build's manifest keys name (import map, offline
  * list, page tags). From each file the STATIC import / export-from lines are followed (relative and /assets/ paths; bare names are import-map
- * names and skipped). Every file reached must be in the packer's list: devshell/edition.php (the browser edition, and the Studio suite which is
- * built from the eight editions) and devshell/pack.php (the contributor dev shell). Dynamic import('…') of a literal is listed as a note only.
+ * names and skipped). Every file reached must be in the packers' list, EDITION_SHELL_FILES in devshell/edition.php (the browser edition, the
+ * Studio suite built from the eight editions, the contributor dev shell of pack.php, and edition.mjs in a clone). Dynamic import('…') of a literal is listed as a note only.
  * Zip check: needs `unzip` (no PHP): proves a published zip would have failed (the 0.8.1 zips lacked app-devices-studio.js).
  */
 import fs from 'node:fs';
@@ -80,11 +80,11 @@ const listOf = (file, startMarker, endMarker) => {
   if (a < 0 || b < 0) throw new Error(`cannot find the file list in ${file}`);
   return new Set([...t.slice(a, b).matchAll(/'(assets\/[^']+)'/g)].map((m) => '/' + m[1]));
 };
-const packers = {
-  'devshell/edition.php (browser edition + Studio suite)': listOf('devshell/edition.php', '// 2. The shared shell.', 'as $f)'),
-  'devshell/pack.php (contributor dev shell)': listOf('devshell/pack.php', '$files = [', '];'),
+const packers = {   // ONE list for every packer (the browser edition, the Studio suite, the contributor dev shell and a clone's edition.mjs)
+  'devshell/edition.php EDITION_SHELL_FILES': listOf('devshell/edition.php', 'const EDITION_SHELL_FILES = [', '];'),
 };
-const engines = fs.existsSync(path.join(PUB, 'assets/scripts/engines'));   // the Engines panel's files are copied as a tree (see edition.php)
+const engines = fs.existsSync(path.join(PUB, 'assets/scripts/engines'));
+   // the Engines panel's files are copied as a tree (see edition.php)
 const edTxt = fs.readFileSync(path.join(ROOT, 'devshell/edition.php'), 'utf8');
 const treeCopied = (u) => /\/assets\/js\/engines\//.test(u) && engines && /assets\/js\/engines/.test(edTxt);
 
@@ -95,7 +95,9 @@ const treeCopied = (u) => /\/assets\/js\/engines\//.test(u) && engines && /asset
 // (teamwork is a manifest key too: the module files are listed and copied, but render.php prints no mount, because it talks to the site's /api/v1/team.)
 const NOT_RENDERED = /\/app-lang-packs\.js$|\/bootstrap\//;
 
-const read = (f) => { const p = path.join(PUB, f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null; };
+// The shared files moved on 2026-12-08 (assets/scripts, assets/styles/css, assets/layouts); the lists and pages keep the old addresses.
+const onDisk = (f) => path.join(PUB, f.replace(/^\/assets\/js\/(?!bootstrap\/)/, '/assets/scripts/').replace(/^\/assets\/css\//, '/assets/styles/css/').replace(/^\/assets\/workspaces\//, '/assets/layouts/'));
+const read = (f) => { const p = onDisk(f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null; };
 const dynNotes = new Set();
 for (const [pk, list] of Object.entries(packers)) {
   // A. closure of what the packer ships: every static import of a listed .js file must itself be listed (FX.26: app-devices-ui.js -> app-devices-studio.js)

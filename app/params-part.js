@@ -23,14 +23,17 @@
  *   feature holds a finite number there, so optional fields (null until used) appear when they are set.
  */
 import { CONSTRAINTS } from './sketch.js';
+import { KEYS as PLACE_KEYS, PARAM_FIELD, LIMIT, zeroPlace } from './sketch-place.js';   // 0.16 MW.1584
+import { tw } from './sketch-place-words.js';
 import { solveSketch } from './solver.js';
+import { solveSketch3d } from './sketch3d.js';   // MW.1697
 import { readParams, hasParams, emptyParams, applyParams, evaluateVars, describeLinks, linkFor, sharedOnly } from './params.js';
 import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { typeOver, applyScrew } from './screw-sizes.js';   // 0.14 MW.159
 import { isScriptStep, declaredOf } from './script-feature.js';   // 0.14 MW.434: a script step's number values take =expressions
 import { syncSketchPictures } from './picture-params.js';   // 0.15 MW.690
 import { FAMILIES } from './sketch-text.js';   // 0.16 MW.1149
-import { fontIfLoaded, layoutText, fitStyle } from './text-font.js';
+import { fontIfLoaded, bakeLetters, fitStyle } from './text-font.js';
 import { t as tr } from './i18n.js';
 
 const POS = 1e-6;   // the smallest size readPart accepts for a depth / diameter / radius
@@ -87,9 +90,13 @@ const DESIGN_FIELDS = [
   ['extrude', 'taper2', lbl('model.params_part.field.taper2_angle', { kind: 'angle', min: -89, max: 89, when: (f) => !!f.two })],   // 0.14 MW.341
   ['extrude', 'twist', lbl('model.params_part.field.twist_angle', { kind: 'angle', min: -3600, max: 3600 })],   // 0.14 MW.226
   ['extrude', 'offset', lbl('model.params_part.field.offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.end === 'offset' })],
+  ['import', 'layerCu', lbl('kicad.field.copper', { kind: 'length', min: 0.001, max: 10, when: (f) => !!f.layer })],   // MW.1345: a board's layer thicknesses
+  ['import', 'layerMask', lbl('kicad.field.mask', { kind: 'length', min: 0.001, max: 10, when: (f) => !!f.layer && f.layer.startsWith('mask') })],
+  ['import', 'layerBoard', lbl('kicad.field.board', { kind: 'length', min: 0.01, max: 100, when: (f) => !!f.layer })],
   ['extrude', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],   // 0.13 MW.6
+  ['hole', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],   // MW.1754
   ['revolve', 'startOffset', lbl('model.params_part.field.start_offset', { kind: 'length', min: -MAXL, max: MAXL, when: (f) => f.start === 'offset' })],
-  ['hole', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -45, max: 45, when: (f) => f.kind === 'simple' && !!f.taper })],   // 0.14 MW.340
+  ['hole', 'taper', lbl('model.params_part.field.taper_angle', { kind: 'angle', min: -45, max: 45, when: (f) => (f.kind === 'simple' || f.kind === 'tapped') && !!f.taper })],   // 0.14 MW.340
   ['hole', 'csinkD', lbl('model.params_part.field.countersink_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.kind === 'csink' })],
   ['hole', 'farD', lbl('model.params_part.field.far_diameter', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' || f.far === 'csink' })],   // 0.14 MW.189
   ['hole', 'farDepth', lbl('model.params_part.field.far_depth', { kind: 'length', min: POS, max: MAXL, when: (f) => f.far === 'cbore' })],
@@ -107,11 +114,15 @@ const DESIGN_FIELDS = [
   ['chamfer', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'two' || (f.mode === 'corner' && !!f.three) })],
   ['chamfer', 'd3', lbl('model.params_part.field.third_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.mode === 'corner' && !!f.three })],   // MW.769
   ['chamfer', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: 0.001, max: 89.999, when: (f) => f.mode === 'angle' })],
+  ['fillet', 'd2', lbl('model.params_part.field.second_distance', { kind: 'length', min: POS, max: 1e5, when: (f) => f.d2 !== undefined })],   // MW.1660
   ['fillet', 'r2', lbl('model.params_part.field.end_radius', { kind: 'length', min: POS, max: 1e5 })],
   ['fillet', 'w', lbl('model.params_part.field.width', { kind: 'length', min: POS, max: 1e5, when: (f) => f.by === 'width' })],   // 0.14 MW.136
+  ['fillet', 'rho', lbl('model.params_part.field.rho', { kind: 'number', min: 0.05, max: 0.95, when: (f) => f.section === 'conic' })],   // MW.1395
+  ['fillet', 'weight', lbl('model.params_part.field.weight', { kind: 'number', min: 0.2, max: 3, when: (f) => f.section === 'tangent' })],   // MW.1525
   ['plane', 'd', lbl('model.params_part.field.distance', { kind: 'length', min: -1e9, max: 1e9, when: (f) => f.mode === 'offset' })],
   ['plane', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -360, max: 360, when: (f) => f.mode === 'angle' })],
   ['draft', 'angle', lbl('model.params_part.field.angle', { kind: 'angle', min: -89, max: 89 })],
+  ['draft', 'angle2', lbl('draftedge.angle2.label', { kind: 'angle', min: -89, max: 89, when: (f) => !!f.all || f.kind === 'parting' || f.kind === 'move' })],   // MW.1773
   ['defeature', 'limit', lbl('defeature.ui.limit', { kind: 'length', min: POS, max: 1e5, when: (f) => !!f.find })],   // 0.13 MW.14
   ['cornerrelief', 'dia', lbl('corner.ui.dia', { kind: 'length', min: POS, max: 1000 })],   // 0.13 MW.19
   ['cornerrelief', 'clearance', lbl('corner.ui.clearance', { kind: 'length', min: 0, max: 500 })],
@@ -120,6 +131,7 @@ const DESIGN_FIELDS = [
   ['pipe', 'bend', lbl('model.params_part.field.bend_radius', { kind: 'length', min: 0, max: MAXL })],
   ['sweep', 'scale', lbl('model.params_part.field.end_scale', { kind: 'number', min: 1e-3, max: 1e3 })],
   ['sweep', 'twist', lbl('model.params_part.field.twist_angle', { kind: 'angle', min: -3600, max: 3600 })],
+  ['sweep', 'taper', lbl('sweeptaper.label', { kind: 'angle', min: -89, max: 89 })],   // 0.16 MW.1263
 ];
 
 const FIELD_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
@@ -152,6 +164,7 @@ for (const [t, f, s] of DESIGN_FIELDS) registerParamField(t, f, s);
 export const fieldInUse = (f, field) => { const s = PARAM_FIELDS[f.type]?.[field]; return !!s && (!s.when || !!s.when(f)); };
 
 const DIM_LABEL = (type) => (CONSTRAINTS[type]?.label || type).toLowerCase();
+const dims3dOf = (sk) => sk.constraints.filter((c) => c.value !== undefined);
 const dimsOf = (sk) => sk.constraints.filter((c) => CONSTRAINTS[c.type]?.dim && !c.driven);   // ORS4.20: a reference dimension drives nothing, so no equation drives it
 
 // first value each key had before an applyParams run, so afterApply can put a failed sketch back
@@ -191,6 +204,7 @@ function targets(part) {
   const out = new Map();
   const idle = whenOff(part);   // 0.14 MW.227: a number of a feature whose condition is false is not complained about (a count of 0)
   for (const f of part.features || []) {
+    if (f.linked) continue;   // 0.16: a linked sketch's or plane's numbers are the other file's
     const fields = PARAM_FIELDS[f.type];
     if (fields) {
       for (const [field, s] of Object.entries(fields)) {
@@ -217,6 +231,22 @@ function targets(part) {
         out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: false, feature: f.id, field, idle: false, get, set: (v) => { remember(part, key, get()); set(v); } });
       }
     }
+    if (f.type === 'moveface' && f.dir?.v) {   // 0.16 MW.1672: the three lengths of a By X, Y, Z move
+      ['vx', 'vy', 'vz'].forEach((field, k) => {
+        const s = PARAM_FIELDS.moveface?.[field];
+        if (!s) return;
+        const key = f.id + '.' + field;
+        out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: false, feature: f.id, field, idle: false, get: () => f.dir.v[k], set: (v) => { remember(part, key, f.dir.v[k]); f.dir = { v: f.dir.v.map((x, i) => (i === k ? v : x)) }; } });
+      });
+    }
+    if (f.type === 'sheetbend' && f.bump) {   // 0.16: the numbers of a bend made as a row of small bends
+      for (const [field, k] of [['bumpRadius', 'radius'], ['bumpCount', 'count'], ['bumpStep', 'step']]) {
+        const s = PARAM_FIELDS.sheetbend?.[field];
+        if (!s || f.bump[k] === undefined) continue;
+        const key = f.id + '.' + field;
+        out.set(key, { label: `${f.name} ${s.label}`, kind: s.kind, min: s.min, max: s.max, integer: !!s.integer, feature: f.id, field, idle: false, get: () => f.bump[k], set: (v) => { remember(part, key, f.bump[k]); f.bump[k] = v; } });
+      }
+    }
     if (f.type === 'member' && f.jointPlates) {   // MW.1743: the numbers of a member's joint plates
       const q = f.jointPlates;
       for (const [field, own] of [['jointT', 't'], ['jointReach', 'reach'], ['jointMargin', 'margin'], ['jointRadius', 'radius']]) {
@@ -235,6 +265,22 @@ function targets(part) {
           get: () => f.inputs[d.key], set: (v) => { remember(part, key, f.inputs[d.key]); f.inputs[d.key] = v; },
         });
       }
+    }
+    if (f.type === 'sketch' && f.place) {   // 0.16 MW.1584: the placement of a moved sketch takes equations like any step number
+      for (const k of PLACE_KEYS) {
+        const key = f.id + '.' + PARAM_FIELD[k];
+        out.set(key, { label: `${f.name} ${tw('mw1584.prop_' + k)}`, kind: k === 'turn' ? 'angle' : 'length', min: -LIMIT[k], max: LIMIT[k], integer: false, feature: f.id, field: PARAM_FIELD[k], idle: false, get: () => f.place?.[k] ?? 0, set: (v) => { remember(part, key, f.place?.[k] ?? 0); f.place = { ...(f.place || zeroPlace()), [k]: v }; } });
+      }
+    }
+    if (f.type === 'sketch3d' && f.sketch3d) {   // MW.1697: the dimensions of a 3D sketch take equations too
+      dims3dOf(f.sketch3d).forEach((c, i) => {
+        const key = f.id + '.' + c.id;
+        const ang = c.type === 'angle';
+        out.set(key, {
+          label: `${f.name} D${i + 1} (${DIM_LABEL(c.type)})`, kind: ang ? 'angle' : 'length', min: ang || c.type === 'distance' ? 0 : c.type === 'diameter' ? 2 * POS : POS, max: ang ? 180 : MAXL, integer: false, feature: f.id, constraint: c.id, dim: `D${i + 1}`,
+          get: () => c.value, set: (v) => { remember(part, key, c.value); c.value = v; },
+        });
+      });
     }
     if (f.type === 'sketch' && f.sketch) {
       dimsOf(f.sketch).forEach((c, i) => {
@@ -262,10 +308,7 @@ function targets(part) {
 let baker = (rec) => {
   const font = fontIfLoaded(rec.font, !!rec.bold, !!rec.italic, rec.family || '', rec.file || '');
   if (!font) { rec.loops = []; return null; }
-  const loops = layoutText(font, rec);
-  if (!loops.length) return tr('model.sketch.text.no_letters');
-  rec.loops = loops;
-  return null;
+  return bakeLetters(rec, font) ? null : tr('model.sketch.text.no_letters');
 };
 export function setTextBaker(fn) { baker = typeof fn === 'function' ? fn : baker; }
 
@@ -291,7 +334,7 @@ function setRecord(rec, field, value) {
 function textTargets(part) {
   const out = new Map();
   for (const f of part.features || []) {
-    if (f.type !== 'sketch' || !f.sketch?.texts) continue;
+    if (f.type !== 'sketch' || !f.sketch?.texts || f.linked) continue;
     for (const rec of f.sketch.texts) {
       out.set(`${f.id}.${rec.id}.text`, { label: tr('param.text_target_words', { feature: f.name, id: rec.id }), kind: 'text', feature: f.id, record: rec.id, rec, get: () => rec.text, set: (v) => setRecord(rec, 'text', v) });
       out.set(`${f.id}.${rec.id}.font`, { label: tr('param.text_target_font', { feature: f.name, id: rec.id }), kind: 'font', allowed: FAMILIES, feature: f.id, record: rec.id, rec, get: () => rec.font, set: (v) => setRecord(rec, 'font', v), same: (v) => rec.font.toLowerCase() === String(v).toLowerCase() });
@@ -305,13 +348,25 @@ function afterApply(part, changed) {
   const errors = [];
   const j = journal.get(part) || new Map();
   journal.delete(part);
-  const bySketch = new Map();
+  const bySketch = new Map(), bySpace = new Map();
   for (const key of changed) {
     const [fid, sub] = splitKey(key);
     const f = part.features.find((g) => g.id === fid);
-    if (!f || f.type !== 'sketch') continue;
-    if (!bySketch.has(f)) bySketch.set(f, []);
-    bySketch.get(f).push(sub);
+    const map = f?.type === 'sketch' ? bySketch : f?.type === 'sketch3d' ? bySpace : null;   // MW.1697
+    if (!map) continue;
+    if (!map.has(f)) map.set(f, []);
+    map.get(f).push(sub);
+  }
+  for (const [f, cids] of bySpace) {
+    if (solveSketch3d(f.sketch3d).ok) continue;
+    const names = [];
+    for (const cid of cids) {
+      const c = f.sketch3d.constraints.find((k) => k.id === cid);
+      const old = j.get(f.id + '.' + cid);
+      if (c && old !== undefined) { names.push(`${f.name} D${dims3dOf(f.sketch3d).indexOf(c) + 1} = ${+c.value.toPrecision(12)}`); c.value = old; }
+    }
+    solveSketch3d(f.sketch3d);
+    errors.push({ where: f.name, message: tr('model.params_part.cannot_solve', { name: f.name, values: names.join(', '), n: names.length }) });
   }
   for (const [f, cids] of bySketch) {
     const r = solveSketch(f.sketch);

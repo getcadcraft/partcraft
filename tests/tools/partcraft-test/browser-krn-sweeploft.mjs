@@ -26,8 +26,13 @@ const props = () => page.evaluate(() => document.querySelector('[data-props]')?.
 const openPart = async (build) => {
   await pc(() => window.partcraft.selectFeature(null));
   const json = await pc(build);
-  await pc((t) => window.partcraft.openText(t, 'Swept.partcraft.json'), json);
+  // only so many files can be open at once: close the ones opened before
+  for (let k = 0; k < 14 && (await page.locator('[data-ptab-close]').count()) > 4; k++) { await page.locator('[data-ptab-close]').first().dispatchEvent('click'); await page.waitForTimeout(150); const yes = page.locator('dialog[open] button.btn-plot, dialog[open] button.is-primary'); if (await yes.count()) await yes.first().click(); }
   await built();
+  await pc((t) => { window.__old = window.partcraft.regen; return window.partcraft.openText(t, 'Swept.partcraft.json'); }, json);
+  await built();
+  await page.waitForFunction(() => { const p = window.partcraft; return p.regen !== window.__old && p.part.features.every((f) => p.regen.results.has(f.id)); }, null, { timeout: 60000 });
+  await built(); await page.waitForTimeout(400);
   await pc(() => { window.partcraft.view.view('iso'); window.partcraft.view.fit(); });
   await page.waitForTimeout(150);
 };

@@ -21,6 +21,7 @@ const I18N = await import(DEV + 'i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
 const P = await import(DEV + 'part.js'), S = await import(DEV + 'sketch.js'), K = await import(DEV + 'kernel.js');
 const PP = await import(DEV + 'params-part.js'), PR = await import(DEV + 'params.js'), C = await import(DEV + 'corner-cut.js');
+const V = await import(DEV + 'vec.js');
 const SC = await import(DEV + 'script.js'), TV = await import(DEV + 'tree-value.js');
 const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
@@ -129,6 +130,83 @@ const made = SC.scriptToPart(SC.partToScript(b).text), part2 = made.part || made
 const g2 = part2.features?.at(-1);
 ok(g2?.mode === 'corner' && g2.three === true && g2.corners?.length === 1, 'script round trip' + (g2 ? '' : ': ' + JSON.stringify(made.errors || made).slice(0, 300)));
 if (g2) { PP.applyPartParams(part2); ok(near(K.regenerate(part2, M).stats.volume, K.regenerate(b, M).stats.volume), 'the script builds the same part'); }
+
+// MW.1623: the corner where three or more chamfered edges meet, mitred or flat
+{
+  const DF = await import(DEV + 'design-features.js');
+  const box = (n = 30) => prism([[0, 0], [n, 0], [n, n], [0, n]], n);
+  const refsAt = (r, p, pick = () => true) => C.cornerNear(C.cornerPoints(r.edges), p, 1e-4).ends.filter(pick).map((x) => ({ faces: [...x.e.faces], at: [0, 1, 2].map((k) => (x.e.a[k] + x.e.b[k]) / 2) }));
+  const run = (part, more, edges) => { const f = P.addFeature(part, 'chamfer', { edges, d: 3, ...more }); const r = K.regenerate(part, M); return { f, r, q: r.results.get(f.id) }; };
+  const make = (more, at = [0, 30, 0]) => { const part = box(); const r = K.regenerate(part, M); return run(part, more, refsAt(r, at)); };
+  const corners = (x) => x.r.faces.filter((y) => y.name?.startsWith(x.f.id + '.corner:'));
+  for (const [label, more] of [['equal', {}], ['two', { mode: 'two', d: 2, d2: 4 }], ['angle', { mode: 'angle', angle: 30 }]]) {
+    const none = make(more), mit = make({ ...more, cornerCut: 'miter' }), flat = make({ ...more, cornerCut: 'flat' });
+    ok(none.q.status === 'ok' && mit.q.status === 'ok' && flat.q.status === 'ok', `${label}: all build (${flat.q.message || ''})`);
+    ok(near(none.r.stats.volume, mit.r.stats.volume) && flat.r.stats.volume < mit.r.stats.volume, `${label}: absent = mitred ${mit.r.stats.volume.toFixed(4)}, flat ${flat.r.stats.volume.toFixed(4)}`);
+    const c = corners(flat);
+    ok(c.length === 1 && c[0].type === 'plane' && corners(mit).length === 0 && flat.q.cornerMeets === 1, `${label}: one flat corner face, area ${c[0]?.area?.toFixed(4)}`);
+  }
+  const mit = make({ cornerCut: 'miter' }), flat = make({ cornerCut: 'flat' });
+  ok(near(mit.r.stats.volume - flat.r.stats.volume, 2.25, 1e-3), `the flat corner takes d³/12 more: ${(mit.r.stats.volume - flat.r.stats.volume).toFixed(5)}`);
+  const c = corners(flat)[0];
+  ok(c && near(c.area, Math.sqrt(3) / 4 * 18, 1e-3), 'the triangle through (3,3,0), (3,0,3), (0,3,3): area ' + c?.area);
+  ok(flat.q.warning === undefined && !!make({}).q.warning, 'the mitre warning only where no choice was made: ' + flat.q.warning);
+  // one edge only, and two edges: no corner
+  const one = box(); let r = K.regenerate(one, M);
+  const o = run(one, { cornerCut: 'flat' }, refsAt(r, [0, 30, 0]).slice(0, 2));
+  ok(o.q.status === 'ok' && !o.q.cornerMeets && corners(o).length === 0, 'two edges: no corner face');
+  // all twelve edges: eight corner faces
+  const all = box(); r = K.regenerate(all, M);
+  const every = r.edges.map((e) => ({ faces: [...e.faces], at: [0, 1, 2].map((k) => (e.a[k] + e.b[k]) / 2) }));
+  const t12 = run(all, { cornerCut: 'flat' }, every);
+  ok(t12.q.status === 'ok' && corners(t12).length === 8 && t12.q.cornerMeets === 8, `twelve edges: ${corners(t12).length} corner faces (${t12.q.message || ''})`);
+  // four edges at a pyramid tip (an extrude with draft would be one way; here an octagonal-free square pyramid from a revolve with 4 steps is not at hand)
+  const C4 = await import(DEV + 'corner-meet.js');
+  const tip = [0, 0, 10], feet = [[5, 0, 0], [0, 5, 0], [-5, 0, 0], [0, -5.5, 0]];
+  const worked = new Map(feet.map((p, i) => [i, { sides: [{ face: 's' + i, u: V.norm(V.sub(V.mul(V.add(feet[(i + 1) % 4], tip), 0.5), V.mul(V.add(p, tip), 0.5))), w: 1 }, { face: 's' + ((i + 3) % 4), u: V.norm(V.sub(feet[(i + 3) % 4], p)), w: 1 }] }]));
+  ok(C4.cornerMeets({ edges: feet.map((p) => ({ a: tip, b: p })) }, worked).length === 1, 'four edges at a tip are one corner');
+  // an inside edge among outside ones at one point: refused in words, nothing built
+  const L = prism([[0, 0], [30, 0], [30, 15], [15, 15], [15, 30], [0, 30]], 10); r = K.regenerate(L, M);
+  const v0 = r.stats.volume;
+  const at = C.cornerPoints(r.edges).find((v) => Math.abs(v.p[0] - 15) < 1e-6 && Math.abs(v.p[2] + 15) < 1e-6 && Math.abs(v.p[1] - 10) < 1e-6);
+  const mixed = run(L, { d: 2, cornerCut: 'flat' }, refsAt(r, at.p));
+  ok(mixed.q.status === 'error' && /inside and outside/.test(mixed.q.message) && near(mixed.r.stats.volume, v0), 'mixed corner refused: ' + mixed.q.message);
+  // the file: a version only when the field is there, read back, bad value refused
+  const j = JSON.parse(P.toJSON(flat.r && (() => { const p = box(); const rr = K.regenerate(p, M); run(p, { cornerCut: 'flat' }, refsAt(rr, [0, 30, 0])); return p; })()));
+  ok(j.version === 233 && P.readPart(JSON.stringify(j)).features.at(-1).cornerCut === 'flat', 'saved as version ' + j.version + ' and read back');
+  const plain = box(); const rp = K.regenerate(plain, M); run(plain, {}, refsAt(rp, [0, 30, 0]));
+  ok(JSON.parse(P.toJSON(plain)).version < j.version && !('cornerCut' in JSON.parse(P.toJSON(plain)).features.at(-1)), 'a chamfer without the choice keeps its old version');
+  let bad = ''; try { const x = structuredClone(j); x.features.at(-1).cornerCut = 'round'; P.readPart(JSON.stringify(x)); } catch (e) { bad = e.message; }
+  ok(/chamfer/.test(bad), 'a bad value is refused: ' + bad);
+  const p5 = box(); const r5 = K.regenerate(p5, M); run(p5, { cornerCut: 'flat' }, refsAt(r5, [0, 30, 0]));
+  const s5 = SC.partToScript(p5).text, m5 = SC.scriptToPart(s5), q5 = m5.part || m5;
+  ok(q5.features?.at(-1).cornerCut === 'flat' && near(K.regenerate(q5, M).stats.volume, K.regenerate(p5, M).stats.volume), 'script round trip keeps cornerCut');
+}
+
+{ // MW.1623: a real four-edge tip (a box whose four top edges are chamfered until they meet), and an inside corner
+  const mid = (e) => ({ faces: [...e.faces], at: [0, 1, 2].map((k) => (e.a[k] + e.b[k]) / 2) });
+  const p = prism([[0, 0], [20, 0], [20, 20], [0, 20]], 20); let r = K.regenerate(p, M);
+  P.addFeature(p, 'chamfer', { edges: r.edges.filter((e) => near(e.a[1], 20) && near(e.b[1], 20)).map(mid), d: 10 }); r = K.regenerate(p, M);
+  const tip = C.cornerPoints(r.edges).find((v) => v.ends.length === 4 && near(v.p[1], 20));
+  ok(!!tip, 'the box has a four-edge tip');
+  if (tip) {
+    const v0 = r.stats.volume, g = P.addFeature(p, 'chamfer', { edges: tip.ends.map((x) => mid(x.e)), d: 2, cornerCut: 'flat' }); r = K.regenerate(p, M);
+    const q = r.results.get(g.id), c = r.faces.filter((x) => x.name?.startsWith(g.id + '.corner:'));
+    ok(q.status === 'ok' && c.length === 1 && c[0].type === 'plane' && r.stats.volume < v0, `four edges, Flat: one face (${c.length}), ${r.stats.volume.toFixed(3)} mm³ ${q.message || ''}`);
+  }
+  const b = prism([[0, 0], [30, 0], [30, 30], [0, 30]], 30); r = K.regenerate(b, M);
+  const sk = S.newSketch(); S.addRect(sk, [5, 5], [25, 25]);
+  const sf = P.addFeature(b, 'sketch', { plane: { kind: 'face', feature: b.features[1].id, face: 'end' }, sketch: sk });
+  P.addFeature(b, 'extrude', { sketch: sf.id, depth: 10, op: 'cut' }); r = K.regenerate(b, M);
+  const low = C.cornerPoints(r.edges).find((v) => near(v.p[1], 20) && v.ends.length === 3);
+  const vol = {};
+  for (const cut of ['miter', 'flat']) {
+    const part = P.readPart(P.toJSON(b)), g = P.addFeature(part, 'chamfer', { edges: low.ends.map((x) => mid(x.e)), d: 3, cornerCut: cut }), out = K.regenerate(part, M);
+    vol[cut] = out.stats.volume;
+    ok(out.results.get(g.id).status === 'ok', `inside corner of a pocket, ${cut}: ${out.stats.volume.toFixed(3)} ${out.results.get(g.id).message || ''}`);
+  }
+  ok(near(vol.flat - vol.miter, 2.25, 1e-3), 'an inside corner is filled flat by the same d³/12: ' + (vol.flat - vol.miter).toFixed(5));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

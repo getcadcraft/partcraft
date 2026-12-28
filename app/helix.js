@@ -267,6 +267,59 @@ export function coilVolume(loop, d) {
   return Math.abs(a) * 2 * Math.PI * Math.abs(cx / (6 * a)) * d.turns;
 }
 
+// ---------------------------------------------------------------- a helix on a round face (MW.1246)
+
+/**
+ * A cylinder or cone face as a helix reads it: { o, d (unit axis), z0, z1 (the face's ends along the axis, from o), r0, r1 (the radius
+ * at each end) }, from the face's record (its analytic axis) and the corners of its triangles, which lie on the surface.
+ * `mesh` = { positions, indices }, `triFace` the face of each triangle. null: not a cylinder or cone with an axis of its own.
+ */
+export function roundFace(rec, index, mesh, triFace) {
+  if (!rec || (rec.type !== 'cylinder' && rec.type !== 'cone') || !rec.axis) return null;
+  const d = V.norm(rec.axis.d), o = rec.axis.o, P = mesh.positions, I = mesh.indices, pts = [];
+  for (let ti = 0; ti < triFace.length; ti++) {
+    if (triFace[ti] !== index) continue;
+    for (let j = 0; j < 3; j++) {
+      const v = I[ti * 3 + j] * 3, w = [P[v] - o[0], P[v + 1] - o[1], P[v + 2] - o[2]], z = V.dot(w, d);
+      pts.push([z, V.len(V.sub(w, V.mul(d, z)))]);
+    }
+  }
+  if (!pts.length) return null;
+  let z0 = Infinity, z1 = -Infinity;
+  for (const [z] of pts) { if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const L = z1 - z0;
+  if (!(L > 1e-9)) return null;
+  const tol = 1e-5 * Math.max(1, L);
+  let r0 = 0, r1 = 0;
+  for (const [z, r] of pts) { if (z - z0 <= tol && r > r0) r0 = r; if (z1 - z <= tol && r > r1) r1 = r; }
+  if (rec.type === 'cylinder') {
+    const r = rec.r ?? rec.radius ?? r0;
+    r0 = r1 = r;
+  } else {
+    // the half angle the face was built with, where it agrees with what the corners show
+    const k = rec.k ?? rec.surf?.k, seen = (r1 - r0) / L;
+    if (k !== undefined && Math.abs(Math.abs(seen) - k) < 1e-3 * Math.max(1, k)) r1 = r0 + Math.sign(seen) * k * L;
+  }
+  return { o: [...o], d, z0, z1, r0: Math.max(r0, 1e-6), r1: Math.max(r1, 1e-6) };
+}
+
+/** Which end of a round face a point is nearer to: 0 (z0) or 1 (z1). */
+export const nearerEnd = (face, p) => { const z = V.dot(V.sub(p, face.o), face.d); return z - face.z0 <= face.z1 - z ? 0 : 1; };
+
+/**
+ * The helix feature (or coil) `h` laid on a round face from its end `end`: → { h: the same numbers with the face's radius and
+ * taper (the height cut to the face's length when the turns ask for more), o: the start center, d: the direction it rises, capped }.
+ */
+export function onFace(h, face, end = 0) {
+  const L = face.z1 - face.z0, from = end ? face.r1 : face.r0, to = end ? face.r0 : face.r1;
+  const taper = Math.atan((to - from) / L) * 180 / Math.PI;
+  const asked = h.by === 'height' ? h.height : h.turns * h.pitch;
+  const capped = asked > L * (1 + 1e-6);
+  const out = { ...h, radius: from, taper: Math.abs(taper) < 1e-9 ? 0 : taper };
+  if (capped) Object.assign(out, { by: 'height', height: L });
+  return { h: out, o: V.add(face.o, V.mul(face.d, end ? face.z1 : face.z0)), d: end ? V.mul(face.d, -1) : [...face.d], capped };
+}
+
 // ---------------------------------------------------------------- reading untrusted files
 
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -297,7 +350,7 @@ export function readHelix(f, g, c, R) {
     g.helix = f.helix ?? null;   // (first, as the defaults list it)
   }
   Object.assign(g, {
-    axis: f.axis === null || f.axis === undefined ? null : wrap(() => c.readDir(f.axis, c.ids, c.types), 'helix.file.in.axis'),
+    axis: f.axis === null || f.axis === undefined ? null : wrap(() => (f.axis.kind === 'face' ? { kind: 'face', face: R.faceRef(f.axis.face), end: f.axis.end === 1 ? 1 : 0 } : c.readDir(f.axis, c.ids, c.types)), 'helix.file.in.axis'),   // MW.1246: on a round face
     start: f.start === null || f.start === undefined ? null : wrap(() => R.pointRef(f.start), 'helix.file.in.start'),
     radius: f.radius, pitch: f.pitch, by: f.by, turns: f.turns, height: f.height, angle: f.angle ?? 0, hand: f.hand, taper: f.taper ?? 0,
   });
@@ -317,5 +370,6 @@ export function helixDeps(f, nameFeatures) {
   return [...d];
 }
 
+export const usesFaceHelix = (part) => part.features.some((f) => HELIX_TYPES.has(f.type) && f.axis?.kind === 'face');
 export const usesHelix = (part) => part.features.some((f) => HELIX_TYPES.has(f.type));
 export const usesCoilEnds = (part) => part.features.some((f) => f.type === 'coil' && [f.startEnd, f.endEnd].some((v) => v === 'closed' || v === 'ground'));

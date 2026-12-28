@@ -61,11 +61,11 @@ export const BOM_TOOL_DEFS = [
       return { ok: true, sub: g.id, into: to ? to.id : 'top' };
     } },
   { name: 'assembly_parts_list_tree', group: 'read', title: 'The parts list as a tree', untrusted: true,
-    description: 'The parts list of the open assembly as a tree: sub-assemblies with their parts under them (a sub-assembly listed as one item has none), quantities, masses in grams, and what is left out by hand.',
+    description: 'The parts list of the open assembly as a tree: sub-assemblies with their parts under them (a sub-assembly listed as one item has none), quantities, masses in grams, and what is left out by hand. A part with pipes has kind "pipe" with its size (outside diameter x wall), lengthMm (center line of one copy, before later cuts), bends and pipes.',
     inputSchema: obj({}),
     async exec(ctx) {
       const asm = await ctx.asm();
-      return { rows: listTree(asm, ctx.builds()).map((r) => ({ item: r.item, level: r.depth, kind: r.kind, name: r.name, quantity: r.qty, total: r.total, listedAsOne: r.one || undefined, massEachGrams: r.massEach, massTotalGrams: r.massTotal })), leftOut: leftOutText(asm) };
+      return { rows: listTree(asm, ctx.builds()).map((r) => ({ item: r.item, level: r.depth, kind: r.pipe ? 'pipe' : r.kind, ...(r.pipe || {}), name: r.name, quantity: r.qty, total: r.total, listedAsOne: r.one || undefined, massEachGrams: r.massEach, massTotalGrams: r.massTotal })), leftOut: leftOutText(asm) };
     } },
 ];
 // the live assembly the commit edits (the read copy may be a snapshot): ctx.liveAsm when the window gives one

@@ -4,11 +4,13 @@
  * mountProps(ctx) is called once by init(); ctx carries what the closure shared with this code: values by name, and
  * accessors for the variables init() assigns (read and written as ctx.<name>, exactly as the closure's own variable was).
  */
+import { fileInfoRows, setDescription } from './file-info-ui.js';   // 0.16 MW.1490
 import { el, fillDl } from './ui-util.js';
 import { t } from './i18n.js';
 import { MATERIALS, presetOf } from './bom.js';
 import * as OM from './own-materials.js';   // 0.14 own materials
-import { openMyMaterials, restoreFolder } from './own-materials-ui.js';
+import { openMyMaterials, restoreFolder, cardMark } from './own-materials-ui.js';
+import { openBendTest, offerBendTest } from './bend-test-ui.js';   // 0.16 MW.1636
 import * as P from './part.js';
 import { SWATCHES, matchFaces } from './face-colors.js';   // 0.15 MW.746
 import * as PU from './part-units.js';   // 0.14 MW.358
@@ -16,6 +18,8 @@ import { wallRuleBlock } from './wallrule-ui.js';   // ORS4.29: the part's Wall 
 import { mountPartProps } from './partprops-ui.js';   // 0.14 MW.146: a person's own properties on the part
 import { fitView } from './print-fit.js';   // 0.13 MW.68: the Fit line of the part
 import { nameFeatures, refForName } from './brep.js';
+import { fileNames } from './step-face-names.js';   // MW.1378
+import { faceTicks } from './pmi-out-ui.js';   // MW.1378
 import * as V from './vec.js';
 import { planeFrame } from './kernel.js';
 import * as S from './sketch.js';
@@ -34,12 +38,14 @@ import { mountPatternSkip } from './pattern-skip-ui.js';   // 0.13 MW.5
 import { krnAddon, krnNote } from './krn-host.js';   // 0.12 KRN.1 phase 3: the Exact Solids add-on's note on the part
 import { chordPref, cleanChord, CHORD_MIN, CHORD_MAX, FACET_GRADES, FACET_CHOICES } from './export-chord.js';   // 0.15 MW.856
 import { UP_SETTINGS, upPref } from './mesh-up.js';   // 0.16 MW.1142
-import { MESH_UNITS, meshUnitPref } from './export-mesh.js';   // 0.16 MW.1087
+import { usdWord } from './usd-up-words.js';   // MW.1695
+import { MESH_UNITS, meshUnitPref, GLTF_UNITS, gltfUnitPref } from './export-mesh.js';   // 0.16 MW.1087; MW.1714
+import { uw } from './mesh-unit-words.js';
 import { readSize } from './typed-size.js';
 import { takesNumber, typed } from './decimal-comma.js';   // MW.1746
 
 export function mountProps(ctx) {
-  const { hist, editor, tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll } = ctx;
+  const { hist, editor, tokens, status, exact, exactOff, named, exactWhy, editingFeature, built, commit, describeC, showMarks, startPick, endPick, startSketchOn, sketchFacingView, editSketch, exitSketch, planeLabel, newFeature, setFeature, deleteSelected, moveSelected, rollTo, sketchStateWord, field, numInput, selectInput, check, renderProps, numericEntry, constraintList, renderAll } = ctx;
 
   /** 0.8 PANEL-COMPACT: label + control pairs (what field() / check() make) as the shared property grid (window.ccPropGrid); any other node, and a
    *  field driven by an equation (its ƒ button needs the label), is kept as DOM in a block under it. The grid's box stands in for the old control: a
@@ -55,7 +61,7 @@ export function mountProps(ctx) {
       const a = flat[i], b = flat[i + 1], id = 'r' + rows.length;
       if (a.tagName === 'LABEL' && !a.classList.contains('pc-check') && ctl(b) && !b.classList.contains('is-driven')) {
         const label = a.textContent.trim() || '?';
-        if (b.tagName === 'SELECT') rows.push({ id, category, label, type: 'select', value: b.value, readonly: b.disabled, options: [...b.options].map((o) => ({ value: o.value, label: o.textContent })) });
+        if (b.tagName === 'SELECT') rows.push({ id, category, label, type: 'select', value: b.value, readonly: b.disabled, options: [...b.options].map((o) => ({ value: o.value, label: o.textContent, ...(o.disabled ? { disabled: true } : {}), ...(o.title ? { title: o.title } : {}) })) });
         else rows.push({ id, category, label, type: 'text', value: b.value, readonly: b.disabled || b.readOnly });
         bind.set(id, { el: b, orig: b.value, kind: 'value' });
         i++;
@@ -106,6 +112,12 @@ export function mountProps(ctx) {
   }
 
   let partPropsUI = null, folderTried = false;
+  // 0.16 MW.1636: the Bend test from the command search (typed word BENDTEST), with the part's material picked
+  offerBendTest(async () => {
+    await restoreFolder();   // the cards of remembered library folders are offered too
+    await openBendTest({ ask: (o) => ctx.ask(o), status, partMaterial: ctx.part?.material, onSaved: updatePartCard });
+    renderAll();
+  });
   /** A card was saved in My materials: a part that carries a card of that name (or the new one) asks before taking the new values. */
   async function updatePartCard(card, wasName, before) {
     const own = ctx.part.material?.card;
@@ -114,7 +126,8 @@ export function mountProps(ctx) {
     const is = JSON.stringify(own), listed = () => [...OM.loadCards(), ...OM.shelf.libs.flatMap((l) => l.cards)].some((c) => JSON.stringify(c) === is);
     if (is !== JSON.stringify(before) && listed()) { renderAll(); return; }
     const key = await ctx.ask({ title: t('mat.own.update_title'), text: t('mat.own.update_q', { name: card.name }), buttons: [['cancel', t('mat.own.update_no'), 'pc-btn btn-line btn-xs-cc'], ['ok', t('mat.own.update_yes'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
-    if (key === 'ok') { hist.push(ctx.part, t('part.material.undo')); ctx.part.material = OM.partMaterial(card); ctx.dirty = true; }
+    // 0.16 MW.1273: No is "Keep": the newer card is noted, so the part carries no mark until the card changes again
+    hist.push(ctx.part, t('part.material.undo')); ctx.part.material = key === 'ok' ? OM.partMaterial(card, ctx.part.material.lib) : OM.keptMaterial(ctx.part.material, card); ctx.dirty = true;
     renderAll();
   }
   function partProps() {
@@ -129,7 +142,7 @@ export function mountProps(ctx) {
       own ? (at ? (at.lib === null ? 'c' + at.i : 'f' + libs.findIndex((l) => l.key === at.lib) + ':' + at.i) : 'own') : presetOf(ctx.part.material) >= 0 ? String(presetOf(ctx.part.material)) : '', (v) => {
       if (v === 'own') return;
       const [li, ci] = v.slice(1).split(':').map(Number);
-      const m = v === '' ? null : v[0] === 'c' ? OM.partMaterial(cards[li]) : v[0] === 'f' ? OM.partMaterial(libs[li].cards[ci]) : MATERIALS[Number(v)];
+      const m = v === '' ? null : v[0] === 'c' ? OM.partMaterial(cards[li]) : v[0] === 'f' ? OM.partMaterial(libs[li].cards[ci], libs[li].file) : MATERIALS[Number(v)];
       OM.shelf.picked = v[0] === 'f' ? libs[li].key : null;
       hist.push(ctx.part, t('part.material.undo')); if (m) ctx.part.material = m.card ? m : { name: m.name, density: m.density }; else delete ctx.part.material; ctx.dirty = true; renderAll();
     });
@@ -138,6 +151,9 @@ export function mountProps(ctx) {
     if (at && at.lib !== null) matSel.value = 'f' + libs.findIndex((l) => l.key === at.lib) + ':' + at.i;
     const myBtn = ctx.btn(t('mat.own.open'), () => openMyMaterials({ ask: (o) => ctx.ask(o), download: (...a) => ctx.download(...a), onSaved: updatePartCard }).then(() => renderAll()), 'pc-btn btn-line btn-xs-cc', { dataset: { partMyMaterials: '1' } });
     matSel.dataset.partMaterial = '1';
+    matSel.setAttribute('aria-label', t('part.material'));
+    // 0.16 MW.1273: the part's own card, checked when the panel is drawn (so on open too)
+    const partMark = cardMark(ctx.part.material, 'part', (next) => { hist.push(ctx.part, t('part.material.undo')); ctx.part.material = next; ctx.dirty = true; renderAll(); });
     const res = selectInput([['32', t('app.part.res_coarse')], ['64', t('app.part.res_normal')], ['128', t('app.part.res_fine')], ['256', t('app.part.res_very_fine')]], String(ctx.part.resolution), (v) => commit(t('app.undo.resolution'), () => { ctx.part.resolution = Number(v); }));
     // 0.15 MW.856: beside Curves, the chord tolerance of mesh exports (export-chord.js; kept with the settings, not in the part)
     const chordRows = () => {
@@ -152,8 +168,11 @@ export function mountProps(ctx) {
         status(next === null ? t('mw856.status.off') : t('mw856.status.on', { tol: next }));
         renderProps();
       }, { max: 24, placeholder: t('mw856.field.ph'), attrs: { 'data-chord-tol': '', inputmode: 'decimal', autocomplete: 'off' } });
-      const meshUnit = selectInput(MESH_UNITS.map((u) => [u, t('mw1087.opt.' + u)]), meshUnitPref.get(), (v) => { meshUnitPref.set(v); status(t('mw1087.unit.' + meshUnitPref.get())); });   // 0.16 MW.1087
+      const meshUnit = selectInput(MESH_UNITS.map((u) => [u, t('mw1087.opt.' + u)]), meshUnitPref.get(), (v) => { meshUnitPref.set(v); status(uw('mw1714.unit.set', { unit: t('mw1087.unit.' + meshUnitPref.get()) })); });   // 0.16 MW.1087; MW.1714: every mesh format
       meshUnit.dataset.meshUnit = '';
+      const gltfWord = (u) => uw('mw1714.gltf.opt.' + u);
+      const gltfUnit = selectInput(GLTF_UNITS.map((u) => [u, gltfWord(u)]), gltfUnitPref.get(), (v) => { gltfUnitPref.set(v); status(uw('mw1714.gltf.set', { what: gltfWord(gltfUnitPref.get()) })); });
+      gltfUnit.dataset.gltfUnit = '';
       // 0.16 MW.1142: Facets (a grade of the chord tolerance) and Up axis of the mesh files, beside the two fields above
       const facetWords = (g) => (g ? t('mw1142.facets.opt.' + g, { tol: FACET_GRADES[g] }) : t('mw1142.facets.opt.own'));
       const facets = selectInput(FACET_CHOICES.map((g) => [g, facetWords(g)]), chordPref.facets ? chordPref.facets() : '', (v) => { chordPref.setFacets(v); status(t('mw1142.facets.set', { what: facetWords(chordPref.facets()) })); });
@@ -161,7 +180,8 @@ export function mountProps(ctx) {
       const upWord = (u) => t('mw1142.up.opt.' + u);
       const meshUp = selectInput(UP_SETTINGS.map((u) => [u, upWord(u)]), upPref.get(), (v) => { upPref.set(v); status(t('mw1142.up.set', { what: upWord(upPref.get()) })); });
       meshUp.dataset.meshUp = '';
-      return [...field(t('mw856.field'), inp), el('p', { className: 'pc-note span', dataset: { chordNote: '' } }, t('mw856.field.note')), ...field(t('mw1087.field'), meshUnit), el('p', { className: 'pc-note span' }, t('mw1087.field.note')), ...field(t('mw1142.facets.field'), facets), el('p', { className: 'pc-note span' }, t('mw1142.facets.note')), ...field(t('mw1142.up.field'), meshUp), el('p', { className: 'pc-note span' }, t('mw1142.up.note'))];
+      return [...field(t('mw856.field'), inp), el('p', { className: 'pc-note span', dataset: { chordNote: '' } }, t('mw856.field.note')), ...field(uw('mw1714.field'), meshUnit), el('p', { className: 'pc-note span' }, uw('mw1714.field.note')), ...field(uw('mw1714.gltf.field'), gltfUnit), el('p', { className: 'pc-note span', dataset: { gltfNote: '' } }, uw('mw1714.gltf.note')), ...field(t('mw1142.facets.field'), facets), el('p', { className: 'pc-note span' }, t('mw1142.facets.note')), ...field(t('mw1142.up.field'), meshUp), el('p', { className: 'pc-note span' }, t('mw1142.up.note') + ' ' + usdWord('mw1695.setting.note')),
+        el('div', { className: 'span', dataset: { stepFaceTicks: '' } }, ...faceTicks(el)), el('p', { className: 'pc-note span' }, t('mw1378.note'))];   // MW.1378: STEP export choices
     };
     // 0.14 MW.358: the unit sizes are shown and typed in (no geometry changes: one undo step, no rebuild)
     const setUnits = (c, s, p) => ctx.chooseUnit(c, s, p);   // 0.15 MW.620: one place (partcraft.js), also used by the status bar's unit switch
@@ -177,7 +197,7 @@ export function mountProps(ctx) {
     const fv = fitView(ctx.part);
     const fitRow = fv.has ? field(t('pfit.prop.label'), el('span', { dataset: { partFit: fv.state } }, fv.stale.length ? t('pfit.prop.changed', { state: t('pfit.state.untested'), names: fv.stale.map((x) => x.name).join(', ') }) : fv.place && fv.state !== 'untested' && fv.state !== 'fits' ? t('pfit.prop.place', { state: t('pfit.state.' + fv.state), place: fv.place }) : t('pfit.state.' + fv.state))) : [];
     return [
-      ...propGridBlock([...field(t('app.props.name'), name), ...field(t('part.material'), el('span', { className: 'pc-mat-row' }, matSel, myBtn)), ...field(t('app.part.curves'), res), ...chordRows(), ...unitRows, ...fitRow], 'part', t('app.grid.part')),
+      ...propGridBlock([...field(t('app.props.name'), name), ...fileInfoRows({ el, field, doc: ctx.part, set: (w) => commit(t('mw1490.undo'), () => setDescription(ctx.part, w)) }), ...(ctx.work?.rows({ el, field, doc: ctx.part }) || []), ...field(t('part.material'), el('span', { className: 'pc-mat-row' }, matSel, myBtn, partMark)), ...field(t('app.part.curves'), res), ...chordRows(), ...unitRows, ...fitRow], 'part', t('app.grid.part')),
       partPropsUI.block(),   // 0.14 MW.146, under the material
       wallRuleBlock({ commit, status, field, part: ctx.part }),   // ORS4.29
       faceColorSummary(),   // 0.15 MW.746
@@ -225,12 +245,19 @@ export function mountProps(ctx) {
     if (fi) {
       const kind = { plane: () => t('app.face.flat'), cylinder: () => t('app.face.cylinder'), cone: () => t('app.face.cone'), sphere: () => t('app.face.sphere'), torus: () => t('app.face.torus'), spline: () => t('app.face.spline') }[fi.type]?.() || t('app.face.curved');
       const maker = fi.name ? P.featureById(ctx.part, nameFeatures(fi.name)[0]) : null;
-      fillDl(d, [[t('app.props.kind'), t('app.props.exact', { kind })], [t('app.props.radius'), fi.r ? PU.measureWords(fi.r, 1, ctx.f3) + ' (⌀' + PU.measureWords(2 * fi.r, 1, ctx.f3).replace(/ [^ ]+$/, '') + ')' : ''], [t('app.props.area'), PU.measureWords(fi.area, 2, ctx.f3)], [t('app.props.made_by'), maker ? maker.name : ''], [t('app.props.face'), fi.name ? faceWords(fi.name) : ''],
+      const inFile = ctx.pick.face !== undefined ? fileNames(ctx.part, ctx.regen).get(ctx.pick.face) : '';   // MW.1378
+      fillDl(d, [[t('mw1378.in_file'), inFile || ''], [t('app.props.kind'), t('app.props.exact', { kind })], [t('app.props.radius'), fi.r ? PU.measureWords(fi.r, 1, ctx.f3) + ' (⌀' + PU.measureWords(2 * fi.r, 1, ctx.f3).replace(/ [^ ]+$/, '') + ')' : ''], [t('app.props.area'), PU.measureWords(fi.area, 2, ctx.f3)], [t('app.props.made_by'), maker ? maker.name : ''], [t('app.props.face'), fi.name ? faceWords(fi.name) : ''],
         [t('app.props.normal'), fi.type === 'plane' ? fi.n.map((v) => V.fmt(v, 4)).join(', ') : ''], [t('app.props.axis'), fi.axis ? fi.axis.d.map((v) => V.fmt(v, 4)).join(', ') : ''],
         [t('app.props.reference'), fi.type === 'plane' ? (ctx.pick.ref.kind === 'face' ? t('app.face.follows', { name: maker ? maker.name : t('app.face.its_feature') }) : t('app.face.fixed_where_picked')) : '']]);
     } else fillDl(d, [[t('app.props.kind'), ctx.pick.flat ? t('app.face.flat') : t('app.face.curved_faceted')], [t('app.props.made_by'), owner ? owner.name : ''], [t('app.props.normal'), ctx.pick.normal.map((v) => V.fmt(v, 4)).join(', ')],
       [t('app.props.reference'), ctx.pick.flat ? (ctx.pick.ref.kind === 'face' ? t('app.face.follows', { name: owner ? owner.name : t('app.face.its_feature') }) : t('app.face.fixed_where_picked')) : '']]);
     out.push(d);
+    {   // MW.1378: the faces a file gave one name are one group
+      const all = ctx.pick.face !== undefined ? fileNames(ctx.part, ctx.regen) : null, mine = all?.get(ctx.pick.face);
+      const group = mine ? [...all].filter(([, n]) => n === mine).map(([i]) => i) : [];
+      if (group.length > 1) out.push(el('p', { className: 'pc-note', dataset: { fileNameGroup: String(group.length) } }, t('mw1378.group', { n: group.length })),
+        el('div', { className: 'pc-actions', style: 'margin-bottom:.5rem' }, ctx.btn(t('mw1378.select_group', { n: group.length }), () => ctx.selectFaces(group), 'pc-btn btn-line btn-xs-cc', { dataset: { fileNameSelect: '' } })));
+    }
     if (fi && fi.name && ctx.pick.face !== undefined && named()) out.push(faceColorBlock([ctx.pick.face]));   // 0.15 MW.746
     if (fi && fi.name) out.push(el('div', { className: 'pc-actions', style: 'margin-bottom:.5rem' }, ctx.btn(t('app.face.shell_opening'), () => newFeature('shell', {}), 'pc-btn btn-line btn-xs-cc')));
     if (ctx.pick.flat) {
@@ -244,7 +271,7 @@ export function mountProps(ctx) {
       out.push(el('div', { className: 'pc-actions', style: 'margin-top:.4rem' }, fb('app.face.extrude_from', 'extrude'), fb('app.face.cut_into', 'cut'), fb('app.face.hole_here', 'hole')));
       out.push(ctx.keep.tickRow('hole'));   // 0.15 MW.468
       if (ctx.pick.ref.kind === 'fixed') out.push(el('p', { className: 'pc-note' }, t('app.face.fixed_note')));
-    }
+    } else out.push(el('div', { className: 'pc-actions' }, ctx.btn(t('app.face.sketch_facing'), () => sketchFacingView(), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { sketchFacing: '' } })));   // MW.1351
     return out;
   }
 
@@ -326,7 +353,13 @@ export function mountProps(ctx) {
     const says = el('p', { className: 'pc-note', dataset: { edgeSays: A.kind } }, t({ solid: A.axis >= 0 ? 'app.edge.says.axis' : 'app.edge.says.solid', open: 'app.edge.says.open', notflat: 'app.edge.says.notflat', line: 'app.edge.says.line' }[A.kind], { n }));
     const eb = (key, kind) => { const b = ctx.btn(t(key), () => edgeAction(kind)); b.title = t(key + '.title'); b.dataset.edgeAction = kind; return b; };
     return el('div', { className: 'pc-block', dataset: { edgeActions: String(n) } }, says,
-      el('div', { className: 'pc-actions' }, eb('app.edge.extrude_from', 'extrude'), eb('app.edge.revolve_from', 'revolve')));
+      el('div', { className: 'pc-actions' }, eb('app.edge.extrude_from', 'extrude'), eb('app.edge.revolve_from', 'revolve'), removeEdgeBtn()));
+  }
+  /** 0.16 MW.1393: Remove edge on the picked edges (a seam goes, a corner is refused in words). */
+  function removeEdgeBtn() {
+    const b = ctx.btn(t('removeedge.menu'), () => ctx.removeEdge());
+    b.title = t('removeedge.title'); b.dataset.removeEdge = '';
+    return b;
   }
   /** Extrude from these edges / Revolve from these edges. A flat closed loop: a sketch (on the face they share, else a fixed plane) holding the edges that follow the part,
    *  then the feature, one undo step. Otherwise a surface in Surfaces (its own undo list). */
@@ -375,12 +408,12 @@ export function mountProps(ctx) {
   }
 
   const { sketchDimsBlock, sketchProps } = mountSketchProps({
-    numInput, selectInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, ctx,
+    numInput, selectInput, status, renderProps, commit, built, editingFeature, describeC, tokens, editor, constraintList, numericEntry, exitSketch, entityName, check, ctx,   // MW.1251: check
   });
 
   const GRID_FEATURES = new Set(['extrude', 'revolve', 'hole', 'fillet', 'chamfer', 'shell']);
   const patternSkip = mountPatternSkip({ setFeature, field, check, textInput: ctx.textInput, status, btn: (...a) => ctx.btn(...a), renderProps, getRegen: () => ctx.regen, getSel: () => ctx.sel, getPart: () => ctx.part });
-  const { featureProps, faceWords, refList } = mountFeatureProps({
+  const { featureProps, faceWords, refList, renameStep } = mountFeatureProps({
     setFeature, field, planeLabel, sketchStateWord, editSketch, selectInput, numInput, check, rollTo, moveSelected, deleteSelected, named, endPick, startPick, exactWhy, propGridBlock, sketchDimsBlock, GRID_FEATURES, ctx,
     textInput: ctx.textInput, status, patternSkip,   // 0.12 ORS4.18: an add-on feature's panel; 0.13 MW.5: the pattern's skip rows
   });
@@ -399,5 +432,5 @@ export function mountProps(ctx) {
     return t('app.entity.named', { kind, id });
   }
 
-  return { sketchDimsBlock, edgeBlock, addonSections, partProps, faceProps, faceColorBlock, featureProps, faceWords, refList, sketchProps, entityName, patternSkip };
+  return { sketchDimsBlock, edgeBlock, addonSections, partProps, faceProps, faceColorBlock, featureProps, faceWords, refList, renameStep, sketchProps, entityName, patternSkip };
 }

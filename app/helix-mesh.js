@@ -10,10 +10,11 @@
  *   a coil's faces: `<id>.side` (type 'other': a spline-like surface), `<id>.start` and `<id>.end` (the two flat caps; at a ground
  *   end the ground face has that name, and what is left of the wire's own cap is `<id>.start_tip` / `<id>.end_tip`)
  */
+import { placedFrame } from './sweep-place.js';   // MW.1662
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
 import { profile } from './sketch.js';
-import { helixDims, helixProblem, helixFrame, helixPolyline, helixLength, circleLoop, coilMesh, coilEnds, coilPath, coilLengths, GROUND_DEPTH } from './helix.js';
+import { helixDims, helixProblem, helixFrame, helixPolyline, helixLength, circleLoop, coilMesh, coilEnds, coilPath, coilLengths, GROUND_DEPTH, roundFace, onFace, helixPoint } from './helix.js';
 import { t } from './i18n.js';
 
 /** The Sweep's own words for what the Coil says (a Sweep along a Helix has no wire and no coil to name). */
@@ -21,10 +22,18 @@ const SWEEP_WORDS = { 'coil.err.one_loop': 'sweep.helix.err.one_loop', 'coil.err
   'coil.err.overlap': 'sweep.helix.err.overlap', 'coil.err.not_solid': 'sweep.helix.err.not_solid', 'coil.err.outline': 'sweep.helix.err.outline', 'coil.err.too_big': 'sweep.helix.err.too_big' };
 
 export function installHelixMesh(FEATURES, lib) {
-  const { fail, resolveDir, pointOf, sketchOf } = lib;
+  const { fail, resolveDir, pointOf, sketchOf, bodyFaces, findFace } = lib;
+
+  /** MW.1246: the round face a FaceRef means now in this kernel: a roundFace(), null (gone) or 'flat' (no round axis). */
+  function faceNow(ref, ctx) {
+    if (!ctx.hasBody()) return null;
+    const B = bodyFaces(ctx), i = findFace(B.faces, ref);
+    return i < 0 ? null : roundFace(B.faces[i], i, B.mesh, B.triFace) || 'flat';
+  }
 
   /** The helix numbers and frame of a Helix feature or of a coil's own fields: { d, fr }. */
   function helixOf(f, ctx) {
+    if (f.axis?.kind === 'face') return helixOnFace(f, ctx);
     const prob = helixProblem(f);
     if (prob) fail(t(prob));
     const d = helixDims(f);
@@ -32,6 +41,21 @@ export function installHelixMesh(FEATURES, lib) {
     if (!(V.len(ax.d) > 1e-12)) fail(t('helix.err.axis'));
     const o = f.start ? (ctx.pointOf ? ctx.pointOf(f.start) : pointOf(f.start, ctx)) : ax.o;   // krn-build.js has its own ctx.pointOf (the exact body's vertices)
     return { d, fr: helixFrame(o, ax.d, d.angle) };
+  }
+
+  /** MW.1246: the helix on a cylinder or cone face: radius, taper, axis and start end from the face; no longer than the face. */
+  function helixOnFace(f, ctx) {
+    const face = ctx.faceRound ? ctx.faceRound(f.axis.face) : faceNow(f.axis.face, ctx);   // krn-build.js has its own ctx.faceRound
+    if (!face) {
+      const owner = ctx.part.features.find((g) => g.id === String(f.axis.face.name).split('.')[0]);
+      fail(owner ? t('helix.err.face_gone', { name: owner.name }) : t('helix.err.face_gone_deleted'));
+    }
+    if (face === 'flat') fail(t('helix.err.face_round'));
+    const on = onFace(f, face, f.axis.end);
+    const prob = helixProblem(on.h);
+    if (prob) fail(t(prob));
+    const d = { ...helixDims(on.h), fromFace: true, ...(on.capped ? { capped: true } : {}) };
+    return { d, fr: helixFrame(on.o, on.d, d.angle) };
   }
 
   FEATURES.helix = (f, ctx) => {
@@ -107,7 +131,7 @@ export function installHelixMesh(FEATURES, lib) {
       }
     }
     const length = helixLength(d);
-    return { tools: [{ m, op: f.op, surfs, oid, faceHint: surfs.length }], info: { length, turns: d.turns, height: d.height, ...(d.ends ? coilLengths(d, f.wire) : {}) } };
+    return { tools: [{ m, op: f.op, surfs, oid, faceHint: surfs.length }], info: { length, turns: d.turns, height: d.height, ...(d.fromFace ? { face: { radius: d.radius, taper: d.taper, capped: !!d.capped } } : {}), ...(d.ends ? coilLengths(d, f.wire) : {}) } };
   };
 
   /** Is a sketch plane with this normal square to the helix at its start (within 1e-4 rad)? The start's direction: radius change (taper), turning, rise. */
@@ -124,7 +148,14 @@ export function installHelixMesh(FEATURES, lib) {
     if (!f.helix) fail(t('kernel.feature.needs_exact_solids', { label: t('model.feature.sweep') }));
     if (f.twist || (f.scale ?? 1) !== 1) fail(t('sweep.helix.err.twist_scale'));
     if (f.path?.length || f.guide) fail(t('sweep.helix.err.path_too'));
-    return FEATURES.coil({ id: f.id, type: 'coil', helix: f.helix, profile: 'sketch', sketch: f.sketch, op: f.op, viaSweep: true }, ctx);
+    const coil = () => FEATURES.coil({ id: f.id, type: 'coil', helix: f.helix, profile: 'sketch', sketch: f.sketch, op: f.op, viaSweep: true }, ctx);
+    if (f.profileAt !== 'start') return coil();
+    // MW.1662: the profile sketch stands square to the helix at its start for this feature only
+    const h = ctx.refGeom.get(f.helix);
+    if (!h || h.kind !== 'helix') fail(t('helix.err.helix_not_built'));
+    const was = ctx.frames.get(f.sketch), e = 1e-6 * h.dims.height, p0 = helixPoint(h.dims, h.frame, 0);
+    ctx.frames.set(f.sketch, placedFrame(sketchOf(ctx, f.sketch).frame, p0, V.sub(helixPoint(h.dims, h.frame, e), p0), f.profileTurn));
+    try { return coil(); } finally { ctx.frames.set(f.sketch, was); }
   };
 
   /** The grinding planes' heights along the axis from the helix' centre point. */

@@ -5,6 +5,7 @@
  * three parts with different finish colors (keep, typed name, merge down to 2, one color, cancel), a two-body part with a finish color,
  * the body list's own export, a colored STEP part, OBJ as before. The STEP fixture comes from test-step-colours.mjs --write into
  * tools/partcraft-test/mw319-step (made before the run, removed after).
+ * 0.16 MW.1446 (last): the spools added in ModelCraft are PartCraft's too; nearest, snap, undo on the object list and on two faces.
  *   node tools/partcraft-test/test-step-colours.mjs --write tools/partcraft-test/mw319-step
  *   tools/gpu-remote/run.sh --session mw319 --lab -- tools/partcraft-test/browser-print-colors.mjs
  */
@@ -35,7 +36,9 @@ const problems = [];
 page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
 page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
 
-const open = async () => { await page.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle' }); await page.waitForFunction(() => window.partcraft && window.partcraft.regen); await page.evaluate(() => window.partcraft.built()); };
+// the lab limits fast reloads (429): a page that did not come up waits half a minute and is asked for once more
+const load1 = async () => { await page.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle' }); await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 45000 }); };
+const open = async () => { try { await load1(); } catch { await page.waitForTimeout(30000); await load1(); } await page.waitForFunction(() => window.partcraft && window.partcraft.regen); await page.evaluate(() => window.partcraft.built()); };
 const menu = async (cmd) => { await page.click('[data-export-menu] summary'); await page.click(`[data-export-menu] [data-cmd="${cmd}"]`); };
 const got = async (act) => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90000 }), act()]); return { name: d.suggestedFilename(), data: fs.readFileSync(await d.path()) }; };
 const colorWindow = () => page.waitForSelector('dialog [data-print-color-box]');
@@ -68,8 +71,13 @@ try {
 
   console.log('\n== an assembly of three parts, three finish colors');
   await loadAsm([null, null, null]);
-  const plainAsm = await got(() => menu('export-3mf'));
-  ok(!xmlOf(plainAsm.data).includes('basematerials') && (await page.locator('dialog [data-print-color-box]').count()) === 0, 'no chosen color: no color window, no color records');
+  // MW.1761: an assembly of two or more parts asks which objects the file holds; with no chosen color that is all the window asks
+  const asmAs = async (mode) => { await menu('export-3mf'); await page.click(`dialog [data-asm-objects="${mode}"]`); const colorBoxes = await page.locator('dialog [data-print-color-box]').count(); const f = await got(() => page.click('dialog button[data-key="export"]')); return { data: f.data, xml: xmlOf(f.data), colorBoxes }; };
+  const plainAsm = await asmAs('each');
+  ok(!plainAsm.xml.includes('basematerials') && plainAsm.colorBoxes === 0, 'no chosen color: no color records');
+  const asOne = await asmAs('one');
+  ok((asOne.xml.match(/<item /g) || []).length === 1 && (asOne.xml.match(/<component /g) || []).length === 3 && (plainAsm.xml.match(/<item /g) || []).length === 3, 'all parts as one object: one build item of three components (each: three items)');
+  await asmAs('each');
   await loadAsm(COLORS); await forget();
   await menu('export-3mf'); await colorWindow();
   const three = await listed();
@@ -100,15 +108,18 @@ try {
 
   console.log('\n== a two-body part with a finish color');
   await loadTwo(null); await forget();
-  const plain = await got(() => menu('export-3mf'));
-  ok(count(xmlOf(plain.data), /<object /g) === 1 && !xmlOf(plain.data).includes('basematerials'), 'no chosen color: one object, no color window');
+  // two bodies: an object each (MW.1714), and the window asks only about the objects (MW.1302)
+  await menu('export-3mf'); await page.waitForSelector('dialog [data-print-objects]');
+  const plain = await got(exportBtn);
+  ok(count(xmlOf(plain.data), /<object /g) === 2 && !xmlOf(plain.data).includes('basematerials'), 'no chosen color: an object per body, no color records');
   await loadTwo('#c0392b');
   await menu('export-3mf'); await colorWindow();
   const t2 = xmlOf((await got(exportBtn)).data);
   ok(count(t2, /<object /g) === 2 && bases(t2).join() === '#C0392B=#C0392B' && count(t2, /pid="1" pindex="0"/g) === 2, 'two named objects with that color — ' + names(t2).join(', '));
   await menu('export-3mf'); await colorWindow();
   await page.click('dialog [data-print-color-mode="one"]');
-  ok(Buffer.compare((await got(exportBtn)).data, plain.data) === 0, 'one color: byte for byte the old single-object file');
+  const single = xmlOf((await got(exportBtn)).data);
+  ok(count(single, /<object /g) === 1 && !single.includes('basematerials'), 'one color, as set up: one object, no color records');
   await forget();
   const sel = page.locator('select').filter({ has: page.locator('option', { hasText: /^3MF$/ }) }).first();
   if (await sel.count() && await sel.isVisible()) {
@@ -273,6 +284,53 @@ try {
     await p.click('dialog button[data-key="cancel"]');
     ok((await p.evaluate(() => window.modelcraft.file())).filaments === undefined, 'and Cancel with nothing typed leaves the model as it was');
     await b.c.close();
+  }
+
+  console.log('\n== MW.1446: My spools in PartCraft (the list added on ModelCraft’s page of the same site)');
+  {
+    const spools = JSON.stringify([{ id: 's1', name: 'Signal red', maker: '', material: '', color: '#d0302a' }, { id: 's2', name: 'Jet black', maker: '', material: '', color: '#101010' }]);
+    await page.goto(BASE + '/lab/modelcraft?space=paper', { waitUntil: 'networkidle' });
+    await page.evaluate((v) => { localStorage.setItem('cc.print.spools', v); localStorage.removeItem('pc.print3mf.colors'); }, spools);
+    await loadAsm(COLORS);
+    await menu('export-3mf'); await colorWindow();
+    ok((await page.textContent('dialog [data-spool-fold]')).includes('(2)'), 'PartCraft lists the same two spools');
+    const near = await page.$$eval('dialog li[data-color]', (n) => Object.fromEntries(n.map((x) => [x.dataset.color, x.querySelector('[data-spool-near]')?.dataset.spoolNear])));
+    ok(near['#c0392b'] === 'close' && near['#c8463a'] && near['#2b5fbd'] === 'far', 'nearest beside each color: ' + JSON.stringify(near));
+    const n = await page.$eval('dialog [data-spool-snap]', (e) => e.dataset.spoolSnap);
+    await page.screenshot({ path: path.join(OUT, '10-spools.png') });
+    await page.click('dialog [data-spool-snap]');
+    const now = await listed();
+    console.log('  gaps: ' + JSON.stringify(near) + ', button said ' + n);
+    ok(now.includes('#d0302a') && now.includes('#2b5fbd') && now.length === 3 - (n === '2' ? 1 : 0), 'snapped on the object list: ' + now);
+    ok((await page.textContent('dialog [data-spool-left]')).includes('#2b5fbd'), 'the far color is listed');
+    await page.screenshot({ path: path.join(OUT, '11-snapped.png') });
+    const x1 = xmlOf((await got(exportBtn)).data);
+    ok(bases(x1).includes('Signal red=#D0302A') && bases(x1).includes('#2B5FBD=#2B5FBD') && !bases(x1).join().includes('#C0392B') && count(x1, /<object /g) === 3, '3MF: spool color and name, three objects — ' + bases(x1).join(', '));
+    await menu('export-3mf'); await colorWindow();
+    await page.click('dialog [data-spool-undo]');
+    const x2 = xmlOf((await got(exportBtn)).data);
+    ok(bases(x2).map((b) => b.split('=')[1]).sort().join() === '#2B5FBD,#C0392B,#C8463A', 'undo: the first colors are back — ' + bases(x2).join(', '));
+    await forget();
+
+    // two faces of one part
+    await open();
+    await page.evaluate(async () => {
+      const q = window.partcraft.P.newPart('Two faces'), S = window.partcraft.S, sk = S.newSketch(); S.addRect(sk, [0, 0], [40, 30]);
+      const f = window.partcraft.P.addFeature(q, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+      window.partcraft.P.addFeature(q, 'extrude', { sketch: f.id, depth: 10 });
+      q.studies = { render: { finish: 'paint-gloss', color: '#c0392b' } };
+      await window.partcraft.openText(window.partcraft.P.toJSON(q), 'Two faces.partcraft.json');
+      await window.partcraft.built();
+      window.partcraft.part.faceColors = window.partcraft.regen.faces.slice(0, 2).map((x, i) => ({ name: x.name, color: i ? '#111111' : '#2b5fbd' }));
+      await window.partcraft.openText(window.partcraft.P.toJSON(window.partcraft.part), 'Two faces.partcraft.json');
+      await window.partcraft.built();
+    });
+    await menu('export-3mf'); await colorWindow();
+    ok((await listed()).length === 3, 'two colored faces and the part: ' + await listed());
+    await page.click('dialog [data-spool-snap]');
+    const x3 = xmlOf((await got(exportBtn)).data);
+    ok(bases(x3).includes('Signal red=#D0302A') && bases(x3).includes('Jet black=#101010') && bases(x3).includes('#2B5FBD=#2B5FBD') && bases(x3).length === 3 && count(x3, /<triangle [^>]*p1=/g) > 0, 'snapped faces in the 3MF: ' + bases(x3).join(', '));
+    await page.evaluate(() => { localStorage.removeItem('pc.print3mf.colors'); localStorage.removeItem('cc.print.spools'); });
   }
 
   const bad = problems.filter((p) => !/status of 429/.test(p));

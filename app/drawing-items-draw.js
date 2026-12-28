@@ -17,6 +17,8 @@ import { layout, tableFromRows } from './draftkit/tables.js';
 import { hatchLines, boundaryAt, patternNames } from './draftkit/hatch.js';
 import { charAdvance } from './font.js';
 import { noteAt } from './drawing-dims.js';
+import { putEnd, resolveLeader, sheetEnds } from './drawing-ends.js';   // MW.1725
+import { bodyHideTest } from './drawing-body-hide.js';   // MW.1580
 import { t } from './i18n.js';
 import { withFastenerHeading, listCols } from './asm-parts-list.js';
 import { configRecord, assemblyRecord } from './drawing-config-table.js';   // 0.14 MW.245
@@ -30,11 +32,11 @@ export const PEN_STYLES = { visible: { width: 0.5, dash: null }, thin: { width: 
 
 // ---------------------------------------------------------------- text with CadCraft's format codes
 /**
- * An MTEXT string → lines of runs [{ s, h, u, o, k, stack }] with each line's width and height, wrapped at `w` mm when given.
- * Underline, overline, strike, stacked fractions and height changes are drawn; fonts, colors, italic and width factors are
+ * An MTEXT string → lines of runs [{ s, h, u, o, k, bold, italic, stack }] with each line's width and height, wrapped at `w` mm when given.
+ * Underline, overline, strike, stacked fractions and height changes are drawn; fonts, colors and width factors are
  * read past (the sheet has one font; an item has one color, MW.178).
  */
-export function textLines(raw, h, { w = null, bold = false } = {}) {
+export function textLines(raw, h, { w = null, bold = false, italic = false } = {}) {
   const lines = [{ runs: [], w: 0, h }];
   const last = () => lines[lines.length - 1];
   const put = (run, rw) => { const L = last(); L.runs.push({ ...run, x: L.w, w: rw }); L.w += rw; L.h = Math.max(L.h, run.h); };
@@ -43,7 +45,7 @@ export function textLines(raw, h, { w = null, bold = false } = {}) {
   for (const g of parse(typed).segs) {
     if (g.para) { lines.push({ runs: [], w: 0, h }); continue; }
     const rh = h * (g.st.h ? (g.st.h.rel ?? g.st.h.abs / h) : 1);
-    const style = { h: rh, u: !!g.st.u, o: !!g.st.o, k: !!g.st.k, bold: bold || !!g.st.b };
+    const style = { h: rh, u: !!g.st.u, o: !!g.st.o, k: !!g.st.k, bold: bold || !!g.st.b, ...(italic || g.st.i ? { italic: true } : {}) };
     if (g.stack) {
       const { num = '', den = '' } = g.stack, small = rh * 0.7;
       const rw = Math.max(textWidth(num, small), textWidth(den, small)) + 0.8;
@@ -70,14 +72,19 @@ function drawText(lines, x, y) {
   let top = y, wide = 0;
   for (const L of lines) {
     const base = top - L.h * 0.85;
+    // MW.1282: in a line that mixes faces a word's leading space becomes its place (a screen or a CAD reader may drop the space)
+    const mixed = L.runs.length > 1 && L.runs.some((r) => r.bold || r.italic);
     for (const r of L.runs) {
       const rx = x + r.x;
+      const lead = mixed && r.s ? r.s.length - r.s.trimStart().length : 0;
+      // MW.1282: `styled` marks a bold or italic run of a note, so that the DXF and DWG writers keep its style
+      const look = { bold: r.bold, ...(r.italic ? { italic: true } : {}), ...(r.bold || r.italic ? { styled: true } : {}) };
       if (r.stack) {
         const small = r.h * 0.7, mid = base + r.h * 0.35;
-        texts.push({ x: rx + r.w / 2, y: mid + 0.35, size: small, text: r.stack.num, anchor: 'middle', bold: r.bold });
-        texts.push({ x: rx + r.w / 2, y: mid - small * 0.85, size: small, text: r.stack.den, anchor: 'middle', bold: r.bold });
+        texts.push({ x: rx + r.w / 2, y: mid + 0.35, size: small, text: r.stack.num, anchor: 'middle', ...look });
+        texts.push({ x: rx + r.w / 2, y: mid - small * 0.85, size: small, text: r.stack.den, anchor: 'middle', ...look });
         if (r.stack.bar) segs.push([rx + 0.2, mid, rx + r.w - 0.2, mid]);
-      } else if (r.s) texts.push({ x: rx, y: base, size: r.h, text: r.s, anchor: 'start', bold: r.bold });
+      } else if (r.s && r.s.length > lead) texts.push({ x: rx + (lead ? textWidth(r.s.slice(0, lead), r.h, r.bold) : 0), y: base, size: r.h, text: r.s.slice(lead), anchor: 'start', ...look });
       if (r.u) segs.push([rx, base - r.h * 0.18, rx + r.w, base - r.h * 0.18]);
       if (r.o) segs.push([rx, base + r.h * 0.88, rx + r.w, base + r.h * 0.88]);
       if (r.k) segs.push([rx, base + r.h * 0.35, rx + r.w, base + r.h * 0.35]);
@@ -103,7 +110,7 @@ export function tableGeometry(rec, x, y) {
 }
 
 const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
-const WIDEST = { name: 48, description: 56, supplier: 32, material: 32, number: 32 };
+const WIDEST = { length: 16, size: 32, name: 48, description: 56, supplier: 32, orderNo: 32, material: 32, number: 32 };
 /** The assembly's parts list as a table record: the header on top, one row each. */
 export function partsRecord(rows, cols) {
   const head = cols.map((c) => (c.startsWith('p:') ? cut(c.slice(2), 24).replace(/^=/, ' =') : t('draw.pl.col.' + c)));   // 0.14 MW.146: a part field's column is headed by its name
@@ -129,8 +136,8 @@ export function hatchAreaAt(segs, p) {
   return r.loops || null;
 }
 /** The pattern's lines inside loops given in sheet millimetres (ISO sheet: the metric pattern definitions). */
-export function hatchSegs(loops, pattern, scale, angle) {
-  const prims = hatchLines({ type: 'hatch', loops, pattern, pscale: scale, pangle: angle * Math.PI / 180, piso: true, solid: false }, null);
+export function hatchSegs(loops, pattern, scale, angle, patdef = null) {   // patdef (ORS4.42): a .pat file's own lines, in sheet millimetres
+  const prims = hatchLines({ type: 'hatch', loops, pattern, pscale: scale, pangle: angle * Math.PI / 180, piso: true, solid: false, ...(patdef ? { patdef } : {}) }, null);
   return prims ? prims.map((q) => [q.x1, q.y1, q.x2, q.y2]) : null;
 }
 
@@ -158,7 +165,7 @@ const boxOfSegs = (segs) => {
 };
 export const BALLOON_R = 4;
 
-export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10, fill = null }) {
+export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, model = null, paper, asm = null, partsFloor = 10, partsCorner = null, fill = null }) {   // partsCorner (MW.1253): the border's right and top
   const strokes = new Map(), fills = [], texts = [], images = [], items = [], guides = [];
   let ink = null;   // MW.178: the color of the item being drawn (null = black)
   const layer = (width, dash = null) => { const k = width + '|' + (dash || '') + (ink ? '|' + ink : ''); if (!strokes.has(k)) strokes.set(k, { width, dash, segs: [], ...(ink ? { color: ink } : {}) }); return strokes.get(k).segs; };
@@ -170,9 +177,11 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     return sheetOfRef(q.sheet) === sheetId ? { map: null, onView: false } : null;
   };
 
+  const hid = bodyHideTest(drawing, model), bodyHidden = [];   // MW.1580
   for (const q of drawing.items || []) {
     const at = here(q);
     if (!at) continue;
+    if (hid.item(q)) { bodyHidden.push({ id: q.id, view: q.view, kind: q.kind, ...(q.kind === 'leader' ? { text: String(q.s || '').slice(0, 40) } : {}) }); continue; }
     const said = (s) => (fill ? fill(s, true) : s);   // MW.1021: the words as shown; the item keeps its codes
     if (at.onView && !at.map) { items.push({ id: q.id, kind: q.kind, view: q.view, box: null, missing: true }); continue; }
     const m = at.map, toSheet = (p) => (m ? m.toSheet(p[0], p[1]) : p);
@@ -188,7 +197,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       continue;
     }
     if (q.kind === 'note') {
-      const lines = textLines(said(q.s), q.h, { w: q.w || null, bold: q.bold });
+      const lines = textLines(said(q.s), q.h, { w: q.w || null, bold: q.bold, italic: q.italic });
       const g = drawText(lines, q.at[0], q.at[1]);
       texts.push(...g.texts); layer(0.18).push(...g.segs);
       const w = q.w || g.w, box = [q.at[0], q.at[1] - g.h, q.at[0] + w, q.at[1]];
@@ -198,7 +207,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       const held = noteAt(q, model, m);   // a leader put on an edge goes where the edge goes
       const a = m.toSheet(held.at[0], held.at[1]);
       const P = [a[0] + q.off[0], a[1] + q.off[1]];
-      const lines = textLines(said(q.s), q.h, { bold: q.bold });
+      const lines = textLines(said(q.s), q.h, { bold: q.bold, italic: q.italic });
       const right = q.off[0] >= 0;
       const size = drawText(lines, 0, 0);
       const x = right ? P[0] : P[0] - size.w, y = P[1] + lines[0].h * 0.5;
@@ -207,7 +216,9 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       const box = [x, y - g.h, x + g.w, y];
       const elbow = [right ? P[0] - 1 : P[0] + 1, P[1]], knee = [right ? P[0] - 4 : P[0] + 4, P[1]];
       layer(0.25).push([a[0], a[1], knee[0], knee[1]], [knee[0], knee[1], elbow[0], elbow[1]]);
-      if (q.head === 'arrow') head(fills, a, knee); else if (q.head === 'dot') dot(fills, a);
+      const end = resolveLeader(q.head, sheetEnds(drawing, sheetId), drawing);   // MW.1725
+      if (end === 'arrow') head(fills, a, knee); else if (end === 'dot') dot(fills, a);
+      else { const d = Math.hypot(a[0] - knee[0], a[1] - knee[1]); if (d > 1e-9) putEnd(fills, layer(0.25), end, a, [(a[0] - knee[0]) / d, (a[1] - knee[1]) / d], { L: 3, w: 0.9 }); }
       if (q.frame) frame(box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1, layer(0.25));
       Object.assign(entry, { box, anchor: a }, held.lost ? { lost: true } : {});
     } else if (q.kind === 'table') {
@@ -222,7 +233,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
       entry.geo = g.geo;
     } else if (q.kind === 'hatch') {
       const loops = q.loops.map((l) => { const out = []; for (let i = 0; i + 1 < l.length; i += 2) out.push(...toSheet([l[i], l[i + 1]])); return out; });
-      const segs = hatchSegs(loops, q.pattern, q.scale, q.angle);
+      const segs = hatchSegs(loops, q.pattern, q.scale, q.angle, q.patdef || null);
       const edge = loops.flatMap((l) => Array.from({ length: l.length / 2 }, (_, i) => { const j = (i + 1) % (l.length / 2); return [l[2 * i], l[2 * i + 1], l[2 * j], l[2 * j + 1]]; }));
       if (segs) layer(0.13).push(...segs); else entry.dense = true;   // too dense to draw: the outline is drawn and the panel says so
       if (q.outline || !segs) layer(0.25).push(...edge);
@@ -283,12 +294,12 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
   let parts = null;
   if (asm && pl && !pl.hidden && sheetOfRef(pl.sheet || 's1') === sheetId && asm.rows.length) {
     const [W] = paper;
-    const at = pl.at || [W - 10, partsFloor];
-    const room = paper[1] - 10 - at[1];
+    const at = pl.at || [partsCorner ? partsCorner[0] : W - 10, partsFloor];
+    const room = (partsCorner ? partsCorner[1] : paper[1] - 10) - at[1];
     let rows = withFastenerHeading(asm.rows, pl, t('fast.heading')), more = 0;   // 0.14 MW.142
     const fit = Math.max(2, Math.floor(room / 4.2) - 1);
     if (rows.length > fit) { more = rows.length - (fit - 1); rows = rows.slice(0, fit - 1); }
-    const rec = partsRecord(more ? [...rows, { item: '', qty: '', number: '', name: t('draw.pl.more', { n: more }), description: '', supplier: '', material: '', mass: '' }] : rows, listCols(pl));
+    const rec = partsRecord(more ? [...rows, { item: '', qty: '', number: '', name: t('draw.pl.more', { n: more }), description: '', supplier: '', orderNo: '', material: '', mass: '' }] : rows, listCols(pl, asm.rows));
     const g0 = tableGeometry(rec, 0, 0);
     const x = at[0] - g0.w, y = at[1] + g0.h;
     const g = tableGeometry(rec, x, y);
@@ -296,7 +307,7 @@ export function composeItems(drawing, { maps, sheetId, sheetOfRef, sheetOfView, 
     parts = { id: 'pl', kind: 'partslist', box: [x, at[1], at[0], y], rows: rows.length, more };
     items.push(parts);
   }
-  return { strokes: [...strokes.values()].filter((s) => s.segs.length), fills, texts, images, items, parts, guides };
+  return { strokes: [...strokes.values()].filter((s) => s.segs.length), fills, texts, images, items, parts, guides, bodyHidden };
 }
 
 /** The letter after the last revision, without importing the sheet engine (drawing.js nextRevision does the same). */

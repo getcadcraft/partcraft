@@ -50,12 +50,13 @@ function moving(sk, ids) {
 export function transform(sk, ids, { move = [0, 0], rotate = 0, scale = 1, about = null, copy = false } = {}) {
   if (!(scale > 0) || !Number.isFinite(scale)) throw err('scale');
   if (![...move, rotate].every(Number.isFinite)) throw err('number');
-  let take = moving(sk, ids);
+  let take = moving(sk, ids), outside = 0;
   if (!take.size) throw err('select');
   if (copy) {
     const clip = copySketch(sk, [...take]);
     if (!clip) throw err('select');
     const made = pasteSketch(sk, clip, [0, 0]);
+    outside = clip.dropped;   // MW.1758: relations to geometry outside the selection are not copied
     take = moving(sk, made.ids);
   }
   const pts = [...take].map((id) => S.byId(sk, id)).filter((e) => e.type === 'point');
@@ -85,7 +86,7 @@ export function transform(sk, ids, { move = [0, 0], rotate = 0, scale = 1, about
     keep.push(k);
   }
   sk.constraints = keep;
-  return { made: [...take].filter((id) => S.byId(sk, id)?.type !== 'point' || ids.includes(id)), dropped };
+  return { made: [...take].filter((id) => S.byId(sk, id)?.type !== 'point' || ids.includes(id)), dropped, ...(copy ? { outside } : {}) };
 }
 
 // ---------------------------------------------------------------- split and divide
@@ -361,7 +362,7 @@ export function strokeCrossings(sk, stroke) {
  * intersections (sketch-tools.js trim, as a click would). A curve already cut by an earlier crossing is found again by the
  * piece that still lies under the crossing point; a crossing on a piece already gone does nothing.
  */
-export function trimAlong(sk, stroke) {
+export function trimAlong(sk, stroke, outside = []) {
   const hits = strokeCrossings(sk, stroke);
   if (!hits.length) throw err('trim_none');
   const tol = 1e-6 * Math.max(1, S.extent(sk));
@@ -377,7 +378,7 @@ export function trimAlong(sk, stroke) {
       if (!best) continue;
       id = best.id;
     }
-    try { const r = TL.trim(sk, id, h.at); trimmed++; dropped += r.dropped || 0; } catch { /* a piece that cannot be trimmed is left */ }
+    try { const r = TL.trim(sk, id, h.at, outside); trimmed++; dropped += r.dropped || 0; } catch { /* a piece that cannot be trimmed is left */ }
   }
   if (!trimmed) throw err('trim_none');
   return { trimmed, dropped };

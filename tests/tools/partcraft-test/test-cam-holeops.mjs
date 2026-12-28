@@ -110,5 +110,92 @@ ok(rs.ops.length === 1 && rs.tools.length === 1 && rs.ops[0].name === 'Drill 6.8
 const dup = HO.holeOps(g, [0, 1, 2], { tools: st0.tools, ops: [C.newOp('drill', { name: 'Drill 5' })] });
 ok(dup.ops[0].name !== 'Drill 5', 'name clash gets a suffix: ' + dup.ops[0].name);
 
+// ---------------------------------------------------------------- MW.1751: tap, ream, bore
+const [PO, PB, TAP, CS, ORD] = await Promise.all(['cam-post.js', 'cam-posts-builtin.js', 'cam-tap.js', 'cam-sim.js', 'cam-order.js'].map((f) => import(DEV + f)));
+const near6 = { diaMin: 6.795, diaMax: 6.805 };
+const tapT = T.newTool('tap', { id: 'tap8', number: 8 }), rmT = T.newTool('reamer', { id: 'rm12', number: 9, d: 12 }), bbT = T.newTool('bore', { id: 'bb12', number: 10, d: 12 });
+const drT = T.newTool('drill', { id: 'd68', number: 1, d: 6.8, fluteLen: 40 });
+ok(tapT.name === '⌀8 tap x1.25' && tapT.pitch === 1.25, `the tap (${tapT.name})`);
+const job = (params, tool = 'tap8') => {
+  const s = C.newStudy(); s.tools = [drT, tapT, rmT, bbT];
+  s.ops = [C.newOp('drill', { name: 'Finish', tool, params })];
+  const back = C.readStudy(JSON.parse(JSON.stringify(s)));
+  const pg = CP.generateProgram(back, rg, { model: C.machineModel(rg, back.setup) });
+  return { study: back, pg, path: pg.paths[0] };
+};
+const tj = job({ ...near6, cycle: 'tap', pitch: 1.25 });
+const cyc = tj.path.moves.find((m) => m.k === 'cycle'), rpm = tj.path.speeds.rpm;
+ok(!tj.path.error && cyc.kind === 'tap' && cyc.pitch === 1.25 && cyc.holes.length === 6, `tap path (${tj.path.error})`);
+ok(cyc.f === 1.25 * rpm && tj.path.speeds.feed === 1.25 * rpm, `feed is pitch x rpm exactly (${cyc.f}, ${rpm})`);
+// the boss stands 40 above the plate, so the only thing to say is that the tap has to reach down past it
+ok(tj.path.warnings.every((w) => /flute length/.test(w)), `no other warnings (${tj.path.warnings})`);
+const h0 = cyc.holes[0];
+ok(Math.abs(h0.top - h0.z - 11) < 1e-6, `through hole threaded to 1 mm past (${cyc.holes[0].z})`);
+const deep = job({ ...near6, cycle: 'tap', pitch: 1.25, tapDepth: 6 }).path.moves.find((m) => m.k === 'cycle');
+ok(Math.abs(h0.top - deep.holes[0].z - 6) < 1e-6, `thread depth 6 below the hole's top (${deep.holes[0].z})`);
+ok(/needs a tap/.test(job({ ...near6, cycle: 'tap', pitch: 1.25 }, 'd68').path.error || ''), 'a drill is refused for Tap');
+ok(/pitch/.test(job({ ...near6, cycle: 'tap', pitch: 1 }).path.error || ''), 'another pitch than the tap is refused');
+const seg = CP.segments([tj.path]).filter((x) => x.k === 'feed');
+ok(seg.length === 12 && seg[1].b[2] > seg[1].a[2], `in and out at the feed (${seg.length})`);
+ok(T.profile(tapT).R < 3.4, 'in the stock a tap clears less than the tap drill hole');
+const text = (j, post) => PO.post(j.pg, { post, posts: j.study.posts }).text;
+const F = String(1.25 * rpm);
+const fan = text(tj, 'fanuc');
+ok(fan.includes('M29 S' + rpm) && new RegExp('G84 X[^\\n]* F' + F.replace('.', '\\.') + '\\.?(?![\\d])').test(fan) && /G80/.test(fan), 'Fanuc-style: M29 S, G84 with F = pitch x rpm');
+const lc = text(tj, 'linuxcnc');
+ok((lc.match(/G33\.1 Z-?[\d.]+ K1\.25/g) || []).length === 6 && !/G84|G80\nG80/.test(lc), 'LinuxCNC: G33.1 K1.25 in each hole');
+const hh = text(tj, 'heidenhain');
+ok(/CYCL DEF 207 RIGID TAPPING/.test(hh) && /Q239=\+1\.25/.test(hh) && !/CYCL DEF 20[03]/.test(hh), 'conversational: cycle 207 with the pitch');
+let why = ''; try { text(tj, 'grbl'); } catch (e) { why = e.message; }
+ok(/plain moves/.test(why) && /Finish/.test(why), 'the plain-moves post refuses a tap: ' + why);
+const oldCopy = PB.postCopy('fanuc', 'mine', 'Mine').replace(/hole-cycles [^\n]*\n/, '');
+why = ''; try { PO.post(tj.pg, { post: 'custom:mine', posts: [{ id: 'mine', text: oldCopy }] }); } catch (e) { why = e.message; }
+ok(/no tapping cycle/.test(why), 'a post copy without hole-cycles refuses: ' + why);
+const tilted = { ...tj.pg, paths: [{ ...tj.path, frame: { key: 't', Q: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], orient: { tilt: 90, turn: 0 } } }] };
+why = ''; try { PO.post(tilted, { post: 'fanuc' }); } catch (e) { why = e.message; }
+ok(/tilted/.test(why), 'a tilted frame refuses a tap: ' + why);
+const lh = job({ ...near6, cycle: 'tap', pitch: 1.25 }); lh.path.moves.find((m) => m.k === 'cycle').left = true;
+ok(/G74 X/.test(text(lh, 'fanuc')) && /S\d+ M4/.test(text(lh, 'linuxcnc')) && /Q239=-1\.25/.test(text(lh, 'heidenhain')), 'left hand');
+const big = { diaMin: 11.99, diaMax: 12.01 };
+const rj = job({ ...big, cycle: 'ream' }, 'rm12'), bj = job({ ...big, cycle: 'bore', boreOut: 'stop', dwell: 0.5 }, 'bb12'), bf = job({ ...big, cycle: 'bore' }, 'bb12');
+ok(!rj.path.error && !bj.path.error && rj.path.warnings.every((w) => /flute length/.test(w)), `ream and bore paths (${rj.path.error} ${bj.path.error} ${rj.path.warnings})`);
+ok(/G85 X/.test(text(rj, 'fanuc')) && /G85 X/.test(text(rj, 'linuxcnc')) && /CYCL DEF 201 REAMING/.test(text(rj, 'heidenhain')), 'ream: G85, G85, cycle 201');
+const rg1 = text(rj, 'grbl');
+ok((rg1.match(/^(G1 )?Z11\.?\d* F|^G1 Z/gm) || []).length >= 2 && !/G8\d/.test(rg1), 'plain moves: a ream feeds out');
+ok(/G86 X/.test(text(bj, 'linuxcnc')) && /P0\.5/.test(text(bj, 'linuxcnc')) && /CYCL DEF 202 BORING/.test(text(bj, 'heidenhain')), 'bore with the spindle stopped: G86, cycle 202');
+const bfan = text(bj, 'fanuc');
+ok(!/G86/.test(bfan) && (bfan.match(/\bM5\b/g) || []).length === 3, 'Fanuc-style has no wait in G86: written out with M5 and M3');
+ok((text(bj, 'grbl').match(/\bM5\b/g) || []).length === 3 && /G89 X/.test(text(job({ ...big, cycle: 'bore', dwell: 1 }, 'bb12'), 'fanuc')), 'plain moves stop the spindle; a wait with feed out is G89');
+ok(!/M5[\s\S]*M5/.test(text(bf, 'grbl')), 'feed out: no spindle stop');
+const secs = (j) => CS.cycleTime(j.pg, j.study.setup).seconds;
+const plain = job({ ...big, cycle: 'drill' }, 'rm12'), dwellj = job({ ...big, cycle: 'ream' }, 'rm12');
+ok(secs(dwellj) > secs(plain), `feed out counts in the time (${secs(dwellj).toFixed(1)} > ${secs(plain).toFixed(1)})`);
+// the G-code read back by test-cam.mjs's own reader makes the cuts the program's segments do
+const { parseGcode } = await import('./test-cam.mjs');
+for (const [what, j] of [['tap', tj], ['ream', rj], ['bore, spindle stop', job({ ...big, cycle: 'bore', boreOut: 'stop' }, 'bb12')]]) {
+  const read = parseGcode(text(j, 'fanuc'));
+  const cuts = (list) => list.filter((m) => m.k === 'feed').map((m) => [...m.a, ...m.b].map((v) => v.toFixed(3)).join(' ')).join('|');
+  ok(!read.err && cuts(read.moves) === cuts(CP.segments([j.path])), `${what}: the Fanuc-style program cuts what the path says`);
+}
+// thread lookup, done marks, order, copy, file version, saved tools
+const feats = [{ id: 'h1', type: 'hole', kind: 'tapped', size: 'M8', threadDepth: 8 }, { id: 'h2', type: 'hole', kind: 'tapped', size: 'M6', threadDepth: null }];
+const on = (names, params = {}) => ({ type: 'drill', params: { cycle: 'tap', ...params }, geo: { faces: names.map((name) => ({ name, at: [0, 0, 0] })) } });
+ok(JSON.stringify(TAP.threadOfOp(feats, on(['h1.wall:p1', 'h1.wall:p2']))) === '{"size":"M8","pitch":1.25,"depth":8}', 'thread from the picked faces');
+ok(TAP.threadOfOp(feats, on(['h1.wall:p1', 'h2.wall:p1'])).mixed === true && TAP.threadOfOp(feats, on(['e1.side:l1'])) === null, 'mixed; not a tapped hole');
+ok(TAP.threadOfOp(feats, on([], near6)).size === 'M8', 'thread from the diameter range');
+ok(HO.holeGroups(holes, [], [], [C.newOp('drill', { tool: 'x', params: { ...near6, cycle: 'tap' } })]).every((x) => !x.done), 'a tapping operation is not "already drilled"');
+const o = (id, type, tool, params = {}, faces = []) => ({ id, type, tool, params, geo: { faces } });
+const list = [o('a', 'drill', 'd', { cycle: 'drill' }), o('t0', 'drill', 't', { cycle: 'tap' }), o('b', 'drill', 'd2', { cycle: 'peck' }), o('c', 'drill', 't', { cycle: 'tap' })];
+const res = ORD.orderByTool([list[0], o('x', 'pocket', 't', {}), list[2], list[3]]);
+ok(res.order.findIndex((x) => x.id === 'c') > res.order.findIndex((x) => x.id === 'b'), `the tap stays behind its drill (${res.order.map((x) => x.id)})`);
+ok(!P.usesHoleCycles({ studies: { manufacture: { ops: st.ops, tools: st.tools } } }), 'no new cycle or tool: the old file version');
+ok(P.usesHoleCycles({ studies: { manufacture: tj.study } }) && P.usesHoleCycles({ studies: { manufacture: { ops: [], tools: [rmT] } } }), 'a new cycle or tool: the new version');
+const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
+const box = mem();
+ok(T.saveToLibrary([drT, tapT], box).added.length === 2, 'saved');
+ok(T.readLibrary(box.getItem(T.LIBRARY_KEY)).length === 1 && !box.getItem(T.LIBRARY_KEY).includes('"tap"') && T.savedLibrary(box).length === 2, 'the old list holds the old kinds only');
+ok(T.removeFromLibrary(1, box) && T.savedLibrary(box).length === 1, 'taken out');
+ok(!T.sameTool(tapT, { ...tapT, pitch: 1 }), 'two taps of different pitch are two tools');
+
 console.log(bad ? `${bad} of ${n} FAILED` : `ok: ${n} checks`);
 process.exit(bad ? 1 : 0);

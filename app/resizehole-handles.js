@@ -10,6 +10,7 @@ import { THREE } from './view3d.js';
 import * as V from './vec.js';
 import * as P from './part.js';
 import { linkOf } from './params-part.js';
+import { dragStep, alongDrag, heading, takeNotch } from './drag-wheel.js';   // 0.16 MW.1307
 import { t } from './i18n.js';
 
 const NEAR = 9;   // px from the drawn ring that still takes hold of it
@@ -23,6 +24,10 @@ export class RimHandles {
     c.addEventListener('pointermove', (e) => this.move(e), { capture: true });
     c.addEventListener('pointerup', (e) => this.up(e), { capture: true });
     c.addEventListener('pointercancel', () => this.cancel(), { capture: true });
+    // MW.1307: a notch while a marker is held is one small step
+    window.addEventListener('wheel', (e) => this.wheel(e), { capture: true, passive: false });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) { e.preventDefault(); e.stopPropagation(); this.cancel(); this.swallow = true; } }, { capture: true });
+    window.addEventListener('blur', () => { if (this.drag) this.cancel(); });
   }
 
   get dragging() { return !!this.drag; }
@@ -105,7 +110,7 @@ export class RimHandles {
   }
 
   down(e) {
-    this.press = null;
+    this.press = null; this.swallow = false;
     const c = this.now();
     if (e.button !== 0 || !c) return;
     const i = this.hit(e, c);
@@ -120,24 +125,15 @@ export class RimHandles {
   move(e) {
     if (this.press && !this.drag) {
       if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) <= 4) return;
-      const c = this.cur, p = this.press;
-      this.view.canvas.setPointerCapture?.(p.id);
-      this.drag = { f: c.f, info: c.info, rim: p.rim, p0: p.p0, u0: c.f.moveU, v0: c.f.moveV, step: c.info.d >= 200 ? 1 : 0.1, u: c.f.moveU, v: c.f.moveV };
-      this.view.canvas.style.cursor = 'grabbing';
-      this.status(t('resizehole.ui.dragging'), true);
+      this.begin();
     }
     if (this.drag) {
       e.stopImmediatePropagation();
       const g = this.drag, q = this.planePoint(e, g.info.rims[g.rim].c, g.info.axis);
       if (!q) return;
       const d = V.sub(q, g.p0), round = (x) => +(Math.round(x / g.step) * g.step).toFixed(6);
-      const u = round(g.u0 + V.dot(d, g.info.u)), v = round(g.v0 + V.dot(d, g.info.v));
-      if (u === g.u && v === g.v) return;
-      g.u = u; g.v = v;
-      g.f.moveU = u; g.f.moveV = v;   // live: the undo step is made when the drag ends
-      const by = V.add(V.mul(g.info.u, u - g.u0), V.mul(g.info.v, v - g.v0));
-      this.draw(g.info.rims.map((r) => ({ c: V.add(r.c, by), r: r.r })), g.info.axis);
-      if (!this.ST.dragRaf) this.ST.dragRaf = requestAnimationFrame(() => { this.ST.dragRaf = 0; this.rebuild(); });
+      g.pu = round(g.u0 + V.dot(d, g.info.u)); g.pv = round(g.v0 + V.dot(d, g.info.v));
+      this.place();
       return;
     }
     if (e.buttons) return;
@@ -145,9 +141,42 @@ export class RimHandles {
     this.setHover(!!c && this.hit(e, c) >= 0);
   }
 
+  /** A press becomes a drag: by 4 px of movement, or by a notch of the wheel. */
+  begin() {
+    const c = this.cur, p = this.press;
+    this.view.canvas.setPointerCapture?.(p.id);
+    this.drag = { f: c.f, info: c.info, rim: p.rim, p0: p.p0, u0: c.f.moveU, v0: c.f.moveV, step: c.info.d >= 200 ? 1 : 0.1, u: c.f.moveU, v: c.f.moveV, pu: c.f.moveU, pv: c.f.moveV, w: [0, 0] };
+    this.view.canvas.style.cursor = 'grabbing';
+    this.status(t('resizehole.ui.dragging'), true);
+  }
+
+  /** The place the pointer and the wheel give, live on the part. */
+  place() {
+    const g = this.drag, u = +(g.pu + g.w[0]).toFixed(6), v = +(g.pv + g.w[1]).toFixed(6);
+    if (u === g.u && v === g.v) return;
+    g.u = u; g.v = v;
+    g.f.moveU = u; g.f.moveV = v;   // live: the undo step is made when the drag ends
+    const by = V.add(V.mul(g.info.u, u - g.u0), V.mul(g.info.v, v - g.v0));
+    this.draw(g.info.rims.map((r) => ({ c: V.add(r.c, by), r: r.r })), g.info.axis);
+    if (!this.ST.dragRaf) this.ST.dragRaf = requestAnimationFrame(() => { this.ST.dragRaf = 0; this.rebuild(); });
+  }
+
+  /** MW.1307: a notch while the rim is held moves it one step along the way it has been dragged. */
+  wheel(e) {
+    const held = this.drag || this.press;
+    if (!held) return;
+    const n = takeNotch(held, e);
+    if (!n) return;
+    if (!this.drag) this.begin();
+    const g = this.drag;
+    g.w = alongDrag(g.w, heading([g.u0, g.v0], [g.pu, g.pv]), n, dragStep({ size: g.info.d, shift: e.shiftKey, ctrl: e.ctrlKey }));
+    this.place();
+  }
+
   up(e) {
     const press = this.press;
     this.press = null;
+    if (this.swallow) { this.swallow = false; e.stopImmediatePropagation(); this.view.controls.enabled = !this.hover; return; }
     if (press) this.view.controls.enabled = !this.hover;
     if (!this.drag) return;
     e.stopImmediatePropagation();

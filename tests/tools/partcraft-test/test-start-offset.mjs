@@ -296,5 +296,106 @@ section('revolve end on the exact kernel (own engine)');
   }
 }
 
+section('a Hole that starts on a face or plane, or at an offset (MW.1754)');
+{
+  const { buildExact } = await import(DEV + 'krn-build.js');
+  const N = await import(DEV + 'nurbs/index.js'), KRN = await import(DEV + 'kernel/index.js');
+  const { createNurbsEngine } = await import(DEV + 'kernel/engine-nurbs.js');
+  const reg = KRN.createRegistry(); reg.register(createNurbsEngine(N));
+  const KK = { N, reg, async smlib() { throw new Error('not needed'); } };
+  const exact = (part) => buildExact(part, KK, { checkpoints: false });
+  /** A 60 x 40 block 30 high whose half x 30..60 is stepped down to 18. */
+  function stepped(point = [45, 20], props = {}) {
+    const part = P.newPart('Step');
+    const e1 = P.addFeature(part, 'extrude', { sketch: rectOn(part, front, [0, 0], [60, 40]).id, op: 'add', end: 'blind', depth: 30 });
+    const top = { kind: 'face', feature: e1.id, face: 'end' };
+    const cs = rectOn(part, top, [30, 0], [60, 40]);
+    const cut = P.addFeature(part, 'extrude', { sketch: cs.id, op: 'cut', end: 'blind', depth: 12 });
+    const hs = sketchOn(part, top, (sk) => S.addPoint(sk, ...point));
+    const h = P.addFeature(part, 'hole', { sketch: hs.id, kind: 'cbore', d: 6, cboreD: 11, cboreDepth: 4, depth: 10, through: false, ...props });
+    return { part, h, e1, cut, step: { kind: 'face', feature: cut.id, face: 'start' } };   // the floor a cut leaves is named 'start'
+  }
+  const bare = () => { const q = stepped(); q.part.features = q.part.features.filter((f) => f.type !== 'hole'); return rm(q.part).stats.volume; };
+  const whole = bare();
+  const want = Math.PI * (5.5 * 5.5 * 4 + 9 * 6);   // counterbore 4 deep, then Ø6 down to 10
+  const onStep = (props) => { const q = stepped([45, 20], props); if (props.start === 'face') q.h.startFace = q.step; return q; };
+  const lowest = (r, h) => Math.min(...r.faces.filter((f) => f.name.startsWith(h.id + '.floor')).map((f) => f.o[2]));
+  for (const [what, props] of [['Face: the step', { start: 'face' }], ['Offset 12', { start: 'offset', startOffset: 12 }]]) {
+    const q = onStep(props), r = rm(q.part);
+    ok(good(r) && near(whole - r.stats.volume, want, 0.01) && near(lowest(r, q.h), 8, 1e-4), `${what}, mesh kernel: removed ${(whole - r.stats.volume).toFixed(1)} of ${want.toFixed(1)}, bottom ${lowest(r, q.h)} ${msg(r, q.h.id)}`);
+    const x = await exact(q.part);
+    ok(good(x) && near(whole - x.stats.volume, want, 0.005) && near(x.holeAxes.get(q.h.id)[0].o[2], 18, 1e-9), `${what}, exact kernel: removed ${(whole - x.stats.volume).toFixed(1)}, starts at ${x.holeAxes.get(q.h.id)[0].o[2]} ${msg(x, q.h.id)}`);
+    ok(x.stats.genus === undefined || x.stats.genus === r.stats.genus, 'same genus');
+  }
+  {
+    const q = onStep({ start: 'face' });
+    q.cut.depth = 20; const r = rm(q.part);
+    ok(good(r) && near(r.holeAxes.get(q.h.id)[0].o[2], 10, 1e-6), 'the step moves to 10: the hole follows');
+  }
+  {
+    // under the surface: over the high part the space between the top (30) and the start (18) is cut too
+    for (const kind of ['cbore', 'simple', 'csink']) {
+      const q = stepped([15, 20], { start: 'offset', startOffset: 12, kind, csinkD: 11, csinkAngle: 90 });
+      const r = rm(q.part), x = await exact(q.part);
+      const mouth = kind === 'simple' ? 9 : 30.25, hc = 2.5;
+      const under = kind === 'cbore' ? want : kind === 'simple' ? Math.PI * 9 * 10 : Math.PI * (hc / 3 * (30.25 + 9 + 16.5) + 9 * 7.5);
+      const all = Math.PI * mouth * 12 + under;
+      ok(good(r) && near(whole - r.stats.volume, all, 0.01) && r.stats.bodies === 1 && r.stats.genus === 0, `${kind} started under the top, mesh: removed ${(whole - r.stats.volume).toFixed(1)} of ${all.toFixed(1)}, genus ${r.stats.genus} ${msg(r, q.h.id)}`);
+      ok(good(x) && near(whole - x.stats.volume, all, 0.005), `${kind} started under the top, exact: removed ${(whole - x.stats.volume).toFixed(1)} ${msg(x, q.h.id)}`);
+    }
+    const q = stepped([15, 20], { start: 'face' }); q.h.startFace = q.step;
+    const r = rm(q.part);
+    ok(good(r) && near(whole - r.stats.volume, want + Math.PI * 30.25 * 12, 0.01), `from the step face, a point over the high part: cut from the top down ${msg(r, q.h.id)}`);
+  }
+  {
+    const q = onStep({ start: 'offset', startOffset: -5 }), r = rm(q.part);   // the sketch is at 30, the point over the step (18): 5 above the sketch is in the open
+    ok(good(r) && near(r.holeAxes.get(q.h.id)[0].o[2], 35, 1e-9) && near(whole - r.stats.volume, 0, 1e-6), 'Offset -5 runs out of the part (positive runs the way the hole is drilled)');
+    const th = onStep({ start: 'face' }); th.h.through = true; const rt = rm(th.part);
+    ok(good(rt) && near(whole - rt.stats.volume, Math.PI * (30.25 * 4 + 9 * 14), 0.01), `through all from the step ${msg(rt, th.h.id)}`);
+    const tp = onStep({ start: 'face' }); Object.assign(tp.h, { kind: 'tapped', size: 'M6', d: 5, depth: 10 }); const rtp = rm(tp.part);
+    ok(good(rtp) && near(rtp.threads.get(tp.h.id).list[0].o[2], 18, 1e-6), `a tapped hole's thread starts on the step ${msg(rtp, tp.h.id)}`);
+    const four = stepped([45, 20], { start: 'face', corners: true, cornerU: 8, cornerV: 8 }); four.h.startFace = four.step;
+    const rf = rm(four.part);
+    ok(good(rf) && near(whole - rf.stats.volume, 4 * want, 0.01) && rf.holeAxes.get(four.h.id).every((a) => near(a.o[2], 18, 1e-6) && a.o[0] > 30), `four corners of the step's face ${msg(rf, four.h.id)}`);
+  }
+  {
+    const q = onStep({ start: 'face' });
+    delete q.h.startFace; let r = rm(q.part);
+    ok(!good(r) && /Pick the face/.test(msg(r, q.h.id)), `no face picked yet: "${msg(r, q.h.id)}"`);
+    ok(P.readPart(P.toJSON(q.part)).features.find((f) => f.type === 'hole').start === 'face', 'and the part still saves and opens');
+    q.h.startFace = { kind: 'fixed', o: [0, 0, 18], n: [0, Math.sin(0.3), Math.cos(0.3)] }; r = rm(q.part);
+    ok(!good(r) && /parallel/i.test(msg(r, q.h.id)), `a slanted face is refused: "${msg(r, q.h.id)}"`);
+    const x = await exact(q.part);
+    ok(!good(x) && /parallel/i.test(msg(x, q.h.id)), 'exact too');
+    q.h.startFace = { kind: 'round', face: { name: 'x' } }; r = rm(q.part);
+    ok(!good(r) && /curved face/.test(msg(r, q.h.id)), `a curved face has its own sentence: "${msg(r, q.h.id)}"`);
+    // a face that points the other way: the underside of the block (z 0) needs Reverse direction
+    q.h.startFace = { kind: 'face', feature: q.e1.id, face: 'start' }; r = rm(q.part);
+    ok(good(r) && near(whole - r.stats.volume, 0, 1e-6), 'the underside without Reverse: drills away from the part');
+    q.h.reverse = true; r = rm(q.part);
+    ok(good(r) && near(whole - r.stats.volume, want, 0.01) && near(r.holeAxes.get(q.h.id)[0].o[2], 0, 1e-9), `with Reverse: drilled up into it ${msg(r, q.h.id)}`);
+  }
+  {
+    const plain = stepped(), q = onStep({ start: 'face' });
+    const pj = JSON.parse(P.toJSON(plain.part)), j = JSON.parse(P.toJSON(q.part)), g = P.readPart(JSON.stringify(j)).features.find((f) => f.type === 'hole');
+    ok(pj.version < 256 && !('start' in pj.features.find((f) => f.type === 'hole')), `a plain hole keeps its old file version (${pj.version})`);
+    ok(j.version === 256 && g.start === 'face' && g.startFace.feature === q.cut.id, `saved as version ${j.version} and read back`);
+    const K2 = await import(DEV + 'keep-place.js');
+    const run = K2.newRun(q.part, 'hole', q.h);
+    const made = K2.placeSpot(q.part, run, { plane: front, frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], n: [0, 0, 1] }, point: [1, 1, 0] });
+    ok(made.start === 'face' && made.startFace.feature === q.cut.id, 'Keep placing carries the start');
+    const SC = await import(DEV + 'script.js');
+    for (const [what, props] of [['face', { start: 'face' }], ['offset', { start: 'offset', startOffset: 12 }]]) {
+      const s = onStep(props), text = SC.partToScript(s.part), back = SC.scriptToPart(text.text ?? text), h = (back.part || back).features?.find((f) => f.type === 'hole');
+      ok(h?.start === what && (what === 'offset' ? h.startOffset === 12 : h.startFace?.feature === s.cut.id), `.pcscript round trip keeps a ${what} start ${JSON.stringify(back.errors || '')}`);
+    }
+    const { createPartGather } = await import(DEV + 'cs-ts-part.js');
+    const G = createPartGather({ fn: (n, impl) => impl, dict: () => ({}), fail: (code) => { throw new Error(code); }, line: () => 1 });
+    G.table.hole(Object.assign(Object.create(null), { plane: 'top', at: [1, 2], diameter: 5, start: 'offset', startOffset: 3 }));
+    const inp = G.records.at(-1).args.inputs;
+    ok(inp.start === 'offset' && inp.startOffset === 3, 'a TypeScript script passes the start');
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -10,7 +10,7 @@
  *   setup {axis +x|-x|+y|-y|+z|-z (world axis that becomes machine +Z; default +y = PartCraft's up),
  *          origin stock-top-min|stock-top-centre|stock-bottom-min|stock-bottom-centre|model-top-centre|model-origin,
  *          stock {kind box|cylinder, mode offset|fixed, side, top, bottom (offsets, mm), size [x,y,z] (fixed), r (cylinder)},
- *          material (cam-tools MATERIALS key), machine {post fanuc|grbl|linuxcnc|heidenhain|custom:id, preset (a ready machine entry, cam-machines.js, or empty), maxRpm, rapid (mm/min), toolChange (s)},
+ *          material (cam-tools MATERIALS key), machine {post fanuc|grbl|linuxcnc|heidenhain|custom:id, preset (a ready machine entry, cam-machines.js, or empty), maxRpm, rapid (mm/min), toolChange (s), accel? (mm/s²), cornerTol? (mm)},
  *          program (number), coolant flood|mist|off}
  *   op    {id, type face|pocket|adaptive|contour|drill|chamfer|parallel|scallop|blend, name, tool (tool id), suppressed, geo {faces:[FaceRef], edges:[EdgeRef]},
  *          params {...} (OP_PARAMS), orient null | {tilt, turn} (degrees: the tool direction for this operation, cam-kin.js)}
@@ -33,6 +33,7 @@ import { parsePost } from './cam-postdef.js';
 import { ORIGINS } from './cam-origins.js';
 import { KINEMATICS, isTilted, orientMatrix, mulMV, mulTV } from './cam-kin.js';
 import { t } from './i18n.js';
+import { tw } from './cam-turn-words.js';
 import { dot3 as d3 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 import { readMachineDef } from './cam-machlib.js';   // 0.14 MW.372: a named machine kept by value in the part
 import { machineById } from './cam-machines.js';   // 0.14 MW.428: the ready machine entries
@@ -69,19 +70,28 @@ export const POSTS = {
 export const OP_TYPES = {
   get face() { return t('mfg.op.face'); }, get pocket() { return t('mfg.op.pocket'); }, get adaptive() { return t('mfg.op.adaptive'); },
   get contour() { return t('mfg.op.contour'); }, get drill() { return t('mfg.op.drill'); }, get chamfer() { return t('mfg.op.chamfer'); },
+  get deburr() { return t('mfg.op.deburr'); },   // 0.16 MW.1783
   get parallel() { return t('mfg.op.parallel'); }, get scallop() { return t('mfg.op.scallop'); }, get blend() { return t('mfg.op.blend'); },
+  get radial() { return t('mfg.op.radial'); }, get spiral() { return t('mfg.op.spiral'); }, get flats() { return t('mfg.op.flats'); },   // 0.16 MW.1768
+  get waterline() { return t('mfg.op.waterline'); },   // 0.16 MW.1769
   get rough3d() { return t('mfg.op.rough3d'); }, get rest3d() { return t('mfg.op.rest3d'); },
   get five() { return t('mfg.op.five'); }, get rotary() { return t('mfg.op.rotary'); },
   get turnface() { return t('mfg.op.turnface'); }, get turnrough() { return t('mfg.op.turnrough'); }, get turnfinish() { return t('mfg.op.turnfinish'); },
   get turngroove() { return t('mfg.op.turngroove'); }, get turnpart() { return t('mfg.op.turnpart'); }, get turnthread() { return t('mfg.op.turnthread'); },
+  get turngroovefinish() { return tw('mfg.op.turngroovefinish'); },   // 0.16 MW.1581
+  get bore() { return t('mfg.op.bore'); }, get threadmill() { return t('mfg.op.threadmill'); },   // 0.16 MW.1752
   get turndrill() { return t('mfg.op.turndrill'); }, get probe() { return t('mfg.op.probe'); },
   get manual() { return t('mfg.op.manual'); },
 };
 /** The family of each operation type: mill (3 axes, may be given a tilted tool direction), multi (the rotary axes move while cutting), turn (lathe), probe. */
 export const OP_GROUPS = {
   face: 'mill', pocket: 'mill', adaptive: 'mill', contour: 'mill', drill: 'mill', chamfer: 'mill', parallel: 'mill', scallop: 'mill', blend: 'mill', rough3d: 'mill', rest3d: 'mill',
+  radial: 'mill', spiral: 'mill', flats: 'mill',   // 0.16 MW.1768
+  waterline: 'mill',   // 0.16 MW.1769
+  bore: 'mill', threadmill: 'mill',   // 0.16 MW.1752
+  deburr: 'mill',   // 0.16 MW.1783
   five: 'multi', rotary: 'multi',
-  turnface: 'turn', turnrough: 'turn', turnfinish: 'turn', turngroove: 'turn', turnpart: 'turn', turnthread: 'turn', turndrill: 'turn',
+  turnface: 'turn', turnrough: 'turn', turnfinish: 'turn', turngroove: 'turn', turngroovefinish: 'turn', turnpart: 'turn', turnthread: 'turn', turndrill: 'turn',
   probe: 'probe',
   manual: 'manual',   // 0.15 MW.725: the person's own lines; no tool, no geometry, no toolpath
 };
@@ -144,20 +154,32 @@ const HF = { clearance: H.clearance, retract: H.retract, bottom: H.bottom };
 export const OP_PARAMS = {
   manual: {},
   face: { ...H, stepover: [0.05, 1, 0.75], stepdown: [0.05, 50, 2], overhang: [0, 100, 2], direction: ['x', 'y', 'long'] },
-  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], pattern: ['offset', 'raster'], angle: [-180, 180, 0] },
+  pocket: { ...H, stepover: [0.05, 0.5, 0.4], stepdown: [0.05, 100, 2], leave: [0, 20, 0], leaveAxial: [0, 20, 0], finish: false, entry: ['helix', 'ramp', 'plunge'], rampAngle: [0.5, 45, 3], helixR: [0.05, 2, 0.4], breakthrough: [0, 20, 1], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], pattern: ['offset', 'raster'], angle: [-180, 180, 0], middle: ['chips', 'keep'], tabs: [0, 32, 3], tabWidth: [0.5, 100, 4], tabHeight: [0.1, 100, 1], grooveWidth: [1, 1.8, 1], grooveStep: [0, 100, 0], minMiddle: [0, 500, 0] },
   // 0.4 P24: engagement = the radial width each pass cuts, as a fraction of the diameter; helixR × D the entry helix
   adaptive: { ...H, engagement: [0.05, 0.45, 0.15], stepdown: [0.05, 100, 6], leave: [0, 20, 0], leaveAxial: [0, 20, 0], helixR: [0.05, 1, 0.25], rampAngle: [0.5, 45, 2], breakthrough: [0, 20, 1] },
   contour: { ...H, side: ['auto', 'outside', 'inside', 'on'], stepdown: [0.05, 100, 2], leave: [0, 20, 0], climb: true, lead: [0, 5, 0.5], tabs: [0, 32, 0], tabWidth: [0.5, 100, 6], tabHeight: [0.1, 100, 2], breakthrough: [0, 20, 1], holes: false, ramp: false, rampAngle: [0.5, 45, 3], reliefs: ['none', 'dogbone', 'tbone'], tside: ['long', 'short'], openSide: ['left', 'right', 'on'], reverse: false, steady: false },
-  drill: { ...H, cycle: ['peck', 'drill', 'chipbreak'], peck: [0.05, 100, 3], rPlane: [0.1, 100, 2], breakthrough: [0, 20, 1], fullDiameter: true, diameter: [0, 250, 0] },
+  drill: { ...H, cycle: ['peck', 'drill', 'chipbreak', 'tap', 'ream', 'bore'], peck: [0.05, 100, 3], rPlane: [0.1, 100, 2], breakthrough: [0, 20, 1], fullDiameter: true, diameter: [0, 250, 0] },
+  // 0.16 MW.1752 (cam-bore.js): diameter 0 = the hole's own (bore) or not yet known (thread); pitch = Z per turn (bore), the thread's pitch
+  bore: { ...H, diameter: [0, 2000, 0], pitch: [0.05, 50, 1], stepover: [0.05, 1, 0.5], finishAllow: [0, 5, 0.1], springPass: false, climb: true, breakthrough: [0, 20, 1] },
+  threadmill: { ...H, diameter: [0, 2000, 0], pitch: [0, 50, 0], length: [0, 2000, 0], hand: ['right', 'left'], climb: true, passes: [1, 4, 2], springPass: false },
   chamfer: { ...H, width: [0.05, 20, 0.5], tipOffset: [0, 20, 0.5], holes: true },
+  // 0.16 MW.1783 (cam-deburr.js): breakWidth = the edge break; sharp = faces turning at least this many degrees
+  deburr: { ...H, breakWidth: [0.02, 5, 0.2], sharp: [1, 170, 30], tipOffset: [0, 20, 0.5], tolerance: [0.001, 1, 0.01], holes: true },
   // 0.7 LC.15, 3D finishing of the whole model (cam-finish.js): stepover × D; tolerance, leave and bottom in mm; angles in degrees
   parallel: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], angle: [0, 180, 0], leave: [0, 20, 0], zigzag: true, slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
   scallop: { ...HF, height: [0.001, 1, 0.02], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], from: ['edge', 'top'], climb: true, slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
   // 0.16: passes blended between lines of picked edges (cam-blend.js): stepover × D; along = the passes run like the lines
   blend: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], zigzag: true, along: true },
+  // 0.16 MW.1768: finishing about a centre (cam-radial.js) and of every flat floor (cam-flats.js); a blank centre is the middle of
+  // the model, a blank outer radius its reach, a blank spoke angle comes from the stepover (× D) at the outer radius
+  radial: { ...HF, stepover: [0.005, 0.5, 0.1], spokeAngle: [null], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], centerX: [null], centerY: [null], radiusIn: [null], radiusOut: [null], startAngle: [-360, 360, 0], sweepAngle: [1, 360, 360], radialDir: ['out', 'in', 'zigzag'], slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
+  spiral: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], leave: [0, 20, 0], centerX: [null], centerY: [null], radiusIn: [null], radiusOut: [null], spiralDir: ['out', 'in'], climb: true, slopeFrom: [0, 90, 0], slopeTo: [0, 90, 90] },
+  flats: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.5, 0.4], leave: [0, 20, 0], leaveAxial: [0, 20, 0], rampAngle: [0.5, 45, 3] },
+  // 0.16 MW.1769 (cam-waterline.js): steep walls at constant heights; slopeLimit = degrees from level (0 = everything); lead × D
+  waterline: { ...HF, top: H.top, stepdown: [0.05, 100, 1], between: ['step', 'ramp'], slopeLimit: [0, 89, 30], climb: true, leave: [0, 20, 0], lead: [0, 5, 0.25], tolerance: [0.001, 1, 0.01] },
   // 0.11 CAM.1/CAM.2, 3D roughing and rest machining (cam-rough3d.js): stepover × D; minStock = stock thinner than this is not worth a pass (mm)
-  rough3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.5], stepdown: [0.05, 100, 2], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0, 20, 0.05], flats: true },
-  rest3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.4], stepdown: [0.05, 100, 1], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0.01, 20, 0.5], flats: true },
+  rough3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.5], stepdown: [0.05, 100, 2], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0, 20, 0.05], flats: true, keepBeyond: [0, 500, 0] },
+  rest3d: { ...HF, feedHeight: H.feedHeight, stepover: [0.05, 0.9, 0.4], stepdown: [0.05, 100, 1], leave: [0, 20, 0.5], rampAngle: [0.5, 45, 3], minStock: [0.01, 20, 0.5], flats: true, keepBeyond: [0, 500, 0] },
   // 0.11 CAM.4 (cam-multiaxis.js). five: parallel passes with the tool leaning; towardNormal 0 = upright … 1 = square to the surface; lean = forward along the cut (°)
   five: { ...HF, stepover: [0.005, 0.5, 0.1], tolerance: [0.001, 1, 0.01], angle: [0, 180, 0], leave: [0, 20, 0], zigzag: true, lean: [0, 45, 10], towardNormal: [0, 1, 1], maxTilt: [0, 90, 30] },
   // rotary: the part turns about the work X axis through (axisY, axisZ); null = the middle of the stock
@@ -167,14 +189,40 @@ export const OP_PARAMS = {
   turnrough: { clearance: [0.1, 100, 2], depth: [0.05, 20, 1.5], leave: [0, 5, 0.3], stopZ: [null], pullout: [0, 5, 0.5] },
   turnfinish: { clearance: [0.1, 100, 2], leave: [0, 5, 0], stopZ: [null], tolerance: [0.001, 1, 0.01], feedFactor: [0.1, 1, 0.5] },
   turngroove: { clearance: [0.1, 100, 2], zFrom: [null], zTo: [null], stepover: [0.1, 1, 0.8], minDepth: [0.01, 20, 0.5], leave: [0, 5, 0], peck: [0, 50, 0] },
+  turngroovefinish: { clearance: [0.1, 100, 2], zFrom: [null], zTo: [null], minDepth: [0.01, 20, 0.5], leave: [0, 5, 0], feedFactor: [0.1, 1, 0.5], overlap: [0, 5, 0.1] },   // 0.16 MW.1581
   turnpart: { clearance: [0.1, 100, 2], z: [null], past: [0, 5, 0.5], peck: [0, 50, 2] },
   turnthread: { clearance: [0.1, 100, 2], diameter: [0.5, 2000, 20], pitch: [0.05, 50, 1.5], depth: [0, 50, 0], passes: [1, 100, 6], spring: [0, 10, 1], zStart: [null], length: [0.1, 2000, 15] },
   turndrill: { clearance: [0.1, 100, 2], depth: [0.1, 2000, 10], peck: [0, 100, 3] },
   // 0.11 CAM.6, probing (cam-probe.js): approach = how far from the surface the probing move starts, over = how far past it may go
   probe: { clearance: H.clearance, retract: H.retract, action: ['set', 'measure'], approach: [0.5, 100, 5], over: [0.5, 100, 5], depth: [0.5, 200, 5] },
 };
+/** 0.16 MW.1753: holding tab shapes and Adaptive entries; the first of each is the default and is not written. */
+export const TAB_SHAPES = ['box', 'triangle'];
+export const ADAPTIVE_ENTRIES = ['helix', 'drilled'];
+/** 0.16 MW.1753: the room kept above the tallest fixture when none is typed (mm). */
+export const CLAMP_MARGIN = 5;
 /** 0.16 MW.1013: the orders a Drill operation can visit its holes in; the first is the default and is not written. */
 export const HOLE_ORDERS = ['near', 'x', 'y', 'picked'];
+/**
+ * The smallest of the person's own blocks that holds the part with the stock's margins (side on X and Y, top and bottom on Z).
+ * text = "100 x 50 x 20" entries, one a line or split by commas or semicolons (mm); a block may be laid either way round on the
+ * table. → {size: [x, y, z] as it lies, read} or {size: null, read} (read = entries understood).
+ */
+export function smallestBlock(box, stock, text) {
+  const need = [0, 1].map((k) => box.max[k] - box.min[k] + 2 * stock.side).concat(box.max[2] - box.min[2] + stock.top + stock.bottom);
+  let size = null, read = 0;
+  for (const entry of String(text || '').split(/[\n;,]+/)) {
+    const m = /^\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*$/i.exec(entry);
+    if (!m) continue;
+    const [a, b, c] = m.slice(1).map(Number);
+    if (![a, b, c].every((v) => v >= 0.1 && v <= 5000)) continue;
+    read++;
+    for (const s of [[a, b, c], [b, a, c]]) {
+      if (s.every((v, k) => v >= need[k] - 1e-9) && (!size || s[0] * s[1] * s[2] < size[0] * size[1] * size[2])) size = s;
+    }
+  }
+  return { size, read };
+}
 export function defaultParams(type) {
   const s = OP_PARAMS[type], out = {};
   for (const [k, v] of Object.entries(s)) out[k] = typeof v === 'boolean' ? v : v.length === 1 ? null : typeof v[0] === 'string' ? v[0] : v[2];
@@ -334,6 +382,9 @@ export function readSetup(j) {
       tcp: !!j.machine?.tcp,
       pivot: Array.isArray(j.machine?.pivot) && j.machine.pivot.length === 3 ? j.machine.pivot.map((v, i) => numIn(v, -1e5, 1e5, t('mfg.study.w.pivot', { axis: 'xyz'[i] }))) : [0, 0, 0],
       tiltMax: numIn(j.machine?.tiltMax ?? 110, 0, 180, t('mfg.study.w.tilt_max')),
+      // 0.16 MW.1757: acceleration (mm/s²) and corner tolerance (mm) for the cycle time, written only when given
+      ...(j.machine?.accel !== undefined && j.machine?.accel !== null ? { accel: numIn(j.machine.accel, 1, 100000, t('mfg.mach.accel')) } : {}),
+      ...(j.machine?.cornerTol !== undefined && j.machine?.cornerTol !== null ? { cornerTol: numIn(j.machine.cornerTol, 0.001, 10, t('mfg.mach.corner_tol')) } : {}),
       ...(j.machine?.def ? { def: readMachineDef(j.machine.def) } : {}),   // 0.14 MW.372: older parts have none ("No machine")
       ...(j.machine?.def && Array.isArray(j.machine?.at) && j.machine.at.length === 3 ? { at: j.machine.at.map((v, i) => (v === null ? null : numIn(v, -1e5, 1e5, t('mfg.mach.at_axis', { axis: 'XYZ'[i] })))) } : {}),
     },
@@ -347,8 +398,13 @@ export function readSetup(j) {
   if (j.materialOwn !== undefined && j.materialOwn !== null) { const mo = readMaterial(j.materialOwn); if (mo) { s.materialOwn = mo; s.material = mo.base; } }   // 0.16 MW.1038: the person's own cutting material, written only when used; the ready key stays its base
   if (j.pattern !== undefined && j.pattern !== null) s.pattern = cleanPattern(j.pattern);   // 0.15 MW.727: written only when used
   if (j.fixtures !== undefined && j.fixtures !== null) { const f = readFixtures(j.fixtures); if (f.length) s.fixtures = f; }   // 0.16 MW.993: written only when used
+  if (j.clampClear === true) { s.clampClear = true; s.clampMargin = numIn(j.clampMargin ?? CLAMP_MARGIN, 0, 500, t('mfg.fix.clamp_margin')); }   // 0.16 MW.1753: rapids kept above the fixtures, written only when used
   return s;
 }
+
+/** 0.16 MW.1804: how 3D roughing clears, and the numbers of Even load [name, least, most]: width × D, the two steps in mm. */
+export const ROUGH_CLEARINGS = ['rows', 'even'];
+export const ROUGH_EVEN_NUMBERS = [['evenWidth', 0.02, 0.5], ['deepStep', 0.05, 200], ['fineStep', 0.05, 100]];
 
 export function readParams(type, p) {
   const s = OP_PARAMS[type], out = {};
@@ -377,6 +433,19 @@ export function readParams(type, p) {
       if (a.length) out.startAt = a;
     }
   }
+  if (type === 'bore') for (const k of ['diaMin', 'diaMax']) if (p[k] !== undefined) { const v = numIn(p[k], 0, 2000, k); if (v > 0) out[k] = v; }   // 0.16 MW.1752
+  if (type === 'threadmill' && !Number.isInteger(out.passes)) throw new Error(t('mfg.thread.passes_whole'));
+  // 0.16 MW.1753: the shape of a holding tab and how Adaptive goes down, written only when they are not the usual ones
+  for (const [k, on, list] of [['tabShape', type === 'contour' || type === 'pocket', TAB_SHAPES], ['entry', type === 'adaptive', ADAPTIVE_ENTRIES]]) {
+    if (!on || p[k] === undefined || p[k] === list[0]) continue;
+    if (!list.includes(p[k])) throw new Error(t('mfg.study.choice', { name: k, list: list.join(', ') }));
+    out[k] = p[k];
+  }
+  if (type === 'rough3d' && p.clearing !== undefined && p.clearing !== 'rows') {   // 0.16 MW.1804: written only when used
+    if (p.clearing !== 'even') throw new Error(t('mfg.study.choice', { name: 'clearing', list: ROUGH_CLEARINGS.join(', ') }));
+    out.clearing = 'even';
+    for (const [k, lo, hi] of ROUGH_EVEN_NUMBERS) if (p[k] !== undefined && p[k] !== null) out[k] = numIn(p[k], lo, hi, k);
+  }
   if (type === 'face' && p.oneWay) out.oneWay = true;   // 0.16 MW.1013: written only when used
   if (type === 'drill') {   // 0.15 MW.742: written only when used
     if (p.order !== undefined && p.order !== 'near') {   // 0.16 MW.1013
@@ -386,6 +455,12 @@ export function readParams(type, p) {
     if (p.chamferDia !== undefined) { const v = numIn(p.chamferDia, 0, 250, 'chamferDia'); if (v > 0) out.chamferDia = v; }
     for (const [k, hi] of [['dwell', 600], ['peckReduce', 100], ['diaMin', 250], ['diaMax', 250]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
     if (p.peckMin !== undefined) out.peckMin = numIn(p.peckMin, 0.05, 100, 'peckMin');
+    // MW.1751: a tap's pitch and thread depth (mm; no depth = the hole's), and a boring bar that leaves at rapid with the spindle stopped
+    for (const [k, hi] of [['pitch', 10], ['tapDepth', 1000]]) if (p[k] !== undefined) { const v = numIn(p[k], 0, hi, k); if (v > 0) out[k] = v; }
+    if (p.boreOut !== undefined && p.boreOut !== 'feed') {
+      if (p.boreOut !== 'stop') throw new Error(t('mfg.study.choice', { name: 'boreOut', list: 'feed, stop' }));
+      out.boreOut = 'stop';
+    }
   }
   return out;
 }

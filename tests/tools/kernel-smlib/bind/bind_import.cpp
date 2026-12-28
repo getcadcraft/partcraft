@@ -93,15 +93,19 @@ std::vector<double> seamCrossings(const Edge& e, V3 o, V3 xs, V3 ys) {
   auto w = [&](double t) { return dot(pointOn(e, t) - o, ys); };
   auto u = [&](double t) { return dot(pointOn(e, t) - o, xs); };
   const int N = 96; const double span = e.t1 - e.t0, eps = 1e-9 * span;
+  // a distance from the seam's plane below `tw` is rounding (an edge that lies along the seam itself is no crossing of it): a
+  // crossing is counted between two samples that are plainly on opposite sides, whatever lies in between
+  const double tw = 1e-11 * (len(pointOn(e, e.t0) - o) + len(pointOn(e, e.t1) - o));
   double ta = e.t0, wa = w(ta);
   for (int i = 1; i <= N; i++) {
     double tb = e.t0 + span * i / N, wb = w(tb);
-    if ((wa < 0 && wb > 0) || (wa > 0 && wb < 0)) {
+    if (std::fabs(wb) <= tw) continue;                         // on the seam's plane: the next plain sample decides
+    if (std::fabs(wa) > tw && ((wa < 0) != (wb < 0))) {
       double lo = ta, hi = tb, wl = wa;
       for (int k = 0; k < 80; k++) { double m = (lo + hi) / 2, wm = w(m); if ((wl < 0) == (wm < 0)) { lo = m; wl = wm; } else hi = m; }
       double t = (lo + hi) / 2;
       if (u(t) > 0 && t > e.t0 + eps && t < e.t1 - eps) out.push_back(t);
-    } else if (wb == 0 && i < N && u(tb) > 0) out.push_back(tb);
+    }
     ta = tb; wa = wb;
   }
   return out;

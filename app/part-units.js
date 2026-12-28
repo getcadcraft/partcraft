@@ -40,6 +40,15 @@ export function unitLabel(label, u = active) {
   return label.replace(/\(mm(?=[\s,)])/g, '(' + mark);
 }
 
+/** The unit keys the number pad shows for a box of this kind (numpad.js, data-numpad-units). */
+export function padUnits(kind = 'length', u = active) {
+  if (kind === 'angle') return '°';
+  if (kind !== 'length') return '';
+  if (!u || u.unit === 'mm') return 'mm in';
+  if (u.unit === 'ft' || u.unit === 'ftin') return '\' "';
+  return u.unit === 'in' ? 'in mm' : u.unit === 'own' ? u.mark : u.unit + ' mm';
+}
+
 /** A number for a size box. A length in inches is decimal (up to 4 places, trailing zeros trimmed) or a fraction. */
 export function show(mm, kind = 'length', u = active) {
   if (!Number.isFinite(mm)) return '';

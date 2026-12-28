@@ -43,13 +43,41 @@ Not read, and counted in the summary by kind: text, dimensions, hatches, images,
 
 The sketch comes in with no relations or dimensions, so it is under defined. Add the ones you need: [Fully define a sketch with relations and dimensions](topic:relations-dimensions).
 
-## Keep the heights: curves in space
+## Keep the heights
 
-A file from a 3D scanner or a survey can have lines at many heights. When the z values in a DXF are not all the same, the dialog offers **Keep heights**.
+A file from a 3D scanner or a survey can have lines at many heights. When the z values in a DXF are not all the same, the dialog offers **Keep heights**. Tick it, then choose what the file becomes. The plane choice goes away: X, Y and Z are taken as they are in the file, so the Front plane is the file's X and Y and Z points out of it. The **Drawing unit** scales all three.
 
-1. Open the file as above and tick **Keep heights**. The plane choice goes away: X, Y and Z are taken as they are in the file, so the Front plane is the file's X and Y and Z points out of it. The **Drawing unit** scales all three.
-2. Read the summary: what comes in, how many curves it makes, the lowest and highest height in millimeters, and what is left out.
-3. Choose {{ui:Add as curves in space}}. The Surfaces workspace opens with one curve for each line, polyline, arc, circle, ellipse and spline, named after its layer (a number is added when a layer gives several). {{ui:Undo}} in the Surfaces panel removes them all in one step.
+### See the curves before you add them
+
+While **Keep heights** is ticked, the window draws the curves that will be added, seen from the front, the right and above. Nothing is added until you choose Add.
+
+- The color goes from blue at the lowest height to orange at the highest. The two heights are written under the picture in the part's unit, and are the same range the summary gives.
+- The thin box is the overall size. The small X, Y and Z mark in the corner shows which way is up (Z).
+- Drag to turn the picture and use the wheel to zoom. Double-click to fit it again. With the picture focused, the arrow keys turn it.
+- It follows the window: untick a layer, change **Join ends closer than** or switch between a 3D sketch and curves, and it is drawn again. What the summary lists as left out is not drawn.
+- When there are too many curves to add, it shows the first ones and says how many.
+- A browser that cannot draw a second 3D view shows a flat drawing from the same side, and says so.
+
+### As a 3D sketch
+
+This is the first choice. The file becomes one [3D sketch](topic:sketch-3d) step that takes relations and dimensions and can be edited. One {{ui:Undo}} removes it.
+
+| In the file | In the sketch |
+|---|---|
+| Line, straight polyline | lines |
+| Arc, circle, polyline bulge | arcs and circles, each in its own plane |
+| Ellipse, spline | splines. A spline that is already a cubic on even knots with up to 50 control points is kept as it is. Any other is fitted within **0.01 mm**, and the summary says how many pieces it took |
+| Block copy | its pieces, moved, turned, scaled and tilted. An arc in a copy that is stretched out of round is fitted as a spline |
+| Point, text, dimension, hatch, image, 3D solid | left out and counted by kind |
+
+Ends closer than **Join ends closer than** share **one point**, on any layer, so a dragged corner carries every piece that meets there. No other relations are added: the sketch comes in free, and the summary says how many free values it has. Tick **Hold everything in place** to fix every point, for example to trace over the drawing. The radius and plane of a circle stay free.
+
+A 3D sketch holds up to 2000 points, 2000 lines and 200 splines. A larger file is refused for the sketch, with the count: untick layers, or take it as curves.
+
+### As curves in Surfaces
+
+1. Read the summary: what comes in, how many curves it makes, the lowest and highest height in millimeters, and what is left out.
+2. Choose {{ui:Add as curves in space}}. The Surfaces workspace opens with one curve for each line, polyline, arc, circle, ellipse and spline, named after its layer (a number is added when a layer gives several). {{ui:Undo}} in the Surfaces panel removes them all in one step.
 
 The curves are ordinary Surfaces curves: measure them, sweep along them, join or split them, and they are saved in the part. See [Surfaces: curves and surfaces](topic:nurbs-surfaces).
 

@@ -26,6 +26,12 @@ const KIND_LAYER = {
   section: { name: 'PC-SECTION', lt: 'CONTINUOUS' }, tangent: { name: 'PC-TANGENT', lt: 'CONTINUOUS' },
 };
 const LAYER_KIND = Object.fromEntries(Object.entries(KIND_LAYER).map(([kind, l]) => [l.name, kind]));
+// MW.1282: each face's family and its bold, italic and bold italic font files
+const STYLED = {
+  sans: ['Arial', ['arialbd.ttf', 'ariali.ttf', 'arialbi.ttf']],
+  serif: ['Times New Roman', ['timesbd.ttf', 'timesi.ttf', 'timesbi.ttf']],
+  mono: ['Courier New', ['courbd.ttf', 'couri.ttf', 'courbi.ttf']],
+};
 /** The layer a stroke of the sheet goes on, by its pen: width and dash as composeSheet sets them. */
 export function layerOf(s) {
   if (s.kind) return KIND_LAYER[s.kind];   // MW.654: a pen of a line kind (colored, or the cutting line beside colored center lines)
@@ -46,6 +52,19 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
   // MW.178: a colored object says its own color; R2000 has no true color, so the writers take the nearest color number
   const ink = (q) => (q.color ? { color: { rgb: parseInt(q.color.slice(1), 16) } } : null);
   const ents = [];
+  // MW.1282: a bold or italic word of a note is paragraph text that says so inline (every reader of those codes shows it), in a
+  // text style of its own that names the face's font file; the styles are written only when used
+  const faces = new Map();   // style name → font file
+  const styledEnt = (t, plain) => {
+    const b = t.bold ? 1 : 0, i = t.italic ? 1 : 0;
+    const name = ['PartCraft', ...(b ? ['Bold'] : []), ...(i ? ['Italic'] : [])].join(' ');
+    const [family, files] = STYLED[sheet.font] || STYLED.sans;
+    faces.set(name, files[b + 2 * i - 1]);
+    const h = t.size * CAP, a = plain.rotation;   // the anchor moves from the baseline to the top of the capitals
+    const { type, align, hAlign, vAlign, widthFactor, oblique, insert, value, ...rest } = plain;
+    return { ...rest, type: 'MTEXT', insert: { x: r6(t.x - Math.sin(a) * h), y: r6(t.y + Math.cos(a) * h), z: 0 }, xAxis: { x: r6(Math.cos(a)), y: r6(Math.sin(a)), z: 0 },
+      width: 0, attach: hAlign + 1, style: name, value: '\\f' + family + '|b' + b + '|i' + i + ';' + value.replace(/[\\{}]/g, '\\$&') };
+  };
   const textEnt = (t, ent) => {
     const ha = t.anchor === 'middle' ? 1 : t.anchor === 'end' ? 2 : 0;
     const at = { x: r6(t.x), y: r6(t.y), z: 0 };
@@ -66,7 +85,7 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
       const on = s.kind ? KIND_LAYER[s.kind] : KIND_LAYER.visible;   // MW.654: colored tangent edges have their own layer
       use(on, s.width, null);
       phantom = s.dash;
-      const ent = { ...base(on.name), linetype: 'PC_PHANTOM', lineweight: Math.round(s.width * 100) };
+      const ent = { ...base(on.name), ...(s.kind ? null : ink(s)), linetype: 'PC_PHANTOM', lineweight: Math.round(s.width * 100) };
       for (const pts of polylines(s.segs)) ents.push({ ...ent, type: 'LWPOLYLINE', vertices: pts.map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: false, plinegen: true });
       continue;
     }
@@ -82,6 +101,10 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     }
     // a line kind's color is its layer's, so those entities stay ByLayer
     const own = s.kind ? null : ink(s);
+    if (s.boxes) {   // MW.1244: a basic dimension's box, four segments each, as one closed polyline
+      for (let i = 0; i + 4 <= s.segs.length; i += 4) ents.push({ ...base(l.name), ...own, type: 'LWPOLYLINE', vertices: s.segs.slice(i, i + 4).map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: true, plinegen: true });
+      continue;
+    }
     if (s.run) {
       for (const pts of polylines(s.segs)) ents.push({ ...base(l.name), ...linetype, ...own, type: 'LWPOLYLINE', vertices: pts.map(([x, y]) => ({ x: r6(x), y: r6(y) })), closed: false, plinegen: true });
       continue;
@@ -101,7 +124,8 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
   for (const t of sheet.texts || []) {
     if (!String(t.text ?? '').trim()) continue;
     if (!layers.has('PC-TEXT')) use({ name: 'PC-TEXT', lt: 'CONTINUOUS' }, 0.25, null);
-    ents.push(textEnt(t, { ...base('PC-TEXT'), ...ink(t) }));
+    const plain = textEnt(t, { ...base('PC-TEXT'), ...ink(t) });
+    ents.push(t.styled ? styledEnt(t, plain) : plain);
   }
   // 0.14 MW.304: the stamp of the part the sheet was made from: text lines on a layer that does not plot, below the paper (Check an export reads them back)
   const stampText = sheet.stampText ? stampLines(sheet.stampText) : [];
@@ -124,7 +148,8 @@ export function sheetDwgModel(sheet, { title = '' } = {}) {
     header: { INSUNITS: 4, MEASUREMENT: 1, LUNITS: 2, LUPREC: 2, LTSCALE: 1, LIMMIN: { x: 0, y: 0 }, LIMMAX: { x: W, y: H }, EXTMIN: { x: 0, y: 0, z: 0 }, EXTMAX: { x: W, y: H, z: 0 }, ...(title ? { PROJECTNAME: title } : {}) },
     tables: {
       linetypes,
-      styles: [{ name: 'PartCraft', height: 0, widthFactor: 1, oblique: 0, font: FACES[sheet.font]?.dxf || 'arial.ttf', bigFont: '' }],
+      styles: [{ name: 'PartCraft', height: 0, widthFactor: 1, oblique: 0, font: FACES[sheet.font]?.dxf || 'arial.ttf', bigFont: '' },
+        ...[...faces].map(([name, font]) => ({ name, height: 0, widthFactor: 1, oblique: 0, font, bigFont: '' }))],
       layers: [...list.map((l) => ({ name: l.name, color: layerColor(l.name), linetype: l.dash ? l.lt : 'Continuous', lineweight: l.w, plot: true })),
         ...(stampText.length ? [{ name: STAMP_LAYER, color: { index: 8 }, linetype: 'Continuous', lineweight: 13, plot: false }] : [])],
     },

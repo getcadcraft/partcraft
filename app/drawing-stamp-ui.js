@@ -2,7 +2,7 @@
 /**
  * drawing-stamp-ui.js — 0.14 MW.304: the stamp an exported drawing carries (drawing-stamp.js) and Check an export.
  *
- *   mountStamp({ ctx, el, status, root, settings, drawingOf, drawingViewsNow, built, composeOpts, DV, viewWord, followStamp })
+ *   mountStamp({ ctx, el, status, root, settings, drawingOf, drawingViewsNow, built, composeOpts, DV, viewWord })
  *     → { apply(sheets, data, format), openCheck() }
  *   apply: the composed sheets with the stamp set for the writer of `format` ('pdf' = every sheet in one stamp, else one stamp per sheet),
  *          and the small printed line at the sheet's edge when the person asked for it (Settings kept in this browser).
@@ -10,29 +10,15 @@
  */
 import { t, locale } from './i18n.js';
 import * as ST from './drawing-stamp.js';
+import { drawingFacts, stampSheets } from './drawing-files.js';   // MW.1511
 
-export function mountStamp({ ctx, el, status, root, settings, drawingOf, drawingViewsNow, built, composeOpts, DV, viewWord, followStamp }) {
+export function mountStamp({ ctx, el, status, root, settings, drawingOf, drawingViewsNow, built, composeOpts, DV, viewWord }) {
   const loc = () => (locale() === 'en-XA' ? 'en' : locale());
-  const revOf = () => { const d = drawingOf(), tt = d.title || {}, revs = d.revisions || []; return tt.rev || (revs.length ? String(revs[revs.length - 1].rev || '') : ''); };
-  const facts = (data, sheets) => {
-    const fs = followStamp(drawingOf(), data);
-    return { name: ctx.part.name || '', rev: revOf(), kernel: fs.kernel, part: fs.part, views: fs.views, sheets: sheets.map((q, i) => ({ id: q.sheetId || 's' + (i + 1), name: String(i + 1), fp: ST.sheetFingerprint(q) })) };
-  };
+  const facts = (data, sheets) => drawingFacts({ name: ctx.part.name, drawing: drawingOf(), data, sheets });
 
   function apply(sheets, data, format) {
     if (ctx.asm || !sheets.length) return sheets;   // an assembly drawing carries no stamp yet
-    const f = facts(data, sheets), at = new Date().toISOString();
-    const labels = { rev: t('draw.stamp.line_rev'), sheet: t('draw.stamp.line_sheet'), part: t('draw.stamp.line_part'), sheetfp: t('draw.stamp.line_sheetfp') };
-    return sheets.map((q, i) => {
-      const stamp = ST.makeStamp({ ...f, at, file: format === 'pdf' ? undefined : i });
-      const out = { ...q };
-      if (format !== 'pdf' || i === 0) out.stampText = ST.encode(stamp);
-      if (settings.stampLine) {
-        const one = ST.makeStamp({ ...f, at, file: i });
-        out.texts = [...(q.texts || []), { x: 5, y: 1.6, size: 2, anchor: 'start', text: ST.line(one, { sheet: sheets.length > 1 ? (i + 1) + ' / ' + sheets.length : '', labels }) }];
-      }
-      return out;
-    });
+    return stampSheets(sheets, { name: ctx.part.name, drawing: drawingOf(), data, format, stampLine: settings.stampLine });
   }
 
   // ---------------------------------------------------------------- Check an export

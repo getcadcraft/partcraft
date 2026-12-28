@@ -1,0 +1,19 @@
+--- a/source/SMLib/src/SmFace.cpp	2026-12-25 23:28:44.340267608 +0000
++++ b/source/SMLib/src/SmFace.cpp	2026-12-26 00:28:55.078702524 +0000
+@@ -17307,6 +17307,16 @@
+   SmBoolean               bNearMissSeamV =  (pOptFaceProps) 
+                                          ? (pOptFaceProps->m_eBadNearMissSeam == SM_SP_V || pOptFaceProps->m_eBadNearMissSeam == SM_SP_BOTH)
+                                          : (rCrvClassV.HasNearMisses()) ;
++  // Modified by CadCraft: a seam that runs through the face with no edge on it (eMissingSeam: left so when the edge that lay on
++  // the seam is deleted to join two faces of one closed surface) was let through the "no work" test above but never looked
++  // at: only a seam crossed by an edge was. For a caller that asks only for the seam to be moved OUT of the face
++  // (bOkToMoveToCenter == FALSE; the callers in the kernel pass TRUE and are not changed) it is now analysed the same way.
++  // A face that uses the whole period is still left as it is (the "Don't move seam just for the sake of it" test below).
++  if(bOkToMoveToCenter == FALSE)
++    {
++      if(eMissingSeam == SM_SP_U || eMissingSeam == SM_SP_BOTH) { bCrossesSeamU = TRUE ; }
++      if(eMissingSeam == SM_SP_V || eMissingSeam == SM_SP_BOTH) { bCrossesSeamV = TRUE ; }
++    }
+   SmBoolean               bFixSeamBoth   = (bCrossesSeamU || bNearMissSeamU) && (bCrossesSeamV || bNearMissSeamV) ;
+   SmBoolean               bNearMissSeam ;
+   //SmCurveClassification * pCrvClass = NULL;

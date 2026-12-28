@@ -85,6 +85,12 @@ export async function runFavoritesTests({ ok, section }) {
   const kept = F.keep([], dr.favorites[0]); ok(kept.length === 1 && F.keep(kept, dr.favorites[0]).length === 1, 'Keep copies once');
   const clash = F.keep([{ ...changed, name: 'other' }], fav); ok(clash.length === 2 && clash[1].id !== 'f1', 'Keep gives a free id on an id clash');
   void withBlock;
+
+  section('MW.1605: a favorite keeps the welding fields; the design that takes it decides how it is drawn');
+  const weldRec = (await import(DEV + 'gdt.js')).newAnnotation('weld', { id: 'g1', view: 'front', arrow: { type: 'fillet', size: '5', length: '20', count: '3', pitch: '30', sizeKind: 'z' }, dash: 'above' });
+  const mwFav = F.fromItem(weldRec, 'weld run');
+  const mwPlaced = mwFav && F.toItem(F.readBlock([mwFav])[0], { id: 'g2', view: 'front', at: [0, 0] });
+  ok(mwPlaced && mwPlaced.arrow.count === '3' && mwPlaced.arrow.pitch === '30' && mwPlaced.arrow.sizeKind === 'z' && mwPlaced.dash === 'above', 'the favorite keeps count, pitch, size letter and dashed line');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

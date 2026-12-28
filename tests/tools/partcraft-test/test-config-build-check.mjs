@@ -78,6 +78,35 @@ export async function runConfigBuildCheckTests({ ok, section }) {
   const fewer = structuredClone(part); fewer.features.pop();
   ok(s0 !== CB.stampOf(fewer, row), 'the stamp changes when a feature is removed');
 
+  section('MW.1760: the print of what a row would build');
+  const RP = await import(DEV + 'config-row-print.js'), CF = await import(DEV + 'configs.js');
+  const rowsP = [{ name: 'One', values: { thickness: 4, holes: 2 } }, { name: 'Two', values: { thickness: 6, holes: 3 } }, { name: 'Three', values: { thickness: 8, holes: 2 } }];
+  const base = structuredClone(part); base.configs = { rows: structuredClone(rowsP), active: null };
+  const prints = (p) => p.configs.rows.map((r) => RP.rowPrint(p, r));
+  const applied = (p, r) => { const q = structuredClone(p); CF.applyRow(q.params, r); const PP = PART; PP.applyPartParams(q); q.configs.active = r.name; return q; };
+  const PART = await import(DEV + 'params-part.js');
+  const p0 = prints(base);
+  ok(new Set(p0).size === 3, 'three rows, three prints');
+  const two = applied(base, base.configs.rows[1]);
+  ok(prints(two).join() === p0.join(), 'applying row 2 changes no print');
+  ok(prints(applied(two, two.configs.rows[0])).join() === p0.join(), 'back to row 1: none either');
+  const named = structuredClone(base); named.name = 'Other'; named.description = 'x'; named.created = '2026-01-01T00:00:00.000Z'; named.workedSeconds = 99; named.features[0].name = 'Renamed'; named.features[0].hidden = true;
+  ok(prints(named).join() === p0.join(), 'names, description, dates, time worked and a hidden sketch are no build input');
+  const every = structuredClone(base); feat(every, ids.hole).d = 7;
+  ok(prints(every).every((x, i) => x !== p0[i]), 'a dimension every row uses marks all');
+  const one = structuredClone(base); one.configs.rows[2].values.thickness = 9;
+  const p1 = prints(one);
+  ok(p1[0] === p0[0] && p1[1] === p0[1] && p1[2] !== p0[2], 'a value of row 3 marks row 3 only');
+  const worded = structuredClone(base); worded.params.vars.push({ name: 'word', expr: '', text: 'A', kind: 'word' });
+  ok(RP.rowPrint(worded, { name: 'W', values: {}, texts: { word: 'A' } }) !== RP.rowPrint(worded, { name: 'W', values: {}, texts: { word: 'B' } }), 'a row\'s own words count');
+  const ruled2 = structuredClone(base); ruled2.rules = [{ id: 'r1', when: 'thickness > 7', then: 'refuse', message: 'Too thick.' }];
+  const p2 = prints(ruled2);
+  ok(p2[0] === p0[0] && p2[2] !== p0[2], 'a new rule marks the row it refuses');
+  RP.noteTried(base, base.configs.rows[0], { ok: true });
+  ok(RP.triedOf(base, 'One')?.print === p0[0] && !RP.triedOf(base, 'Two') && !RP.triedOf(structuredClone(base), 'One'), 'tried is kept per part object, for this visit');
+  RP.renameTried(base, 'One', 'First');
+  ok(!RP.triedOf(base, 'One') && RP.triedOf(base, 'First').print === p0[0], 'a rename keeps it');
+
   section('config_save: rules first, then the build');
   const tool = FE.TOOL_DEFS.find((d) => d.name === 'config_save');
   ok(/builds: true or false/.test(tool.description), 'the tool description says what it answers');

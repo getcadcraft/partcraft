@@ -617,6 +617,144 @@ section('a set number of holes (MW.1107)');
   ok(!okAll(r2) && /do not fit/.test([...r2.results.values()].map((x) => x.error || x.message || '').join(' ')), 'the feature fails in words when too many are asked');
 }
 
+section('counts on a round wall (MW.1590)');
+{
+  const tube = () => {
+    const part = P.newPart('Tube'), sk = S.newSketch(); S.addCircle(sk, [0, 0], 30); S.addCircle(sk, [0, 0], 28);
+    const a = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+    const ex = P.addFeature(part, 'extrude', { sketch: a.id, depth: 40 });
+    return { part, ex };
+  };
+  const C = 2 * Math.PI * 30;
+  const { part, ex } = tube();
+  const base = build(part);
+  const f = P.addFeature(part, 'cellgrid', { faces: [{ name: `${ex.id}.side:c2` }], shape: 'circle', size: 4, wall: 1.5, margin: 2, layout: 'straight', perRow: 24, rowCount: 5 });
+  const run = (props = {}) => {
+    for (const k of ['perRow', 'rowCount', 'rowPitch']) if (k in props) { if (props[k] === undefined) delete f[k]; else f[k] = props[k]; }
+    for (const [k, v] of Object.entries(props)) if (!['perRow', 'rowCount', 'rowPitch'].includes(k)) f[k] = v;
+    const r = build(part), x = r.results.get(f.id); return { r, x, info: x.info, msg: x.message || x.error || '' };
+  };
+  // the holes, measured off the mesh: at a height z, look out from the axis every quarter degree; where the ray meets no wall there is a hole
+  const cutAt = (mesh, z) => {
+    const Pp = mesh.positions, I = mesh.indices, segs = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const v = [0, 1, 2].map((k) => [Pp[3 * I[i + k]], Pp[3 * I[i + k] + 1], Pp[3 * I[i + k] + 2]]), ends = [];
+      for (let k = 0; k < 3; k++) { const p = v[k], q = v[(k + 1) % 3]; if ((p[2] > z) !== (q[2] > z)) { const u = (z - p[2]) / (q[2] - p[2]); ends.push([p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])]); } }
+      if (ends.length === 2) segs.push(ends);
+    }
+    const N = 1440, filled = new Uint8Array(N);
+    for (const [p, q] of segs) {
+      const a = Math.atan2(p[1], p[0]), d = Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1]);   // the angle the segment covers
+      if (Math.hypot(p[0], p[1]) < 27 || Math.hypot(q[0], q[1]) < 27) continue;
+      const lo = Math.min(a, a + d) / (2 * Math.PI) * N, hi = Math.max(a, a + d) / (2 * Math.PI) * N;
+      for (let n = Math.ceil(lo - 0.5); n + 0.5 <= hi; n++) filled[((n % N) + N) % N] = 1;
+    }
+    const start = filled.indexOf(1), out = [];
+    if (start < 0) return out;
+    for (let k = 1, from = -1; k <= N; k++) {
+      const hit = filled[(start + k) % N];
+      if (!hit && from < 0) from = k; else if (hit && from >= 0) { out.push({ a: (start + (from + k - 1) / 2 + 0.5) * 360 / N, w: (k - from) * 360 / N }); from = -1; }
+    }
+    return out;
+  };
+  const rowsOf = (mesh) => {
+    const bands = [];
+    for (let z = 0.113; z < 40; z += 0.25) {
+      const n = cutAt(mesh, z).length, last = bands.at(-1);
+      if (!n) continue;
+      if (last && z - last.hi < 0.4) last.hi = z; else bands.push({ lo: z, hi: z });
+    }
+    return bands.map((q) => { const z = (q.lo + q.hi) / 2; return { z, a: cutAt(mesh, z).map((h) => ((h.a % 360) + 360) % 360).map((d) => (d > 359.7 ? d - 360 : d)).sort((x, y) => x - y) }; });
+  };
+  const gapsAre = (a, step) => a.every((v, i) => near((a[(i + 1) % a.length] - v + 360) % 360, step, 0.3));
+  const acceptance = (label, o, n, rows, step, turn = 0) => {
+    const u = run(o);
+    ok(u.x.status === 'ok', label + ' builds: ' + u.msg);
+    if (u.x.status !== 'ok') return u;
+    const rs = rowsOf(u.r.mesh);
+    ok(u.info.cells === n * rows && u.info.around === n && u.info.rows === rows && rs.length === rows && rs.every((q) => q.a.length === n), `${label}: ${u.info.cells} holes = ${rows} x ${n} (mesh: ${rs.map((q) => q.a.length).join()})`);
+    ok(rs.every((q) => gapsAre(q.a, step)), `${label}: ${step} degrees between neighbours, across the seam too`);
+    ok(near(rs[0].z, 40 - rs.at(-1).z, 0.3), `${label}: centered, rows at ${rs.map((q) => q.z).join()}`);
+    if (rows > 1 && turn !== null) ok(near((((rs[1].a[0] - rs[0].a[0]) % step) + step) % step, turn, 0.4), `${label}: second row turned ${turn} degrees`);
+    ok(closed(u.r.mesh), label + ': closed');
+    return { ...u, rs };
+  };
+  const a = acceptance('straight 24 x 5', {}, 24, 5, 15, 0);
+  ok(a.info.wrapped === true && near(a.info.gap, 1.5, 1e-9), `wall left between holes ${a.info.gap}`);
+  ok(near(a.info.open, 100 * a.info.openArea / (C * 36), 0.01), `open share of one turn: ${a.info.open} %`);
+  acceptance('staggered 24 x 5', { layout: 'staggered' }, 24, 5, 15, 7.5);
+  acceptance('straight 24 x 4', { layout: 'straight', rowCount: 4 }, 24, 4, 15, 0);
+  acceptance('staggered 24 x 4', { layout: 'staggered' }, 24, 4, 15, 7.5);
+  const p6 = acceptance('row spacing 6', { layout: 'straight', rowCount: 5, rowPitch: 6 }, 24, 5, 15, 0);
+  ok(p6.rs.every((q, i) => !i || near(q.z - p6.rs[i - 1].z, 6, 0.3)), 'rows 6 mm apart');
+  // one count only
+  const only = run({ rowPitch: undefined, rowCount: undefined, perRow: 24 });
+  ok(only.x.status === 'ok' && only.info.around === 24 && only.info.rows === 6 && only.info.cells === 144, `perRow alone: 24 x ${only.info?.rows} (as many as fit) ${only.msg}`);
+  const rc = run({ perRow: undefined, rowCount: 4 });
+  const n0 = Math.floor(C / 5.5);
+  ok(rc.x.status === 'ok' && rc.info.around === n0 && rc.info.rows === 4 && rc.info.cells === 4 * n0, `rowCount alone: ${rc.info?.around} around x 4 ${rc.msg}`);
+  ok(near(rowsOf(rc.r.mesh)[0].z, 40 - rowsOf(rc.r.mesh).at(-1).z, 0.3), 'rowCount alone: 4 rows centered');
+  const rp = run({ rowCount: undefined, rowPitch: 8 });
+  ok(rp.x.status === 'ok' && rp.info.around === n0 && rp.info.rows === 5, `row spacing alone: ${rp.info?.around} x ${rp.info?.rows} ${rp.msg}`);
+  // refusals, with their numbers
+  const many = run({ perRow: 60, rowCount: 5, rowPitch: undefined });
+  ok(many.x.status === 'error' && /60 holes/.test(many.msg) && new RegExp(`At most ${Math.floor(C / 5.5)} fit around`).test(many.msg), 'perRow 60 refused: ' + many.msg);
+  ok(run({ perRow: Math.floor(C / 5.5) }).x.status === 'ok' && run({ perRow: Math.floor(C / 5.5) + 1 }).x.status === 'error', 'the most that fit builds, one more is refused');
+  const rows20 = run({ perRow: 24, rowCount: 20 });
+  ok(rows20.x.status === 'error' && /20 rows/.test(rows20.msg) && /At most 6 rows/.test(rows20.msg), 'rows 20 refused: ' + rows20.msg);
+  ok(run({ rowCount: 6 }).x.status === 'ok' && run({ rowCount: 7 }).x.status === 'error', '6 rows build, 7 do not');
+  const close = run({ rowCount: 3, rowPitch: 4 });
+  ok(close.x.status === 'error' && /at least 5\.5/i.test(close.msg), 'row spacing too small refused: ' + close.msg);
+  // every shape
+  for (const shape of ['square', 'hexagon', 'slot', 'teardrop']) {
+    const u = run({ shape, slotLength: 6, perRow: 20, rowCount: 3, rowPitch: undefined, layout: shape === 'hexagon' ? 'staggered' : 'straight' });
+    ok(u.x.status === 'ok' && u.info.cells === 60 && closed(u.r.mesh), `${shape}: ${u.info?.cells} cells ${u.msg}`);
+    const s = run({ layout: 'staggered' });
+    ok(s.x.status === 'ok' && s.info.cells === 60, `${shape} staggered: ${s.info?.cells} ${s.msg}`);
+  }
+  // a partial band: the same rules across the band
+  Object.assign(f, { shape: 'circle', layout: 'straight', toAngle: 180 });
+  let u = run({ perRow: 10, rowCount: 3, rowPitch: undefined });
+  let rs = u.x.status === 'ok' ? rowsOf(u.r.mesh) : [];
+  const Wi = Math.PI * 30 - 4, deg = (mm) => mm / 30 * 180 / Math.PI;
+  ok(u.info?.cells === 30 && u.info.wrapped === false && rs.length === 3 && rs.every((q) => q.a.every((v, i) => !i || near(v - q.a[i - 1], deg(Wi / 10), 0.3))), `half band straight: 3 rows of 10 spread across it ${u.msg}`);
+  ok(rs.length && near(rs[0].a[0] + rs[0].a.at(-1), 360, 0.5), 'centered in the band (the wall\'s angle starts at +Y: 90 to 270)');
+  u = run({ layout: 'staggered' });
+  rs = u.x.status === 'ok' ? rowsOf(u.r.mesh) : [];
+  ok(u.info?.cells === 30 && rs.every((q) => q.a.length === 10) && near(rs[1].a[0] - rs[0].a[0], deg(Wi / 10.5 / 2), 0.4) && near(rs[0].a[0] + rs[1].a.at(-1), 360, 0.5), `half band staggered: every row 10, half a step on ${u.msg}`);
+  u = run({ perRow: 30 });
+  ok(u.x.status === 'error' && /fit across the band/.test(u.msg) && /At most \d+ fit/.test(u.msg), 'too many across the band: ' + u.msg);
+  u = run({ perRow: undefined, rowCount: 2 });
+  ok(u.x.status === 'ok' && u.info.rows === 2 && u.info.cells === 2 * u.info.around && u.info.around >= 15, `half band, rows only: ${u.info?.around} x 2 ${u.msg}`);
+  f.toAngle = 360;
+  // random and Voronoi keep refusing
+  ok(CG.cellgridProblem({ ...f, layout: 'random', perRow: 3 })?.[0] === 'cellgrid.err.count_layout' && CG.cellgridProblem({ ...f, layout: 'voronoi', rowCount: undefined, perRow: undefined, rowPitch: 3 })?.[0] === 'cellgrid.err.count_layout', 'random and Voronoi refuse counts and row spacing');
+  // the file
+  run({ layout: 'straight', perRow: 24, rowCount: 5, rowPitch: undefined });
+  const txt = P.toJSON(part), j = JSON.parse(txt);
+  ok(j.version === 227 && f.onWall === true, 'counts on a wall: version ' + j.version);
+  const back = build(P.readPart(txt)).results.get(f.id);
+  ok(back.status === 'ok' && back.info.cells === 120, 'saved and reopened: ' + back.info?.cells);
+  run({ perRow: undefined, rowCount: undefined });
+  const old = P.toJSON(part), oj = JSON.parse(old);
+  ok(oj.version < 227 && !/perRow|rowCount|rowPitch|onWall/.test(old), 'no counts: no new keys, version ' + oj.version);
+  const plain = build(P.readPart(old)).results.get(f.id);
+  ok(plain.info.cells === Math.floor(C / 5.5) * 5 && plain.info.around === Math.floor(C / 5.5), `a plain wall grid lays as before: ${plain.info.cells} cells, ${plain.info.around} x ${plain.info.rows}`);
+  run({ rowPitch: 7 });
+  ok(JSON.parse(P.toJSON(part)).version === 227, 'row spacing alone takes the new version');
+  // the script line carries the fields
+  run({ perRow: 24, rowCount: 5, rowPitch: 6 });
+  const SC = await import(DEV + 'script.js');
+  {
+    const out = SC.partToScript(part), text = String(out.text ?? out), rd = SC.scriptToPart(text);
+    const pt = rd.part || rd, g = pt.features.find((q) => q.type === 'cellgrid');
+    ok(/perRow 24/.test(text) && /rowPitch 6/.test(text) && g?.perRow === 24 && g.rowCount === 5 && g.rowPitch === 6, 'the script carries perRow, rowCount and rowPitch: ' + text.split('\n').find((l) => /perRow/.test(l)));
+  }
+  // flat outline: a row spacing is refused
+  const pl = plate(rect(60, 30)); const g = grid(pl.part, pl.sk, { rowPitch: 5 }); const rr = build(pl.part).results.get(g.id);
+  ok(rr.status === 'error' && /round wall/.test(rr.message || rr.error || ''), 'row spacing on a flat outline is refused: ' + (rr.message || rr.error));
+}
+
 section('2,000 cells: the time');
 {
   const { part, sk } = plate((s) => S.addRect(s, [2, 2], [98, 58]));

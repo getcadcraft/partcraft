@@ -163,6 +163,92 @@ std::string opRevolve(val curves, val base, val axis, double angle, std::string 
   });
 }
 
+namespace {
+
+/// A path of lines and arcs that runs on without a corner carries the profile rigidly: along a line the profile fills a prism,
+/// round an arc a solid of revolution. Those pieces are the kernel's own linear and rotational sweeps, so their faces are true
+/// planes, cylinders, cones, spheres and tori, and the kernel's own union joins them. (SMLib's planar-path sweep builds the bent
+/// pieces as B-spline surfaces its recognition does not turn back into cylinders and tori; a later cut that touches such a wall
+/// along a line, or lies on it, then fails.) Nothing is returned (null) when the path has another kind of curve or a corner, when
+/// a piece or a union fails, or when the joined body is not a closed solid holding the pieces' volume: the caller then sweeps
+/// SMLib's way, as before.
+SmBrep* sweepInPieces(const val& path, const Curves& pr) {
+  struct Seg { bool line; V3 a, b, t0, t1, c, n; double angle, length; };
+  unsigned n = path["length"].as<unsigned>(); std::vector<Seg> segs; double size = 1;
+  for (unsigned i = 0; i < n; i++) {
+    std::string k = kindOf(path[i]); Seg g{};
+    if (k == "line") {
+      g.line = true; g.a = vec3(path[i]["a"], "line"); g.b = vec3(path[i]["b"], "line"); g.length = len(g.b - g.a);
+      if (!(g.length > 0)) return nullptr;
+      g.t0 = g.t1 = unit(g.b - g.a);
+    } else if (k == "arc") {
+      V3 x, y; frameOf(path[i], x, y); double r = num(path[i]["r"], "arc"); g.angle = num(path[i]["sweep"], "arc");
+      if (!(r > 0) || !(g.angle > 0) || g.angle > TAU * (1 - 1e-9)) return nullptr;
+      g.line = false; g.c = vec3(path[i]["c"], "arc"); g.n = unit(cross(x, y));
+      g.a = g.c + x * r; g.t0 = y; g.b = g.c + (x * std::cos(g.angle) + y * std::sin(g.angle)) * r; g.t1 = y * std::cos(g.angle) - x * std::sin(g.angle);
+      size += r;
+    } else return nullptr;
+    size += len(g.b - g.a);
+    if (i && (len(g.a - segs[i - 1].b) > 1e-9 * size || dot(g.t0, segs[i - 1].t1) < 1 - 1e-12)) return nullptr;   // a gap or a corner
+    segs.push_back(g);
+  }
+  // neighbours that are one line or one circle are one piece (their walls are then one face, with no edge where they met)
+  auto same = [&](const Seg& u, const Seg& w) {
+    if (u.line != w.line) return false;
+    if (u.line) return dot(u.t0, w.t0) > 1 - 1e-12;
+    return len(u.c - w.c) < 1e-9 * size && dot(u.n, w.n) > 1 - 1e-12 && u.angle + w.angle < TAU * (1 - 1e-9);
+  };
+  auto joined = [](Seg u, const Seg& w) { u.b = w.b; u.t1 = w.t1; if (u.line) u.length += w.length; else u.angle += w.angle; return u; };
+  for (size_t i = 0; i + 1 < segs.size();) { if (same(segs[i], segs[i + 1])) { segs[i] = joined(segs[i], segs[i + 1]); segs.erase(segs.begin() + i + 1); } else i++; }
+  // the frame the profile rides in: a point q of the profile as given is at p + ex·q.x + ey·q.y + ez·q.z
+  V3 ex{ 1, 0, 0 }, ey{ 0, 1, 0 }, ez{ 0, 0, 1 }, p{ 0, 0, 0 };
+  auto local = [&](V3 v) { return V3{ dot(v, ex), dot(v, ey), dot(v, ez) }; };
+  auto turned = [](V3 v, V3 ax, double t) { return v * std::cos(t) + cross(ax, v) * std::sin(t) + ax * (dot(ax, v) * (1 - std::cos(t))); };
+  // a closed path that starts in the middle of a line or a circle: that piece is made whole, from where it really begins (the
+  // frame is taken back along the path's last piece, which is then left out)
+  bool moved = false;
+  if (segs.size() > 2 && len(segs.back().b - segs[0].a) < 1e-9 * size && dot(segs.back().t1, segs[0].t0) > 1 - 1e-12 && same(segs.back(), segs[0])) {
+    const Seg last = segs.back(); segs.pop_back(); segs[0] = joined(last, segs[0]);
+    if (last.line) p = p - last.t0 * last.length;
+    else { ex = turned(ex, last.n, -last.angle); ey = turned(ey, last.n, -last.angle); ez = turned(ez, last.n, -last.angle); p = last.c + turned(p - last.c, last.n, -last.angle); }
+    moved = true;
+  }
+  SmBrep* all = nullptr; double sum = 0; bool first = !moved;
+  auto fail = [&](SmBrep* piece) -> SmBrep* { delete piece; delete all; return nullptr; };
+  for (const Seg& g : segs) {
+    Curves cs;
+    for (ULONG i = 0; i < pr.a.GetSize(); i++) { SmCurve* c = nullptr; if (pr.a[i]->Copy(ctx(), c) != SM_SUCCESS || !c) return fail(nullptr); cs.a.Add(c); }
+    SmBrep* piece = nullptr; SmBoolean solid = FALSE; double v = 0;
+    SmApiStatus s = g.line ? SmApiCreateLinearSweep(cs.a, sm(unit(local(g.t0))), g.length, TRUE, piece)
+                           : SmApiCreateRotationalSweep(cs.a, sm(local(g.c - p)), sm(unit(local(g.n))), g.angle * DEG, TRUE, piece);
+    if (s != SM_SUCCESS || !piece || SmApiBrepIsManifoldSolid(piece, solid) != SM_SUCCESS || solid != TRUE) return fail(piece);
+    if (!first) { SmAxis2Placement pl; if (pl.SetCanonical(sm(p), sm(ex), sm(ey)) != SM_SUCCESS || SmApiTransform(piece, pl) != SM_SUCCESS) return fail(piece); }
+    if (SmApiBrepComputeVolume(piece, 1e-9, v) != SM_SUCCESS || !(v > 0)) return fail(piece);
+    sum += v;
+    if (!all) all = piece;
+    else {
+      SmBrep* r = nullptr;
+      if (SmApiBoolean(all, piece, SM_BO_UNION, r) != SM_SUCCESS || !r) return fail(piece);
+      all = r;                                                                   // the kernel has taken both operands into r
+    }
+    // the frame at the end of this piece
+    if (g.line) p = p + g.t0 * g.length;
+    else { ex = turned(ex, g.n, g.angle); ey = turned(ey, g.n, g.angle); ez = turned(ez, g.n, g.angle); p = g.c + turned(p - g.c, g.n, g.angle); }
+    first = false;
+  }
+  SmBoolean solid = FALSE; double v = 0;
+  if (!all || SmApiBrepIsManifoldSolid(all, solid) != SM_SUCCESS || solid != TRUE) return fail(nullptr);
+  // pieces that only meet at their ends add up; a path that runs back through its own sweep does not, and is left to SMLib.
+  // (The kernel's integral runs over trim curves it fits within the body's tolerance where two pieces were joined, so the two
+  // numbers differ by up to that tolerance times the surface: measured 3e-3 in 55 000 on thirteen turned pieces.)
+  double area = 0;
+  if (SmApiBrepComputeVolume(all, 1e-9, v) != SM_SUCCESS || SmApiBrepComputeArea(all, 1e-9, area) != SM_SUCCESS) return fail(nullptr);
+  if (std::fabs(v - sum) > 10 * all->GetTolerance() * area) return fail(nullptr);
+  return all;
+}
+
+}   // namespace
+
 /// A profile moved along a path. The path is one or more curves head to tail lying in one plane (lines and arcs give exact
 /// straight and bent pieces; a corner in the path is mitred), or one free 3-D curve (`nurbs`). The profile is given where the path
 /// starts, in the plane square to the path there. Names: `<tag>.start`, `<tag>.end` (the two ends; none on a closed path),
@@ -182,7 +268,10 @@ std::string opSweep(val profile, val path, std::string tag) {
       // SMLib carries the profile with the centre of its bounding box on the path (bMoveProfile TRUE) or with its first point
       // there (FALSE); it has no "leave the profile where it is". The centre it is, and the check below refuses a result whose
       // start is not the profile as given, so a profile is never moved without the caller hearing of it.
-      check(SmApiCreateSweepAlongPlanarPath(pr.a, pa.a, TRUE, 3, b), "sweep_along_planar_path", "krn.err.sweep_failed");
+      // exact pieces first where the path is lines and arcs with no corner (sweepInPieces says why); the check below holds for
+      // them too: the profile stays where it was given
+      b = sweepInPieces(path, pr);
+      if (!b) check(SmApiCreateSweepAlongPlanarPath(pr.a, pa.a, TRUE, 3, b), "sweep_along_planar_path", "krn.err.sweep_failed");
     }
     if (!b) refuse("krn.err.sweep_failed", "sweep");
     requireSolid(b, "sweep");

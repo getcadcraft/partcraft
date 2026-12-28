@@ -64,6 +64,10 @@ ok(d.sides.length === 2 && d.sides[0].ops.length === 2 && d.sides[1].ops.length 
 ok(d.pins.at.length === 2 && d.pins.d === 6 && d.pins.depth === 8 && html.indexOf('data-s="pins"') > html.indexOf('data-s="turn"') && html.includes('about the X axis'), 'the turn instruction and the pins on side B');
 ok(d.sides[0].totals.seconds === 65 && d.sides[1].totals.seconds === 25, 'each side\'s time');
 
+// 0.16 MW.1757: with acceleration counted, the total also says the time without it
+ok(!d.sides[0].totals.plain && !S.sheetHtml(S.sheetData(study, result, {})).includes('without acceleration'), 'no acceleration: the total as it was');
+d = S.sheetData(study, { ...result, time: { ...result.time, seconds: 760, plain: 595 } }, {});
+ok(d.sides[0].totals.seconds === 760 && d.sides[0].totals.plain === 595 && S.sheetHtml(d).includes('12 min 40 s (9 min 55 s without acceleration)'), 'both times on the sheet');
 ok(C.readSetup({ ...C.newSetup(), note: ' a\nb ' + 'x'.repeat(500) }).note.length === 400 && !('note' in C.readSetup(C.newSetup())) && !('note' in C.readSetup({ ...C.newSetup(), note: 7 })), 'the setup keeps a note of up to 400 characters, only when typed');
 ok(H.holdKey({ setup: { ...C.newSetup(), note: 'a' }, ops: [], tools: [] }) === H.holdKey({ setup: C.newSetup(), ops: [], tools: [] }), 'a note does not make toolpaths stale');
 

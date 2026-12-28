@@ -10,6 +10,7 @@ import { linkOf } from './params-part.js';
 import * as HM from './handle-math.js';
 import { planeFrame } from './kernel.js';
 import { isScriptStep, scriptHandles } from './script-feature.js';
+import { copyHandles, drawCopyGhost, vecHandles } from './copy-faces-ui.js';   // 0.16 MW.1583
 
 export function mountHandles(ctx) {
   const { ST, settings } = ctx;
@@ -31,10 +32,19 @@ export function mountHandles(ctx) {
     if (ST.sizesFor && (!settings.sizesOnClick || !P.featureById(ST.part, ST.sizesFor))) ST.sizesFor = null;   // kept over a rebuild and an undo, until another click
     return ST.sizesFor ? { kind: 'feature', id: ST.sizesFor } : null;
   }
+  /** 0.16 MW.1583: the see-through copy of the selected Move face that copies. */
+  function syncCopy() {
+    const f = ST.mode === 'model' && ST.ws === WS.DESIGN && cur() ? P.featureById(ST.part, cur().id) : null;
+    const info = f?.type === 'moveface' && f.copy ? ST.regen?.results.get(f.id)?.info?.copiedFaces || null : null;
+    drawCopyGhost(ST.view, f, info);
+    return info ? { f, info } : null;
+  }
   function syncHandles() {
     syncPocketRing();
+    const copy = syncCopy();
     if (!ST.handles) return;
     let h = null;
+    let extra = [];   // 0.16 MW.1319: the second direction's and the layers' arrows of a Linear pattern (MW.1672: a move's three)
     if (ST.mode === 'model' && ST.ws === WS.DESIGN && cur() && ST.regen?.mesh) {
       const f = P.featureById(ST.part, cur().id), r = ST.regen.results.get(cur().id);
       const key = f && { extrude: 'depth', revolve: 'angle', shape: 'height' }[f.type];
@@ -47,7 +57,15 @@ export function mountHandles(ctx) {
     if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && cur() && ST.regen?.faces) {   // 0.14 MW.355: a Draft's angle arrow on its first drafted face
       const f = P.featureById(ST.part, cur().id), r = ST.regen.results.get(cur().id);
       // i18n-ignore: face names (identifiers)
-      if (f?.type === 'draft' && r?.status === 'ok' && !linkOf(ST.part, f.id + '.angle')) h = HM.draftHandle(f, ST.regen.faces.find((q) => q.name === `${f.id}.draft:0`) || ST.regen.faces.find((q) => q.name?.startsWith(`${f.id}.draft:`)));
+      if (f?.type === 'draft' && r?.status === 'ok') {
+        const first = ST.regen.faces.find((q) => q.name === `${f.id}.draft:0`) || ST.regen.faces.find((q) => q.name?.startsWith(`${f.id}.draft:`));
+        // MW.1773: the other side's angle has an arrow of its own, on the first face of that side
+        const two = (r.info?.draftEdges || r.info?.draftAll)?.second, other = two && ST.regen.faces.find((q) => q.name === two);
+        const made = [first && (other && first.name === two ? { ...first, second: true } : first), other && other.name !== first?.name ? { ...other, second: true } : null]
+          .map((face) => face && HM.draftHandle(f, face)).filter(Boolean).filter((x, i, l) => !linkOf(ST.part, f.id + '.' + x.key) && l.findIndex((y) => y.key === x.key) === i);
+        h = made[0] || null;
+        if (made[1]) extra = [made[1]];
+      }
     }
     if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && cur() && ST.regen?.faces) {   // 0.14 MW.540: the spacing / angle arrow of a Linear or Circular pattern
       const f = P.featureById(ST.part, cur().id), r = ST.regen.results.get(cur().id), key = f && { lpattern: 'spacing', cpattern: 'angle' }[f.type];
@@ -64,12 +82,22 @@ export function mountHandles(ctx) {
     if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && cur()) {   // 0.15 MW.790: the arrow of a Move face
       const f = P.featureById(ST.part, cur().id), m = f?.type === 'moveface' ? ST.regen?.results.get(f.id)?.info?.movedFace : null;
       if (m && !linkOf(ST.part, f.id + '.distance')) h = HM.movefaceHandle(f, m);
+      if (m && f.dir?.v) extra = vecHandles(ST.part, f, m, { lengthStep: settings.wheelLength });   // 0.16 MW.1672: three arrows
     }
     if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && cur()) {   // 0.15 ORS4.27: the arrow of an Offset face
       const f = P.featureById(ST.part, cur().id), o = f?.type === 'offsetface' ? ST.regen?.results.get(f.id)?.info?.offsetFace : null;
-      if (o && !linkOf(ST.part, f.id + '.distance')) h = HM.offsetfaceHandle(f, o);
+      if (o && !linkOf(ST.part, f.id + '.distance')) h = HM.offsetfaceHandle(f, o, ST.offsetArm);   // ORS4.27, MW.1392: round walls too
     }
-    ST.handles.show([...(h ? [h] : []), ...sizes(), ...declared()]);
+    let scaled = [];
+    if (ST.mode === 'model' && ST.ws === WS.DESIGN && cur() && ST.regen?.faces) {
+      const f = P.featureById(ST.part, cur().id), r = f?.type === 'lpattern' ? ST.regen.results.get(f.id) : null;
+      if (r?.status === 'ok' && !f.bodies?.length) extra = HM.patternExtraHandles(f, ST.regen.faces, r.pattern).filter((x) => !linkOf(ST.part, f.id + '.' + x.key));
+    }
+    if (!h && ST.mode === 'model' && ST.ws === WS.DESIGN && cur()) {   // 0.16 MW.1331: the arrows of a Scale face
+      const f = P.featureById(ST.part, cur().id), r = f?.type === 'scaleface' ? ST.regen?.results.get(f.id) : null;
+      if (r?.status === 'ok') scaled = HM.scalefaceHandles(f, r.info?.scaled).filter((x) => !linkOf(ST.part, f.id + '.' + x.key));
+    }
+    ST.handles.show(copy ? copyHandles(ST.part, copy.f, copy.info, { lengthStep: settings.wheelLength, angleStep: settings.wheelAngle }) : [...(h ? [h] : []), ...extra, ...scaled, ...sizes(), ...declared()]);   // MW.1583: a copy step has its own
     ST.sizeLabels?.sync();   // 0.16 MW.1069
     ST.cutterHandles?.sync();   // 0.13 MW.56
     ST.rimHandles?.sync();   // 0.15 MW.811
@@ -98,8 +126,10 @@ export function mountHandles(ctx) {
   function syncPlanes() {
     if (!ST.view || (ST.mode !== 'model' && ST.mode !== 'pick')) return;
     const want = ST.pendingSketch || ST.sel?.kind === 'plane';
+    const iso = ST.isolate?.plan();   // MW.1274: isolated, only the base planes picked
+    for (const g of ST.view.planes.children) if (g.userData.plane) g.visible = !iso || iso.planes.has(g.userData.plane) || !!ST.pendingSketch;
     ST.view.setPlanesFaint(!want && !!ST.regen?.mesh);
-    ST.view.setPlanesVisible(want || settings.planes);
+    ST.view.setPlanesVisible(iso ? iso.planes.size > 0 || !!ST.pendingSketch : want || settings.planes);
   }
 
   return { syncHandles, syncPlanes };

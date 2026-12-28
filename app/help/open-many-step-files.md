@@ -6,7 +6,7 @@ order: 90
 keywords: step, stp, many files, batch, bulk, folder, zip, library, archive, project, import, assembly, product names, report, progress, open many, open all, migrate
 ---
 
-{{ui:Open}} takes one STEP file at a time. **Open many STEP** takes as many as you have and makes **one assembly project** of them. Use it to move a library of designs over from another program: see [Bring your projects over as STEP](topic:bring-projects-over-as-step).
+{{ui:Open}} takes one STEP file at a time. For one file that holds an assembly it can also make an assembly, and it keeps the file's sub-assemblies: see [An assembly STEP](topic:import-step#an-assembly-step). **Open many STEP** takes as many as you have and makes **one assembly project** of them. Use it to move a library of designs over from another program: see [Bring your projects over as STEP](topic:bring-projects-over-as-step).
 
 ## Open the files
 

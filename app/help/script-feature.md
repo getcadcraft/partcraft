@@ -116,3 +116,7 @@ A connected assistant can add a Script step and change its text or its declared 
 A script's shapes are meshes. Features after the step, such as patterns and mirrors, work on them. Round edges (fillets and chamfers) on the faces of a script shape are not tested yet: they need the exact kernel.
 
 See also [Scripts in Python](topic:craftscript-python), [Scripts and the command line](topic:scripts-and-cli).
+
+## A whole sub-assembly
+
+A script step makes one body in a part. To build several parts with joints from a few values, see [A sub-assembly from a script](topic:sub-assembly-from-a-script).

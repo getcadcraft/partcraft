@@ -78,6 +78,28 @@ part.add('plane', { offset: 5 }, { name: 'P' });`);
   ok(p[5].args.kind === 'cpattern' && p[5].args.inputs.axis === 'y', 'circular pattern');
   ok(p[6].args.kind === 'plane' && p[6].args.name === 'P', 'part.add');
 }
+{ // MW.1623: corner: 'flat' | 'mitred' on chamfer
+  const { r } = await run(`part.chamfer({ edges: [['a', 'b'], ['b', 'c'], ['a', 'c']], distance: 3, corner: 'flat' });
+part.chamfer({ edges: [['a', 'b']], distance: 3, corner: 'mitred' });
+part.chamfer({ edges: [['a', 'b']], distance: 3 });`);
+  ok(r.ok, 'corner run: ' + JSON.stringify(r.error));
+  const p = r.partSteps || [];
+  ok(p[0]?.args.inputs.cornerCut === 'flat' && p[1]?.args.inputs.cornerCut === 'miter' && !('cornerCut' in (p[2]?.args.inputs || {})), 'corner becomes cornerCut');
+  const bad = await run(`part.chamfer({ edges: [['a', 'b']], distance: 3, corner: 'round' });`);
+  ok(!bad.r.ok && /'flat' or 'mitred'/.test(JSON.stringify(bad.r.error)), 'a bad corner is refused: ' + JSON.stringify(bad.r.error));
+}
+{ // 0.16 MW.1602: the two named wall commands
+  const { r } = await run(`const s = part.sketch('right'); s.line(0, 0, 10, 0);
+part.rib({ sketch: s, t: 2, join: false, name: 'Divider' });
+const w = part.sketch('front'); w.line(0, 0, 10, 0);
+part.web({ sketch: w, t: 2, side: 'left', join: false });`, { check: true });
+  const p = r.partSteps || [];
+  ok(r.ok && p.length === 4, 'rib and web run and pass the check: ' + JSON.stringify(r.error));
+  ok(p[1]?.args.kind === 'rib' && p[1].args.inputs.sketch.$step === 1 && p[1].args.inputs.t === 2 && p[1].args.inputs.join === false && p[1].args.name === 'Divider', 'rib record');
+  ok(p[3]?.args.kind === 'web' && p[3].args.inputs.sketch.$step === 3 && p[3].args.inputs.side === 'left' && p[3].args.inputs.join === false, 'web record');
+  const bad = await run("const s = part.sketch('top'); s.line(0,0,1,1); part.rib({ sketch: s, t: 2, joined: false });");
+  ok(!bad.r.ok && /joined/.test(bad.r.error.message), 'a misspelled rib option is refused');
+}
 { // any other run: one line, no steps
   const a = await run(GOAL, { apply: false });
   ok(a.r.ok && a.r.partSteps === undefined && /Script workspace/.test(a.out) && /6 steps/.test(a.out) && a.out.trim().split('\n').length === 1, 'a run that is not the Script workspace prints one line: ' + a.out);

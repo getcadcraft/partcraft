@@ -26,6 +26,7 @@ export async function runStdPartsTests({ ok, section, M }) {
   const Pt = await import(DEV + 'shapes/parts.js');
   const GM = await import(DEV + 'gear-math.js');
 
+  if (process.env.STD_ONLY === 'threaded') { await threadedShapeTests({ ok, section, M, SP, P, K }); return driveTests({ ok, section, M, SP, P, K }); }   // 0.16 MW.1171: that section alone
   section('standard part templates (stdparts.js, shapes/parts.js; 0.5 MQ.4)');
   ok(fs.readFileSync(DEV + 'shapes/parts.js', 'utf8') === fs.readFileSync(path.join(REPO, 'lib/shapes/parts.js'), 'utf8'), 'shapes/parts.js is a byte-identical copy of lib/shapes/parts.js');
   ok(SP.TEMPLATES.length === 10 && SP.findTemplate('spur-gear'), '10 templates (bolts and screws, nuts, washers, pins, bearings, keys, spur gears)');
@@ -81,6 +82,8 @@ export async function runStdPartsTests({ ok, section, M }) {
 
   await modelledThreadTests({ ok, section, M, SP, P, K, DEV });
   await ownShapeTests({ ok, section, M, SP, P, K, Pt });   // 0.16 MW.1105
+  await threadedShapeTests({ ok, section, M, SP, P, K });   // 0.16 MW.1171
+  await driveTests({ ok, section, M, SP, P, K });   // 0.16 MW.1577
 
   // 0.16 MW.1117: the gallery's cards and search (no kernel, no DOM)
   section('standard part gallery: cards and search');
@@ -216,7 +219,7 @@ async function ownShapeTests({ ok, section, M, SP, P, K, Pt }) {
   const build = (part) => K.regenerate(part, M, { checkpoints: false });
   const failedOf = (r) => [...r.results.values()].filter((x) => x.status !== 'ok').map((x) => x.message).join('; ');
   const disc = (d, n) => n / 2 * (d / 2) ** 2 * Math.sin(2 * Math.PI / n);   // the kernel's circle
-  ok(SP.findTemplate('round-nut') && SP.findTemplate('hammer-bolt') && SP.ALL_TEMPLATES.length === SP.TEMPLATES.length + 3 && SP.TEMPLATES.length === 10, 'both families are listed beside the rivet nut, and the shared list is unchanged');
+  ok(SP.findTemplate('round-nut') && SP.findTemplate('hammer-bolt') && SP.ALL_TEMPLATES.length === SP.TEMPLATES.length + 6 && SP.TEMPLATES.length === 10, 'both families are listed beside the rivet nut, and the shared list is unchanged');
   ok(SP.findTemplate('round-nut').standard === "PartCraft's own sizes" && SP.findTemplate('hammer-bolt').name === 'Hammer-head bolt', 'listed by name with the line "PartCraft\'s own sizes"');
   const sizes = Pt.partSizes('iso4032').map((z) => z.size).filter((z) => +z.slice(1) <= 12);
   ok(JSON.stringify(SP.templateSizes('round-nut').map((z) => z.size)) === JSON.stringify(sizes) && SP.templateSizes('hammer-bolt').length === sizes.length, 'the sizes are the hex nut and hex screw rows up to M12: ' + sizes.join(' '));
@@ -265,6 +268,179 @@ async function ownShapeTests({ ok, section, M, SP, P, K, Pt }) {
   const noth = SP.makeTemplate('hammer-bolt', 'M5', { thread: 'modelled', hl: 12 }), tb = build(noth).stats.bbox;
   ok(near(tb.max[0] - tb.min[0], 12, 1e-6), 'with a modeled thread, a typed head length is still honored at creation');
   ok(SP.THREADABLE['round-nut'] === 'nut' && SP.THREADABLE['hammer-bolt'] === 'screw' && SP.threadOf('round-nut', 'M8').p === 1.25, 'THREADABLE: nut and screw; threadOf gives M8 pitch 1.25');
+}
+
+/** 0.16 MW.1171: threaded rod, printed screws and printed nuts. */
+async function threadedShapeTests({ ok, section, M, SP, P, K }) {
+  section('threaded rod, printed screws and nuts (0.16 MW.1171)');
+  const TH = await import(DEV + 'stdparts-threaded.js');
+  const T = await import(DEV + 'threads.js');
+  const build = (part) => K.regenerate(part, M, { checkpoints: false });
+  const failedOf = (r) => [...r.results.values()].filter((x) => x.status !== 'ok').map((x) => x.message).join('; ');
+  const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
+  const disc = (d, n = 64) => n / 2 * (d / 2) ** 2 * Math.sin(2 * Math.PI / n);
+  const hex = (s) => Math.sqrt(3) / 2 * s * s;
+  const bad = [];
+  /** the closed-form volume of a plain part (the kernel's polygon circles); NaN: checked only against its extent */
+  const want = (id, head, v) => {
+    if (id === 'thread-rod') return disc(v.d) * v.l;
+    if (id === 'print-nut') return ((head === 'square' ? v.s * v.s : hex(v.s)) - disc(v.d)) * v.height;
+    const shank = disc(v.d) * v.l;
+    if (head === 'hex') return hex(v.s) * v.k + shank;
+    if (head === 'socket') return disc(v.dk) * v.hk - hex(v.sw) * v.sd + shank;
+    if (head === 'csk') { const h = (v.dk - v.d) / 2, a = disc(v.d), b = disc(v.dk); return h / 3 * (a + b + Math.sqrt(a * b)) - hex(v.sw) * v.sd + shank; }
+    return NaN;
+  };
+  let n = 0;
+  for (const [id, variants] of [['thread-rod', [null]], ['print-screw', TH.HEADS], ['print-nut', TH.NUT_SHAPES]]) {
+    for (const variant of variants) for (const size of ['M5×0.8', 'M8×1.25', 'M16×2'].map((x) => x.split('×')[0])) {
+      const opts = id === 'print-screw' ? { head: variant } : id === 'print-nut' ? { nutShape: variant } : {};
+      const part = SP.makeTemplate(id, size, opts), r = build(part), v = TH.threadedRows(id, opts).find((x) => x.size === size).values;
+      const w = want(id, variant, v);
+      n++;
+      if (failedOf(r) || r.stats.bodies !== 1 || !(r.stats.volume > 0)) { bad.push(`${id} ${variant} ${size}: ${failedOf(r)} bodies ${r.stats.bodies}`); continue; }
+      if (Number.isFinite(w) && !(Math.abs(r.stats.volume / w - 1) < 0.01)) bad.push(`${id} ${variant} ${size}: ${r.stats.volume.toFixed(2)} vs ${w.toFixed(2)}`);
+      const bb = r.stats.bbox, top = id === 'thread-rod' ? 0 : id === 'print-nut' ? v.height : variant === 'hex' ? v.k : variant === 'csk' ? (v.dk - v.d) / 2 : v.hk;
+      if (!(variant === 'slot' ? bb.max[1] <= top + 1e-3 && bb.max[1] > top * 0.99 : near(bb.max[1], top, 1e-3)) ||   // the slot takes the dome's apex
+         (id !== 'print-nut' && !near(bb.min[1], -v.l))) bad.push(`${id} ${variant} ${size}: extent ${bb.min[1]} .. ${bb.max[1]} (head ${top})`);
+      if (variant === 'thumb' || variant === 'slot' || variant === 'csk') { const across = Math.max(bb.max[0] - bb.min[0], bb.max[2] - bb.min[2]); if (!near(across, v.dk, 0.05)) bad.push(`${id} ${variant} ${size}: head ${across} wide, not ${v.dk}`); }
+      if (variant === 'slot' || variant === 'thumb') {   // less than the solid head without its slot or knurl, more than a little over half of it
+        const solid = disc(v.dk) * v.hk + disc(v.d) * v.l;
+        if (!(r.stats.volume < solid && r.stats.volume > disc(v.d) * v.l + 0.55 * disc(v.dk) * v.hk)) bad.push(`${id} ${variant} ${size}: volume ${r.stats.volume} against solid ${solid}`);
+      }
+      const back = P.readPart(P.toJSON(part));
+      if (!back.configs.active.startsWith(size) || !near(build(back).stats.volume, r.stats.volume, 1e-6)) bad.push(`${id} ${variant} ${size}: file round trip`);
+    }
+  }
+  ok(!bad.length, n + ' plain parts (rod, five heads, two nuts at M5, M8, M16): closed, one body, volumes within 1 % of the formula, extents, file round trip', bad.slice(0, 8).join(' | '));
+  const p = SP.makeTemplate('print-screw', 'M8', { head: 'socket', sd: 5, length: 40 });
+  ok(p.name === 'Cylinder with hexagon socket screw M8×1.25 × 40, ISO metric coarse (60°)' && p.configs.rows.find((r) => r.name === 'M8×1.25').values.sd === 5, 'typed values are kept and the name says family, size, length and head: ' + p.name);
+  const errs = [
+    [SP.ownProblem('print-screw', 'M8', { head: 'socket', sd: 7.5 }), /leaves 0\.5 mm of a head 8 mm high/],
+    [SP.ownProblem('print-screw', 'M3', { head: 'csk' }), /countersunk head on a 3 mm thread/],
+    [SP.ownProblem('print-screw', 'M8', { head: 'slot', sd: 5 }), /slot 5 mm deep/],
+    [SP.ownProblem('print-screw', 'M8', { head: 'socket', sw: 11 }), /does not fit/],
+    [SP.ownProblem('thread-rod', 'M36', { length: 6 }), /shorter than two pitches/],
+    [SP.ownProblem('thread-rod', 'M8', { length: 501 }), /from 5 to 500/],
+    [SP.ownProblem('print-screw', 'M8', { threadLength: 1 }), /thread length/],
+    [SP.ownProblem('print-nut', 'M8', { s: 9 }), /wall/],
+    [SP.ownProblem('thread-rod', 'M8', { length: 201, thread: 'modelled' }), /at most 200 mm/],
+  ];
+  ok(errs.every(([e, re]) => e && re.test(e.error)), 'refusals in words', errs.map(([e]) => e?.error).join(' | '));
+  ok(SP.templateSizes('print-screw', { head: 'csk' }).every((z) => +z.size.slice(1) >= 5) && SP.templateSizes('thread-rod', { family: 'bsw' }).length === Object.keys(T.THREAD_TABLES.bsw).length, 'size lists leave out what cannot be made');
+  ok(!Object.keys(T.THREAD_TABLES.iso).some((k) => k.includes('×')) && T.threadName('iso', 'M8×1') === 'M8×1' && T.threadDims('iso', 'M8×1').p === 1, 'the fine metric sizes resolve but stay out of the Thread feature\'s own list');
+
+  // goal 4: the nut turns onto the screw and the rod
+  const Sz = await import(DEV + 'thread-sizes.js');
+  Sz.setList([{ name: 'Mine 9', form: 'iso', d: 9, pitch: 1.1, unit: 'mm', starts: 1, note: '' }], { store: false });
+  const size = (family, name) => TH.threadedSizeList(family).find((z) => z.size === name || z.size.startsWith(name + ' ') || z.size.startsWith(name + '-'))?.size;
+  const asMesh = (r, move = [0, 0, 0], turn = 0) => new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(r.mesh.positions), triVerts: new Uint32Array(r.mesh.indices) })).rotate([0, turn, 0]).translate(move);
+  for (const [family, name] of [['isof', 'M8×1'], ['unf', '1/4'], ['bsw', '3/8'], ['yours', 'Mine 9']]) {
+    const sz = size(family, name), clearance = 0.15;
+    const nut = SP.makeTemplate('print-nut', sz, { family, thread: 'modelled', clearance });
+    const rn = build(nut), h = rn.stats.bbox.max[1] - rn.stats.bbox.min[1];
+    for (const id of ['print-screw', 'thread-rod']) {
+      const other = SP.makeTemplate(id, sz, { family, thread: 'modelled', clearance, length: 20 }), rb = build(other);
+      const okBuild = !failedOf(rn) && !failedOf(rb) && rn.stats.bodies === 1 && rb.stats.bodies === 1 && !other.configs && !nut.configs && rn.stats.genus === 1;
+      let best = Infinity;
+      const m = asMesh(rb);
+      for (let a = 0; a < 360; a += 7.5) { best = Math.min(best, m.intersect(asMesh(rn, [0, -14 - h, 0], a)).volume()); if (best < 0.5) break; }
+      ok(okBuild && best < 0.5, `${family} ${sz}: the printed nut turns onto the ${id} (least overlap ${best.toFixed(4)} mm³) ${failedOf(rn)} ${failedOf(rb)}`);
+    }
+  }
+  Sz.setList([], { store: false });
+  // thread length from the tip, the square nut, each head with a modeled thread
+  const part = SP.makeTemplate('print-screw', 'M8', { head: 'csk', thread: 'modelled', length: 30, threadLength: 10 }), th = part.features.find((f) => f.type === 'thread');
+  ok(th.length === 10 && !failedOf(build(part)) && /modeled thread$/.test(part.name), 'a typed thread length and a modeled thread: ' + part.name);
+  const heads = TH.HEADS.map((head) => [head, build(SP.makeTemplate('print-screw', 'M8', { head, thread: 'modelled' }))]);
+  ok(heads.every(([, r]) => !failedOf(r) && r.stats.bodies === 1), 'every head with a modeled thread is one closed body', heads.map(([h, r]) => h + ' ' + failedOf(r)).join('; '));
+  const sq = build(SP.makeTemplate('print-nut', 'M8', { nutShape: 'square', thread: 'modelled' }));
+  ok(!failedOf(sq) && sq.stats.bodies === 1, 'square nut, modeled thread ' + failedOf(sq));
+  for (const [id, opts] of [['thread-rod', { family: 'isof', length: 60 }], ['thread-rod', { family: 'unc', length: 50.8 }], ['thread-rod', { family: 'bsw', length: 50 }], ['thread-rod', { family: 'tr', length: 60 }], ['thread-rod', { family: 'acme', length: 60 }]]) {
+    const list = TH.threadedSizeList(opts.family), z = list.find((x) => /^(M8×1|1\/4|3\/8|Tr10x2)/.test(x.size)) || list[0];
+    const part = SP.makeTemplate(id, z.size, { ...opts, thread: 'modelled' }), r = build(part), bb = r.stats.bbox;
+    ok(!failedOf(r) && r.stats.bodies === 1 && near(bb.min[1], -opts.length) && near(bb.max[1], 0), `rod ${z.name} × ${opts.length}: closed, ${r.mesh.indices.length / 3} triangles ${failedOf(r)}`);
+  }
+}
+
+/** 0.16 MW.1577: the drive picked by the bit or key that turns it (drive-sizes.js). */
+async function driveTests({ ok, section, M, SP, P, K }) {
+  section('printed screw drives (0.16 MW.1577)');
+  const D = await import(DEV + 'drive-sizes.js');
+  const TH = await import(DEV + 'stdparts-threaded.js');
+  const build = (part) => K.regenerate(part, M, { checkpoints: false });
+  const failedOf = (r) => [...r.results.values()].filter((x) => x.status !== 'ok').map((x) => x.message).join('; ');
+  const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
+  ok(D.BITS.hex.length === 39 && D.BITS.lobe.length === 20 && D.BITS.square.length === 5 && Object.values(D.BITS).every((l) => l.every((b, i) => b.width > 0 && (!i || b.width > l[i - 1].width)) && new Set(l.map((b) => b.id)).size === l.length),
+    '39 hex keys (19 mm, 20 inch), 20 six-lobe, 5 square: positive, sorted, ids unique');
+  ok(near(D.bitOf('hex', 'i5/32').width, 3.96875) && D.bitOf('lobe', 'T30').width === 5.52 && D.bitOf('square', 'sq2').width === 3.34, '5/32 in is 3.97 mm, T30 5.52, square 2 3.34');
+
+  // the rule: every size offered passes threadedProblem, every size not offered does not
+  const bad = [];
+  let fitted = 0;
+  for (const head of TH.HEADS.filter((h) => h !== 'slot')) for (const size of ['M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M10', 'M12', 'M16', 'M20', 'M24']) for (const drive of ['hex', 'lobe', 'square']) for (const play of [0, 0.15]) {
+    const d = TH.threadedThread(size).d, v = { d, ...TH.startValues('print-screw', head, d, drive) }, list = new Set(D.fits(head, drive, v, play).map((b) => b.id));
+    for (const b of D.BITS[drive]) {
+      const refused = !!SP.ownProblem('print-screw', size, { head, drive, bit: b.id, play });
+      if (refused === list.has(b.id)) bad.push(`${head} ${size} ${drive} ${b.id} ${play}`);
+      if (list.has(b.id)) { fitted++; const r = D.recessValues(head, drive, b, v, play); if (D.headRoom(head, { ...v, sd: r.sd }).high - r.sd < D.MIN_HEAD - 1e-9 || !near(r.sw, b.width + 2 * play)) bad.push('wall ' + head + ' ' + size + ' ' + b.id); }
+    }
+  }
+  ok(!bad.length && fitted > 500, `fits and the refusal agree for every head, M2 to M24, with and without play (${fitted} sizes offered)`, bad.slice(0, 6).join(' | '));
+  const ids = (head, size, drive, play = 0) => { const d = TH.threadedThread(size).d; return D.fits(head, drive, { d, ...TH.startValues('print-screw', head, d, drive) }, play).map((b) => b.id); };
+  ok(ids('socket', 'M6', 'hex').at(-1) === 'i1/4' && ids('socket', 'M6', 'hex').includes('m6') && !ids('socket', 'M6', 'hex').includes('m8') && !ids('socket', 'M6', 'hex').includes('m10') && ids('csk', 'M6', 'hex').length < ids('socket', 'M6', 'hex').length && ids('csk', 'M6', 'lobe').length < ids('socket', 'M6', 'lobe').length,
+    'M6 socket head: largest hex key 1/4 in (6.35), no 8 or 10 mm; the countersunk head has fewer of each: ' + [ids('socket', 'M6', 'lobe').at(-1), ids('csk', 'M6', 'hex').at(-1), ids('csk', 'M6', 'lobe').at(-1)].join(' '));
+  ok(ids('socket', 'M3', 'lobe').at(-1) !== ids('socket', 'M6', 'lobe').at(-1) && ids('csk', 'M2', 'square').length === 0, 'M3 takes a smaller bit than M6; a countersunk M2 head has room for none');
+
+  // the outline
+  for (const A of [1.42, 5.52, 22.13]) {
+    const o = D.lobeOutline(A), len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), r = o.r, e = 1e-9 * A;
+    let closed = true, tangent = true;
+    for (let i = 0; i < 6; i++) {
+      const L = o.lobes[i], F = o.flutes[i], N = o.lobes[(i + 1) % 6];
+      closed = closed && len(L.e, F.e) < e && len(F.s, N.s) < e && len(L.c, L.s) - r < e && len(F.c, F.e) - r < e;
+      tangent = tangent && near(len(L.c, F.c), 2 * r, e) && near(len(N.c, F.c), 2 * r, e);
+    }
+    const tips = o.lobes.every((L) => near(Math.hypot(...L.c) + r, A / 2, e)), inner = o.flutes.every((F) => near(Math.hypot(...F.c) - r, 0.72 * A / 2, e));
+    ok(closed && tangent && tips && inner && r > 0, `six-lobe ${A}: twelve arcs closed and tangent, ${A} across the lobes, ${(0.72 * A).toFixed(3)} across the flutes, r ${r.toFixed(4)}`);
+  }
+
+  /** the outline's area: the arcs walked finely (flutes the other way round) */
+  const area = (A) => {
+    const o = D.lobeOutline(A), pts = [], ang = (c, p) => Math.atan2(p[1] - c[1], p[0] - c[0]);
+    const walk = (c, from, to, ccw) => { let a = ang(c, from), sweep = ang(c, to) - a; sweep = ((sweep % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); if (!ccw) sweep -= 2 * Math.PI; for (let k = 0; k < 200; k++) pts.push([c[0] + o.r * Math.cos(a + sweep * k / 200), c[1] + o.r * Math.sin(a + sweep * k / 200)]); };
+    for (let i = 0; i < 6; i++) { walk(o.lobes[i].c, o.lobes[i].s, o.lobes[i].e, true); walk(o.flutes[i].c, o.flutes[i].e, o.flutes[i].s, false); }
+    return pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + (p[0] * q[1] - q[0] * p[1]) / 2; }, 0);
+  };
+  const disc = (d) => 32 * (d / 2) ** 2 * Math.sin(2 * Math.PI / 64);
+  const watertight = (mesh) => { const g = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(mesh.positions), triVerts: new Uint32Array(mesh.indices) })); return g.status() === 'NoError' || g.volume() > 0; };
+  for (const [drive, bit, play, sw, sd] of [['lobe', 'T30', 0.15, 5.82, 0.45 * 5.52], ['lobe', 'T30', 0, 5.52, 0.45 * 5.52], ['square', 'sq2', 0.15, 3.64, 0.9 * 3.34], ['hex', 'i5/32', 0.15, 3.96875 + 0.3, 0.6 * 3.96875]]) {
+    const part = SP.makeTemplate('print-screw', 'M6', { head: 'socket', drive, bit, play, length: 20 }), r = build(part), val = part.params.vars;
+    const got = Object.fromEntries(val.map((v) => [v.name, Number(v.expr)]));
+    const flat = drive === 'lobe' ? area(got.sw) : drive === 'square' ? got.sw ** 2 : Math.sqrt(3) / 2 * got.sw ** 2;
+    const want = disc(got.dk) * got.hk - flat * got.sd + disc(got.d) * got.l;
+    ok(!failedOf(r) && r.stats.bodies === 1 && watertight(r.mesh) && near(got.sw, sw, 1e-4) && near(got.sd, sd, 1e-4) && Math.abs(r.stats.volume / want - 1) < 0.003,
+      `M6 × 20 socket ${bit}, play ${play}: recess ${got.sw} wide ${got.sd} deep, volume ${r.stats.volume.toFixed(1)} of ${want.toFixed(1)} ${failedOf(r)}`);
+    const back = P.readPart(P.toJSON(part));
+    ok(back.stdPart.head === 'socket' && back.stdPart.drive === drive && back.stdPart.bit === bit && back.stdPart.threads === 'iso' && (back.stdPart.play || 0) === play && (back.printClearance || 0) === play && near(build(back).stats.volume, r.stats.volume, 1e-6),
+      `${bit}: the file keeps head, drive, bit and play: ${part.name}`);
+  }
+  // the name, and the start choice of another size's configuration
+  const p = SP.makeTemplate('print-screw', 'M6', { head: 'socket', drive: 'lobe', bit: 'T30', length: 20 });
+  ok(p.name === 'Cylinder screw M6×1 × 20 T30, ISO metric coarse (60°)', 'the name carries the bit: ' + p.name);
+  const rows = Object.fromEntries(p.configs.rows.map((r) => [r.name.split('×')[0], r.values.sw]));
+  ok(rows.M6 === 5.52 && rows.M3 === D.bitOf('lobe', ids('socket', 'M3', 'lobe').at(-1)).width, 'other sizes keep T30 where it fits, else take their largest: M3 ' + rows.M3);
+  for (const [head, drive, bit] of [['hex', 'lobe', 'T20'], ['thumb', 'square', 'sq1'], ['csk', 'square', 'sq1'], ['socket', 'slot', 'typed'], ['hex', 'slot', 'typed']]) {
+    const part = SP.makeTemplate('print-screw', 'M8', { head, drive, bit }), r = build(part), cuts = part.features.filter((f) => f.type === 'extrude' && f.op === 'cut').length;
+    const th = SP.makeTemplate('print-screw', 'M8', { head, drive, bit, thread: 'modelled', length: 20 }), rt = build(th);
+    ok(!failedOf(r) && r.stats.bodies === 1 && cuts === 1 && !failedOf(rt) && rt.stats.bodies === 1 && th.stdPart.drive === drive && th.stdPart.thread === 'modelled',
+      `${head} head with ${drive} ${bit}: one body, plain and modeled thread ${failedOf(r)}${failedOf(rt)}`);
+  }
+  const no = (o, re) => { const e = SP.ownProblem('print-screw', 'M6', o); return !!e && re.test(e.error); };
+  ok(no({ head: 'socket', drive: 'lobe', bit: 'T100' }, /does not fit/) && no({ head: 'socket', drive: 'lobe', bit: 'T999' }, /does not fit/) && no({ head: 'socket', drive: 'lobe', sw: 9 }, /does not fit/) && no({ head: 'socket', drive: 'square', sw: 6 }, /does not fit/) && no({ head: 'hex', drive: 'hex', sd: 4 }, /leaves/),
+    'refusals: a bit too large or unknown, a typed six-lobe or square too wide, a recess too deep in a hexagon head');
+  const t = SP.makeTemplate('print-screw', 'M6', { head: 'socket', drive: 'lobe', bit: 'typed', sw: 4, sd: 2 });
+  ok(t.stdPart.sw === 4 && t.stdPart.sd === 2 && t.stdPart.bit === 'typed' && P.readPart(P.toJSON(t)).stdPart.sw === 4, 'Typed size is used and kept');
 }
 
 const stack0 = (F, s, opts) => F.planStack(s.asm, s.builds, s.st.world, s.plan.hole, opts);

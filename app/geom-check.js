@@ -293,3 +293,185 @@ function crossings(P, I, nt, skip, diag, maxTests) {
 export function summary(rep) {
   return rep.faults.map((f) => ({ kind: f.kind, count: f.count }));
 }
+
+// ------------------------------------------------------------------------------------------------ surfaces (0.16 MW.1374)
+/**
+ * checkSurfaces(list, opts) → what is wrong with surface bodies, and the gaps between their free edges.
+ *   list: [{ id, name, positions, indices, edges? }] — edges = the rims as closed loops [{ points: [[x,y,z]], inward?: [[x,y,z]] }]
+ *     (exact curves sampled by the host; inward = a direction from each point into the surface). Without them the mesh's rims are used.
+ *   opts: search (mm, default 1 % of the set's size), join (mm: a stretch closer than this everywhere counts as joined), angle (degrees,
+ *     default 30), minSize (slivers, as checkBody), tol (point welding of the mesh).
+ *   → { size, search, join, surfaces: [{ id, name, faults }], gaps: [{ kind: 'gap'|'alongside', a, b, aName, bName, length, widest, mean,
+ *       where, to }], free: [{ id, name, length, where }], joined, widest, closes }
+ *   "open" is not a fault here: an open surface is what is being joined.
+ */
+export const SURFACE_JOIN = 0.05;      // heal.js AUTO_JOIN (kept here so this file needs no surface library)
+export const SEARCH_SHARE = 0.01;
+const CORNER = 40;                     // degrees between two steps of a rim that start a new side
+const MAX_SAMPLES = 120000;
+
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vlen = (a) => Math.hypot(a[0], a[1], a[2]);
+const vunit = (a) => { const l = vlen(a); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
+
+/** The rims of a mesh as closed loops with the direction into the surface (from the boundary triangle's third point). */
+export function meshRims(P, I) {
+  const count = new Map(), key = (u, v) => (u < v ? u + ',' + v : v + ',' + u);
+  for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const x = key(I[t + k], I[t + (k + 1) % 3]); count.set(x, (count.get(x) || 0) + 1); }
+  const next = new Map();   // point → [{ to, third }]
+  for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) {
+    const u = I[t + k], v = I[t + (k + 1) % 3];
+    if (u !== v && count.get(key(u, v)) === 1) (next.get(u) || next.set(u, []).get(u)).push({ to: v, third: I[t + (k + 2) % 3] });
+  }
+  const loops = [];
+  for (const [start, l] of next) {
+    while (l.length) {
+      const points = [], inward = [];
+      let u = start;
+      for (;;) {
+        const e = next.get(u)?.pop();
+        if (!e) break;
+        const a = pt3(P, u), b = pt3(P, e.to), d = vunit(vsub(b, a)), w = vsub(pt3(P, e.third), a), along = vdot(w, d);
+        points.push(a); inward.push(vunit([w[0] - d[0] * along, w[1] - d[1] * along, w[2] - d[2] * along]));
+        u = e.to;
+        if (u === start) break;
+      }
+      if (points.length >= 2) loops.push({ points, inward });
+    }
+  }
+  return loops;
+}
+
+/** A closed loop cut at its corners into sides: [{ points, inward, from: arc along the rim }] and the rim's length. */
+function sidesOf(loop, tiny) {
+  const P = [], N = [];
+  loop.points.forEach((p, i) => { if (!P.length || vlen(vsub(p, P[P.length - 1])) > tiny) { P.push(p); N.push(loop.inward?.[i] || null); } });
+  while (P.length > 1 && vlen(vsub(P[0], P[P.length - 1])) <= tiny) { P.pop(); N.pop(); }
+  const n = P.length;
+  if (n < 2) return { sides: [], length: 0 };
+  const cos = Math.cos(CORNER * Math.PI / 180), corner = [];
+  for (let i = 0; i < n; i++) if (vdot(vunit(vsub(P[i], P[(i - 1 + n) % n])), vunit(vsub(P[(i + 1) % n], P[i]))) < cos) corner.push(i);
+  const first = corner.length ? corner[0] : 0, sides = [], isCorner = new Set(corner);
+  let cur = { points: [P[first]], inward: [N[first]], from: 0 }, arc = 0;
+  for (let k = 1; k <= n; k++) {
+    const i = (first + k) % n, prev = (first + k - 1) % n;
+    arc += vlen(vsub(P[i], P[prev]));
+    cur.points.push(P[i]); cur.inward.push(N[k === n || isCorner.has(i) ? prev : i]);   // at a corner the step's own direction into the face
+    if (isCorner.has(i) && k < n) { sides.push(cur); cur = { points: [P[i]], inward: [N[i]], from: arc }; }
+  }
+  sides.push(cur);
+  return { sides, length: arc };
+}
+
+export function checkSurfaces(list, opts = {}) {
+  const join = opts.join > 0 ? opts.join : SURFACE_JOIN, cosDir = Math.cos((opts.angle || 30) * Math.PI / 180);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const e of list) for (let i = 0; i < e.positions.length; i += 3) for (let k = 0; k < 3; k++) { const x = e.positions[i + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+  const size = list.length && lo[0] !== Infinity ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+  const search = Math.max(join, opts.search > 0 ? opts.search : size * SEARCH_SHARE || 1);
+  const tiny = Math.max(1e-9, size * 1e-7), tol = opts.tol != null ? opts.tol : tiny;
+  const out = { size, search, join, surfaces: [], gaps: [], free: [], joined: 0, links: [], widest: 0, closes: false };
+
+  // ---- each surface alone, and its rims
+  const sides = [];   // { surf, rim, rimLen, from, points, inward, len }
+  list.forEach((e, si) => {
+    const w = weldIndex(e.positions, e.indices, tol), keep = [], map = [];
+    for (let t = 0; t < w.I.length; t += 3) if (w.I[t] !== w.I[t + 1] && w.I[t + 1] !== w.I[t + 2] && w.I[t] !== w.I[t + 2]) { keep.push(w.I[t], w.I[t + 1], w.I[t + 2]); map.push(t / 3); }   // the collapsed triangles of a pole are not faults
+    const I = Uint32Array.from(keep);
+    const r = checkBody({ positions: w.P, indices: I }, { welded: true, minSize: opts.minSize });
+    const faults = r.faults.filter((f) => f.kind === 'selfcross' || f.kind === 'fold' || f.kind === 'sliver').map((f) => ({ ...f, tris: (f.tris || []).map((t) => map[t]) }));
+    out.surfaces.push({ id: e.id, name: e.name, faults });
+    const loops = e.edges || meshRims(w.P, I);
+    loops.forEach((loop, li) => { const s = sidesOf(loop, tiny); s.sides.forEach((sd) => sides.push({ ...sd, surf: si, rim: si + ':' + li, rimLen: s.length })); });
+  });
+
+  // ---- samples along every side
+  let total = 0;
+  for (const s of sides) { let l = 0; for (let i = 1; i < s.points.length; i++) l += vlen(vsub(s.points[i], s.points[i - 1])); s.len = l; total += l; }
+  const step = Math.max(search / 2, total / MAX_SAMPLES, tiny);
+  const samples = [], segs = [];
+  sides.forEach((s, si) => {
+    s.first = samples.length;
+    let at = 0;
+    for (let i = 1; i < s.points.length; i++) {
+      const a = s.points[i - 1], b = s.points[i], L = vlen(vsub(b, a)), n = Math.max(1, Math.ceil(L / step - 1e-9)), dir = vunit(vsub(b, a));
+      const na = s.inward[i - 1], nb = s.inward[i] || na;
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+        const f = k / n;
+        samples.push({ p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], dir, s: at + L * f, side: si, inward: na ? vunit([na[0] + (nb[0] - na[0]) * f, na[1] + (nb[1] - na[1]) * f, na[2] + (nb[2] - na[2]) * f]) : null });
+      }
+      at += L;
+    }
+    s.end = samples.length;
+    for (let k = s.first + 1; k < s.end; k++) segs.push([k - 1, k]);
+  });
+  const cell = Math.max(search, step), grid = new Map(), ck = (x, y, z) => x + ',' + y + ',' + z, cf = (v) => Math.floor(v / cell);
+  segs.forEach(([a, b], n) => {
+    const p = samples[a].p, q = samples[b].p;
+    for (let x = cf(Math.min(p[0], q[0])); x <= cf(Math.max(p[0], q[0])); x++)
+      for (let y = cf(Math.min(p[1], q[1])); y <= cf(Math.max(p[1], q[1])); y++)
+        for (let z = cf(Math.min(p[2], q[2])); z <= cf(Math.max(p[2], q[2])); z++) { const k = ck(x, y, z), l = grid.get(k); if (l) l.push(n); else grid.set(k, [n]); }
+  });
+
+  // ---- the nearest partner of every sample
+  const partner = samples.map((q) => {
+    const sq = sides[q.side];
+    let best = null;
+    const cx = cf(q.p[0]), cy = cf(q.p[1]), cz = cf(q.p[2]);
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) for (const n of grid.get(ck(x, y, z)) || []) {
+      const [ia, ib] = segs[n], A = samples[ia], B = samples[ib], so = sides[A.side];
+      const dir = B.dir;
+      if (Math.abs(vdot(q.dir, dir)) < cosDir) continue;
+      const ab = vsub(B.p, A.p), l2 = vdot(ab, ab), f = l2 > 0 ? Math.max(0, Math.min(1, vdot(vsub(q.p, A.p), ab) / l2)) : 0;
+      const c = [A.p[0] + ab[0] * f, A.p[1] + ab[1] * f, A.p[2] + ab[2] * f], d = vsub(c, q.p), dist = vlen(d);
+      if (dist > search || (best && dist >= best.d)) continue;
+      const arc = so.from + A.s + (B.s - A.s) * f;
+      if (so.rim === sq.rim) {   // neighbours along one rim are not a gap
+        const sep = Math.abs(arc - (sq.from + q.s)), cyc = Math.min(sep, sq.rimLen - sep);
+        if (A.side === q.side ? cyc <= 3 * search : (cyc <= 3 * search && dist > join)) continue;
+      }
+      if (dist > join && Math.abs(vdot(d, q.dir)) > 0.5 * dist) continue;   // end to end, not side by side
+      let over = false;
+      if (dist > join && q.inward && A.inward) over = vdot(d, q.inward) > 0.5 * dist && -vdot(d, A.inward) > 0.5 * dist;
+      best = { d: dist, side: A.side, to: c, arc, over };
+    }
+    return best;
+  });
+
+  // ---- stretches
+  const minLen = search * 0.5;
+  sides.forEach((s, si) => {
+    const run = (from, to) => {   // samples [from, to) that share a state
+      const first = partner[from];
+      const len = samples[to - 1].s - samples[from].s;
+      if (!first) {
+        const whole = from === s.first && to === s.end;
+        const length = whole ? s.len : Math.min(s.len, len + step);
+        if (whole ? s.len > tiny : length > 2 * search) {
+          out.free.push({ id: list[s.surf].id, name: list[s.surf].name, length, where: samples.slice(from, to).map((x) => x.p) });
+        }
+        return;
+      }
+      let widest = 0, sum = 0, weight = 0;
+      for (let k = from; k < to; k++) {
+        const d = partner[k].d; if (d > widest) widest = d;
+        if (k > from) { const w = samples[k].s - samples[k - 1].s; sum += w * (d + partner[k - 1].d) / 2; weight += w; }
+      }
+      if (len < minLen) return;
+      const o = sides[first.side];
+      if (first.side < si || (first.side === si && first.arc < s.from + samples[from].s)) return;   // listed from the other side
+      if (widest <= join * (1 + 1e-9)) { out.joined++; out.links.push([list[s.surf].id, list[o.surf].id]); return; }
+      out.gaps.push({ kind: first.over ? 'alongside' : 'gap', a: list[s.surf].id, b: list[o.surf].id, aName: list[s.surf].name, bName: list[o.surf].name,
+        length: len, widest, mean: weight > 0 ? sum / weight : widest, where: samples.slice(from, to).map((x) => x.p), to: partner.slice(from, to).map((x) => x.to) });
+    };
+    const state = (k) => (partner[k] ? partner[k].side + (partner[k].over ? 'o' : 'g') : 'free');
+    let from = s.first;
+    for (let k = s.first + 1; k <= s.end; k++) if (k === s.end || state(k) !== state(from)) { run(from, k); from = k; }
+  });
+  out.gaps.sort((a, b) => b.widest - a.widest);
+  out.free.sort((a, b) => b.length - a.length);
+  out.widest = out.gaps.length ? out.gaps[0].widest : 0;
+  out.closes = list.length > 0 && !out.free.length && !out.gaps.some((g) => g.kind === 'alongside') && (out.joined > 0 || out.gaps.length > 0);
+  return out;
+}

@@ -148,7 +148,8 @@ export function createMeasured(ctx) {
 
   const refWords = (ref) => t('measured.ref.' + (ref.pt || ref.kind || 'face'));   // i18n-keys: measured.ref.face measured.ref.edge measured.ref.vertex measured.ref.mid measured.ref.center
   const kindWords = (kind) => t('measured.kind.' + kind);   // i18n-keys: measured.kind.distance measured.kind.length measured.kind.diameter measured.kind.radius measured.kind.angle
-  const describe = (m) => (m.b ? t('measured.what.two', { kind: kindWords(m.kind), a: refWords(m.a), b: refWords(m.b) }) : t('measured.what.one', { kind: kindWords(m.kind), a: refWords(m.a) }));
+  const kindOf = (m) => (m.main ? t('measured.kind.main.' + m.main) : kindWords(m.kind));   // MW.1252; i18n-keys: measured.kind.main.nearest measured.kind.main.centre measured.kind.main.farthest
+  const describe = (m) => (m.b ? t('measured.what.two', { kind: kindOf(m), a: refWords(m.a), b: refWords(m.b) }) : t('measured.what.one', { kind: kindWords(m.kind), a: refWords(m.a) }));
 
   function show(name) {
     const was = shown;
@@ -179,6 +180,6 @@ export function createMeasured(ctx) {
     get busy() { return busy > 0; },
     get shown() { return shown; },
     problems: () => trouble.filter((x) => ctx.part().params?.vars.some((v) => v.name === x.name && v.measure)),
-    offers: (picks) => PM.offers(ctx.regen(), picks, exactFn()),
+    offers: (picks, main) => PM.offers(ctx.regen(), picks, exactFn(), main),
   };
 }

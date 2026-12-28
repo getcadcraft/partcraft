@@ -247,7 +247,9 @@ const unzip = (data) => { const dv = new DataView(data.buffer, data.byteOffset, 
   const block = boxMesh(40, 10, 30);   // 40 wide, 10 tall (Y), 30 deep: lies on its large face
   const set = { bed: [220, 220], round: false, gap: 5, down: null, turns: 0, copies: 'fit', n: 12 };
   const pf = UIc.copiesPlan(block, set), p12 = UIc.copiesPlan(block, { ...set, copies: 'n', n: 12 }), p99 = UIc.copiesPlan(block, { ...set, copies: 'n', n: 99 });
-  ok(pf.shown === 31 && p12.shown === 12 && !p12.only && p99.shown === 31 && p99.only && p99.fit === 31, 'window plan: as many as fit 31, typed 12 gives 12, typed 99 gives 31 and says only 31 fit');
+  ok(pf.shown === 31 && p12.shown === 12 && !p12.only && p99.shown === 99 && !p99.only && p99.fit === 31 && p99.plates.map((p) => p.length).join() === '31,31,31,6', 'window plan: as many as fit 31, typed 12 gives 12, typed 99 goes on 4 plates (MW.1490)');
+  const two = UIc.copiesFile(p99, 'Block', 'Block'), inner = unzip(two.data);
+  ok(two.name === 'Block x99 - plates.zip' && Object.keys(inner).length === 4 && /name="Block 99"/.test(Buffer.from(unzip(inner['Block x99 plate 4.3mf'])['3D/3dmodel.model']).toString('utf8')), 'several plates: one ZIP, a 3MF each, numbered on');
   const big = UIc.copiesPlan(boxMesh(230, 10, 230), set);
   ok(big.tooBig && big.shown === 0, 'a copy too big for the bed: none, flagged');
   const rd = UIc.copiesPlan(block, { ...set, bed: [200, 200], round: true });
@@ -275,6 +277,41 @@ const unzip = (data) => { const dv = new DataView(data.buffer, data.byteOffset, 
   }
   ok(bad === 0 && total > 500, '200 random sizes: none outside the bed, none closer than the gap, never fewer than all one way (' + total + ' boxes)');
   function along2(len, s, gap) { let c = 0, x = 0; while (x + s <= len + 1e-9) { c++; x += s + gap; } return c; }
+}
+{   // MW.1437: many ways set in one step
+  const P = await import('../../public_html/assets/apps/partcraft/dev/asm-print-plate.js');
+  const pr = { ...P.PRINT_DEFAULTS(), parts: { p2: { turns: 1, down: [1, 0, 0] } } };
+  P.setDowns(pr, [{ key: 'p1', down: [0, 0, -1], auto: true }, { key: 'p2', down: [0, -1, 0], auto: true }, { key: 'p3', down: [0, 1, 0] }]);
+  ok(pr.parts.p1.auto && pr.parts.p2.turns === 1 && pr.parts.p2.down.join() === '0,-1,0' && !('auto' in pr.parts.p3), 'setDowns: many at once, turns kept, hand picks unmarked');
+  const back = P.readPrint(JSON.parse(JSON.stringify(pr)));
+  ok(back.parts.p1.auto === true && !back.parts.p3.auto, 'setDowns: the mark is read from the file');
+}
+{   // MW.1388: extra copies for the print plate
+  const UI = await import(DEV + '/asm-print-ui.js');
+  const mesh = boxMesh(20, 5, 10), asm = A.newAssembly('X'), br = A.insertPart(asm, P.newPart('Bracket')), pid = br.part;
+  A.insertPart(asm, null, { pid });
+  const build = () => mesh, one = () => PL.printParts(asm, { buildPart: build, extras: true })[0];
+  ok(PL.setExtra(asm, [pid], pid, 2) === 2 && asm.print.parts[pid].extra === 2, 'setExtra keeps the number');
+  ok(one().count === 4 && one().placed === 2 && one().extra === 2, 'two placed and two extra count four');
+  ok(PL.printParts(asm, { buildPart: build })[0].count === 2, 'other users of the parts list (packing, flat parts) count placements only');
+  const back = A.readAssembly(A.toJSON(asm));
+  ok(back.print?.parts?.[pid]?.extra === 2, 'saved and read again');
+  for (const [v, want] of [[999, 999], [1000, undefined], [0, undefined], [-1, undefined], [1.5, undefined], ['3', undefined]]) ok(PL.readPrint({ parts: { p1: { extra: v } } }).parts.p1?.extra === want, 'reader: extra ' + JSON.stringify(v));
+  const plan = UI.planFor(asm, build, null);
+  ok(plan.copyCount === 4 && plan.plates.flat().length === 4, 'four go on the plates');
+  const zip = unzip(UI.filesFor(plan, 'X', 'stl', 'parts').data);
+  ok(/Bracket\.stl: print 4;/.test(Buffer.from(zip['print-list.txt']).toString('utf8')), 'print-list.txt says four');
+  const x3 = Buffer.from(unzip(UI.filesFor(plan, 'X', '3mf').data)['3D/3dmodel.model']).toString('utf8');
+  ok((x3.match(/<object /g) || []).length === 4, '3MF has four objects');
+  for (const i of asm.instances) i.hidden = true;
+  ok(one().placed === 0 && one().count === 2, 'a part with no shown placement is still listed for its extras');
+  asm.print.copies = 'one';
+  ok(UI.planFor(asm, build, null).copyCount === 1, 'One of each stays one');
+  asm.print.copies = 'placed'; asm.print.parts[pid].skip = true;
+  ok(UI.planFor(asm, build, null).copyCount === 0 && asm.print.parts[pid].extra === 2, 'switched off: extras kept, none printed');
+  PL.setExtra(asm, [pid], pid, 0);
+  ok(!('extra' in asm.print.parts[pid]) && asm.print.parts[pid].skip, 'cleared: the other settings stay');
+  ok(PL.setExtra(asm, [pid], pid, 5000) === 999, 'at most 999');
 }
 console.log(`\ntest-asm-print-plate: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

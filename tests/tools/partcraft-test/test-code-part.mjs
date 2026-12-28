@@ -141,6 +141,47 @@ export async function runCodePartTests({ ok, section }) {
   const e2 = CP.partFromCode(CT.checkTemplate({ name: 'y', target: { kind: 'partfile' }, fields: [{ kind: 'number', sets: 'w' }] }).template, '4');
   ok(!e2.ok && e2.error.code === 'no_part', 'a part file target without the part: no_part');
 
+  section('templates from add-ons (addon-code-templates.js; 0.16 MW.1332)');
+  const AC = await import(DEV + '/addon-code-templates.js');
+  const CTl = await import(DEV + '/code-tools.js');
+  const PA = await import(DEV + '/addons/partcraft-api.js');
+  const S = await import(DEV + '/addons/sample-codes/main.js');
+  const tpls = S.templates((k) => JSON.parse(fs.readFileSync(DEV + '/addons/sample-codes/lang/en.json', 'utf8'))[k]);
+  const who = { id: 'sample-codes', name: 'Sample code templates' };
+  const offs = tpls.map((x) => AC.registerTemplate(who, x));
+  ok(AC.addonTemplates().map((x) => x.template.name).join('|') === tpls.map((x) => x.name).join('|') && AC.addonTemplates()[0].title === who.name, 'add: the two sample templates, in order, under the add-on title');
+  ok(AC.addonTemplates().every((x) => CP.starterCode(x.template) && CT.readCode(x.template, CP.starterCode(x.template)).ok), 'a starting code for each: ' + AC.addonTemplates().map((x) => CP.starterCode(x.template)).join(', '));
+  ok(CP.SHIPPED.every((x) => CP.partFromCode(x, CP.starterCode(x)).ok), 'the starting code of every shipped template makes its part');
+  const sp = CP.partFromCode(AC.addonTemplates()[0].template, 'SX-10-3.2-12');
+  ok(sp.ok && sp.part.features[0].inputs.hole === 3.2 && sp.part.props.fields.find((f) => f.name === 'Part number').value === 'SX-10-3.2-12' && !sp.part.codeTemplates, 'the standoff is made, the code is the part number, nothing goes in the file\'s templates');
+  const refused = (raw, re) => { try { AC.registerTemplate(who, raw)(); return false; } catch (e) { return re.test(e.message); } };
+  const badT = { ...tpls[0], name: 'Bad', fields: [...tpls[0].fields, { kind: 'number', sets: 'zz' }] };
+  ok(refused(badT, /"Bad": Field 7 sets “zz”.*@input/), 'a field that names no @input is refused with a reason');
+  ok(refused({ name: 'P', target: { kind: 'partfile', part: '{}' }, fields: [{ kind: 'number', sets: 'w' }] }, /part file/), 'a partfile target is refused');
+  ok(refused({ name: 'N', target: { kind: 'generator', script: tpls[0].target.script }, fields: [] }, /no fields/), 'a shape the checker refuses carries its reason');
+  ok(refused({ name: 'G', target: { kind: 'generator', generator: 'x' }, fields: [{ kind: 'number', sets: 'od' }] }, /script/), 'a generator without a script is refused');
+  ok(refused({ name: 'F', target: { kind: 'standard', family: 'nope' }, fields: [{ kind: 'number', sets: 'length' }] }, /family/), 'an unknown family is refused');
+  ok(refused(tpls[0], /already added/), 'the same name twice from one add-on is refused');
+  const same = AC.registerTemplate({ id: 'other', name: 'Other' }, tpls[0]);
+  ok(AC.addonTemplates().length === 3, 'another add-on may use the same name');
+  same();
+  const twin = AC.registerTemplate(who, { ...CP.SHIPPED[0], name: 'Twin' });
+  const order = [...CP.SHIPPED, ...AC.addonTemplates().map((x) => x.template)];
+  ok(CT.matchCode(order, 'ISO 4017 M8x30').map((h) => h.template.name).join() === 'ISO 4017,Twin', 'tie: the shipped template comes first');
+  twin();
+  const listTool = CTl.CODE_TOOL_DEFS.find((d) => d.name === 'code_templates_list'), parseTool = CTl.CODE_TOOL_DEFS.find((d) => d.name === 'code_parse');
+  const listed = (await listTool.exec({ part: () => null })).templates;
+  ok(listed.length === 9 && listed[7].addon === who.name && listed[0].addon === undefined, 'the assistant list has the add-on templates, after the shipped ones');
+  ok((await parseTool.exec({ part: () => null }, { code: 'SR-16-8-3-A' })).matches[0]?.addon === who.name, 'the assistant reads an add-on code');
+  offs.forEach((off) => off());
+  ok(AC.addonTemplates().length === 0 && (await listTool.exec({ part: () => null })).templates.length === 7, 'remove: they leave at once');
+  const offAll = [], deact = [];
+  const api = PA.makePartcraftApi({ onDeactivate: (fn) => deact.push(fn), log() {}, t: (k) => k }, { id: 'sample-codes', name: who.name, manifest: { permissions: [] } }, { host: { part: {} }, changeListeners: new Set(), commands: new Map(), props: new Map(), tabs: new Map(), pickers: new Set(), registry: { importers: new Map(), exporters: new Map(), changed() {} }, selection: () => null }).codeTemplates;
+  offAll.push(api.add(tpls[0]));
+  ok(AC.addonTemplates().length === 1, 'api.codeTemplates.add');
+  deact.forEach((fn) => fn());
+  ok(AC.addonTemplates().length === 0, 'switch-off takes it away');
+
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

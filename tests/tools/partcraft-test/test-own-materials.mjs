@@ -63,7 +63,7 @@ const j = OM.readFile(OM.toJson(cards));
 ok(eq(j.cards, cards) && j.refused.length === 0, 'JSON round trip (curve and sources kept)');
 const csv = OM.toCsv(cards), cr = OM.readFile(csv);
 ok(cr.refused.length === 0 && cr.cards.length === 3 && cr.cards[0].E2 === 2400 && cr.cards[0].curve === undefined && cr.cards[0].src.density === 'handbook' && cr.cards[1].name === 'Plain, "quoted"' && cr.cards[1].src.E === 'line1 line2', 'CSV round trip (curve left out)');
-ok(/^"=cmd"|\n"=cmd"/.test(csv) && !/\n=cmd/.test(csv), 'CSV cell starting with = is quoted');
+ok(/(^|\n)"?'=cmd/.test(csv) && !/(^|\n)"?=cmd/.test(csv), 'CSV cell starting with = gets the formula guard');
 const bad = OM.toJson([withCurve]).replace('"density": 2700', '"density": 0');
 const br = OM.readFile(bad);
 ok(br.cards.length === 0 && br.refused.length === 1 && br.refused[0].name === withCurve.name, 'refused import lists the card and why');
@@ -164,6 +164,26 @@ const kA = mA.get('Shop.json');
 OM.dropFolder(dA.id);
 ok(eq(OM.shelf.libs.map((l) => l.dir), [2, 2, 2]) && mA.get('Shop.json') === kA && mA.size === 3 && OM.findCard(card('Alu', 100), []) === null, 'a folder taken off: its cards leave, nothing on disk changes, no other card of that name is taken for the part\'s');
 ok(OM.freeLabel('a', ['a', 'a (2)']) === 'a (3)' && (await OM.openShelf(fA, { id: 1, label: 'Materials' })).label === 'Materials' && OM.shelf.libs[0].dir === 1, 'a remembered folder comes back under its own id and label');
+
+// ---- MW.1273: a copy that is out of date
+{
+  const c1 = OM.readCard({ name: 'Shop steel', density: 7850, E: 210000, nu: 0.3, yield: 250 }), c2 = { ...c1, density: 7700 }, c3 = { ...c1, density: 7600 };
+  const lib = (cards, file = 'Shop.json') => ({ file, cards });
+  const mine = OM.partMaterial(c1, 'Shop.json'), part = { bodyInfo: { f2: { material: mine }, f3: { name: 'x' } } };
+  const stale = (cards, libs) => OM.staleBodyCards(part, { cards, libs }).map((x) => x.id);
+  ok(mine.lib === 'Shop.json' && OM.partMaterial(c1).lib === undefined, 'the library is kept with a card from one');
+  ok(eq(stale([], [lib([c1])]), []), 'the same card: no mark');
+  ok(eq(stale([], [lib([c2])]), ['f2']), 'a changed card in its library: found');
+  ok(eq(stale([c2], []), []) && eq(stale([], []), []) && eq(stale([], [lib([])]), []) && eq(stale([], [lib([c2], 'Other.json')]), []), 'a card or library that cannot be found is not out of date');
+  ok(eq(stale([], [lib([c2]), lib([c1])]), []), 'one folder still lists the same card: no mark');
+  ok(OM.newerCard(OM.partMaterial(c1), [c2], []).density === 7700 && OM.newerCard(OM.partMaterial(c1), [c2], [lib([c1])]) === null, 'a card of this browser; an equal folder card clears it');
+  const kept = OM.keptMaterial(mine, c2);
+  ok(kept.density === 7.85 && OM.newerCard(kept, [], [lib([c2])]) === null && OM.newerCard(kept, [], [lib([c3])]).density === 7600, 'Keep: the values stay, no mark until the card changes again');
+  const up = OM.updatedMaterial(kept, c2);
+  ok(up.density === 7.7 && up.lib === 'Shop.json' && up.kept === undefined && OM.newerCard(up, [], [lib([c2])]) === null, 'Update takes the card');
+  const read = BOM.readMaterial(JSON.parse(JSON.stringify(kept)));
+  ok(read.lib === 'Shop.json' && read.kept === kept.kept && read.density === 7.85 && BOM.readMaterial({ ...kept, kept: 'x"', lib: 5 }).kept === undefined, 'library and kept stamp through the part file');
+}
 
 console.log(`own materials: ${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

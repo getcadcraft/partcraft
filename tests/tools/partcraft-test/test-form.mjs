@@ -19,7 +19,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const DEV = path.join(REPO, 'public_html/assets/apps/partcraft/dev/');
 
-export async function runFormTests({ ok, section, skip = (m) => console.log('  skip ' + m), oc = null }) {
+export async function runFormTests({ ok, section, skip = (m) => console.log('  skip ' + m), oc = null, VERBOSE = process.argv.includes('--verbose') }) {
   const V = await import(DEV + 'vec.js');
   const FM = await import(DEV + 'form.js');
   const FB = await import(DEV + 'form-brep.js');
@@ -318,7 +318,8 @@ export async function runFormTests({ ok, section, skip = (m) => console.log('  s
     rp.d = 10;
     const v1 = vol();
     ok(v0 > 0 && v1 < v0 * 0.95, `moving the reference plane 10 mm rebuilds the finished form with the mirror there (${v0.toFixed(0)} → ${v1.toFixed(0)} mm³)`);
-    ok(FM.usesPlaneSym(part) && P.fileVersion(part) === 69, `a part with such a form says file version ${P.fileVersion(part)}`);
+    ok(FM.usesPlaneSym(part) && P.fileVersion(part) === 244,   // MW.1688: any form raises it
+       `a part with such a form says file version ${P.fileVersion(part)}`);
     ok(!FM.usesPlaneSym({ features: [{ type: 'form', cage: old }] }), 'a plain X mirror does not raise the file version');
   }
 
@@ -346,6 +347,116 @@ export async function runFormTests({ ok, section, skip = (m) => console.log('  s
   }
 
   // =======================================================================================
+  section('form: Interpolate, cage points moved so the smooth surface passes through where they were (MW.1791)');
+  {
+    const limits = (f, k = 1) => { let m = FM.meshOf(f); for (let i = 0; i < k; i++) m = FM.subdivide(m); const t = FM.topo(m); return f.verts.map((p, v) => FM.limitPoint(m, t, v)); };
+    const left = (r, was, k = 1, ids = null) => { const L = limits(r.form, k); return Math.max(...(ids || was.verts.map((p, v) => v)).map((v) => V.len(V.sub(L[v], was.verts[v])))); };
+    const through = (name, was, opts = {}, k = 1) => {
+      const snap = JSON.stringify(was), r = FM.interpolate(was, { tol: 1e-9, ...opts });
+      ok(r.exact && left(r, was, k, opts.verts) < 1e-8 && JSON.stringify(was) === snap, `${name}: through every place, ${left(r, was, k, opts.verts).toExponential(1)} mm after ${r.rounds} rounds, ${r.moved} moved`);
+      return r;
+    };
+    const pulled = FM.box(2, 2, 2, 100, 100, 100);
+    pulled.verts = pulled.verts.map((p, v) => (v % 5 === 0 ? V.mul(p, 1.4) : p));
+    const def = FM.interpolate(pulled);
+    ok(def.exact && def.error <= 1e-4 * 200 && left(def, pulled) <= def.error + 1e-12, 'a Form box subdivided once with points pulled out, default tolerance: ' + def.error.toExponential(1) + ' mm');
+    through('a box cage (valence 3 and 4)', pulled);
+    const grid = FM.plane(4, 4); grid.verts[12] = V.add(grid.verts[12], [0, 30, 0]);
+    const gr = through('a regular grid with its border', grid);
+    ok(gr.form.verts[12][1] > 30, 'the raised middle point goes beyond where the surface must pass');
+    ok(FM.interpolate(FM.plane(4, 4)).moved === 0, 'a flat grid: the surface already passes through, nothing moves');
+    const fan = FM.sphere(3, 50, false);
+    through('a quadball', fan);
+    through('a cylinder with caps', FM.cylinder(5, 2));
+    const e = FM.ek(pulled.faces[0][0], pulled.faces[0][1]);
+    through('a sharp crease', FM.crease(pulled, [e], 10));
+    const half = FM.crease(pulled, [e], 2.5);
+    const h = through('a half-sharp crease 2.5 (three levels)', half, {}, 3);
+    ok(JSON.stringify(h.form.creases) === JSON.stringify(half.creases), 'the crease is kept');
+    through('point weights', FM.setWeights(pulled, [0, 5], 3));
+    const sym = FM.setSymmetry(pulled, 'x'), sy = through('a mirrored cage', sym), pt = FM.partners(sy.form);
+    ok(pt.every((j, i) => j >= 0 && Math.abs(sy.form.verts[j][0] + sy.form.verts[i][0]) < 1e-9) && sy.form.sym.axis === sym.sym.axis, 'the two halves stay mirror images');
+    through('a circular cage', FM.setSymmetryCircular(FM.box(2, 2, 2), { origin: [0, 0, 0], axis: [0, 1, 0], count: 4 }));
+    const two = through('two picked points', pulled, { verts: [0, 1] });
+    ok(two.moved === 2 && two.form.verts.every((p, v) => v < 2 || dist(p, pulled.verts[v]) === 0), 'only the two picked points move');
+    const cube = FM.box(1, 1, 1); cube.verts[0] = V.mul(cube.verts[0], 2);
+    const no = FM.interpolate(cube);
+    // one face a side: the corner pattern +-+- is wiped out by the limit rule, so an eighth of the extra pull is out of reach
+    const want = Math.hypot(...FM.box(1, 1, 1).verts[0]) / 8;
+    ok(!no.exact && no.form.verts.every((p) => p.every(Number.isFinite)) && Math.abs(no.error - want) < 1e-9 && Math.abs(left(no, cube) - no.error) < 1e-9, `one face a side with a pulled corner: no exact answer, least error ${no.error.toFixed(4)} mm (expected ${want.toFixed(4)})`);
+    const sharp = FM.setCorners(pulled, [0], true), c = FM.interpolate(sharp);
+    ok(c.exact && dist(c.form.verts[0], sharp.verts[0]) === 0, 'a sharp vertex stays where it is');
+  }
+
+  // =======================================================================================
+  section('form: Pull, cage points moved so the smooth surface lies on a target');
+  {
+    const { meshTarget } = await import(DEV + 'form-pull.js');
+    const ball = (R) => (p) => { const n = V.norm(p); return { p: V.mul(n, R), n }; };
+    const limits = (f) => { const m = FM.subdivide(FM.meshOf(f)), t = FM.topo(m); return f.verts.map((p, v) => FM.limitPoint(m, t, v)); };
+    const box = FM.box(2, 2, 2, 100, 100, 100), snapshot = JSON.stringify(box);
+    const all = FM.pullTo(box, ball(40));
+    ok(all.moved === box.verts.length && all.skipped === 0 && all.worst < 1e-6 * 50 && limits(all.form).every((p) => Math.abs(V.len(p) - 40) < 1e-6 * 50), `a 100 box cage onto an 80 ball: all ${all.moved} points, worst ${all.worst.toExponential(1)} mm`);
+    ok(JSON.stringify(box) === snapshot && JSON.stringify({ ...all.form, verts: 0 }) === JSON.stringify({ ...box, verts: 0 }), 'the given cage is untouched and only the points differ (an older reader opens the result)');
+    const again = FM.pullTo(all.form, ball(40));
+    ok(again.moved === 0 && again.form === all.form, 'a cage already on the target: moved 0, the same cage');
+    const top = box.faces.find((f) => f.every((v) => box.verts[v][1] > 49));
+    const some = FM.pullTo(box, ball(40), { verts: top });
+    ok(some.moved === 4 && some.form.verts.every((p, v) => top.includes(v) || dist(p, box.verts[v]) === 0) && top.every((v) => Math.abs(V.len(limits(some.form)[v]) - 40) < 1e-6 * 50), 'four picked points move onto the ball, every other point stays');
+    const gap = FM.pullTo(box, ball(40), { gap: 2 });
+    ok(limits(gap.form).every((p) => Math.abs(V.len(p) - 42) < 1e-6 * 50) && gap.worst < 1e-6 * 50, 'gap 2: the surface stands 2 mm off the ball at every cage point');
+    const bare = FM.pullTo(box, (p) => V.mul(V.norm(p), 20), { gap: 2 });   // a bare point has no outward side: the gap stands on the side the cage is on
+    ok(limits(bare.form).every((p) => Math.abs(V.len(p) - 22) < 1e-4), 'a target that answers a bare point, with a gap');
+    const far = FM.pullTo(box, ball(5), { maxDist: 10 });
+    ok(far.moved === 0 && far.skipped === box.verts.length && far.form === box, 'no farther than 10 with the cage farther off: nothing moves, all left alone');
+    const lim = limits(box).map((p) => Math.abs(V.len(p) - 40));
+    const cut = (Math.min(...lim) + Math.max(...lim)) / 2;
+    const part = FM.pullTo(box, ball(40), { maxDist: cut });
+    ok(part.skipped === lim.filter((d) => d > cut).length && part.skipped > 0 && part.moved === box.verts.length - part.skipped, `a limit in the middle takes only the near points (${part.moved} moved, ${part.skipped} left)`);
+    const sym = FM.setSymmetry(FM.box(2, 2, 2, 100, 100, 100), 'x');
+    const off = (p) => { const q = V.sub(p, [3, 0, 0]), n = V.norm(q); return { p: V.add([3, 0, 0], V.mul(n, 40)), n }; };   // not symmetric: the kept half decides
+    const sy = FM.pullTo(sym, off), pt = FM.partners(sy.form);
+    ok(pt.every((j, i) => j >= 0 && Math.abs(sy.form.verts[j][0] + sy.form.verts[i][0]) < 1e-9 && Math.abs(sy.form.verts[j][1] - sy.form.verts[i][1]) < 1e-9) && sy.form.verts.filter((p) => Math.abs(p[0]) < 1e-9).length === sym.verts.filter((p) => Math.abs(p[0]) < 1e-9).length && JSON.stringify(sy.form.faces) === JSON.stringify(sym.faces), 'symmetry: the mirrored half follows the kept half, seam points stay on the plane, faces as before');
+    const kept = limits(sy.form);
+    ok(sym.verts.every((p, v) => !(p[0] * sym.sym.side > 1) || Math.abs(V.len(V.sub(kept[v], [3, 0, 0])) - 40) < 1e-4), 'the kept half lies on the (off-centre) ball');
+    const otherSide = sym.verts.findIndex((p) => p[0] * sym.sym.side < -49);
+    const one = FM.pullTo(sym, ball(40), { verts: [otherSide] });
+    ok(one.moved === 2 && one.form.verts[otherSide][0] !== sym.verts[otherSide][0], 'a picked point of the mirrored half moves with its partner');
+    ok(JSON.stringify(FM.fitTo(box, (p) => V.mul(V.norm(p), 40), 3).verts[0]) !== snapshot && FM.fitTo(box, (p) => V.mul(V.norm(p), 40)).verts.every((p, v) => dist(p, all.form.verts[v]) < 1e-4), 'fitTo gives the points it gave: Pull of every point lands on the same cage');
+
+    // a mesh target: nearest of all triangles against a plain scan, the normal, then a large pull for time
+    const sphereMesh = (R, ns) => {
+      const positions = [], indices = [];
+      for (let i = 0; i <= ns; i++) for (let j = 0; j <= ns; j++) { const th = PI * i / ns, ph = 2 * PI * j / ns; positions.push(R * Math.sin(th) * Math.cos(ph), R * Math.cos(th), -R * Math.sin(th) * Math.sin(ph)); }
+      for (let i = 0; i < ns; i++) for (let j = 0; j < ns; j++) { const a = i * (ns + 1) + j, b = a + ns + 1; indices.push(a, b, b + 1, a, b + 1, a + 1); }
+      return { positions, indices };
+    };
+    const small = sphereMesh(40, 16), near = meshTarget([small]);
+    const { nearestOnMesh } = await import(DEV + 'analysis-point.js');
+    const probes = [[50, 3, 7], [0, 0, 0.5], [-90, 40, 12], [1, 39, 1], [0, 100, 0]];
+    ok(probes.every((p) => Math.abs(near(p).d - nearestOnMesh(small, p).d) < 1e-12), 'the box tree finds the same nearest distance as a scan of every triangle');
+    ok(V.dot(near([60, 1, 1]).n, [1, 0, 0]) > 0.95 && V.dot(near([20, 1, 1]).n, [1, 0, 0]) > 0.95 && meshTarget([{ positions: [], indices: [] }]) === null, 'the normal points out of the body from outside and from inside; no triangles: no target');
+    const two = meshTarget([small, { positions: [0, 60, 0, 0, 60, 1, 1, 60, 0], indices: [0, 1, 2] }]);
+    ok(Math.abs(two([0.2, 59, 0.2]).p[1] - 60) < 1e-9, 'of several bodies the nearest wins');
+    const big = sphereMesh(40, 317), cage = FM.box(18, 18, 18, 100, 100, 100);
+    const t0 = performance.now();
+    const many = FM.pullTo(cage, meshTarget([big]));
+    const ms = performance.now() - t0;
+    ok(big.indices.length / 3 > 200000 && cage.verts.length > 1900 && many.moved === cage.verts.length && many.worst < 1e-4 && ms < 8000, `${cage.verts.length} cage points onto ${big.indices.length / 3} triangles: ${(ms / 1000).toFixed(1)} s, worst ${many.worst.toExponential(1)} mm`);
+  }
+
+  // =======================================================================================
+  section('form: From edges, a cage on a loop (MW.1689)');
+  {
+    const FF = await import(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public_html/assets/apps/partcraft/dev/formfill.js'));
+    for (let n = 3; n <= 8; n++) for (let k = 1; k <= 6; k++) {
+      const loop = FF.loopRecord(Array.from({ length: n }, (_, i) => [30 * Math.cos(2 * Math.PI * i / n), 30 * Math.sin(2 * Math.PI * i / n), 0]));
+      const { cage, hold } = FF.buildCage(loop, [k, k]);
+      const border = FF.borderOf(cage);
+      ok(loop.sides === n && hold.length === n * (k + 1) && border.size === hold.length && hold.every(([v]) => border.has(v)) && cage.verts.every((p) => Math.abs(p[2]) < 1e-9)
+        && cage.faces.filter((f) => f.length !== 4).length === (n !== 4 && k % 2 === 0 ? (n === 4 ? 0 : 1) : 0) && FF.carryHold(cage, hold, cage)?.length === hold.length, `${n} sides, ${k} points: flat cage, border held`);
+    }
+  }
   section('form → exact solid (OpenCascade)');
   {
     const r = FB.formShape(oc, FM.sphere(2, 50));
@@ -499,7 +610,7 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass(), 
     ok(r.results.get(so.id).status === 'error' && /4 open edges/.test(r.results.get(so.id).message), 'stitching an open surface alone is refused: "4 open edges left"');
     // file: the features round trip, version 3, refusals, dependencies, the mesh kernel skips them
     const back = P.readPart(P.toJSON(part));
-    ok(back.features.map((f) => f.type).join() === 'form,offsetsurf,form,trimsurf,extendsurf' && JSON.parse(P.toJSON(part)).version === 3 && back.features[0].cage.faces.length === 4, 'surface features save and open (file version 3)');
+    ok(back.features.map((f) => f.type).join() === 'form,offsetsurf,form,trimsurf,extendsurf' && JSON.parse(P.toJSON(part)).version === 244 && back.features[0].cage.faces.length === 4, 'surface features save and open (file version 3)');
     const tamper = (mut, re, what) => { const j = JSON.parse(P.toJSON(part)); mut(j); ok(throws(() => P.readPart(JSON.stringify(j)), re), what); };
     tamper((j) => { j.features[0].cage.faces[0][0] = 999; }, /Form1: A form face is bad/, 'a tampered cage inside a part is refused, naming the feature');
     tamper((j) => { j.features[0].op = 'melt'; }, /operation is bad/, 'a bad form operation refused');
@@ -514,7 +625,7 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass(), 
     const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
     const M = await Module(); M.setup();
     const km = K.regenerate(part, M);
-    ok(km.results.get(fp.id).status === 'skipped' && /exact kernel/.test(km.results.get(fp.id).message), 'the mesh kernel skips a form, saying it needs the exact kernel');
+    ok(km.results.get(fp.id).status === 'ok' && km.sheets?.some((x) => x.feature === fp.id) && !km.mesh && km.results.get(of.id).status === 'skipped', 'MW.1688: the mesh kernel builds an open form as a surface body; the offset surface still needs the exact kernel');
     void fm;
   }
 
@@ -549,6 +660,274 @@ print(json.dumps({'valid': BRepCheck_Analyzer(s).IsValid(), 'volume': g.Mass(), 
     let flips = 0, prev = null;
     for (let k = 0; k <= 3600; k++) { const a = PI * k / 3600; const z = SU.zebra([Math.sin(a / 2), 0, Math.cos(a / 2)], [0, 0, -1], 12); if (prev !== null && z !== prev) flips++; prev = z; }
     ok(flips === 6, `zebra: turning a normal 90° sweeps the reflected ray 180°: ${flips} stripe edges (12 stripes per turn → 6)`);
+  }
+
+  section('form: a cage from a closed outline (MW.1257)');
+  {
+    const L = [[0, 0, 0], [60, 0, 0], [60, 30, 0], [30, 30, 0], [30, 60, 0], [0, 60, 0]];
+    const sq = [[0, 0, 0], [50, 0, 0], [50, 50, 0], [0, 50, 0]];
+    const disc = Array.from({ length: 720 }, (_, i) => [20 * Math.cos(i * PI / 360), 20 * Math.sin(i * PI / 360), 0]);
+    const bytes = (f) => FM.formStats(FM.readForm(JSON.stringify(f)));
+    const manifold = (f) => { const m = FM.limitMesh(f, 2), edges = new Map(); const key = (i) => [0, 1, 2].map((k) => m.positions[3 * i + k].toFixed(3)).join(); for (let i = 0; i < m.indices.length; i += 3) for (let k = 0; k < 3; k++) { const a = key(m.indices[i + k]), b = key(m.indices[i + (k + 1) % 3]); if (a !== b) { const e = a < b ? a + '|' + b : b + '|' + a; edges.set(e, (edges.get(e) || 0) + 1); } } return [...edges.values()].every((n) => n === 2); };
+    // signed volume of the cage itself, each face fanned: positive when the faces point outward
+    const volume = (f) => f.faces.reduce((s, g) => { for (let k = 1; k < g.length - 1; k++) s += V.dot(f.verts[g[0]], V.cross(f.verts[g[k]], f.verts[g[k + 1]])) / 6; return s; }, 0);
+    // each cap face's area along +Z (top) counted with its sign: all positive and summing to the outline's area
+    const capAreas = (f, z) => f.faces.filter((g) => g.every((v) => Math.abs(f.verts[v][2] - z) < 1e-9)).map((g) => Math.abs(g.reduce((s, v, k) => { const a = f.verts[v], b = f.verts[g[(k + 1) % g.length]]; return s + (a[0] * b[1] - b[0] * a[1]) / 2; }, 0)));
+    const s4 = FM.fromOutline(sq, { height: 40, around: 4, normal: [0, 0, 1] });
+    ok(s4.verts.length === 8 && s4.faces.length === 6 && rel(volume(s4), 100000), 'a square with 4 points: a box of 6 quads, faces outward');
+    const l = FM.fromOutline(L, { height: 40, layers: 2, around: 12, normal: [0, 0, 1] });
+    ok(l.verts.length === 36 && FM.formStats(l).closed && l.faces.every((g) => g.length <= 8), 'L, 12 around, 2 layers: a closed cage of 36 points');
+    ok(L.every((c) => l.verts.some((p) => dist(p, c) < 1e-9)) && L.every((c) => l.verts.some((p) => dist(p, [c[0], c[1], 40]) < 1e-9)), 'the six corners are cage points on both ends');
+    for (const z of [0, 40]) ok(rel(capAreas(l, z).reduce((a, b) => a + b, 0), 2700), `the end at ${z} fills the L and nothing outside it (area 2700)`);
+    ok(rel(volume(l), 108000) && manifold(l) && bytes(l).closed, 'the L cage points outward, its limit mesh is closed, it reads back');
+    const back = FM.fromOutline([...L].reverse(), { height: 40, around: 12, normal: [0, 0, 1] });
+    ok(rel(volume(back), 108000), 'an outline run the other way round still points outward');
+    ok(rel(volume(FM.fromOutline(L, { height: -40, around: 12, normal: [0, 0, 1] })), 108000), 'a negative height goes the other way, faces outward');
+    const c = FM.fromOutline(disc, { height: 30, around: 8, normal: [0, 0, 1] });
+    ok(c.verts.length === 16 && c.faces.length === 10 && c.faces.filter((g) => g.length === 8).length === 2 && c.verts.every((p) => rel(Math.hypot(p[0], p[1]), 20)), 'a circle with 8 around: eight sides and two 8-sided ends on the circle');
+    ok(FM.fromOutline(disc, { height: 30, around: 7, normal: [0, 0, 1] }).verts.length === 16, 'an odd count is raised to even');
+    ok(FM.fromOutline(L, { height: 5, around: 4, normal: [0, 0, 1] }).verts.length === 12, 'fewer points than corners is raised to the corners');
+    const tube = FM.fromOutline(disc, { height: 30, around: 8, closed: false, normal: [0, 0, 1] });
+    ok(tube.faces.length === 8 && FM.formStats(tube).boundary === 16, 'closed ends off: a tube open at both ends');
+    const sh = FM.fromOutline(L, { height: 40, layers: 2, around: 12, sharp: true, normal: [0, 0, 1] });
+    ok(sh.creases.length === 36 && sh.creases.every((x) => x[2] === FM.SHARP) && sh.creases.filter(([a, b]) => Math.abs(sh.verts[a][2] - sh.verts[b][2]) > 1).length === 12, 'sharp: both rims and the six upright edges (two layers each) creased');
+    const big = FM.fromOutline(L, { height: 40, around: 128, normal: [0, 0, 1] });
+    ok(rel(capAreas(big, 40).reduce((a, b) => a + b, 0), 2700), '128 points around still fills the L exactly');
+    const code = (fn, k) => { try { fn(); return false; } catch (e) { return e.message.length > 0 && (k ? new RegExp(k, 'i').test(e.message) : true); } };
+    ok(code(() => FM.fromOutline([[0, 0, 0], [10, 10, 0], [10, 0, 0], [0, 10, 0]], { height: 4 }), 'cross'), 'a bow tie is refused');
+    ok(code(() => FM.fromOutline([[0, 0, 0], [20, 0, 0], [20, 20, 0], [5, -5, 0], [0, 20, 0]], { height: 4 }), 'cross'), 'a self-crossing outline is refused');
+    ok(code(() => FM.fromOutline([[0, 0, 0], [10, 0, 0]], { height: 4 }), 'outline|three'), 'two points are refused');
+    ok(code(() => FM.fromOutline(sq, { height: 0 }), 'height'), 'a zero height is refused');
+    ok(code(() => FM.fromOutline([[0, 0, 0], [10, 0, 0], [10, 10, 5], [0, 10, 0]], { height: 4, normal: [0, 0, 1] }), 'flat'), 'an outline that is not flat is refused');
+    const ch = FM.chainLoops([[[0, 0, 0], [1, 0, 0]], [[1, 1, 0], [1, 0, 0]], [[1, 1, 0], [0, 0, 0]]]);
+    ok(ch.loops.length === 1 && !ch.open && ch.loops[0].length === 3, 'edges join into one closed loop whichever way they run');
+    ok(FM.chainLoops([[[0, 0, 0], [1, 0, 0]], [[1, 0, 0], [1, 1, 0]]]).open, 'a chain that does not close is called open');
+  }
+  section('circular symmetry (MW.1428)');
+  {
+    const code = (fn, re) => { try { fn(); return false; } catch (e) { return new RegExp(re, 'i').test(e.message); } };
+    const axis = { origin: [0, 0, 0], axis: [0, 1, 0] };
+    const rad = (p) => Math.hypot(p[0], p[2]);
+    const moved = (a, b) => b.verts.map((p, i) => (dist(p, a.verts[i]) > 1e-9 ? i : -1)).filter((i) => i >= 0);
+    const even = (pts, n) => { const a = pts.map((p) => Math.atan2(p[2], p[0])).sort((x, y) => x - y); return a.length === n && a.every((x, i) => Math.abs(((i ? x - a[i - 1] : x - a[n - 1] + 2 * PI)) - 2 * PI / n) < 1e-9); };
+    const closed = (f) => FM.formStats(f).boundary === 0;
+    const c6 = FM.setSymmetryCircular(FM.cylinder(8, 2, 50, 100), { ...axis, count: 6 });
+    ok(c6.version === 3 && c6.sym.kind === 'circular' && c6.sym.count === 6 && closed(c6), 'a cylinder made circular in 6 sectors: version 3, closed');
+    const off = (f, v) => rad(f.verts[v]) > 1 && Math.abs(f.verts[v][1]) < 1e-9;
+    const v0 = c6.verts.findIndex((p, v) => off(c6, v));
+    const p0 = c6.verts[v0], out = [p0[0] / rad(p0) * 3, 0, p0[2] / rad(p0) * 3];
+    const m = FM.move(c6, { verts: [v0] }, out);
+    const mv = moved(c6, m), rr = mv.map((v) => rad(m.verts[v]));
+    ok(mv.length === 6 && Math.max(...rr) - Math.min(...rr) < 1e-9 && even(mv.map((v) => m.verts[v]), 6), `one point moved out by 3: ${mv.length} moved, same radius, 60° apart`);
+    const top = c6.verts.findIndex((p) => rad(p) < 1e-9 && p[1] > 0);
+    const s = FM.move(c6, { verts: [top] }, [7, 2, 5]);
+    ok(top >= 0 && moved(c6, s).length === 1 && rad(s.verts[top]) < 1e-9 && Math.abs(s.verts[top][1] - c6.verts[top][1] - 2) < 1e-9, 'a point on the axis dragged sideways moves along the axis only');
+    // a loop down the side of one sector
+    const ring = [...FM.cageEdges(c6)].find((e) => Math.abs(c6.verts[e.a][1]) < 1e-9 && Math.abs(c6.verts[e.b][1]) < 1e-9 && rad(c6.verts[e.a]) > 1 && rad(c6.verts[e.b]) > 1);
+    const t6 = FM.setSymmetryCircular(FM.cylinder(8, 2, 50, 100, false), { ...axis, count: 6 });
+    const hoop = [...FM.cageEdges(t6)].find((e) => Math.abs(t6.verts[e.a][1]) < 1e-9 && Math.abs(t6.verts[e.b][1]) < 1e-9);
+    const lp = FM.insertEdgeLoop(t6, hoop.key, 0.5);
+    const added = lp.verts.slice(t6.verts.length).filter((p) => Math.abs(p[1]) < 1e-9);
+    ok(added.length === 6 && even(added, 6) && FM.formStats(lp).boundary === FM.formStats(t6).boundary + 12, `insert a loop in one sector: six loops (${added.length} new points at mid height)`);
+    const side = c6.faces.findIndex((f) => f.length === 4 && f.every((v) => rad(c6.verts[v]) > 1));
+    const ex = FM.extrudeFaces(c6, [side], 10);
+    ok(ex.verts.filter((p) => rad(p) > 52).length === 24 && closed(ex), 'pull out one face: six bumps');
+    const cr = FM.crease(c6, [ring.key], FM.SHARP);
+    ok(cr.creases.length === 6, 'a crease on one edge: six');
+    const mir = FM.setSymmetryCircular(FM.cylinder(24, 2, 50, 100), { ...axis, count: 6, mirror: true });
+    const q = mir.verts.findIndex((p) => Math.abs(p[1]) < 1e-9 && rad(p) > 1 && (() => { const t = Math.atan2(p[2], p[0]) / (PI / 6); return Math.abs(t - Math.round(t)) > 1e-3; })());
+    const mm = q < 0 ? null : FM.move(mir, { verts: [q] }, [mir.verts[q][0] * 0.05, 0, mir.verts[q][2] * 0.05]);
+    ok(mm && moved(mir, mm).length === 12 && closed(mm), `mirror inside each sector: twelve images (${mm ? moved(mir, mm).length : 0})`);
+    // the limit surface turned by one sector lies on itself
+    const fine = FM.limitSamples(m, FM.patches(m).level, 2);
+    const turn = V.rotationAbout([0, 0, 0], [0, 1, 0], 60);
+    let worst = 0;
+    for (let i = 0; i < 200; i++) { const x = V.applyMat(turn, fine[Math.floor(i * fine.length / 200)].p); worst = Math.max(worst, Math.min(...fine.map((o) => dist(o.p, x)))); }
+    ok(worst < 1e-6, `200 points of the limit surface turned one sector lie on it (worst ${worst.toExponential(1)})`);
+    const e8 = FM.setSectors(m, 8);
+    const mv8 = moved(e8, FM.move(e8, { verts: [v0 < e8.verts.length ? e8.verts.findIndex((p) => Math.abs(p[1]) < 1e-9 && rad(p) > 1) : 0] }, [0, 1, 0]));
+    ok(e8.sym.count === 8 && mv8.length === 8 && closed(e8), 'count 6 to 8: eight equal sectors');
+    const off6 = FM.clearSymmetry(m);
+    ok(!off6.sym && off6.version === 1 && JSON.stringify(off6.verts) === JSON.stringify(m.verts) && moved(off6, FM.move(off6, { verts: [v0] }, [1, 0, 0])).length === 1, 'turned off: same vertices, no sym, one point moves alone');
+    const back = FM.readForm(FM.toJSON(m));
+    ok(back.version === 3 && JSON.stringify(back.sym) === JSON.stringify(m.sym) && JSON.stringify(back.verts) === JSON.stringify(m.verts), 'written and read back');
+    ok(code(() => FM.readForm({ ...JSON.parse(FM.toJSON(m)), version: 5 }), 'newer'), 'a newer cage version is refused in words');
+    ok(code(() => FM.readForm({ ...JSON.parse(FM.toJSON(m)), sym: { ...m.sym, count: 65 } }), 'symmetry'), 'a bad count in a file is refused');
+    const pm = FM.setSymmetry(FM.box(2, 2, 2), 'x', 0, 1);
+    ok(Object.keys(JSON.parse(FM.toJSON(pm))).join() === 'format,version,verts,faces,creases,corners,sym' && pm.version === 1 && JSON.stringify(pm.sym) === '{"axis":"x","at":0,"side":1}', 'plane symmetry is written as before (version 1, the same keys)');
+    ok(code(() => FM.setSymmetryCircular(FM.cylinder(8, 2), { ...axis, count: 1 }), '2 to 64'), 'one sector is refused');
+    ok(code(() => FM.setSymmetryCircular(FM.cylinder(8, 2), { origin: [500, 0, 0], axis: [0, 1, 0], count: 5 }), 'sector|circular'), 'an axis the cage cannot repeat about says why');
+    const z5 = (() => { try { return FM.setSymmetryCircular(FM.cylinder(8, 2), { origin: [0, 0, 0], axis: [0, 0, 1], count: 5 }); } catch (e) { return e.message; } })();
+    if (VERBOSE) console.log('  note cylinder about Z, 5:', typeof z5 === 'string' ? z5 : z5.faces.length + ' faces');
+    for (const n of [2, 3, 5, 12, 64]) { const f = FM.setSymmetryCircular(FM.cylinder(8, 2), { ...axis, count: n }); ok(closed(f) && f.sym.count === n, `cylinder, ${n} sectors: closed`); }
+    // the other tools keep the sectors alike, or refuse
+    const sub = FM.subdivideFaces(c6, [side]);
+    ok(closed(sub) && sub.faces.length > c6.faces.length, 'subdivide a face');
+    const del = FM.deleteFaces(c6, [side]);
+    ok(FM.formStats(del).boundary === 24, 'delete a face: six holes');
+    const hole = FM.topo(FM.meshOf(del)), be = [...hole.E.values()].find((e) => e.f.length === 1);
+    ok(closed(FM.fillHole(del, be.key)), 'fill one hole: all six filled');
+    ok(closed(FM.insertEdgeLoop(c6, ring.key, 0.5)) && closed(FM.insertEdgeLoop(c6, ring.key, 0.3)), 'loops that run over the caps stay alike in every sector');
+    ok(closed(FM.insertPoint(c6, ring.key, 0.3)), 'a point on an edge');
+    ok(closed(FM.flatten(c6, { faces: [side] })), 'flatten a face');
+    ok(FM.setCorners(c6, [v0]).corners.length === 6, 'six corners');
+    ok(FM.weld(c6, [ring.a, ring.b]).verts.length === c6.verts.length - 6, 'weld two points: six welds');
+    ok(code(() => FM.deleteEdges(c6, [[...FM.cageEdges(c6)].find((e) => e.a === top || e.b === top).key]), 'axis|sector|merge'), 'merging the faces round the axis is refused');
+    const pts = [[60, 0, 0], [70, 0, 0], [70, 0, 5], [60, 0, 5]];
+    ok(FM.addFace(c6, pts).faces.length === c6.faces.length + 6, 'a face by clicks: six');
+    ok(FM.loopPreview(c6, ring.key, 0.5).lines.length >= 1, 'loop preview');
+    const moved2 = FM.followAxis(FM.setSymmetryCircular(FM.cylinder(8, 2), { ...axis, count: 6, ref: { feature: 'a1' } }), { o: [10, 0, 0], d: [0, 1, 0] });
+    ok(moved2.sym.origin[0] === 10 && Math.abs(Math.hypot(moved2.verts[top][0] - 10, moved2.verts[top][2])) < 1e-9, 'the cage moves with its reference axis');
+  }
+
+  // =======================================================================================
+  section('form: weights on cage points (MW.1632)');
+  {
+    const msg = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
+    const box = FM.box(2, 2, 2, 100, 100, 100);
+    const corner = box.verts.findIndex((p) => p[0] === 50 && p[1] === 50 && p[2] === 50);
+    const W = (f, v) => FM.weightOf(f, v);
+    const top = (f) => { const m = FM.limitMesh(f, 3); let best = 0; for (let i = 0; i < m.positions.length; i += 3) best = Math.max(best, (m.positions[i] + m.positions[i + 1] + m.positions[i + 2]) / Math.sqrt(3)); return best; };
+    const plain = FM.limitMesh(box, 2).positions;
+    const one = FM.setWeights(box, [corner], 1);
+    ok(!('weights' in one) && one.version === 1 && JSON.stringify(one) === JSON.stringify(box), 'weight 1 writes nothing: the cage is exactly as before');
+    ok(JSON.stringify([...FM.limitMesh(one, 2).positions]) === JSON.stringify([...plain]), 'and the sheet is bit for bit the same');
+    const heavy = FM.setWeights(box, [corner], 4), light = FM.setWeights(box, [corner], 0.25);
+    ok(heavy.version === 4 && JSON.stringify(heavy.weights) === JSON.stringify([[corner, 4]]) && W(heavy, corner) === 4 && W(heavy, 0) === (corner === 0 ? 4 : 1), 'one weighted point: version 4, a sparse list');
+    ok(top(heavy) > top(box) + 3 && top(light) < top(box) - 3, `weight 4 bulges toward the corner (${top(heavy).toFixed(2)} against ${top(box).toFixed(2)}), 0.25 flattens (${top(light).toFixed(2)})`);
+    ok(JSON.stringify(FM.setWeights(heavy, [corner], 1)) === JSON.stringify(box), 'back to 1: exactly the start cage');
+    const all3 = FM.setWeights(box, box.verts.map((p, v) => v), 3);
+    const d3 = FM.limitMesh(all3, 2).positions.reduce((a, x, i) => Math.max(a, Math.abs(x - plain[i])), 0);
+    ok(all3.weights.length === box.verts.length && d3 < 1e-5, `every point at 3 changes nothing (${d3.toExponential(1)})`);
+    // the patches are the limit surface, rational
+    for (const [name, f] of [['box', heavy], ['creased box', FM.crease(heavy, [FM.cageEdges(heavy)[0].key], 1.5)], ['cylinder', FM.setWeights(FM.cylinder(8, 2), [3, 9], 0.3)], ['open plane', FM.setWeights(FM.plane(4, 4), [12], 6)]]) {
+      const a = vsLimit(f);
+      ok(a.ex < 1e-9 && a.nEx > 0 && a.pr.patches[0].b[0][0].length === 4, `${name}: exact patches lie on the limit (${a.ex.toExponential(1)} at ${a.nEx} points)`);
+      const rep = FM.patchReport(a.pr);
+      ok(rep.gap < 1e-9 && rep.degExact < 1e-4, `${name}: patches meet (gap ${rep.gap.toExponential(1)}, exact pairs ${rep.degExact.toExponential(1)}°)`);
+    }
+    // normals by the quotient rule against finite differences of the patch
+    {
+      const pr = FM.patches(heavy, {});
+      let worst = 0;
+      for (const { b } of pr.patches) {
+        const h = 1e-6, u = 0.4, v = 0.6;
+        const su = V.sub(FM.evalPatch(b, u + h, v), FM.evalPatch(b, u - h, v)), sv = V.sub(FM.evalPatch(b, u, v + h), FM.evalPatch(b, u, v - h));
+        worst = Math.max(worst, dist(V.norm(V.cross(su, sv)), FM.patchNormal(b, u, v)));
+      }
+      ok(worst < 1e-6, `patch normals by the quotient rule (${worst.toExponential(1)})`);
+      const m = FM.refine(heavy, 3), t = FM.topo(m);
+      const v = m.P.findIndex((_, i) => t.ve[i].length === 3);
+      const n = FM.tangentNormal(m, t, v);
+      const near = t.ve[v].map((k) => { const e = t.E.get(k); return e.a === v ? e.b : e.a; }).map((i) => V.sub(FM.limitPoint(m, t, i), FM.limitPoint(m, t, v)));
+      ok(n && Math.max(...near.map((d) => Math.abs(V.dot(V.norm(d), n)))) < 0.15, 'the limit normal at an extraordinary point is square to the sheet round it');
+    }
+    // the edits keep the weights
+    const P0 = heavy.verts[corner];
+    const at = (f) => f.verts.findIndex((p) => dist(p, P0) < 1e-9);
+    const keeps = (f, name) => ok(at(f) >= 0 && W(f, at(f)) === 4, `${name} keeps the weight on the point`);
+    const ce = FM.cageEdges(heavy);
+    const eAt = ce.find((e) => e.a === corner || e.b === corner);
+    const loop = FM.insertEdgeLoop(heavy, eAt.key, 0.5);
+    keeps(loop, 'an edge loop beside the point');
+    ok(loop.weights.some(([, w]) => w === 2.5), 'new points between a weighted and a plain point take the mean (2.5)');
+    keeps(FM.insertPoint(heavy, eAt.key, 0.3), 'a point on an edge');
+    const fi = heavy.faces.findIndex((g) => g.includes(corner)), other = heavy.faces.findIndex((g) => !g.includes(corner));
+    const sub = FM.subdivideFaces(heavy, [fi]);
+    keeps(sub, 'subdivide');
+    ok(sub.weights.some(([, w]) => w === 1.75), 'the face centre takes the mean of its corners (1.75)');
+    const ex = FM.extrudeFaces(heavy, [fi], 20);
+    ok(ex.weights.filter(([, w]) => w === 4).length >= 1, 'an extruded point copies the weight');
+    ok(FM.extrudeFaces(heavy, [other], 20).weights.length === 1, 'extruding elsewhere adds no weight');
+    ok(FM.extrudeEdges(FM.setWeights(FM.plane(2, 2), [0], 4), [FM.cageEdges(FM.plane(2, 2)).find((e) => e.boundary && (e.a === 0 || e.b === 0)).key], [0, 10, 0]).weights.length === 2, 'an extruded open edge copies the weight');
+    const gone = FM.deleteVerts(heavy, [corner]);
+    ok(!('weights' in gone) && gone.version === 1, 'deleting the weighted point drops the list and the version');
+    keeps(FM.deleteFaces(heavy, [other]), 'deleting a face');
+    keeps(FM.fillHole(FM.deleteFaces(heavy, [other]), FM.cageEdges(FM.deleteFaces(heavy, [other])).find((e) => e.boundary).key), 'filling a hole');
+    keeps(FM.addFace(heavy, [[200, 0, 0], [210, 0, 0], [210, 10, 0]]), 'a face by clicks');
+    keeps(FM.crease(heavy, [eAt.key], 2), 'creasing');
+    keeps(FM.setCorners(heavy, [corner]), 'marking it sharp');
+    ok(W(FM.flatten(heavy, { faces: [fi] }), corner) === 4 && W(FM.move(heavy, { verts: [corner] }, [1, 2, 3]), corner) === 4 && W(FM.scale(heavy, { verts: [corner] }, [0, 0, 0], 2), corner) === 4, 'move, scale and flatten');
+    {
+      const nb = eAt.a === corner ? eAt.b : eAt.a;
+      const w = FM.weld(heavy, [corner, nb]);
+      ok(w.weights.length === 1 && w.weights[0][1] === 2.5, 'weld takes the mean');
+      const far = FM.box(1, 1, 1, 20, 20, 20), two = { ...far, verts: [...far.verts, ...far.verts.map((p) => [p[0] + 60, p[1], p[2]])], faces: [...far.faces, ...far.faces.map((g) => g.map((v) => v + 8))] };
+      const xp = two.faces.findIndex((g) => g.every((v) => two.verts[v][0] === 10)), xm = two.faces.findIndex((g) => g.every((v) => two.verts[v][0] === 50));
+      const br = FM.bridge(FM.setWeights(two, two.faces[xp], 3), { face: xp }, { face: xm }, { segments: 2 });
+      ok(br.weights.filter(([, x]) => x === 2).length === 4 && br.weights.filter(([, x]) => x === 3).length === 4, 'bridge: the new row takes the mean of its two ends');
+    }
+    // symmetry: mirrored points get the same weight
+    const mir = FM.setSymmetry(heavy, 'x', 0, 1);
+    ok(mir.version === 4 && mir.weights.length === 2 && mir.weights.every(([, w]) => w === 4) && mir.weights.every(([v]) => Math.abs(Math.abs(mir.verts[v][0]) - 50) < 1e-9), 'mirror on: the point and its image are weighted');
+    const mset = FM.setWeights(FM.setSymmetry(box, 'x', 0, 1), [corner >= 0 ? FM.setSymmetry(box, 'x', 0, 1).verts.findIndex((p) => p[0] === -50 && p[1] === 50 && p[2] === 50) : 0], 3);
+    ok(mset.weights.length === 2, 'setting a point on the mirrored side sets both');
+    ok(FM.insertEdgeLoop(mir, FM.cageEdges(mir).find((e) => mir.weights.some(([v]) => v === e.a || v === e.b)).key, 0.4).weights.filter(([, w]) => w === 4).length === 2, 'a loop on a mirrored cage keeps both');
+    ok(FM.clearSymmetry(mir).version === 4, 'mirror off keeps version 4');
+    const off = FM.setSymmetryPlane(heavy, { o: [0, 0, 0], n: [Math.SQRT1_2, 0, Math.SQRT1_2], side: 1 });
+    ok(off.version === 4 && off.weights.length >= 1, 'a slanted mirror plane keeps weights');
+    {
+      const axis = { origin: [0, 0, 0], axis: [0, 1, 0] };
+      const c0 = FM.setSymmetryCircular(FM.cylinder(8, 2, 50, 100), { ...axis, count: 6 });
+      const rim = c0.verts.findIndex((p) => Math.abs(p[1] - 50) < 1e-9 && Math.hypot(p[0], p[2]) > 10);
+      const c = FM.setWeights(c0, [rim], 3);
+      ok(c.version === 4 && c.weights.length === 6, 'circular: all six images are weighted');
+      const ring = FM.cageEdges(c).find((e) => (e.a === rim || e.b === rim) && Math.abs(c.verts[e.a][1] - c.verts[e.b][1]) > 1);
+      const lp = FM.insertEdgeLoop(c, ring.key, 0.5);
+      ok(lp.version === 4 && lp.weights.filter(([, w]) => w === 3).length === 6 && lp.weights.filter(([, w]) => w === 2).length >= 6, 'a loop on a circular cage keeps them alike');
+      ok(FM.setSectors(c, 8).weights.length === 8, 'another number of sectors keeps them');
+      ok(FM.setSymmetryCircular(FM.setWeights(FM.cylinder(8, 2, 50, 100), FM.cylinder(8, 2, 50, 100).verts.map((p, v) => v), 2), { ...axis, count: 5 }).version === 4, 'making a weighted cage circular keeps weights');
+      ok(FM.setWeights(c, [rim], 1).version === 3, 'back to 1: version 3 again');
+    }
+    // fitting and pulling still converge
+    {
+      const sphere = (p) => V.mul(V.norm(p), 50);
+      const base = FM.setWeights(FM.box(2, 2, 2, 100, 100, 100), [corner], 4);
+      for (const w of [base, FM.setWeights(base, [corner], 0.2)]) {
+        const f = FM.fitTo(w, sphere);
+        const m = FM.subdivide(FM.meshOf(f)), t = FM.topo(m);
+        let worst = 0;
+        for (let v = 0; v < f.verts.length; v++) worst = Math.max(worst, Math.abs(V.len(FM.limitPoint(m, t, v)) - 50));
+        ok(worst < 1e-6 && f.weights.length === 1, `fit to a ball with weight ${W(w, corner)}: limit points on it (${worst.toExponential(1)})`);
+        const pl = FM.pullTo(w, sphere, { rounds: 200 });
+        ok(pl.worst < 1e-4 && pl.form.weights.length === 1, `pull onto a ball with weight ${W(w, corner)} (${pl.worst.toExponential(1)} left)`);
+      }
+    }
+    // files, refusals, the version
+    const back = FM.readForm(FM.toJSON(heavy));
+    ok(back.version === 4 && JSON.stringify(back.weights) === JSON.stringify(heavy.weights), 'written and read back');
+    for (const bad of [20, 0.05, 0, -1, NaN]) ok(/0\.1.*10/.test(msg(() => FM.setWeights(box, [corner], bad))), `weight ${bad} is refused in words`);
+    ok(/point/i.test(msg(() => FM.setWeights(box, [], 2))), 'no point picked is refused in words');
+    const file = (weights) => () => FM.readForm({ ...JSON.parse(FM.toJSON(heavy)), weights });
+    ok([[[0, 20]], [[999, 2]], [[0, 2], [0, 3]], [[0]], 'x'].every((x) => /weight/i.test(msg(file(x)))), 'damaged weights in a file are refused');
+    {
+      const part = P.newPart(); P.addFeature(part, 'form', { cage: heavy, op: 'new' });
+      const j = JSON.parse(P.toJSON(part));
+      ok(j.version === P.fileVersion(part) && j.version === 244 && FM.usesFormWeights(part), `a part with weights (a form) says file version ${j.version}`);
+      const rd = P.readPart(P.toJSON(part));
+      ok(JSON.stringify(rd.features[0].cage.weights) === JSON.stringify(heavy.weights), 'and opens with them');
+      const p2 = P.newPart(); P.addFeature(p2, 'form', { cage: box, op: 'new' });
+      ok(JSON.parse(P.toJSON(p2)).version === 244 && !FM.usesFormWeights(p2), 'a part without weights: the version of any finished form (MW.1688)');
+    }
+    // the exact body: rational B-spline faces, a valid solid, and the volume of the patches
+    {
+      const res = FB.formShape(oc, heavy);
+      const res0 = FB.formShape(oc, box);
+      ok(res.closed && res.report.valid && res.report.gap < 1e-9, `exact body from a weighted cage is a valid solid (${res.report.patches} patches)`);
+      ok(res.report.volume > res0.report.volume * 1.01, `it holds more than the unweighted one (${res.report.volume.toFixed(1)} against ${res0.report.volume.toFixed(1)})`);
+      // volume of the rational patches by quadrature, from the patch points alone
+      let vol = 0;
+      for (const { b } of FM.patches(heavy, {}).patches) {
+        const N = 40, h = 1e-5;
+        for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
+          const u = (i + 0.5) / N, v = (k + 0.5) / N;
+          const su = V.mul(V.sub(FM.evalPatch(b, u + h, v), FM.evalPatch(b, u - h, v)), 1 / (2 * h)), sv = V.mul(V.sub(FM.evalPatch(b, u, v + h), FM.evalPatch(b, u, v - h)), 1 / (2 * h));
+          vol += V.dot(FM.evalPatch(b, u, v), V.cross(su, sv)) / 3 / (N * N);
+        }
+      }
+      ok(rel(res.report.volume, vol, 2e-3), `volume agrees with quadrature of the patches (${vol.toFixed(1)})`);
+      res.shape.delete(); res0.shape.delete();
+    }
   }
 }
 

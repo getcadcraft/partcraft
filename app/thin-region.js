@@ -23,7 +23,7 @@ import { t as tr } from './i18n.js';
 const TAU = 2 * Math.PI, wrap = (x) => x - TAU * Math.floor(x / TAU);
 const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
-/** The offset cannot be made: why = 'fold' (it folds over itself or a loop vanishes) | 'spline_corner'. */
+/** The offset cannot be made: why = 'fold' (it folds over itself or a loop vanishes) | 'spline_corner' | 'join' (a moved edge no longer meets one that stays). */
 export class OffsetRefuse extends Error { constructor(why) { super('offset: ' + why); this.why = why; } }   // i18n-ignore: callers word `why`
 const refuse = (why = 'fold') => { throw new OffsetRefuse(why); };
 
@@ -191,10 +191,12 @@ function offsetSpline(s, d, points) {
  * The chain offset by d to its left, corners carried on to meet (mitred). `splinePoints`: chords per knot span (spline pieces
  * come back as polylines). Throws OffsetRefuse. → { closed, segs } with the same number of segments in the same order.
  */
-export function offsetChain(chain, d, { splinePoints = 0 } = {}) {
+export function offsetChain(chain, d, { splinePoints = 0, moves = null } = {}) {
   const size = Math.max(1, ...chain.segs.flatMap((s) => (s.c ? [s.r] : [dist(s.a, s.b)])));
   const tol = 1e-7 * size;
+  const all = d;
   const out = chain.segs.map((s) => {
+    const d = !moves || moves(s.id) ? all : 0;   // taper on picked edges: the others stay where they are
     if (s.type === 'line') {
       const l = dist(s.a, s.b), n = [-(s.b[1] - s.a[1]) / l, (s.b[0] - s.a[0]) / l];
       return { id: s.id, type: 'line', a: [s.a[0] + d * n[0], s.a[1] + d * n[1]], b: [s.b[0] + d * n[0], s.b[1] + d * n[1]] };
@@ -219,7 +221,7 @@ export function offsetChain(chain, d, { splinePoints = 0 } = {}) {
       if (curved(A) || curved(B)) refuse('spline_corner');
       const mid = [(A.b[0] + B.a[0]) / 2, (A.b[1] + B.a[1]) / 2];
       const xs = intersect(full(A), full(B), { infA: true, infB: true });
-      if (!xs.length) refuse();
+      if (!xs.length) refuse(moves && !!moves(A.id) !== !!moves(B.id) ? 'join' : 'fold');
       const X = xs.reduce((m, x) => (dist(x.p, mid) < dist(m.p, mid) ? x : m)).p;
       A.b = X; B.a = X;
     }

@@ -125,6 +125,71 @@ export function addTyped(sk, kind, values, { join = true } = {}) {
   return { last: typed || (Math.hypot(s[0] - b[0], s[1] - b[1]) < Math.hypot(e[0] - b[0], e[1] - b[1]) ? e : s), id: made.id };
 }
 
+// ---------------------------------------------------------------- a tangent arc from anywhere along a curve (MW.1764)
+
+const CURVES = new Set(['line', 'circle', 'arc', 'ellipse', 'spline', 'conic']);
+
+/** The place on curve `e` nearest `xy` and the curve's direction there: { x, y, dir }, or null. */
+export function tangentAt(sk, e, xy) {
+  if (!e || !CURVES.has(e.type)) return null;
+  if (e.type === 'line') {
+    const a = S.pointXY(sk, e.p1), b = S.pointXY(sk, e.p2), dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    if (!(l2 > 1e-24)) return null;
+    const k = ((xy[0] - a[0]) * dx + (xy[1] - a[1]) * dy) / l2;
+    return { x: a[0] + k * dx, y: a[1] + k * dy, dir: Math.atan2(dy, dx) };
+  }
+  if (e.type === 'circle' || e.type === 'arc') {
+    const c = S.pointXY(sk, e.c), r = S.radiusOf(sk, e), ang = Math.atan2(xy[1] - c[1], xy[0] - c[0]);
+    return r > 1e-12 ? { x: c[0] + r * Math.cos(ang), y: c[1] + r * Math.sin(ang), dir: ang + Math.PI / 2 } : null;
+  }
+  try {
+    const bs = S.curveBS(sk, e), u = SP.closestParam(bs, xy), [q, d] = SP.derivsAt(bs, u, 1);
+    return Math.hypot(d[0], d[1]) > 1e-12 ? { x: q[0], y: q[1], dir: Math.atan2(d[1], d[0]) } : null;
+  } catch { return null; }
+}
+
+/** How the point `pid` is held on curve `e` already: 'relation' (point on curve, midpoint), 'own' (a fit spline runs through it),
+ *  'there' (it only lies there) or null (it is not on the curve). */
+function heldOn(sk, e, pid) {
+  if (sk.constraints.some((k) => (k.type === 'coincident' || k.type === 'midpoint') && k.refs.length === 2 && k.refs[0] === pid && k.refs[1] === e.id)) return 'relation';
+  if (e.type === 'spline' && e.kind === 'fit' && e.pts.includes(pid)) return 'own';
+  if (e.construction && S.endsOf(e).includes(pid)) return 'own';   // a construction curve's end (a curve's own end is picked before this)
+  if (S.pointsOf(e).includes(pid)) return null;
+  const at = S.pointXY(sk, pid), on = at && tangentAt(sk, e, at), tol = 1e-6 * Math.max(1, S.extent(sk));
+  if (!on || Math.hypot(on.x - at[0], on.y - at[1]) > tol) return null;
+  return 'there';
+}
+
+/**
+ * Where a tangent arc that starts along a curve leaves from. `sn` is the snap of the click: { xy, ref? (an existing point), on?
+ * (the curve) }. → { x, y, dir (one of the two ways along the curve; see aim()), ref, on, tie, entity, interior: true } or null.
+ */
+export function startOnCurve(sk, sn) {
+  if (!sn) return null;
+  if (sn.ref) {
+    const at = S.pointXY(sk, sn.ref);
+    for (let k = sk.entities.length - 1; at && k >= 0; k--) {
+      const e = sk.entities[k], how = CURVES.has(e.type) ? heldOn(sk, e, sn.ref) : null;
+      const on = how && tangentAt(sk, e, at);
+      if (on) return { x: at[0], y: at[1], dir: on.dir, ref: sn.ref, ...(how === 'there' ? { on: e.id, tie: true } : {}), entity: e.id, interior: true };
+    }
+    return null;
+  }
+  const e = sn.on ? S.byId(sk, sn.on) : null, on = e && tangentAt(sk, e, sn.xy);
+  return on ? { x: on.x, y: on.y, dir: on.dir, ref: null, on: e.id, entity: e.id, interior: true } : null;
+}
+
+/** The start to solve with while the pointer is at `cur`: along a curve the arc leaves the way the pointer goes, so it never
+ *  sweeps more than half a turn. A start at a curve's end is returned as it is. */
+export function aim(from, cur) {
+  if (!from?.interior || !cur) return from;
+  const ahead = (cur[0] - from.x) * Math.cos(from.dir) + (cur[1] - from.y) * Math.sin(from.dir);
+  return ahead < 0 ? { ...from, dir: from.dir + Math.PI } : from;
+}
+
+/** The snap a tangent arc's start was picked with, as addSolvedArc takes it. */
+export const startPick = (from) => ({ xy: [from.x, from.y], ref: from.ref, ...(from.on ? { on: from.on, tie: from.tie } : {}) });
+
 /**
  * Where a tangent arc picked at a curve's end leaves from: { x, y, dir (the way out of that end), ref, entity }, or null when
  * `pointId` is not the end of a line, arc, spline, conic or elliptical arc.

@@ -3,7 +3,7 @@ title: Text in a sketch
 summary: Put words in a sketch, pick the font, size and style, then Extrude or Cut the letters like any other profile. The text stays editable as text and is saved in the file.
 section: tasks
 order: 17
-keywords: font file, otf, ttf, open a font, script joined letters, slab, handwriting, display font, variable font, computer fonts, system fonts, installed fonts, local fonts, font list, rounded, condensed, stencil font, script font, missing font, kerning, letter spacing, tracking, tabular figures, equal-width figures, text, lettering, font, letters, engrave, emboss, label, name plate, nameplate, bold, italic, serif, monospaced, text tool, cut text, extrude text, type, outline, hole in letters, alignment, angle
+keywords: text color, color of a text, colored text, red letters, font file, otf, ttf, open a font, script joined letters, slab, handwriting, display font, variable font, computer fonts, system fonts, installed fonts, local fonts, font list, rounded, condensed, stencil font, script font, missing font, kerning, letter spacing, tracking, tabular figures, equal-width figures, text, lettering, font, letters, engrave, emboss, label, name plate, nameplate, bold, italic, serif, monospaced, text tool, cut text, extrude text, type, outline, hole in letters, alignment, angle
 ---
 
 The {{ui:Text}} tool is under {{ui:More}} at the end of the sketch tools. It turns words into **closed outlines**: every letter is a loop, and the inside of an o, a, e or B is a hole in the loop around it. {{ui:Extrude}}, {{ui:Cut}}, {{ui:Revolve}} and the other features use those loops exactly like a rectangle or a circle you drew yourself.
@@ -87,6 +87,17 @@ Choose {{ui:Show the fonts on this computer…}} at the foot of the list. The br
 - Before you have allowed this computer's fonts, a change to such a text asks you to allow them first.
 - If you refuse the permission, changed text is set in the bundled font.
 
+## Single line: text for engraving
+
+Choose {{ui:Single line}} at the end of the font list to write each letter with single strokes instead of an outline. An engraving cutter or a laser then draws the letter once, down its middle.
+
+- The strokes are built into the app: there is no font file to load, and the file opens the same everywhere.
+- Letter height, letter spacing, alignment, angle, several lines and {{ui:Text along a curve}} work as for other fonts. Bold, italic, kerning, equal-width figures and stencil do not apply.
+- The letters have printable English characters, the degree, plus-minus and diameter signs, and the common accented letters (drawn without the accent). Any other character is drawn as a box, and the panel says how many there are.
+- The strokes have no area, so {{ui:Extrude}}, {{ui:Cut}} and {{ui:Revolve}} do not use them; a sketch with nothing else to build from says so. In a sketch that also has closed shapes, those are built and the words are left as lines.
+- In **Manufacture** pick the sketch in a {{ui:Contour}}: see [Engrave lines and lettering](topic:manufacture#engrave-lines-and-lettering). In [Laser cutting](topic:laser-cutting) they are open lines to cut or engrave.
+- DXF and SVG files of the sketch hold them as open lines.
+
 ## Kerning, letter spacing and equal-width figures
 
 These three settings are kept with the text, take part in undo, and work for engraved, stencil and extruded text alike. Changing one sets the letters again; the size and the place stay, and it is one undo step.
@@ -111,11 +122,58 @@ A line under the settings says how many insides were bridged and how many were l
 
 - Bridge height works in a Cut with a depth or Through all. Part built with Exact Solids that uses a bridge height is built by the mesh kernel instead, and says so.
 - In an Emboss cut on a curved face the bars are full depth only.
-- Not tested: text along a curve, stencil bridges on the script fonts and on computer fonts, text on a curved face with a bridge height, a printed or cut sample.
+- Not tested: stencil bridges on the script fonts and on computer fonts, text on a curved face with a bridge height, a printed or cut sample.
+
+## Text along a curve
+
+Letters can stand along a line, an arc, a circle or a spline of the same sketch, for a name around a badge or a label on a curved edge.
+
+1. Draw the curve, add the text, and with the text selected click {{ui:Along a curve}}.
+2. Click the curve. The letters stand along it, on the outer side of an arc or a circle.
+
+### A path of several curves
+
+A click takes the whole chain the curve belongs to: lines, arcs and splines joined end to end, up to where three meet. The text runs over all of them, and a closed chain such as a rounded rectangle is gone round from the middle of its top. The chain under the pointer is lit while you pick.
+
+To choose the curves yourself, click {{ui:Pick the path again}} (or {{ui:Along a curve}}), then Shift+click: a curve that joins an end of the path is added, and the curve at an end is taken off. Esc ends.
+
+If a curve of the path is deleted, or two neighbors no longer meet (a trim can do that), the text keeps the curves that still hang together and holds on to the one it starts on where it can. The panel says so.
+
+| Setting | What it does |
+|---|---|
+| {{ui:Start at}} | {{ui:Start}}, {{ui:Middle}} or {{ui:End}} of the curve. A full circle is measured from 12 o'clock. |
+| {{ui:Other side (the inner side of an arc)}} | Puts the letters on the other side, reading the other way round, so they are never mirrored. |
+| {{ui:Across the curve}} | {{ui:Above}}: the letters stand on the curve. {{ui:Centered}}: the curve runs through them. {{ui:Below}}: they hang under it. |
+| {{ui:Offset (mm)}} | Lifts the baseline off the curve. |
+| {{ui:Upright letters}} | The letters are not turned along the curve. {{ui:Other side (the inner side of an arc)}} then only says on which side they stand; they still read the same way. {{ui:Across the curve}} {{ui:Centered}} puts the middle of each letter on the path. |
+| {{ui:Shrink to fit}} | A text longer than the path is drawn smaller so that all of it fits, and the panel says at what percent. It is never drawn larger than its letter height, and the typed height stays as it is. |
+
+- Each letter is placed by its middle and turned to the curve there; kerning and letter spacing are measured along the curve.
+- The curve is not changed. Move or reshape it and the text follows. Extrude, Cut, DXF and SVG use the letters as they stand.
+- To extrude the letters alone, make the curve a construction line; an ordinary open curve stops Extrude.
+- Letters that do not fit on the curve are left off, and the panel says how many, unless {{ui:Shrink to fit}} is on.
+- A letter at a sharp corner takes the direction of the piece its middle is on. Upright letters can overlap where the path runs steeply up or down: they are spaced along the path.
+- Stencil bridges shrink with the letters.
+- On the inner side of a tight curve letters run into each other. The panel says when the curve's radius is under the letter height; use a smaller size or the outer side.
+- {{ui:Off the curve}}, or deleting the curve, leaves plain straight text where the first letter stood.
+- The X, Y, angle and alignment boxes are off while the text is on a curve, and dragging the letters does not move them: move the curve.
+- A text in a sketch block copy is shown straight.
 
 ## Words and font from a parameter
 
 The words and the font of a text can follow a parameter. With the text selected, pick a word or choice parameter under **Words follow**, or a choice of fonts under **Font follows**. The letters are made again whenever the parameter changes. See [Drive a part with parameters](topic:parameters), Words and choices.
+
+## A color for one text
+
+This is in the lab.
+
+A text is drawn in its sketch's color. To make one stand out, give it a color of its own: click the text in the open sketch, and under {{ui:Color}} in the panel click one of the eight colors or choose {{ui:Other…}}. With several texts picked, the color goes to all of them in one step. {{ui:As the sketch}} takes it away again, and {{ui:Undo}} steps back.
+
+- In the open sketch the letters show their color while they are not picked and not under the pointer; those keep their usual colors.
+- In the 3D view the text's color replaces the sketch's for that text; a selected sketch is drawn in the selection color as before.
+- Text along a curve and text in a sketch block keep the color; copy and paste takes it along. Sketch patterns and mirrors do not take text, so there is nothing for them to carry, and curves made from a letter have no color of their own.
+- In a part script the text line takes `color d93a3a` (six hex digits, without the #): see [Scripts and the command line](topic:scripts-and-cli).
+- The color is for the screen only: drawings, DXF, SVG, STEP and other exported files do not carry it, and Extrude, Emboss and Engrave are not changed by it. It is saved in the part; an earlier version of PartCraft opens the part without it, and drops it if you save there.
 
 ## Good to know
 
@@ -127,6 +185,6 @@ The words and the font of a text can follow a parameter. With the text selected,
 - In the three Liberation fonts, letters that overlap each other (a very tight italic) can cancel where they cross; space them or use one more space. Negative letter spacing refuses a crossing for you.
 - To raise or sink the letters out of a face, or wrap them round a cylinder or a cone, use {{ui:Emboss}}: [Emboss and engrave](topic:emboss).
 - Text has no relations or dimensions: place it with the anchor and the angle.
-- CraftScript and the part script text do not carry text yet; keep the part file.
+- CraftScript does not carry text yet; the part script (.pcscript) does.
 - A file whose text uses a computer font, a font file or one of the fonts other than the three Liberation ones needs a version of PartCraft that has that font, and an older version refuses it.
-- A file with text needs this version or a later one: an older version refuses the file instead of opening it without the letters.
+- A file with text needs this version or a later one: an older version refuses the file instead of opening it without the letters. A file with {{ui:Single line}} text needs a version that has that lettering.

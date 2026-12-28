@@ -17,6 +17,7 @@
  * keeps its names; Combine's result keeps the target's names and the tool faces it took gain @<combine>.
  */
 import { activeSkips } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
+import { movedAt, straightFrame } from './pattern-moved.js';   // 0.16 MW.1263
 import * as V from './vec.js';
 import { refFeature } from './refgeom.js';
 import * as BD from './bodies.js';
@@ -24,6 +25,7 @@ import { affineShape } from './brep-gtrsf.js';
 import { byId, pointXY, splineCurve } from './sketch.js';   // 0.13 MW.16: a sketch as the cutter
 import { t as tr } from './i18n.js';
 import * as PJ from './path-joined.js';   // 0.15: a Surfaces curve as the path
+import { slideAfter } from './snap-marks.js';   // 0.16 MW.1327
 
 export function installBodies(FEATURES, lib) {
   const { fail, SMap, occtMessage, resolveDir } = lib;
@@ -194,25 +196,31 @@ export function installBodies(FEATURES, lib) {
     if (!ctx.body) fail(tr('model.brep_bodies.combine.no_bodies'));
     if (!f.target) fail(tr('model.brep_bodies.combine.pick_target'));
     if (!f.tools.length) fail(tr('model.brep_bodies.combine.pick_tools'));
-    if (f.tools.includes(f.target)) fail(tr('model.brep_bodies.combine.target_is_tool'));
+    const ids = BD.combineTargets(f), joining = f.op === 'join';   // MW.1779: several targets (a join makes one body of them all)
+    if (ids.some((id) => f.tools.includes(id))) fail(tr('model.brep_bodies.combine.target_is_tool'));
     if (BD.cutGap(f)) fail(tr('model.brep_bodies.reference_only', { label: tr('ui.bodies.combine.gap') }));   // 0.15: krn-build.js only
-    const tgt = solidsOf(ctx, [f.target], 'target');
-    const groups = f.tools.map((id) => ({ id, solids: solidsOf(ctx, [id], 'tool') }));
+    const targets = ids.map((id) => ({ id, solids: solidsOf(ctx, [id], 'target') }));
+    const tools = f.tools.map((id) => ({ id, solids: solidsOf(ctx, [id], 'tool') }));
+    const groups = joining ? [...targets.slice(1), ...tools] : tools;   // the other targets of a join are used up like tools
     const toolSolids = groups.flatMap((g) => g.solids);
-    const rest = others(ctx, [...tgt, ...toolSolids]);
-    const suffixed = (solids) => { const m = new SMap(H.hash); for (const so of solids) for (const fc of H.unique(so, 'FACE')) { const n = ctx.names.get(fc); if (n) m.set(fc, n + '@' + f.id); } return m; };
-    let res = { shape: tgt.length === 1 ? tgt[0] : compound(ctx, tgt), names: ctx.names };
+    const rest = others(ctx, [...targets.flatMap((g) => g.solids), ...tools.flatMap((g) => g.solids)]);
+    let mark = '@' + f.id;
+    const suffixed = (solids) => { const m = new SMap(H.hash); for (const so of solids) for (const fc of H.unique(so, 'FACE')) { const n = ctx.names.get(fc); if (n) m.set(fc, n + mark); } return m; };
     // 0.16 MW.1188: Options (a tolerance, Merge faces of the result, One at a time); with none set every line below is what it was
-    const O = BD.combineOpts(f), co = O.tol || O.merge ? { tol: O.tol, merge: O.merge } : null;
+    const O = BD.combineOpts(f), shared = BD.sharedFaces(f);
+    // 0.16 MW.1468: Shared faces other than 'worked out in full' goes to the boolean, which counts what it did
+    const report = shared ? { unmatched: 0, glued: 0, full: 0 } : null;
+    const co = O.tol || O.merge || shared ? { tol: O.tol, merge: O.merge, shared, report } : null;
+    const started = performance.now();
     if (O.tol) {
       let size = 0;
-      for (const so of [...tgt, ...toolSolids]) { const bb = ctx.bbox(so); size = Math.max(size, bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]); }
+      for (const so of [...targets.flatMap((g) => g.solids), ...toolSolids]) { const bb = ctx.bbox(so); size = Math.max(size, bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]); }
       if (O.tol > BD.combineTolMax(size)) fail(tr('model.brep_bodies.combine.tol_big', { tol: O.tol, max: +BD.combineTolMax(size).toPrecision(4) }));
     }
     const keeping = BD.keepsRemoved(f);   // 0.15 MW.680: the common part, taken before the cut
-    const taken = keeping ? lib.removedBy(ctx, f, { body: res.shape, names: res.names }, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }]) : null;
     /** One tool at a time: a failure names the tool (and marks it: the result's `tool`). */
     const emptyWhy = () => (f.op === 'cut' ? tr('model.brep_bodies.combine.cut_all') : f.op === 'intersect' ? tr('model.brep_bodies.combine.no_overlap') : tr('model.brep_bodies.combine.no_solid'));
+    let res;
     const oneTool = (g, kind) => {
       const named = (why) => { try { fail(tr('model.brep_bodies.combine.tool_failed', { body: word(ctx, g.id), why })); } catch (e2) { e2.tool = g.id; throw e2; } };
       let out;
@@ -221,24 +229,42 @@ export function installBodies(FEATURES, lib) {
       if (!H.explore(out.shape, 'SOLID').length) named(emptyWhy());
       return out;
     };
-    if (f.op === 'intersect') {
-      // SolidWorks' "common": what all of them share, one tool after another
-      for (const g of groups) res = O.each ? oneTool(g, 'common') : lib.combine(ctx, 'common', res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }], co);
-    } else if (O.each) for (const g of groups) res = oneTool(g, f.op === 'join' ? 'fuse' : 'cut');
-    else res = lib.combine(ctx, f.op === 'join' ? 'fuse' : 'cut', res.shape, res.names, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }], co);
-    if (!H.explore(res.shape, 'SOLID').length) fail(f.op === 'cut' ? tr('model.brep_bodies.combine.cut_all') : f.op === 'intersect' ? tr('model.brep_bodies.combine.no_overlap') : tr('model.brep_bodies.combine.no_solid'));
-    const parts = [{ shape: res.shape, names: res.names, id: f.target }];
-    if (f.keep) for (const g of groups) for (const so of g.solids) {
+    const parts = [], taken = [];
+    for (const [k, target] of (joining ? targets.slice(0, 1) : targets).entries()) {
+      mark = k ? `@${f.id}#${k + 1}` : '@' + f.id;
+      try {
+      res = { shape: target.solids.length === 1 ? target.solids[0] : compound(ctx, target.solids), names: ctx.names };
+      const hit = keeping ? lib.removedBy(ctx, f, { body: res.shape, names: res.names }, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }]) : null;
+      if (hit) taken.push(hit);
+      if (f.op === 'intersect') {
+        // SolidWorks' "common": what all of them share, one tool after another
+        for (const g of groups) res = O.each ? oneTool(g, 'common') : lib.combine(ctx, 'common', res.shape, res.names, [{ shape: g.solids.length === 1 ? g.solids[0] : compound(ctx, g.solids), names: suffixed(g.solids) }], co);
+      } else if (O.each) for (const g of groups) res = oneTool(g, joining ? 'fuse' : 'cut');
+      else res = lib.combine(ctx, joining ? 'fuse' : 'cut', res.shape, res.names, [{ shape: compound(ctx, toolSolids), names: suffixed(toolSolids) }], co);
+      if (!H.explore(res.shape, 'SOLID').length) fail(f.op === 'cut' ? tr('model.brep_bodies.combine.cut_all') : f.op === 'intersect' ? tr('model.brep_bodies.combine.no_overlap') : tr('model.brep_bodies.combine.no_solid'));
+      } catch (e) {   // MW.1779: with several targets the failure says which one
+        if (joining || targets.length < 2) throw e;
+        try { fail(tr('model.brep_bodies.combine.target_failed', { body: word(ctx, target.id), why: e.message })); } catch (e2) { e2.tool = e.tool; throw e2; }
+      }
+      parts.push({ shape: res.shape, names: res.names, id: target.id });
+    }
+    if (f.keepTarget) for (const g of targets) for (const so of g.solids) {
+      const cp = transformed(ctx, so, null, `@${f.id}#1`, { scale: { c: [0, 0, 0], s: 1 } });
+      parts.push({ ...cp, id: BD.keptOriginalId(f, g.id) });
+    }
+    if (f.keep) for (const g of tools) for (const so of g.solids) {
       // kept tools are copied, so no face is in two solids
       const cp = transformed(ctx, so, null, '', { scale: { c: [0, 0, 0], s: 1 } });
       parts.push({ ...cp, id: g.id });
     }
     for (const so of rest) parts.push({ shape: so, names: ctx.names, id: bodyOf(ctx, so) });
-    if (taken) parts.push({ ...taken, id: f.id });
+    taken.forEach((x, i) => parts.push({ ...x, id: i ? `${f.id}:${i + 1}` : f.id }));
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
-    const used = O.tol || O.merge || O.each ? { info: { combine: { tol: O.tol, merge: O.merge, each: O.each } } } : {};   // the figure used is always in the report
-    return { replace: out, ...used, ...(keeping && !taken ? { warning: tr('model.bodies.removed_none') } : {}) };
+    const info = O.tol || O.merge || O.each ? { combine: { tol: O.tol, merge: O.merge, each: O.each } } : {};   // the figure used is always in the report
+    info.shared = { mode: shared || 'full', how: report && report.glued && !report.full ? 'glued' : 'full', unmatched: report?.unmatched || 0, ms: performance.now() - started };   // MW.1468
+    const used = { info };
+    return { replace: out, ...used, ...(keeping && !taken.length ? { warning: tr('model.bodies.removed_none') } : {}) };
   };
 
   // ---------------------------------------------------------------- Split (0.13 MW.16)
@@ -470,13 +496,20 @@ export function installBodies(FEATURES, lib) {
     }
     return fail(tr('model.brep_bodies.move.unknown'));
   }
+  /** 0.16 MW.1327: an Align written by a dragged mark slides From onto To within what the faces or lines leave free. */
+  function slid(f, M4, ctx) {
+    if (!f.slide || f.mode !== 'align' || !f.from || !f.to) return M4;
+    const along = f.align === 'line' ? { d: BD.lineOf(f.lines[1], resolvers(ctx)).d } : { n: resolvers(ctx).plane(f.planes[1]).n };
+    return slideAfter(M4, lib.pointOf(f.from, ctx), lib.pointOf(f.to, ctx), along);
+  }
   lib.moveMatrix = moveMatrix;
   FEATURES.movebody = (f, ctx) => {
     if (!f.bodies.length) fail(tr('model.brep_bodies.move.pick_bodies'));
     const groups = f.bodies.map((id) => ({ id, solids: solidsOf(ctx, [id], 'body') }));
     if (f.mode === 'space') return spaceBodies(f, ctx, groups);
     const frames = f.mode === 'frames' ? BD.frameMove(f, resolvers(ctx)) : null;   // 0.14 MW.183
-    const M4 = frames ? frames.M : moveMatrix(f, ctx);
+    ctx.marksLost = 0;
+    const M4 = BD.withOffset(f, frames ? frames.M : slid(f, moveMatrix(f, ctx), ctx));   // MW.1498: the free drag's offset
     if (!M4.every(Number.isFinite)) fail(tr('model.brep_bodies.move.not_finite'));
     const used = groups.flatMap((g) => g.solids);
     const parts = others(ctx, used).map((so) => ({ shape: so, names: ctx.names, id: bodyOf(ctx, so) }));
@@ -490,7 +523,7 @@ export function installBodies(FEATURES, lib) {
     }
     const out = result(ctx, parts);
     hintAll(ctx, f, parts.filter((p) => p.id));
-    return { replace: out, move };
+    return { replace: out, move, ...(ctx.marksLost ? { warning: tr('model.bodies.mark_lost') } : {}) };   // 0.16 MW.1327
   };
 
   /** 0.14 MW.183: the bodies spread along a direction with equal gaps between their extents; the outer two stay. */
@@ -567,7 +600,7 @@ export function installBodies(FEATURES, lib) {
   // ---------------------------------------------------------------- copies of bodies (patterns)
   /** Tools for copies of f.bodies under matrixOf(i), i = 1 … count−1: new bodies '<src>@<f>#i'. */
   /** 0.14 MW.171: the boxes of the bodies a linear pattern copies (its up-to ends are measured from their center). */
-  lib.bodyBoxes = (ctx, ids) => ids.flatMap((id) => solidsOf(ctx, [id], 'body').map((so) => ctx.H.bbox(so)));
+  lib.bodyBoxes = (ctx, ids) => ids.flatMap((id) => solidsOf(ctx, [id], 'body').map((so) => ctx.bbox(so)));
   lib.bodyCopies = (ctx, f, count, matrixOf) => {
     const groups = f.bodies.map((id) => ({ id, solids: solidsOf(ctx, [id], 'body') }));
     const tools = [], parts = [];
@@ -576,7 +609,8 @@ export function installBodies(FEATURES, lib) {
       if (skip.has(i)) continue;
       const M4 = matrixOf(i);
       for (const g of groups) for (const so of g.solids) {
-        const t = transformed(ctx, so, M4, `@${f.id}#${i}`);
+        let t;   // 0.16 MW.1306: with a size step M4 also scales; a size the kernel refuses is said on the step
+        try { t = transformed(ctx, so, M4, `@${f.id}#${i}`); } catch (e) { if (!f.sizeStep && !f.sizeStep2) throw e; fail(tr('pattern.bounds.err.body_copy', { n: i })); }
         tools.push({ ...t, op: 'new' });
         parts.push({ ...t, id: `${g.id}@${f.id}#${i}` });
       }
@@ -692,7 +726,7 @@ export function installBodies(FEATURES, lib) {
       walked = offs[i];
       turns.push(R);
     }
-    const matrixOf = (i) => BD.rigid(turns[i], base.p, V.sub(pc.at(st[i]).p, base.p));
+    const matrixOf = movedAt(f, (i) => BD.rigid(turns[i], base.p, V.sub(pc.at(st[i]).p, base.p)), (i) => straightFrame(V.mul(pc.at(st[i]).t, dir)));
     if (useBodies) return lib.bodyCopies(ctx, f, f.count, matrixOf);
     const out = [];
     const skipP = activeSkips(f);   // 0.14 MW.540: copies of a Path pattern left out (bodies: lib.bodyCopies)

@@ -13,7 +13,7 @@ export const PACKET_KIND = 'cadcraft-cam-ops';
 export const PACKET_VERSION = 1;
 export const PACKET_BYTES = 2 * 1024 * 1024;
 /** The operation types that cut what is picked on the part (the others take the whole model). */
-export const NEEDS_GEO = { pocket: true, adaptive: true, contour: true, drill: true, chamfer: true, probe: true, blend: true };
+export const NEEDS_GEO = { pocket: true, adaptive: true, contour: true, drill: true, chamfer: true, probe: true, blend: true, bore: true, threadmill: true };
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const refuse = (key, vars) => { throw new Error(t(key, vars)); };
@@ -145,7 +145,7 @@ export function pasteOps(study, packet, afterId = null, { samePart = true, withS
 // keys that say what is cut or where it lies on this part: they stay with the operation that has them
 const STAYS = new Set(['side', 'holes', 'openSide', 'reverse', 'diameter', 'z', 'zFrom', 'zTo', 'zStart', 'stopZ', 'xFrom', 'xTo', 'axisY', 'axisZ', 'angleFrom', 'angleTo', 'length']);
 // settings written only when used (cam.js readParams); they follow their kind
-const EXTRAS = { contour: ['finish', 'finishFeed', 'leadIn', 'leadOut', 'leadInLen', 'leadOutLen'], face: ['oneWay'], drill: ['dwell', 'peckReduce', 'diaMin', 'diaMax', 'peckMin', 'order', 'chamferDia'] };
+const EXTRAS = { rough3d: ['clearing', 'evenWidth', 'deepStep', 'fineStep'], contour: ['finish', 'finishFeed', 'leadIn', 'leadOut', 'leadInLen', 'leadOutLen', 'tabShape'], pocket: ['tabShape'], adaptive: ['entry'], face: ['oneWay'], bore: ['diaMin', 'diaMax'], drill: ['dwell', 'peckReduce', 'diaMin', 'diaMax', 'peckMin', 'order', 'chamferDia', 'pitch', 'tapDepth', 'boreOut'] };
 const HOLE_PICK = new Set(['diaMin', 'diaMax']);
 const lathe = (type) => type.startsWith('turn');
 const fits = (spec, v) => {
@@ -167,6 +167,7 @@ export function copySettings(fromOp, toOp, { suits = () => true, tools = [] } = 
   if (lathe(fromOp.type) !== lathe(toOp.type)) return took;   // a lathe's lengths are radii and a turn's feeds; a mill's are not
   const a = OP_PARAMS[fromOp.type], b = OP_PARAMS[toOp.type];
   for (const k of Object.keys(b)) {
+    if (k === 'pitch' && (fromOp.type === 'threadmill' || toOp.type === 'threadmill')) continue;   // 0.16 MW.1752: a thread's pitch belongs to its holes
     if (!(k in a) || STAYS.has(k) || !fits(b[k], fromOp.params[k])) continue;
     toOp.params[k] = fromOp.params[k]; took.push(k);
   }

@@ -4,18 +4,19 @@
  *
  *   const L = mountStepLook({ ST, ui, status, ask, t, X, exact, download, openText, confirmDiscard, fileBase, preview })   // partcraft.js, once
  *   L.refresh()        the history list was drawn: show or hide the slider, mark the step on show
- *   L.menu(event, id)  right-click on a step: Save this step as a new part · Export this step
+ *   L.menu(event, id)  right-click on a step: Color… (0.16 MW.1273; not on sketches and reference geometry) · Save this step as a new part · Export this step
  *
  * The slider has one stop per step; the last stop is the part as built. Moving it draws that step with the step preview
  * (step-preview.js) and nothing else: the rollback bar, the undo list and the part are not touched. Saving builds a deep copy of
  * the part up to the step (step-copy.js); the part being worked on is only read.
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import * as P from './part.js';
 import { el } from './ui-util.js';
 import { stepCopy } from './step-copy.js';
 import { inStepUnit } from './step-unit.js';   // MW.1740
 
-export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, openText, confirmDiscard, fileBase, preview }) {
+export function mountStepLook({ colorStep, stepActs, ST, ui, status, ask, t, X, exact, download, openText, confirmDiscard, fileBase, preview }) {
   const slider = el('input', { type: 'range', min: '1', max: '1', step: '1', value: '1', className: 'pc-hslider-in', dataset: { stepSlider: '' }, 'aria-label': t('stepcopy.slider') });
   const word = el('span', { className: 'pc-hslider-word pc-muted', role: 'status' });
   const openNow = el('input', { type: 'checkbox', dataset: { stepOpen: '' } });
@@ -55,6 +56,7 @@ export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, open
   });
 
   function refresh() {
+    ST.links?.refresh();   // 0.16 MW.1318: the Needs and used by card follows the selection
     const on = ST.mode === 'model' && n() >= 2;
     wrap.hidden = !on;
     if (!on) { if (preview.held) preview.hide(true); return; }
@@ -100,8 +102,8 @@ export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, open
       const r = await preview.build(f.id, 0);
       if (!r?.mesh) { status(t('stepcopy.no_solid', { name: f.name })); return; }
       const mesh = r.mesh;
-      if (kind === 'stl') download(X.stlBinary(mesh, file), file + '.stl', 'model/stl');
-      else if (kind === '3mf') download(X.threeMf(mesh, file), file + '.3mf', 'model/3mf');
+      if (kind === 'stl') download(X.stlBinary(mesh, file, { unit: meshUnitPref.get() }), file + '.stl', 'model/stl');
+      else if (kind === '3mf') download(X.threeMf(mesh, file, { unit: meshUnitPref.get() }), file + '.3mf', 'model/3mf');
       else download(inStepUnit(X.stepFaceted(mesh, file).text, ST.part), file + '.step', 'model/step');
       status(t('stepcopy.exported', { file: file + '.' + (kind === 'step' ? 'step' : kind), name: f.name }));
     } catch (err) { status(t('app.export.step_failed', { error: err.message })); }
@@ -119,13 +121,13 @@ export function mountStepLook({ ST, ui, status, ask, t, X, exact, download, open
   async function menu(e, id) {
     if (ST.mode !== 'model') return;
     e.preventDefault();
-    const f = P.featureById(ST.part, id), at = { x: e.clientX, y: e.clientY };
+    const f = P.featureById(ST.part, id), at = { x: e.clientX, y: e.clientY }, row = e.currentTarget?.closest?.('button.pc-node');   // MW.1542: the row asked on
     const anchor = el('span', { style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:0;height:0` });
     document.body.append(anchor);
-    const m = await openAt(anchor, f?.name || '', [[t('stepcopy.save'), 'bi-save', () => saveStep(id)], [t('stepcopy.export'), 'bi-box-arrow-up', () => exportMenu(anchor, id)], ...(ST.notes?.addOn && f ? [[t('ui.notes.add_feature'), 'bi-chat-square-text', () => ST.notes.addOn({ kind: 'feature', ref: { feature: id } }, { x: at.x, y: at.y })]] : [])]);   // 0.16 MW.1148: Add note
+    const m = await openAt(anchor, f?.name || '', [...(f && stepActs ? stepActs(f) : []), ...(f && !f.linked && ST.renameRow && !(f.type === 'sketch' && row && ui.tree.contains(row)) ? [[t('mw1542.rename'), 'bi-pencil', () => setTimeout(() => ST.renameRow(f.id, row), 0)]] : []), ...(f && ST.isolate && f.type !== 'sketch' ? [[t('mw1274.isolate'), 'bi-eye', () => ST.isolate.start(ST.isolate.selection(id))]] : []), ...(f && colorStep && !['sketch', 'plane', 'axis', 'point'].includes(f.type) ? [[t('stepcolor.menu'), 'bi-palette', () => colorStep(id)]] : []), [t('stepcopy.save'), 'bi-save', () => saveStep(id)], [t('stepcopy.export'), 'bi-box-arrow-up', () => exportMenu(anchor, id)], ...(ST.notes?.addOn && f ? [[t('ui.notes.add_feature'), 'bi-chat-square-text', () => ST.notes.addOn({ kind: 'feature', ref: { feature: id } }, { x: at.x, y: at.y })]] : []), ...(f && ST.links ? [[t('mw1318.menu'), 'bi-diagram-3', () => ST.links.open(id)]] : [])]);   // 0.16 MW.1148: Add note
     m.ul.dataset.stepMenu = id;
     m.onClose = () => setTimeout(() => anchor.remove(), 500);
   }
 
-  return { refresh, menu, saveStep, exportStep };
+  return { refresh, menu, saveStep, exportStep };   // stepActs(f) (0.16 MW.1336): Suppress and Roll back to here, at the top of the menu
 }

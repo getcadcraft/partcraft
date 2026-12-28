@@ -13,9 +13,9 @@
  */
 import { t } from './i18n.js';
 
-export const PL_COLUMNS = ['item', 'qty', 'number', 'name', 'description', 'supplier', 'material', 'mass'];   // supplier (0.14 MW.170) is off until ticked
+export const PL_COLUMNS = ['item', 'qty', 'number', 'name', 'description', 'supplier', 'orderNo', 'material', 'mass'];   // orderNo (0.16 MW.1774) and supplier (0.14 MW.170) is off until ticked
 export const PL_DEFAULT_COLUMNS = ['item', 'qty', 'number', 'name', 'material', 'mass'];
-export const PL_FIELDS = ['number', 'name', 'description', 'supplier', 'material', 'qty', 'mass'];
+export const PL_FIELDS = ['number', 'name', 'description', 'supplier', 'orderNo', 'material', 'qty', 'mass'];
 export const MAX_ROWS = 2000, MAX_EXTRA = 100, MAX_PROP_COLS = 100;
 const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -33,7 +33,15 @@ const keysNow = (pl, bom) => {
 };
 
 /** 0.14 MW.146: every column in order; a part field's column is 'p:<field name>' and its cell in a row has the same key. */
-export const listCols = (pl) => [...pl.cols, ...(pl.props || []).map((n) => 'p:' + n)];
+export function listCols(pl, rows = []) {
+  const cols = [...pl.cols, ...(pl.props || []).map((n) => 'p:' + n)];
+  const pipes = rows.some((r) => r.pipe);
+  if (pipes || rows.some((r) => r.harness)) {   // MW.520: Kind after the item number, Length after the quantity (0.16: and Size after it for pipes)
+    cols.splice(cols.indexOf('item') + 1, 0, 'kind');
+    cols.splice(cols.indexOf(cols.includes('qty') ? 'qty' : 'kind') + 1, 0, 'length', ...(pipes ? ['size'] : []));
+  }
+  return cols;
+}
 export function setPropColumn(pl, name, on) {
   const rest = (pl.props || []).filter((n) => n.toLowerCase() !== name.toLowerCase());
   const next = on ? [...rest, name].slice(0, MAX_PROP_COLS) : rest;
@@ -45,7 +53,7 @@ export function withFastenerHeading(rows, pl, heading) {
   const at = pl.fasteners === 'group' ? rows.findIndex((r) => r.fastener) : -1;
   if (at < 0) return rows;
   const col = pl.cols.includes('name') ? 'name' : pl.cols.find((c) => c !== 'item') || 'item';
-  const line = { item: '', qty: '', number: '', name: '', description: '', supplier: '', material: '', mass: '', heading: true, [col]: heading };
+  const line = { item: '', qty: '', number: '', name: '', description: '', supplier: '', orderNo: '', material: '', mass: '', heading: true, [col]: heading };
   return [...rows.slice(0, at), line, ...rows.slice(at)];
 }
 const maxNumber = (pl) => Math.max(0, ...Object.values(pl.numbers));
@@ -61,18 +69,23 @@ export function syncPartsList(pl, bom) {
 }
 
 /** The rows as listed: [{ key, item, qty, number, name, description, material, mass, hand, edited: [field…], modelQty }]. */
-export function partsRows(pl, bom) {
+export function partsRows(pl, bom, more = []) {   // more (MW.520): an add-on's rows (asm-addon-rows.js listRows), after the parts and numbered after them
   const by = new Map(bom.map((r) => [r.pid, r]));
   const list = copy(pl);
   syncPartsList(list, bom);   // a part added since the last edit is listed at once, with the number it will keep
   const fast = fastenerKeys(bom);
-  return keysNow(list, bom).map((key) => {
+  const rows = keysNow(list, bom).map((key) => {
     const r = by.get(key), own = list.edits[key] || {};
-    const base = r ? { qty: String(r.qty), number: r.number || '', name: r.name, description: r.description || '', supplier: r.supplier || '', material: r.material || '', mass: massText(r.massEach) }
-      : { qty: '', number: '', name: '', description: '', supplier: '', material: '', mass: '' };
+    const base = r ? { qty: String(r.qty), number: r.number || '', name: r.name, description: r.description || '', supplier: r.supplier || '', orderNo: r.orderNo || '', material: r.material || '', mass: massText(r.massEach) }
+      : { qty: '', number: '', name: '', description: '', supplier: '', orderNo: '', material: '', mass: '' };
     for (const n of list.props || []) base['p:' + n] = r?.props?.get(n.toLowerCase()) ?? '';
     return { key, item: list.numbers[key], ...base, ...own, hand: !r, edited: Object.keys(own), modelQty: r ? r.qty : null, ...(fast.has(key) ? { fastener: true } : {}) };
   });
+  if (!more.length && !rows.some((r) => by.get(r.key)?.kind === 'pipe')) return rows;
+  const last = maxNumber(list);   // after every number given, so a balloon's number is never met again
+  const kinded = (r) => { const p = by.get(r.key); return p?.kind === 'pipe' ? { ...r, pipe: true, kind: t('pipelist.kind'), length: p.lengthText, size: p.size } : { ...r, kind: t('mw520.kind.part'), length: '', size: '' }; };
+  return [...rows.map(kinded),
+    ...more.map((r, i) => ({ key: r.key, item: last + i + 1, harness: true, kind: r.kind, qty: String(r.qty), length: r.length, size: '', number: '', name: r.name, description: r.description, supplier: '', orderNo: '', material: '', mass: '', hand: false, edited: [], modelQty: null }))];
 }
 
 export function movePart(pl, key, delta, bom) {

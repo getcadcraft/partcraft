@@ -6,7 +6,8 @@
  * accent colour, a footer) are files of their own (`<name>.partcraft-template.json`, format `partcraft-manual-template` v1).
  *
  *   m.instructions = { title, subtitle, cover, partsPage, template, steps: [{ view, title, notes, warnings: [text],
- *                      tools: [text], picture: 'lines'|'flat'|'shaded'|'view', list }] }      (picture 'view' = as it looks)
+ *                      tools: [text], picture: 'lines'|'flat'|'shaded'|'view', list, adds?: [inst], fasteners?: [inst] }] }
+ *   (picture 'view' = as it looks; with adds or fasteners the step's parts list is what that step adds, else what its view shows)
  *   readInstructions(raw, { viewIds }) (registered with manual.js) · defaultInstructions(m) · stepsFromViews(m, ids)
  *   readTemplate(text) / templateText(template) — the template file (untrusted on read)
  *   pages(m, meshes, { words, labels, lineArt }) → [display]   (words: the document's fixed words in the reader's language)
@@ -28,6 +29,9 @@ const MAX_LOGO = 256 * 1024;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const line = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const text = (s, max) => String(s ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').slice(0, max);
+const idList = (a) => [...new Set(a.slice(0, 5000).filter((x) => typeof x === 'string' && /^[A-Za-z0-9_.:/-]{1,64}$/.test(x)))];
+const adding = (step) => !!(step.adds || step.fasteners);
+const addedIds = (step) => [...(step.adds || []), ...(step.fasteners || [])];
 const lines = (a, n, max) => (Array.isArray(a) ? a.slice(0, n).map((x) => line(x, max)).filter(Boolean) : []);
 
 export const defaultTemplate = () => ({ paper: 'a4', landscape: false, logo: '', accent: '#1b1b1b', footer: '' });
@@ -46,9 +50,10 @@ export function readInstructions(raw, { viewIds }) {
   if (raw.steps !== undefined && (!Array.isArray(raw.steps) || raw.steps.length > 200)) throw new Error('instructions');
   const steps = (raw.steps || []).map((s) => {
     if (!isObj(s) || typeof s.view !== 'string' || !viewIds.has(s.view)) throw new Error('instructions');
-    return { view: s.view, title: line(s.title, 120), notes: text(s.notes, 4000), warnings: lines(s.warnings, 10, 400), tools: lines(s.tools, 20, 120), picture: PICTURES.includes(s.picture) ? s.picture : 'view', list: s.list !== false };
+    return { view: s.view, title: line(s.title, 120), notes: text(s.notes, 4000), warnings: lines(s.warnings, 10, 400), tools: lines(s.tools, 20, 120), picture: PICTURES.includes(s.picture) ? s.picture : 'view', list: s.list !== false,
+      ...(Array.isArray(s.adds) ? { adds: idList(s.adds) } : {}), ...(Array.isArray(s.fasteners) ? { fasteners: idList(s.fasteners) } : {}) };
   });
-  return { title: line(raw.title, 120), subtitle: line(raw.subtitle, 200), cover: raw.cover !== false, partsPage: raw.partsPage !== false, template: cleanTemplate(raw.template), steps };
+  return { title: line(raw.title, 120), subtitle: line(raw.subtitle, 200), cover: raw.cover !== false, partsPage: raw.partsPage !== false, template: cleanTemplate(raw.template), steps, ...(lines(raw.supplies, 8, 600).length ? { supplies: lines(raw.supplies, 8, 600) } : {}) };
 }
 registerReaders({ instructions: readInstructions });
 
@@ -117,6 +122,8 @@ export function pages(m, meshes, { words, labels = (k) => k, lineArt = lineArtOf
       items.push({ t: 'group', items: shiftItems(art.items, mg + 5, H * 0.18) });
     }
     items.push({ t: 'text', x: W / 2, y: H * 0.12, text: words.coverLine(doc.steps.length, list(null).reduce((s, r) => s + r.qty, 0)), size: 3.5, anchor: 'middle', color: INK });
+    // MW.1766: what else the build needs (glue), under the counts
+    (doc.supplies || []).flatMap((x) => wrap(x, 3.5, W - 2 * mg)).slice(0, 3).forEach((x, k) => items.push({ t: 'text', x: W / 2, y: H * 0.12 - 5.5 * (k + 1), text: x, size: 3.5, anchor: 'middle', color: INK }));
     frame(items, n, total);
     out.push({ w: W, h: H, items });
   }
@@ -147,10 +154,10 @@ export function pages(m, meshes, { words, labels = (k) => k, lineArt = lineArtOf
     }
     let yR = picTop - picH - 4;
     if (step.list) {
-      const rowsHere = list(v);
+      const rowsHere = adding(step) ? partRows(m, meshes, { only: addedIds(step) }) : list(v);
       if (rowsHere.length) {
-        items.push({ t: 'text', x: xR, y: yR - 4, text: words.parts, size: 3.8, anchor: 'start', bold: true, color: INK });
-        const tb = tableItems(rowsHere.slice(0, 18), ['item', 'qty', 'name'], labels, { x: xR, y: yR - 7, size: 3, maxW: colW, ref: 'table', corner: 'tl' });
+        items.push({ t: 'text', x: xR, y: yR - 4, text: adding(step) && words.added ? words.added : words.parts, size: 3.8, anchor: 'start', bold: true, color: INK });
+        const tb = tableItems(rowsHere.slice(0, 18), adding(step) ? ['qty', 'name'] : ['item', 'qty', 'name'], labels, { x: xR, y: yR - 7, size: 3, maxW: colW, ref: 'table', corner: 'tl' });
         items.push(...tb.items);
         yR -= 7 + tb.h + 4;
       }
@@ -228,17 +235,17 @@ footer.doc { margin-top: 2rem; font-size: .85em; color: #555; }
 </style>\n</head>\n<body>\n<main>\n<header class="doc">${tpl.logo ? `<img src="${tpl.logo}" alt="">` : '<span></span>'}<strong>${esc(doc.title || m.name)}</strong></header>`);
   if (doc.cover) {
     const first = doc.steps[0] ? stepView(m, doc.steps[0]) : m.views[0];
-    parts.push(`<section class="cover"><h1>${esc(doc.title || m.name)}</h1>${doc.subtitle ? `<p class="sub">${esc(doc.subtitle)}</p>` : ''}${first ? `<figure>${svgOf(first, W - 28, (H - 28) * 0.5, { annotations: false, table: false })}</figure>` : ''}<p>${esc(words.coverLine(doc.steps.length, partRows(m, meshes).reduce((s, r) => s + r.qty, 0)))}</p></section>`);
+    parts.push(`<section class="cover"><h1>${esc(doc.title || m.name)}</h1>${doc.subtitle ? `<p class="sub">${esc(doc.subtitle)}</p>` : ''}${first ? `<figure>${svgOf(first, W - 28, (H - 28) * 0.5, { annotations: false, table: false })}</figure>` : ''}<p>${esc(words.coverLine(doc.steps.length, partRows(m, meshes).reduce((s, r) => s + r.qty, 0)))}</p>${(doc.supplies || []).map((x) => `<p class="supplies">${esc(x)}</p>`).join('')}</section>`);
   }
   doc.steps.forEach((step, k) => {
     const v = stepView(m, step);
     if (!v) return;
-    const rowsHere = step.list ? partRows(m, meshes, { view: v, scope: 'view' }) : [];
+    const rowsHere = !step.list ? [] : adding(step) ? partRows(m, meshes, { only: addedIds(step) }) : partRows(m, meshes, { view: v, scope: 'view' });
     parts.push(`<section class="step"><h2>${esc(words.step(k + 1))}${step.title ? ': ' + esc(step.title) : ''}</h2><figure>${pic(step, v, step.title || words.step(k + 1))}</figure><div class="cols"><div>`
       + (step.notes ? step.notes.split('\n').filter((x) => x.trim()).map((p) => `<p>${esc(p)}</p>`).join('') : '')
       + step.warnings.map((w) => `<p class="warning"><strong>${esc(words.warning)}</strong>${esc(w)}</p>`).join('')
       + '</div><div>'
-      + (rowsHere.length ? `<h3>${esc(words.parts)}</h3>` + table(rowsHere, ['item', 'qty', 'name']) : '')
+      + (rowsHere.length ? `<h3>${esc(adding(step) && words.added ? words.added : words.parts)}</h3>` + table(rowsHere, adding(step) ? ['qty', 'name'] : ['item', 'qty', 'name']) : '')
       + (step.tools.length ? `<h3>${esc(words.tools)}</h3><ul>` + step.tools.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>' : '')
       + '</div></div></section>');
   });

@@ -14,12 +14,15 @@
  * answered with what is missing, never with an invented number.
  */
 import * as TR from './topo-refs.js';
-import { readSimStudy, newSimStudy, simJob, mesherOf, MATERIALS } from './sim.js';
+import { readSimStudy, newSimStudy, simJob, simCasesJob, takesLoadSets, mesherOf, MATERIALS } from './sim.js';
+import { hasCases, caseList, findCase, showCase, addCase, renameCase, removeCase, studyForCase, worstOfAll, CASE_LIMITS } from './sim-cases.js';   // MW.1799: load cases
 import { opFor } from './sim-thermal.js';
 import { flowJob } from './flow-study.js';
 import { FLUIDS } from './flow.js';
 import { setStudy } from './part.js';
 import { resultPicture, base64 } from './result-picture.js';
+import { reportData, reportHtml } from './sim-report.js';   // MW.1763
+import { t } from './i18n.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const bad = (m) => { throw new Error(m); };
@@ -57,12 +60,16 @@ export function describeStudy(part, regen) {
   const st = readSimStudy(raw), faceName = (f) => f.name;
   let problems = [], estimate = null, h = null;
   if (st.kind === 'flow') { const f = flowJob(st, regen, { check: true }); problems = f.problems; estimate = f.estimate ? f.estimate.cells : null; h = f.h; }
-  else { const s = simJob(st, regen, { check: true, env: (part.studies && part.studies.environment) || null }); problems = s.problems; estimate = s.estimate; h = s.h; }
+  else {
+    const env = (part.studies && part.studies.environment) || null, s = simJob(st, regen, { check: true, env });
+    problems = hasCases(st) && st.kind === 'static' ? simCasesJob(st, regen, { check: true, env }).problems : s.problems; estimate = s.estimate; h = s.h;
+  }
   const mat = typeof st.material === 'string' ? st.material : st.material && st.material.name;
   return {
     study: {
       kind: st.kind, material: mat, element_size_mm: st.h, element_size_used_mm: r4(h),
       supports: st.constraints.map((c) => ({ id: c.id, type: c.type, faces: c.faces.map(faceName) })),
+      ...(hasCases(st) ? { load_cases: caseList(st).map((c) => ({ name: c.name, shown: c.id === st.caseShown, loads: c.loads.map((l) => ({ type: l.type, ...(l.faces ? { faces: l.faces.map(faceName) } : {}), ...(l.type === 'force' ? { total_n: l.total, direction: l.dir } : l.type === 'pressure' ? { pressure_mpa: l.p } : { direction: l.dir }) })) })) } : {}),
       loads: st.loads.map((l) => ({ id: l.id, type: l.type, ...(l.faces ? { faces: l.faces.map(faceName) } : {}), ...(l.type === 'force' ? { total_n: l.total, direction: l.dir } : l.type === 'pressure' ? { pressure_mpa: l.p } : { direction: l.dir }) })),
       heat: (st.heat || []).map((x) => ({ id: x.id, type: x.type, faces: x.faces.map(faceName), ...Object.fromEntries(['T', 'q', 'P', 'h', 'Tamb', 'eps'].filter((k) => x[k] !== undefined).map((k) => [k, x[k]])) })),
       ...(st.thermal ? { heat_generation_w_m3: st.thermal.gen, transient: st.thermal.transient } : {}),
@@ -83,6 +90,17 @@ function buildRaw(part, regen, a) {
   if (a.element_size_mm !== undefined) st.h = a.element_size_mm;
   if (a.modes !== undefined) st.modes = a.modes;
   if (a.supports) { st.constraints = [...a.supports.map((c) => ({ id: 'c' + (++st.seq), type: c.type, faces: faceRefs(regen, c.faces, 'supports') }))]; }
+  if (a.remove_case !== undefined) {   // MW.1799
+    const c = findCase(st, a.remove_case);
+    if (!c) bad('remove_case: the study has no load case "' + a.remove_case + '".');
+    if (!removeCase(st, c.id)) bad('remove_case: the only load case cannot be removed.');
+  }
+  if (a.case !== undefined) {   // the case the loads below belong to; a new name adds a case
+    const c = findCase(st, a.case);
+    if (c) showCase(st, c.id);
+    else if (!hasCases(st) && !st.loads.length) renameCase(st, '', a.case);
+    else if (addCase(st, { name: a.case }) === null) bad('case: a study holds at most ' + CASE_LIMITS.cases + ' load cases.');
+  }
   if (a.loads) st.loads = a.loads.map((l) => ({ id: 'l' + (++st.seq), type: l.type, ...(l.type === 'gravity' ? {} : { faces: faceRefs(regen, l.faces, 'loads') }),
     ...(l.type === 'force' ? { total: l.total_n, dir: l.direction === undefined || l.direction === 'normal' ? 'normal' : l.direction } : l.type === 'pressure' ? { p: l.pressure_mpa } : { dir: l.direction || [0, -1, 0] }) }));
   if (a.heat) st.heat = a.heat.map((x) => ({ id: 'h' + (++st.seq), type: x.type, faces: faceRefs(regen, x.faces, 'heat'), ...(x.type === 'temperature' ? { T: x.value } : x.type === 'flux' ? { q: x.value } : x.type === 'power' ? { P: x.value } : x.type === 'convection' ? { h: x.value, Tamb: x.ambient_c ?? null } : { eps: x.value, Tamb: x.ambient_c ?? null }) }));
@@ -119,18 +137,45 @@ export function summarizeResult(r) {
 }
 
 /** A picture of the result on the part (a PNG, base64), or null when the result has nothing to paint. */
-export function pictureOf(r, view) {
+export function pictureOf(r, view, size = {}) {
   const pm = r.plotMesh;
   if (!pm || !pm.positions) return null;
   let values = null, lo = 0, hi = 1, rev = false, what = '';
   if (r.kind === 'static' && r.vertex) { values = r.vertex.vm; lo = 0; hi = r.maxVm.value || 1; what = 'von Mises stress, MPa'; }
   else if (r.kind === 'thermal' && r.vertex) { values = r.vertex.T; lo = r.minT.value; hi = r.maxT.value; what = 'temperature, °C'; }
   else if (r.kind === 'flow' && r.surfP) { values = r.surfP; lo = r.pmin; hi = r.pmax; what = 'static pressure on the surface, Pa'; }
-  else if (r.kind === 'modal' && r.shapes && r.shapes[0]) { const u = r.shapes[0], nv = u.length / 3; values = new Float32Array(nv); for (let v = 0; v < nv; v++) values[v] = Math.hypot(u[3 * v], u[3 * v + 1], u[3 * v + 2]); lo = 0; hi = 1; what = 'first mode shape, relative movement'; }
+  else if ((r.kind === 'modal' || r.kind === 'buckling') && r.shapes && r.shapes[0]) { const u = r.shapes[0], nv = u.length / 3; values = new Float32Array(nv); for (let v = 0; v < nv; v++) values[v] = Math.hypot(u[3 * v], u[3 * v + 1], u[3 * v + 2]); lo = 0; hi = 1; what = r.kind === 'buckling' ? 'first buckling shape, relative movement' : 'first mode shape, relative movement'; }
   if (!values) return null;
   if (!(hi > lo)) hi = lo + 1;
-  const pic = resultPicture({ positions: pm.positions, indices: pm.indices, values, lo, hi, rev, view });
+  // internal flow: only the wetted triangles, so the passage is seen instead of the grey wall around it
+  const indices = r.kind === 'flow' && r.type === 'internal' ? Uint32Array.from(pm.indices).filter((v, i) => { const t = i - (i % 3); return [0, 1, 2].every((k) => Number.isFinite(values[pm.indices[t + k]])); }) : pm.indices;
+  const pic = resultPicture({ positions: pm.positions, indices, values, lo, hi, rev, view, ...size });
   return { mimeType: 'image/png', data: base64(pic.png), width: pic.width, height: pic.height, shows: what, bar: 'blue = ' + r4(lo) + ', red = ' + r4(hi) };
+}
+
+/** MW.1763: the report page for study_run report:true: the same page as Save report, with one plot drawn without a view. */
+function reportOf(part, st, env, r, a, extra = {}) {
+  const pic = r.kind === 'flow' || r.plotMesh ? pictureOf(r, a.view, { width: 320, height: 240 }) : null;
+  const data = reportData({ ...extra, study: st, env, result: r, partName: part.name || 'Part', date: new Date().toLocaleDateString('sv-SE'), warnings: r.kind === 'flow' && !r.converged ? [t('study.report.warn_flow')] : [] });   // i18n-ignore: an ISO-style date
+  return reportHtml(data, { pictures: pic ? [{ caption: `${pic.shows}: ${pic.bar}`, src: 'data:image/png;base64,' + pic.data }] : [] });
+}
+
+/** MW.1799: every load case of a static study, each on its own, and the worst of all. */
+async function runCases(ctx, a, part, st, regen, env, d) {
+  const batch = simCasesJob(st, regen, { env });
+  if (!batch.job || batch.problems.length) return { ran: false, ready: false, problems: batch.problems, study: d.study };
+  const op = mesherOf(st) === 'hex' ? 'hexSolve' : mesherOf(st) === 'tet' && opFor(st) !== 'thermoHistorySolve' ? 'tetSolve' : opFor(st);
+  let results;
+  try {
+    if (takesLoadSets(op, batch.job)) results = (await ctx.solve(op, batch.job)).caseResults;
+    else { delete batch.job.loadSets; results = []; for (const id of batch.ids) results.push(await ctx.solve(op, simJob(st, regen, { env, caseId: id }).job)); }
+  } catch (e) { return { ran: false, ready: true, error: e && e.message ? e.message : String(e), study: d.study }; }
+  const worst = worstOfAll(results.map((result, i) => ({ id: batch.ids[i], name: batch.names[i], result })));
+  const out = { ran: true, study: { kind: st.kind }, cases: results.map((r, i) => ({ name: batch.names[i], results: summarizeResult(r) })),
+    ...(worst ? { worst: { max_von_mises_mpa: r4(worst.maxVm.value), from_case_stress: worst.maxVm.case, max_displacement_mm: r4(worst.maxDisp.value), from_case_displacement: worst.maxDisp.case, min_safety_factor: r4(worst.minSafety), from_case_safety: worst.safetyCase } } : {}) };
+  if (a.picture !== false) { const pic = pictureOf(worst || results[0], a.view); if (pic) out.images = [pic]; }
+  if (a.report) out.report_html = reportOf(part, studyForCase(st, batch.ids[0]), env, results[0], a, { cases: results.map((r, i) => ({ name: batch.names[i], study: studyForCase(st, batch.ids[i]), result: r })), worst });
+  return out;
 }
 
 const MAT_IDS = MATERIALS.map((m) => m.id);
@@ -148,6 +193,8 @@ const SETUP_PROPS = {
     cell_size_mm: { type: 'number', minimum: 0.005, maximum: 1000 }, inlets: { type: 'array', maxItems: 8, items: obj({ faces: faceList, velocity_m_s: { type: 'number', exclusiveMinimum: 0, maximum: 1000 }, flow_m3_s: { type: 'number', exclusiveMinimum: 0, maximum: 100 } }, ['faces']) },
     outlets: { type: 'array', maxItems: 8, items: obj({ faces: faceList, pressure_pa: { type: 'number', description: 'Static pressure at the outlet, Pa (default 0).' } }, ['faces']) },
     speed_m_s: { type: 'number', exclusiveMinimum: 0, maximum: 1000, description: 'external: the stream\'s speed.' }, direction: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'external: the stream\'s direction.' } }),
+  case: { type: 'string', minLength: 1, maxLength: 60, description: 'A load case (name or id): loads given with it replace that case\'s loads; a new name adds a case (the loads already set become case 1). Each case is solved on its own; loads of different cases are never added. Without it, loads go to the case shown.' },
+  remove_case: { type: 'string', minLength: 1, maxLength: 60, description: 'Delete a load case (name or id); not the only one.' },
   replace: { type: 'boolean', description: 'true: start a new study (defaults for everything not given). Default: change the study the part has.' },
 };
 
@@ -168,14 +215,20 @@ export const SIM_TOOL_DEFS = [
       return { ...describeStudy(ctx.part(), ctx.regen()), undo: ctx.prefix + 'set up study' };
     } },
   { name: 'study_run', group: 'read', untrusted: false, title: 'Run the part\'s study and report',
-    description: 'Solve the part\'s Simulation study (the same solvers as the Solve button) and return the results: static: highest von Mises stress and where, largest displacement, lowest safety factor against yield, reactions; modal: frequencies; buckling: load factors; thermal: lowest and highest temperature, heat balance; flow: pressure drop (internal) or drag (external), highest speed. picture true adds a PNG of the result on the part (stress, temperature, surface pressure or first mode). Nothing is stored in the part; if the study is not ready it says what is missing and runs nothing. A large study can take a minute or more.',
-    inputSchema: obj({ picture: { type: 'boolean', default: true, description: 'Include a picture of the result (default true).' }, view: { type: 'string', enum: ['iso', 'front', 'top', 'right'], default: 'iso' } }),
+    description: 'Solve the part\'s Simulation study (the same solvers as the Solve button) and return the results: static: highest von Mises stress and where, largest displacement, lowest safety factor against yield, reactions; modal: frequencies; buckling: load factors; thermal: lowest and highest temperature, heat balance; flow: pressure drop (internal) or drag (external), highest speed. picture true adds a PNG of the result on the part (stress, temperature, surface pressure, first mode or first buckling shape). report true also returns the study report as one self-contained web page (HTML text) to save to a file; it is not made for nonlinear or contact studies. Nothing is stored in the part; if the study is not ready it says what is missing and runs nothing. A large study can take a minute or more.',
+    inputSchema: obj({ case: { type: 'string', maxLength: 60, description: 'A study with load cases: the case to solve (name or id), or "all" (default for a static study): one result per case and the worst of all.' }, picture: { type: 'boolean', default: true, description: 'Include a picture of the result (default true).' }, report: { type: 'boolean', default: false, description: 'Also return the report page as HTML text.' }, view: { type: 'string', enum: ['iso', 'front', 'top', 'right'], default: 'iso' } }),
     exec: async (ctx, a = {}) => {
       await ctx.built();
       const part = ctx.part(), regen = ctx.regen(), d = describeStudy(part, regen);
       if (!d.study) return { ran: false, ready: false, problems: d.problems };
       if (!d.ready) return { ran: false, ready: false, problems: d.problems, study: d.study };
-      const st = readSimStudy(part.studies.simulation), env = (part.studies && part.studies.environment) || null;
+      let st = readSimStudy(part.studies.simulation);
+      const env = (part.studies && part.studies.environment) || null;
+      if (a.case !== undefined && a.case !== 'all') {
+        const c = findCase(st, a.case);
+        if (!c) return { ran: false, ready: true, error: 'The study has no load case "' + a.case + '".', study: d.study };
+        st = studyForCase(st, c.id);
+      } else if (hasCases(st) && st.kind === 'static') return runCases(ctx, a, part, st, regen, env, d);
       let op, job;
       if (st.kind === 'flow') { op = 'flowSolve'; job = flowJob(st, regen).job; }
       else { op = mesherOf(st) === 'hex' ? 'hexSolve' : mesherOf(st) === 'tet' && opFor(st) !== 'thermoHistorySolve' ? 'tetSolve' : opFor(st); job = simJob(st, regen, { env }).job; }   // the Solve button's own choice (ws-simulation.js opOf)
@@ -185,6 +238,10 @@ export const SIM_TOOL_DEFS = [
       const out = { ran: true, study: { kind: st.kind }, results: summarizeResult(r) };
       if (r.kind === 'flow' && !r.converged) out.warning = 'The flow solve did not converge in the step limit: treat the numbers as unfinished.';
       if (a.picture !== false) { const pic = pictureOf(r, a.view); if (pic) out.images = [pic]; }
+      if (a.report) {   // MW.1763: this tool solves a nonlinear or contact study as a linear one, so it writes no report for them
+        if (st.kind === 'nonlinear' || st.kind === 'contact') out.report_refused = 'No report for a nonlinear or contact study from this tool, because it does not run the nonlinear solver. Use Solve and Save report in the Simulation workspace.';
+        else out.report_html = reportOf(part, st, env, r, a);
+      }
       return out;
     } },
 ];

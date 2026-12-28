@@ -377,12 +377,125 @@ export async function run(h) {
   ok(nn2.length === 4 && JSON.stringify(nn2.map((n) => n.kind)) === JSON.stringify(['feature', 'param', 'param', 'part']), 'save and reopen: the four notes are there');
   await shot('notes-8-kinds');
   }
+  await run1710(h);
   ok(h.problems.length === 0, 'no console errors' + (h.problems.length ? ': ' + h.problems.join(' | ') : ''));
+}
+
+/** MW.1710 alone: PC_ONLY=1710 node tools/partcraft-test/browser-part-notes.mjs */
+export async function run1710(h) {
+  const { page, ok, pc, built, shot } = h;
+  const cmd = (c) => page.evaluate((c) => document.querySelector(`[data-cmd="${c}"]`).click(), c);
+  const rebuilt = async () => { await built(); await page.waitForTimeout(300); };
+  console.log('== MW.1710: notes on the items of a 3D sketch; a plane sketch note follows its line');
+  {
+    page.on('response', (r) => { if (r.status() >= 400) console.log('    HTTP ' + r.status() + ' ' + r.url()); });
+    const made = await pc(async () => {
+      const P = await import('/assets/apps/partcraft/dev/part.js'), S3 = await import('/assets/apps/partcraft/dev/sketch3d.js'), S = window.partcraft.S;
+      const sk = S3.newSketch3d(), pt = (x, y) => S3.addPoint(sk, [x, y, 0]);
+      const P1 = pt(0, 0), P2 = pt(40, 0); S3.addLine(sk, P1, P2);
+      const c = pt(0, 30), a = pt(10, 30), b = pt(0, 40), A1 = S3.addArc(sk, c, a, b, [0, 0, 1]);
+      S3.addConstraint(sk, 'radius', [A1], { value: 10 });
+      const S1 = S3.addSpline(sk, [pt(-35, 25), pt(-25, 45), pt(-18, 15), pt(-8, 35)]);
+      S3.byId(sk, S1).nopoly = true;
+      const P9 = pt(-6, 12);
+      const part = P.newPart('N3');
+      const k = S.newSketch(), p1 = S.addPoint(k, -40, 0), p2 = S.addPoint(k, -10, 0); k.entities.push({ id: 'l' + k.seq, type: 'line', p1, p2 }); const l2 = 'l' + k.seq++;
+      const s2 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: k });
+      const s3 = P.addFeature(part, 'sketch3d', { sketch3d: sk });
+      part.notes = [{ id: 'n1', n: 1, text: 'old plane note', on: { kind: 'sketch', ref: { feature: s2.id, item: l2 } }, at: [-25, 0, 0], by: '', date: '2026-12-09', done: false, lost: false }];
+      await window.partcraft.openText(P.toJSON(part), 'N3.partcraft.json');
+      return { s2: s2.id, s3: s3.id, A1, S1, P9, P2, p2, l2 };
+    });
+    await built(); await page.waitForTimeout(400);
+    await pc(() => { window.partcraft.view.view('front'); window.partcraft.view.fit(); });
+    await page.waitForTimeout(500);
+    const notes3 = () => pc(() => window.partcraft.part.notes.map((n) => ({ n: n.n, ref: n.on.ref, at: n.at, lost: n.lost })));
+    const byItem = async (item) => (await notes3()).find((n) => n.ref.item === item);
+    let ns = await notes3();
+    ok(Math.abs(ns[0].ref.t - 0.5) < 1e-6 && !ns[0].lost, 'an older plane sketch note opens, pins and takes its share: t ' + ns[0].ref.t);
+    await pc((id) => window.partcraft.sketch3d.open(id), made.s3);
+    await page.waitForSelector('[data-s3d-panel]');
+    console.log('    Note command before: ' + await pc(() => window.partcraft.notes.cmdActive));
+    if (!(await pc(() => window.partcraft.notes.cmdActive))) await cmd('view-note');
+    console.log('    after: ' + await pc(() => window.partcraft.notes.cmdActive));
+    const hint = () => page.textContent('[data-s3d-hint]');
+    ok(/^Note: click/.test(await hint()), 'the 3D editor hint says the Note command is on: ' + await hint());
+    const at3 = async (p) => { const [x, y] = await pc((q) => window.partcraft.sketch3d.screen(q), p); const b = await page.locator('[data-s3d-layer]').boundingBox(); return [b.x + x, b.y + y]; };
+    const onSpline = await pc(async (id) => { const S3 = await import('/assets/apps/partcraft/dev/sketch3d.js'); const sk = window.partcraft.sketch3d.sketch; const q = S3.curvePoints(S3.splineCurve(sk, S3.byId(sk, id))); return q[Math.round(q.length * 0.45)]; }, made.S1);
+    const want = [['L1', [10, 0, 0], 'line L1'], [made.A1, [10 * Math.cos(Math.PI / 4), 30 + 10 * Math.sin(Math.PI / 4), 0], 'arc A1'], [made.S1, onSpline, 'spline S1'], [made.P9, [-6, 12, 0], 'point ' + made.P9]];
+    for (const [item, p, words] of want) {
+      const [x, y] = await at3(p);
+      await page.mouse.move(x, y, { steps: 3 });
+      if ((await hint()) !== 'Click to pin a note to ' + words + '.') { console.log('    under the pointer: ' + await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.tagName + ' ' + e.className + ' ' + (e.closest('[data-notes],[data-note-box]') ? '(notes)' : ''); }, [x, y]) + ' at ' + [x, y]); await shot('notes-debug'); }
+      ok((await hint()) === 'Click to pin a note to ' + words + '.', 'hint over ' + item + ': ' + await hint());
+      await page.mouse.click(x, y); await page.waitForSelector('[data-note-input]');
+      await page.fill('[data-note-input]', 'note on ' + item); await page.press('[data-note-input]', 'Enter'); await page.waitForTimeout(200);
+    }
+    ns = await notes3();
+    const lineNote = await byItem('L1'), arcNote = await byItem(made.A1);
+    ok(ns.length === 5 && Math.abs(lineNote.ref.t - 0.25) < 0.02 && Math.abs(arcNote.ref.t - 0.5) < 0.02, 'four notes pinned where clicked: line t ' + lineNote.ref.t + ', arc t ' + arcNote.ref.t);
+    const shownMarks = () => page.$$eval('.pc-note-mark', (bs) => bs.filter((b) => b.style.display !== 'none').map((b) => b.dataset.note).sort().join());
+    ok((await shownMarks()).includes('2,3,4,5'), 'their markers show in the editor: ' + await shownMarks());
+    await shot('notes-10-3d-editor');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok(!(await pc(() => window.partcraft.notes.cmdActive)) && await page.isVisible('[data-s3d-panel]'), 'Escape ends the Note command and keeps the editor open');
+    // the line's end is dragged; the marker moves while dragging
+    const markAt = (n) => page.$eval('.pc-note-mark[data-note="' + n + '"]', (b) => [parseFloat(b.style.left), parseFloat(b.style.top)]);
+    const m0 = await markAt(2);
+    let [x, y] = await at3([0, 0, 0]);
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 90, { steps: 6 }); await page.waitForTimeout(150);
+    const m1 = await markAt(2);
+    ok(m1[1] - m0[1] > 30, 'the line note moves with the drag: ' + m0[1] + ' to ' + m1[1]);
+    await page.mouse.up();
+    await page.fill('[data-s3d-edit]', '20'); await page.press('[data-s3d-edit]', 'Enter'); await page.locator('[data-s3d-edit]').blur(); await page.waitForTimeout(300);
+    await page.click('[data-s3d="finish"]'); await rebuilt();
+    const geom = () => pc(async (m) => { const f = window.partcraft.part.features.find((g) => g.id === m.s3); const sk = f.sketch3d; const P = (id) => { const p = sk.points.find((q) => q.id === id); return [p.x, p.y, p.z]; }; return { start: P(sk.lines[0].a), end: P(m.P2), c: P(sk.arcs[0].c), a: P(sk.arcs[0].a) }; }, made);
+    const g = await geom(), after = await byItem('L1'), arcAfter = await byItem(made.A1);
+    const r = Math.hypot(g.a[0] - g.c[0], g.a[1] - g.c[1]);
+    const share = g.start.map((v, i) => v + (g.end[i] - v) * lineNote.ref.t);
+    ok(Math.hypot(g.start[0], g.start[1]) > 1 && after.ref.t === lineNote.ref.t && Math.hypot(after.at[0] - share[0], after.at[1] - share[1], after.at[2] - share[2]) < 1e-5 && !after.lost, 'finished: the line note keeps its share: start ' + g.start.map((v) => v.toFixed(3)) + ', note ' + after.at);
+    ok(Math.abs(r - 20) < 1e-5 && Math.abs(Math.hypot(arcAfter.at[0] - g.c[0], arcAfter.at[1] - g.c[1]) - 20) < 1e-5 && arcAfter.ref.t === arcNote.ref.t, 'radius 20: the arc note stays on the arc');
+    ok((await shownMarks()) === '1,2,3,4,5', 'all five markers in the model view: ' + await shownMarks());
+    ok((await page.textContent('[data-note-row="3"]')).includes(', arc A1'), 'the list names the item: ' + await page.textContent('[data-note-row="3"]'));
+    await page.click('[data-note-row="3"] .pc-notes-n'); await page.waitForTimeout(300);
+    ok(await pc((id) => window.partcraft.selection?.id === id || document.querySelector('[data-node="' + id + '"], [data-id="' + id + '"]')?.getAttribute('aria-selected') === 'true', made.s3), 'a click on the row selects its 3D sketch');
+    await shot('notes-11-3d-model');
+    // save and reopen
+    const saved = await pc(() => window.partcraft.P.toJSON(window.partcraft.part)), kept = JSON.stringify(await notes3());
+    await pc((t) => window.partcraft.openText(t, 'N3b.partcraft.json'), saved); await built(); await page.waitForTimeout(400);
+    ok(JSON.stringify(await notes3()) === kept, 'save and reopen: all kept');
+    await pc(() => { window.partcraft.view.view('front'); window.partcraft.view.fit(); }); await page.waitForTimeout(400);
+    // delete the spline: lost, not removed; undo
+    await pc((id) => window.partcraft.sketch3d.open(id), made.s3);
+    await page.waitForSelector('[data-s3d-panel]');
+    await page.click('[data-s3d="select"]');
+    const s1p = await pc(async (id) => { const S3 = await import('/assets/apps/partcraft/dev/sketch3d.js'); const sk = window.partcraft.sketch3d.sketch; const q = S3.curvePoints(S3.splineCurve(sk, S3.byId(sk, id))); return q[Math.round(q.length * 0.6)]; }, made.S1);
+    [x, y] = await at3(s1p); await page.mouse.click(x, y); await page.waitForTimeout(150);
+    await page.click('[data-s3d="delete"]'); await page.waitForTimeout(200);
+    ok(await page.$eval('.pc-note-mark[data-note="4"]', (b) => b.classList.contains('is-lost')), 'spline deleted in the editor: its marker reads lost');
+    await page.click('[data-s3d="finish"]'); await rebuilt();
+    let sp = await byItem(made.S1);
+    ok(sp && sp.lost && (await notes3()).length === 5, 'finished: the spline note is Lost and still listed');
+    await page.keyboard.press('Control+z'); await rebuilt();
+    sp = await byItem(made.S1);
+    ok(sp && !sp.lost, 'undo: pinned again');
+    // hidden with the sketch: isolate the plane sketch
+    await pc((id) => window.partcraft.selectFeature(id), made.s2);
+    await page.click('[data-isolate="on"]'); await page.waitForTimeout(400);
+    ok((await shownMarks()) === '1', 'isolate the plane sketch: the 3D sketch\'s notes hide with it: ' + await shownMarks());
+    await page.click('[data-isolate="off"]'); await page.waitForTimeout(400);
+    ok((await shownMarks()) === '1,2,3,4,5', 'back: all shown: ' + await shownMarks());
+    // the plane sketch's line moves: its note follows
+    await pc((m) => { const f = window.partcraft.part.features.find((g) => g.id === m.s2); f.sketch.entities.find((e) => e.id === m.p2).x = 20; }, made);
+    await pc(() => window.partcraft.rebuild?.()); await rebuilt();
+    const old = (await notes3())[0];
+    ok(Math.abs(old.at[0] + 10) < 1e-5, 'the plane sketch line moved: its note followed to the middle: ' + old.at);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { startHarness, cliArgs } = await import('./browser-harness.mjs');
   const h = await startHarness(cliArgs());
-  try { await run(h); } catch (err) { await h.failed(err); }
+  try { await (process.env.PC_ONLY === '1710' ? run1710 : run)(h); } catch (err) { await h.failed(err); }
   await h.finish();
 }

@@ -26,6 +26,7 @@
 import * as A from './assembly.js';
 import { connectorFrame, matchConnector } from './asm-connectors.js';   // 0.14 MW.370
 import { roundFace } from './asm-tangent.js';   // MW.82
+import { originPoint, ringAt } from './asm-origin.js';   // MW.1274
 import * as V from './vec.js';
 import * as P from './part.js';
 import { planeFrame } from './kernel.js';
@@ -183,6 +184,12 @@ function matchEnd(end, was, next) {
     const now = connectorFrame(c, next.build), dist = old ? V.len(V.sub(now.o, connectorFrame(old, was.build).o)) : 0;
     return { end: { inst: end.inst, con: c.id, conName: c.name, plane: { kind: 'fixed', o: now.o.map((v) => +v.toFixed(9)), n: now.z.map((v) => +v.toFixed(12)) } }, status: dist <= 1e-5 * Math.max(1, sizeOf(was.build)) ? 'kept' : 'moved', dist, turn: 0 };
   }
+  if (end.origin?.at === 'torus') {   // MW.1756: the same ring face on the new part, else the end is lost
+    const old = was.build && ringAt(was.build, end.origin), now = next.build && ringAt(next.build, end.origin);
+    if (!now) return gone;
+    const dist = old ? V.len(V.sub(now.c, old.c)) : 0;
+    return { end: { inst: end.inst, plane: { kind: 'fixed', o: now.c.map((v) => +v.toFixed(9)), n: now.d.map((v) => +v.toFixed(12)) }, origin: JSON.parse(JSON.stringify(end.origin)) }, status: !old || dist <= 1e-5 * Math.max(1, sizeOf(was.build)) ? 'kept' : 'moved', dist, turn: 0 };
+  }
   if (isLost(end) || !next.build || !was.build) return gone;
   const oldFrame = planeFrame(end.plane, was.build, was.part);
   const mate = mateOf(end, was.build, was.part);
@@ -198,6 +205,10 @@ function matchEnd(end, was, next) {
     const ax = matchAxis(end, mate ? mate.o : oldFrame?.o || [0, 0, 0], was, next);
     if (!ax) return { ...gone, end: { inst: end.inst, plane: face.plane, axis: lostAxis() } };   // the face is known: only the hole is wanted
     out.axis = { feature: ax.feature, ...(ax.index !== undefined ? { index: ax.index } : {}) };
+  } else if (end.origin) {   // MW.1274: the same corner, edge or circle on the new part, else the end is lost
+    const p = originPoint(next.build, end.origin);
+    if (!p) return gone;
+    out.origin = JSON.parse(JSON.stringify(end.origin));
   } else if (end.at) out.at = [...end.at];
   else if (!face.same && mate) {
     // another face's own reference point is somewhere else: hold the joint at the same point, put on that face
@@ -227,6 +238,7 @@ export function faceFacts(end, build, part) {
       return f ? { shape: 'flat', n: f.n } : null;
     }
     if (isLostFace(end)) return null;
+    if (end.origin?.at === 'torus') { const q = ringAt(build, end.origin); return q ? { shape: 'round', r: q.R, d: q.d } : null; }   // MW.1756
     if (end.con) { const c = (part.connectors || []).find((x) => x.id === end.con); return c ? { shape: null, n: connectorFrame(c, build).z } : null; }
     const f = planeFrame(end.plane, build, part);
     if (!f) return null;
@@ -283,7 +295,7 @@ export function planReplace(asm, instId, next, { all = false, builds, nextBuild 
     const row = { joint: j.id, name: j.name, ends: {}, turnA: 0, turnB: 0, dist: 0, changes: [] };
     let worst = 'kept';
     for (const s of sides) {
-      const key = JSON.stringify([j[s].plane, j[s].axis, j[s].at, j[s].plane2, j[s].con]);
+      const key = JSON.stringify([j[s].plane, j[s].axis, j[s].at, j[s].plane2, j[s].con, j[s].origin]);
       let m = cache.get(key);
       if (!m) { m = matchEnd(j[s], was, to); m.changes = changesOf(j[s], m, was, to); cache.set(key, m); }
       row.changes.push(...m.changes.map((c) => ({ side: s, ...c })));
@@ -303,8 +315,8 @@ export function planReplace(asm, instId, next, { all = false, builds, nextBuild 
  * and the turn's limits with it).
  */
 function holdTurn(asm, j, turnA, turnB) {
-  const total = turnA + turnB;
-  if (!total) return;
+  const total = j.level ? turnA - turnB : turnA + turnB;   // MW.1592: Faces level does not turn B over
+  if (!total && !(j.level && turnA)) return;
   const less = (o, k, by) => { if (typeof o?.[k] === 'number') o[k] = Math.round((o[k] - by) * 1e9) / 1e9; };
   j.angle = Math.round(((j.angle || 0) - total) * 1e9) / 1e9;
   for (const s of asm.states || []) less(s.joints[j.id], 'angle', total);
@@ -347,7 +359,7 @@ export function applyReplace(asm, plan, { takeName = false, world = null } = {})
       // Same name kept: the same item with a new shape keeps what was typed in the assembly. Its number only when no copy of the old
       // part is left (two parts must not share one). A new name is a new item: it brings its own fields.
       const typed = {};
-      if (!takeName) for (const k of whole ? ['number', 'description', 'supplier', 'material', 'fastener'] : ['description', 'supplier', 'material', 'fastener']) if (old[k] !== undefined) typed[k] = JSON.parse(JSON.stringify(old[k]));
+      if (!takeName) for (const k of whole ? ['number', 'description', 'supplier', 'orderNo', 'material', 'fastener'] : ['description', 'supplier', 'orderNo', 'material', 'fastener']) if (old[k] !== undefined) typed[k] = JSON.parse(JSON.stringify(old[k]));
       inPlace = whole;
       pid = whole ? oldPid : 'p' + asm.seq++;
       asm.parts[pid] = { name, part, ...typed };
