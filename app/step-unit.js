@@ -11,10 +11,12 @@
  *
  *   stepUnitOf(doc) → 'mm' | 'cm' | 'm' | 'in' | 'ft'   from doc.sizeUnits (a part or an assembly): feet and inches are written in
  *        inches; a unit of one's own, and everything while the setting keeps millimeters, in millimeters
- *   inUnit(text, unit) → { text, unit, why? }   `unit` is what the returned text is in. A text that holds a number this module
- *        cannot say is a length or not is returned as it was: unit 'mm', `why` = that entity's name. A text whose own unit is not
- *        the millimeter (already converted, or another program's) is returned as it was: unit null, why 'unit'
- *   inStepUnit(text, doc) → the text for a file of that part or assembly
+ *   inUnit(text, unit, { exact }) → { text, unit, why? }   `unit` is what the returned text is in. A text that holds a number this
+ *        module cannot say is a length or not is returned as it was: unit 'mm', `why` = that entity's name. A text whose own unit is
+ *        not the millimeter (already converted, or another program's) is returned as it was: unit null, why 'unit'. Lengths are
+ *        written to 15 digits; `exact` (the files of the Surfaces workspace, which its Import… reads back as exact surfaces) gives a
+ *        length more digits where 15 would not read back as the same millimeters
+ *   inStepUnit(text, doc, { exact }) → the text for a file of that part or assembly
  *   unitWords(line, unit)  a status line that says "mm, Z up", in any language of the app, names the file's unit instead
  *   stepUnitPref   the app's setting "STEP files in millimeters" ({ keepMm: () => boolean })
  */
@@ -33,18 +35,21 @@ export function stepUnitOf(doc) {
   return u === 'ftin' ? 'in' : Object.hasOwn(STEP_UNIT_MM, u) ? u : 'mm';
 }
 
-export const inStepUnit = (text, doc) => inUnit(text, stepUnitOf(doc)).text;
+export const inStepUnit = (text, doc, opts) => inUnit(text, stepUnitOf(doc), opts).text;
 
 /** The millimeter as the status lines write it, in each language's letters, where "…, Z up" follows: the last one, after any name. */
-const MM_BEFORE_UP = /^([\s\S]*)(?:(?:بالمليمتر )?مم|mm|мм|מ"מ|מ״מ|մմ)(?=\s*[,\u060c\u3001\uff0c\u104a\u1363]?[^,\u060c\u3001\uff0c\u104a\u1363()\n]{0,12}[ZЗ])/;
-export const unitWords = (line, unit) => (!unit || unit === 'mm' ? line : line.replace(MM_BEFORE_UP, (m, head) => head + unit));
+const MM_BEFORE_UP = /^([\s\S]*)(?:مم|mm|мм|מ"מ|מ״מ|մմ)(?=\s*[,\u060c\u3001\uff0c\u104a\u1363]?[^,\u060c\u3001\uff0c\u104a\u1363()\n]{0,12}[ZЗ])/;
+/** "in millimeters" in words, where a line writes it before that mark (Arabic): it goes with the mark. */
+const IN_WORDS = /بالمليمتر $/;
+export const unitWords = (line, unit) => (!unit || unit === 'mm' ? line : line.replace(MM_BEFORE_UP, (m, head) => head.replace(IN_WORDS, '') + unit));
 
 // ------------------------------------------------------------------------------------------------ reading the records
 
 const TOKEN = /\s+|\/\*[\s\S]*?\*\/|('(?:[^']|'')*')|(#\d+)|(!?[A-Za-z_][A-Za-z0-9_-]*)|([+-]?\d+(?:\.\d*)?(?:[Ee][+-]?\d+)?)|(\.[A-Za-z0-9_]+\.|"[0-9A-Fa-f]*"|[$*])|([()=,;])/y;
 
-/** One statement up to its ";" — strings and comments may hold one of their own. */
-const STATEMENT = /(?:[^'/;]+|'[^']*'|\/\*[\s\S]*?\*\/|\/(?!\*))*;/y;
+/** One statement up to its ";" — strings and comments may hold one of their own. Each piece reads one way only, so a text without
+ *  ";" fails at once (a comment ends at its first "*\/"; a lazy pattern could end it at any later one and tried them all). */
+const STATEMENT = /(?:[^'/;]+(?![^'/;])|'[^']*'|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/(?!\*))*;/y;
 const LEAD = /(?:\s+|\/\*[\s\S]*?\*\/)*/y;
 const ID = /#(\d+)\s*=/y;
 
@@ -162,26 +167,31 @@ function surfaceFactors(records, ref, k, depth = 0) {
 
 // ------------------------------------------------------------------------------------------------ the one unit writer
 
-/** A number as Part 21 writes a REAL: a point always, E for the exponent. */
-const real = (v) => {
-  const s = String(Number(v.toPrecision(15)));
+/** A number as Part 21 writes a REAL: a point always, E for the exponent. `digits` 0 = every digit it has. */
+const real = (v, digits = 15) => {
+  const s = String(digits ? Number(v.toPrecision(digits)) : v);
   return s.includes('e') ? s.toUpperCase().replace(/^(-?\d+)E/, '$1.E') : s.includes('.') ? s : s + '.';
 };
 
-export function inUnit(text, unit = 'mm') {
+export function inUnit(text, unit = 'mm', { exact = false } = {}) {
   const mm = STEP_UNIT_MM[unit];
   if (!mm || mm === 1) return { text, unit: 'mm' };
-  try { return rewritten(text, unit, mm); } catch { return { text, unit: 'mm', why: 'text' }; }
+  try { return rewritten(text, unit, mm, exact); } catch { return { text, unit: 'mm', why: 'text' }; }
 }
 
-function rewritten(text, unit, mm) {
+function rewritten(text, unit, mm, exact) {
   const asIs = (why, u = 'mm') => ({ text, unit: u, why });
   const read = readRecords(text);
   if (!read) return asIs('text');
   const { records, end, last } = read;
-  const scale = (v) => v / mm;
   const edits = [];   // [from, to, new text]
-  const write = (num, value) => edits.push([num.s, num.e, real(value)]);
+  const write = (num, value, digits) => edits.push([num.s, num.e, real(value, digits)]);
+  // A length in the new unit, at 15 digits, so a typed size stays as typed. `exact`: every digit where 15 would not read back as the
+  // same number of millimeters (the Surfaces panel's reader loses a face over a seam point that is off in the 16th digit)
+  const length = (num) => {
+    const x = Number(text.slice(num.s, num.e)), v = x / mm;
+    write(num, v, exact && Number(v.toPrecision(15)) * mm !== x ? 0 : 15);
+  };
 
   // ---- the length units the unit contexts name; each must be the millimeter, as our writers write it
   const units = new Set();
@@ -268,7 +278,7 @@ function rewritten(text, unit, mm) {
       const at = LENGTHS[p.name];
       if (at) {
         if (p.name === 'CARTESIAN_POINT' && p.args[1]?.length === 2) return asIs('CARTESIAN_POINT');
-        for (const i of at) eachNumber(p.args[i], (n) => write(n, scale(Number(text.slice(n.s, n.e)))));
+        for (const i of at) eachNumber(p.args[i], length);
         continue;
       }
       let unknown = false;
@@ -276,10 +286,10 @@ function rewritten(text, unit, mm) {
         if (Array.isArray(v)) { for (const x of v) look(x, typed); return; }
         if (v?.args) { look(v.args, v.name); return; }
         if (!v?.n) return;
-        if (typed && /LENGTH_MEASURE$/.test(typed)) { if (ours) write(v, scale(Number(text.slice(v.s, v.e)))); return; }
+        if (typed && /LENGTH_MEASURE$/.test(typed)) { if (ours) length(v); return; }
         if (!v.real) return;
         if (typed && /(_MEASURE|^PARAMETER_VALUE)$/.test(typed)) return;   // an angle, a ratio, a mass
-        if (measure) { if (measured) write(v, scale(Number(text.slice(v.s, v.e)))); return; }   // OpenCASCADE writes a bare 25.4
+        if (measure) { if (measured) length(v); return; }   // OpenCASCADE writes a bare 25.4
         if (!UNITLESS.has(p.name)) unknown = true;
       };
       look(p.args, null);

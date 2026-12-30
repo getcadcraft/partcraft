@@ -299,7 +299,7 @@ async function meshSolidDialog(host) {
       const b = (key, label, primary = false) => [key, t(label), 'pc-btn btn-xs-cc ' + (primary ? 'btn-plot is-primary' : 'btn-line')];
       const key = await host.ask({ title: t('meshsolid.title'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('run', 'meshsolid.run'), b('plate', 'plate.choice'),
         ...(res.step ? [b('step', 'meshsolid.step')] : []), ...(res.script ? [b('script', 'meshsolid.script')] : []), ...(res.kind === 'features' ? [b('open', 'meshsolid.open', true)] : [])] });
-      if (key === 'step') host.downloadBlob(res.stepName, new Blob([inStepUnit(res.step, part)], { type: 'model/step' }), 'model/step');
+      if (key === 'step') host.downloadBlob(res.stepName, new Blob([inStepUnit(res.step, part, { exact: true })], { type: 'model/step' }), 'model/step');   // MW.1740
       else if (key === 'script') host.downloadBlob(base + SC.SCRIPT_EXT, new Blob([res.script], { type: 'text/plain' }), 'text/plain');
       else if (key === 'plate') { if (host.part !== part || await platePreview(host) !== 'back') return; }
       else if (key === 'run') { const v = Number(tol.value); res = await run(v >= 0.001 && v <= 10 ? v : 0); host.status(t('meshsolid.done')); }
@@ -839,7 +839,7 @@ function renderPanel(host, box) {
     collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t(S.session.cmd === 'curve.edges' ? 'surf.edges.hint' : S.session.cmd === 'curve.join' ? 'nurbs.ui.join.hint' : 'nurbs.ui.pick.hint'), true); } },
     refPoints,   // MW.739
     pickPoints: (max = 0) => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve, max }; draw(); host.status(t(pointsHint(), { n: 0 }), true); }),
-    save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740
+    save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part, { exact: true }) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740: exact, Import… reads it back
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
     exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
