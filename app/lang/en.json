@@ -18175,6 +18175,7 @@
     "ui.params.uses.form": "In the 'Used by:' line: the part's parameter form has a row for this parameter.",
     "ui.params.uses.webpage": "In the 'Used by:' line: the sliders chosen under Save as a web page include this parameter.",
     "ui.params.uses.code": "In the 'Used by:' line: the ordering code the part was made from sets this parameter.",
+    "ui.params.uses.written": "In the 'Used by:' line and lists of what a parameter drives. {name} = a QR code or braille feature whose text writes the parameter's value.",
     "punused.line": "Line above the parameters table. {n} = how many parameters nothing uses.",
     "punused.show": "Toggle button beside the line: the table lists only the unused parameters.",
     "punused.delete": "Button beside the line: opens a question, then deletes the unused parameters.",
@@ -51182,6 +51183,7 @@
   "ui.params.uses.form": "the parameter form",
   "ui.params.uses.webpage": "the web page",
   "ui.params.uses.code": "the ordering code",
+  "ui.params.uses.written": "{name} text",
   "punused.line": {
     "one": "{n} parameter is not used.",
     "other": "{n} parameters are not used."

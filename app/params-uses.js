@@ -10,6 +10,7 @@
  *     scripts: [{ name, all }]       the part's scripts and script steps that read it (all: it calls params(), so it reads every one)
  *     when:    [{ feature, label }]  features whose Build when condition names it (0.14 MW.227, build-when.js)
  *     texts:   [targets]             sketch texts that follow it (a word or choice; 0.16 MW.1149)
+ *     written: [{ feature, label }]  QR code and braille features whose text writes it ({name}, qrcode.js)
  *     expects: [{ id }]              expectations whose right side names it (expect.js)
  *     components: [names]            placed components with an input, position or turn that names it (script-components.js)
  *     calcs:   [true] or []          a calc sheet reads it (@name) or drives it
@@ -40,6 +41,7 @@ import { partAdapter } from './params-part.js';
 import { allVars } from './params.js';
 import { namesInValues } from './pattern-values.js';   // 0.15 MW.783
 import { isScriptStep } from './script-feature.js';
+import { textNames } from './qrcode.js';
 import { t } from './i18n.js';
 
 const PARAM_CALL = /\bparam\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]{0,39})\1\s*\)/g;
@@ -55,7 +57,7 @@ export function scriptParams(text) {
 export function paramUses(part) {
   const p = part.params || { vars: [], links: [] };
   const list = allVars(p);   // 0.14 MW.227: the shared file's names too
-  const out = new Map(list.map((v) => [v.name, { direct: [], via: [], vars: [], configs: [], scripts: [], when: [], values: [], texts: [], expects: [], components: [], calcs: [], rules: [], drawing: [], props: [], pictures: [], studies: [], kept: [] }]));
+  const out = new Map(list.map((v) => [v.name, { direct: [], via: [], vars: [], configs: [], scripts: [], when: [], values: [], texts: [], written: [], expects: [], components: [], calcs: [], rules: [], drawing: [], props: [], pictures: [], studies: [], kept: [] }]));
   if (!out.size) return out;
   const names = [...out.keys()];
   const usesOfExpr = (src) => { const r = parse(src, null); return r.ok ? r.uses.filter((n) => out.has(n)) : []; };
@@ -89,6 +91,7 @@ export function paramUses(part) {
   }
   for (const f of part.features || []) if (f.buildWhen) for (const n of usesOfExpr(f.buildWhen)) out.get(n).when.push({ feature: f.id, label: f.name });
   for (const f of part.features || []) if (f.values) for (const n of namesInValues(f)) if (out.has(n)) out.get(n).values.push({ feature: f.id, label: f.name });   // 0.15 MW.783: a cell of Sizes per copy
+  for (const f of part.features || []) if (f.type === 'qrcode' || (f.type === 'braille' && f.grade !== 'brf')) for (const n of new Set(textNames(f.text))) out.get(n)?.written.push({ feature: f.id, label: f.name });   // a .brf file's braces are braille
   for (const row of part.configs?.rows || []) for (const n of Object.keys({ ...row.values, ...row.texts })) if (out.has(n)) out.get(n).configs.push(row.name);
   const steps = (part.features || []).filter(isScriptStep).map((f) => ({ name: f.name, text: f.script.text }));
   for (const s of [...(part.studies?.script?.scripts || []), ...steps]) {
@@ -169,7 +172,7 @@ function namesOnDrawings(drawing) {
   return names;
 }
 
-export const codeUses = (u) => (u ? u.direct.length + u.via.length + u.vars.length + u.configs.length + u.scripts.length + u.when.length + u.values.length + u.texts.length + u.expects.length + u.components.length + u.calcs.length : 0);
+export const codeUses = (u) => (u ? u.direct.length + u.via.length + u.vars.length + u.configs.length + u.scripts.length + u.when.length + u.values.length + u.texts.length + u.written.length + u.expects.length + u.components.length + u.calcs.length : 0);
 export const usesCount = (u) => (u ? codeUses(u) + u.rules.length + u.drawing.length + u.props.length + u.pictures.length + u.studies.length + u.kept.length : 0);
 
 export function paramSources(part, uses = paramUses(part)) {
@@ -186,7 +189,8 @@ export function paramSources(part, uses = paramUses(part)) {
     const inputs = [...u.direct.map((x) => ({ label: x.label, feature: x.feature, own: (part.params?.links || []).some((l) => l.target === x.target && String(l.expr).trim() === name) })),
       ...u.when.map((x) => ({ label: t('when.use', { name: x.label }), feature: x.feature })),
       ...u.values.map((x) => ({ label: t('patternvals.use', { name: x.label }), feature: x.feature })),
-      ...u.texts.map((target) => { const id = String(target).split('.')[0]; return { label: t('cfgsrc.text', { name: nameOfFeature(id) }), feature: id }; })];
+      ...u.texts.map((target) => { const id = String(target).split('.')[0]; return { label: t('cfgsrc.text', { name: nameOfFeature(id) }), feature: id }; }),
+      ...u.written.map((x) => ({ label: t('ui.params.uses.written', { name: x.label }), feature: x.feature }))];
     build(name, inputs, [...u.vars, ...u.pictures], !!(u.scripts.length || u.rules.length || u.drawing.length || u.props.length || u.expects.length || u.components.length || u.calcs.length));
   }
   // picture parameters (MW.690) are not in the numbers' list: they drive the features whose sketch shows them

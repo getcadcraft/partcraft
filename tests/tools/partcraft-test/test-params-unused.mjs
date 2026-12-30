@@ -120,6 +120,8 @@ async function otherPlaces({ ok, section, P, F, U, X }) {
   // reads: the place reads the value, so the configurations table says "used elsewhere" (one that only sets it is still "not used")
   const places = {
     'an expectation': { code: true, reads: true, make: make((p) => expects(p, [{ kind: 'volume', op: '<=', expr: 'a' }])) },
+    'the text of a QR code': { code: true, reads: true, make: make((p) => P.addFeature(p, 'qrcode', { text: 'SN {a}' })) },
+    'braille text': { code: true, reads: true, make: make((p) => P.addFeature(p, 'braille', { text: '{a} mm' })) },
     'the second side of a between expectation': { code: true, reads: true, make: make((p) => expects(p, [{ kind: 'volume', op: 'between', value: 1, expr2: 'a * 2' }])) },
     'a word a configuration sets': { code: true, make: make((p) => { word(p); p.configs = CF.saveRow(null, CF.rowFromCurrent(p.params, 'S')); }) },
     'a script step': { code: true, reads: true, make: () => step("x = param('a')") },
@@ -148,6 +150,8 @@ async function otherPlaces({ ok, section, P, F, U, X }) {
   section('what is no use');
   const idle = (part) => X.unusedNames(part).join() === 'a';
   ok(idle(make((p) => expects(p, [{ kind: 'volume', op: '<=', value: 5 }]))()), 'an expectation with a plain number');
+  ok(idle(make((p) => P.addFeature(p, 'qrcode', { text: 'a {ab} {A}' }))()), 'a QR code that writes other names');
+  ok(idle(make((p) => P.addFeature(p, 'braille', { grade: 'brf', text: '{a}' }))()), 'braces in a .brf braille file, which are braille');
   ok(idle(make((p) => sheet(p, '@ab + 1'))()), 'a calc sheet reading another name');
   ok(idle(make((p) => { p.studies = { calcs: { sheets: [{ id: 's', rows: [{ name: 'a', expr: '2' }, { name: 'b', expr: 'a * 2' }] }] } }; })()), 'a calc row of the same name');
   ok(idle(make((p) => { p.paramForm = { rows: [{ kind: 'heading', text: 'a' }] }; })()), 'a form heading');
