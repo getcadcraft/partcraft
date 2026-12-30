@@ -84,6 +84,9 @@ export function mountPartTabsCtl(mc) {
   ctl.setSource = (hf) => { const s = hf && (hf.handle || hf.path) ? hf : null, e = tabs.front(); if (e) e.source = s; else loneSource = s; };
   /** The front file came from a list: it is never taken for the untouched new part, even when it holds nothing. */
   ctl.keep = () => { const e = tabs.front(); if (e) e.kept = true; };
+  /** "New part" for a STEP or mesh file (drawing-export-ui.js): File › New first, so the file in front waits in its own tab with its
+   *  changes (confirmDiscard does not ask when there are tabs). An untouched new part is used as it is. false = refused, in the status line. */
+  ctl.newPartForFile = async () => !ctl.on() || isPristine() || newPart();
   const same = async (a, b) => {
     if (a.path && b.path) return a.path === b.path;
     if (a.handle?.isSameEntry && b.handle) { try { return await a.handle.isSameEntry(b.handle); } catch { return false; } }
