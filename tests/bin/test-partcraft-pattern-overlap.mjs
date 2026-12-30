@@ -3,8 +3,9 @@
 /**
  * test-partcraft-pattern-overlap.mjs — Exact Solids: a copy that is clear of the part's one body but runs into (or touches) another
  * copy of the same step is one body with it, not a second body lying through it. A 10 mm box patterned 9 mm apart, 3 times, is one
- * body of 2,800 mm3 (it was two bodies and 2,900). Linear, circular and path patterns and a mirror. Volumes are hand arithmetic; the
- * circular ring is checked against the mesh kernel, which unions everything.
+ * body of 2,800 mm3 (it was two bodies and 2,900). Linear, circular and path patterns and a mirror, and a boss patterned with its
+ * hole (a copy of a cut is cut, never a body). Volumes are hand arithmetic; the circular ring is checked against the mesh kernel,
+ * which unions everything.
  *   node bin/test-partcraft-pattern-overlap.mjs
  */
 import path from 'node:path';
@@ -28,8 +29,10 @@ const top = { kind: 'base', name: 'top' }, front = { kind: 'base', name: 'front'
 /** A part that is one ready-shape box, 10 mm each way. */
 const cube = () => { const part = P.newPart('Cube'); const box = P.addFeature(part, 'shape', { ...SH.SHAPE_DEFAULTS.shape('box'), kind: 'box', plane: top, length: 10, width: 10, height: 10 }); return { part, box }; };
 const sketchOn = (part, draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane: front, sketch: sk }); };
-/** The box [x0, x0 + 10] × [0, 10] × [0, 10] added to a part. */
-const block = (part, x0) => P.addFeature(part, 'extrude', { sketch: sketchOn(part, (sk) => S.addRect(sk, [x0, 0], [x0 + 10, 10])).id, depth: 10 });
+/** The box [x0, x1] × [0, 10], `depth` deep, added to a part. */
+const block = (part, x0, x1 = x0 + 10, depth = 10) => P.addFeature(part, 'extrude', { sketch: sketchOn(part, (sk) => S.addRect(sk, [x0, 0], [x1, 10])).id, depth });
+/** A hole 4 mm across and 10 deep into such a box, at x. */
+const hole = (part, x) => P.addFeature(part, 'extrude', { sketch: sketchOn(part, (sk) => S.addCircle(sk, [x, 5], 2)).id, depth: 10, op: 'cut', reverse: true });
 const check = async (part, bodies, volume, label) => {
   let r;
   try { r = await buildExact(part, K, { checkpoints: false }); } catch (e) { if (!e?.why) throw e; ok(false, `${label}: left the exact kernel (${e.why})`); return; }
@@ -68,6 +71,19 @@ await linear({ count: 4, spacing: 9, skip: [1] }, 2, 2900, 'copy 1 skipped: copi
   const line = sketchOn(part, (sk) => S.addLine(sk, [0, 0], [100, 0]));
   P.addFeature(part, 'pathpattern', { seeds: [a.id], path: [{ sketch: line.id }], count: 3, spacing: 'distance', d: 9, orient: 'fixed' });
   await check(part, 1, 2800, 'path pattern');
+}
+
+// a box with a hole in it, patterned as two features: every copy has its hole
+for (const [spacing, bodies, width, label] of [[30, 3, 30, 'clear copies'], [10, 1, 30, 'copies face to face'], [9, 1, 28, 'copies overlapping']]) {
+  const part = P.newPart('Holed'), a = block(part, 0), h = hole(part, 5);
+  P.addFeature(part, 'lpattern', { seeds: [a.id, h.id], dir: { kind: 'world', axis: 'x' }, count: 3, spacing });
+  await check(part, bodies, +(100 * width - 120 * Math.PI).toFixed(6), `box and hole, ${label}`);
+}
+{ // a 40 mm bar with a hole near its end; the hole's copy lands past the end, on nothing
+  const part = P.newPart('Past the end'); block(part, 0, 40);
+  const a = block(part, 0, 10, 15), h = hole(part, 35);
+  P.addFeature(part, 'lpattern', { seeds: [a.id, h.id], dir: { kind: 'world', axis: 'x' }, count: 2, spacing: 10 });
+  await check(part, 1, +(5000 - 40 * Math.PI).toFixed(6), 'a hole copy that reaches nothing is no body');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

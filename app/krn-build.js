@@ -1105,12 +1105,16 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       const boxed = (tl) => tl.topo || tl.leaned;
       if (op === 'add' && body && tools.some(boxed)) {
         const eps = 1e-6 * Math.max(1, V.len(V.sub(box.max, box.min))), away = tools.filter((tl) => boxed(tl) && boxesApart(box, tl.topo ? tl.topo.box : tl.box, eps)), near = tools.filter((tl) => !away.includes(tl));
-        // clear of the body as the step found it is not clear of the step's other tools: a copy may run into a copy. Then each tool
-        // that is away joins what it touches, as in a part of several bodies, after the near ones have grown the body
-        if (away.every((tl) => tl.topo) && away.some((a) => tools.some((b) => b !== a && b.topo && boxesMeet(a.topo.box, b.topo.box, eps)))) {
+        // clear of the body as the step found it is not clear of the step's other tools: a copy may run into a copy, and a copy's
+        // hole into that copy. Then the tools that are away are taken in turn, after the near ones have grown the body: an add joins
+        // what it touches, as in a part of several bodies; a cut cuts the bodies it reaches (it is never a body of its own)
+        if (away.every((tl) => tl.topo && tl.op !== 'intersect') && away.some((a) => a.op === 'cut' || tools.some((b) => b !== a && b.topo && boxesMeet(a.topo.box, b.topo.box, eps)))) {
           if (near.length) await applySingle(f, r, near);
           unfocus();
-          for (const tl of away) await addMulti(f, r, tl);
+          for (const tl of away) {
+            if (tl.op === 'add') { await addMulti(f, r, tl); continue; }
+            for (const e of bodies.slice()) if (boxesMeet(e.box, tl.topo.box, eps)) { focus(bodies.indexOf(e)); await applySingle(f, r, [tl]); unfocus(); }
+          }
           return undefined;
         }
         for (const tl of away) newBody(f, tl);
