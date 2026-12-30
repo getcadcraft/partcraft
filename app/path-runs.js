@@ -53,7 +53,7 @@ function describe2(sk) {
 }
 
 function describe3(sk) {
-  const made = new Map(S3.pathSegments(sk, [...sk.lines, ...(sk.splines || []), ...(sk.arcs || []), ...(sk.circles || [])].map((e) => e.id)).map((s) => [s.id, s]));
+  const made = new Map(S3.pathSegments(sk, [...sk.lines, ...(sk.splines || []), ...(sk.arcs || []), ...(sk.circles || []), ...(sk.blends || [])].map((e) => e.id)).map((s) => [s.id, s]));
   const list = (l, kind) => (l || []).map((e) => {
     const s = made.get(e.id);
     if (!s) return null;
@@ -66,7 +66,7 @@ function describe3(sk) {
     }
     return d;
   }).filter(Boolean);
-  return [...list(sk.lines, 'line'), ...list(sk.splines, 'spline'), ...list(sk.arcs, 'arc'), ...list(sk.circles, 'circle')];
+  return [...list(sk.lines, 'line'), ...list(sk.splines, 'spline'), ...list(sk.arcs, 'arc'), ...list(sk.circles, 'circle'), ...list(sk.blends, 'blend')];
 }
 
 export const describe = (sk) => (is3d(sk) ? describe3(sk) : describe2(sk));
@@ -178,5 +178,6 @@ export function polylines3d(sk) {
   const sampled = (e, curve) => { try { return { id: e.id, pts: S3.curvePoints(curve(), 48).map((p) => [p[0], p[1], p[2]]), construction: !!e.construction }; } catch { return null; } };
   for (const c of sk.splines || []) out.push(sampled(c, () => S3.splineCurve(sk, c)));
   for (const c of [...(sk.arcs || []), ...(sk.circles || [])]) out.push(sampled(c, () => S3.curveNurbs(sk, c.id)));
+  for (const b of sk.blends || []) out.push(sampled(b, () => S3.blendCurveOf(sk, b)));   // MW.1734: one that cannot be made throws here
   return out.filter(Boolean);
 }

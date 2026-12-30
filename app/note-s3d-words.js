@@ -16,6 +16,8 @@ export const NOTE_S3D_WORDS = {
   'notes.item.circle': 'circle {id}',
   // translator: notes list: a spline of a 3D sketch
   'notes.item.spline': 'spline {id}',
+  // translator: notes list: a blend curve of a 3D sketch, the curve that joins the ends of two others
+  'notes.item.blend': 'blend {id}',
   // translator: notes list: one straight side of a spline's control polygon; {n} = the side's number
   'notes.item.side': 'side {n} of spline {id}',
   // translator: hint under the 3D sketch panel while the Note command is on, pointer over nothing

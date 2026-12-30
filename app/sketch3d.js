@@ -22,6 +22,14 @@
  * from a to b; `circles` [{ id, c, r, n, construction? }]. An arc's ends are kept in the plane through c square to n and at one
  * distance from c. n (and a circle's r) are unknowns. Written only when used.
  *
+ * Blends (MW.1734): `blends` [{ id, from: { curve, end: 'a'|'b' }, to: { curve, end }, g: [0..4, 0..4], bulge: [n, n],
+ * construction? }] join an end of a line, an arc or an open spline to an end of another. `curve` is the id of that line, arc or
+ * spline; end 'a' of a spline is its first control point. `g` is the order of continuity at each end (position, direction,
+ * curvature, then the first and second rate of change of curvature) and `bulge` how far the blend reaches along each end's
+ * direction: the same blend as the flat sketch and Surfaces make (nurbs/match.js blendCurve). A blend has no unknowns and no
+ * stored shape: it is made from its two curves as they are whenever it is asked for, and it goes when either of them goes.
+ * Written only when used.
+ *
  * Unknowns: three for every point that is not bound. The solve is the damped Newton core of the 2D sketch solver
  * (solver.js, least-norm steps: a drag or a changed value moves the sketch as little as possible). Analysis as in 2D: rows in
  * the order the relations were made give the rank, the redundant relations and the count of free movements; a set that
@@ -33,8 +41,9 @@ import { newton, jacobian } from './solver.js';
 import * as CRV from './nurbs/curve.js';
 import { clampedUniform, periodicCurve } from './sketch-spline.js';
 import { arcCurve, circleCurve, sweepOf, turn } from './sketch3d-arc.js';
+import { blendCurve, BLEND_HI_BULGE } from './nurbs/match.js';
 
-export const KINDS = { point: { list: 'points', prefix: 'P' }, line: { list: 'lines', prefix: 'L' }, spline: { list: 'splines', prefix: 'S' }, arc: { list: 'arcs', prefix: 'A' }, circle: { list: 'circles', prefix: 'O' } };
+export const KINDS = { point: { list: 'points', prefix: 'P' }, line: { list: 'lines', prefix: 'L' }, spline: { list: 'splines', prefix: 'S' }, arc: { list: 'arcs', prefix: 'A' }, circle: { list: 'circles', prefix: 'O' }, blend: { list: 'blends', prefix: 'B' } };
 /** type → the reference kinds it takes (several choices), and whether it has a value. */
 export const TYPES = {
   coincident: { refs: [['point', 'point']] },
@@ -72,8 +81,10 @@ export const TYPES = {
 /** The relation that holds a copied point, by the kind of its record. */
 export const TIE_OF = { mirror: 'mirror', linear: 'offset', circular: 'turned' };
 export const COPY_MAX = 200;
-export const LIMITS = { points: 2000, lines: 2000, constraints: 4000, splines: 200, arcs: 2000, circles: 2000 };
+export const LIMITS = { points: 2000, lines: 2000, constraints: 4000, splines: 200, arcs: 2000, circles: 2000, blends: 200 };
 export const SPLINE_MIN = 3, SPLINE_MAX = 50;
+/** MW.1734: the highest order of continuity at a blend's end, and the range of a bulge (narrower from G3: BLEND_HI_BULGE). */
+export const BLEND_G_MAX = 4, BULGE_MIN = 0.05, BULGE_MAX = 4;
 
 export const newSketch3d = () => ({ points: [], lines: [], constraints: [] });
 const splines = (sk) => sk.splines || [];
@@ -82,7 +93,8 @@ const circles = (sk) => sk.circles || [];
 export const curvesOf = (sk) => [...arcs(sk), ...circles(sk)];
 export const curveById = (sk, id) => arcs(sk).find((c) => c.id === id) || circles(sk).find((c) => c.id === id) || null;
 export const curvePointIds = (e) => (e.a ? [e.c, e.a, e.b] : [e.c]);
-export const byId = (sk, id) => sk.points.find((p) => p.id === id) || sk.lines.find((l) => l.id === id) || splines(sk).find((c) => c.id === id) || curveById(sk, id);
+const blends = (sk) => sk.blends || [];
+export const byId = (sk, id) => sk.points.find((p) => p.id === id) || sk.lines.find((l) => l.id === id) || splines(sk).find((c) => c.id === id) || curveById(sk, id) || blends(sk).find((b) => b.id === id);
 export const splineDegree = (c) => (c.pts.length === 3 ? 2 : 3);
 export const sideCount = (c) => (c.closed ? c.pts.length : c.pts.length - 1);
 export const sideId = (spline, k) => spline + ':' + k;
@@ -94,7 +106,7 @@ export function sideOf(sk, ref) {
 }
 /** A line or a polygon side as its two point ids: the one thing every relation on a line reads. */
 export const lineOf = (sk, id) => sk.lines.find((l) => l.id === id) || sideOf(sk, id);
-export const kindOf = (sk, id) => (sk.points.some((p) => p.id === id) ? 'point' : sk.lines.some((l) => l.id === id) ? 'line' : splines(sk).some((c) => c.id === id) ? 'spline' : arcs(sk).some((c) => c.id === id) ? 'arc' : circles(sk).some((c) => c.id === id) ? 'circle' : sideOf(sk, id) ? 'side' : null);
+export const kindOf = (sk, id) => (sk.points.some((p) => p.id === id) ? 'point' : sk.lines.some((l) => l.id === id) ? 'line' : splines(sk).some((c) => c.id === id) ? 'spline' : arcs(sk).some((c) => c.id === id) ? 'arc' : circles(sk).some((c) => c.id === id) ? 'circle' : blends(sk).some((b) => b.id === id) ? 'blend' : sideOf(sk, id) ? 'side' : null);
 const refOf = (r) => (r && typeof r === 'object' && typeof r.spline === 'string' ? sideId(r.spline, r.side) : r);
 export const xyz = (p) => [p.x, p.y, p.z];
 
@@ -261,6 +273,7 @@ export function remove(sk, ids) {
     for (const l of sk.lines) if (gone.has(l.a) || gone.has(l.b)) gone.add(l.id);
     for (const c of splines(sk)) if (c.pts.filter((p) => !gone.has(p)).length < SPLINE_MIN) gone.add(c.id);
     for (const c of curvesOf(sk)) if (curvePointIds(c).some((p) => gone.has(p))) gone.add(c.id);
+    for (const b of blends(sk)) if (gone.has(b.from.curve) || gone.has(b.to.curve)) gone.add(b.id);   // MW.1734: it goes with a parent
     for (const l of sk.lines) if (gone.has(l.id)) { ends.add(l.a); ends.add(l.b); }
     for (const c of splines(sk)) if (gone.has(c.id)) c.pts.forEach((p) => ends.add(p));
     for (const c of curvesOf(sk)) if (gone.has(c.id)) curvePointIds(c).forEach((p) => ends.add(p));
@@ -287,6 +300,7 @@ export function remove(sk, ids) {
   sk.lines = sk.lines.filter((l) => !gone.has(l.id));
   for (const k of ['arcs', 'circles']) if (sk[k]) { sk[k] = sk[k].filter((c) => !gone.has(c.id)); if (!sk[k].length) delete sk[k]; }
   if (sk.splines) { sk.splines = sk.splines.filter((c) => !gone.has(c.id)); if (!sk.splines.length) delete sk.splines; }
+  if (sk.blends) { sk.blends = sk.blends.filter((b) => !gone.has(b.id)); if (!sk.blends.length) delete sk.blends; }
   sk.points = sk.points.filter((p) => !gone.has(p.id));
   sk.constraints = sk.constraints.filter((c) => !gone.has(c.id) && !dead.has(c.pattern) && c.refs.every((id) => !gone.has(id) && !gone.has(id.split(':')[0])));
 }
@@ -360,6 +374,62 @@ export function curvePoints(curve, per = 24) {
   return out;
 }
 export const splineLength = (sk, id) => CRV.arcLength(splineCurve(sk, byId(sk, id)));
+
+// ---------------------------------------------------------------- blends (MW.1734)
+
+export const blendById = (sk, id) => blends(sk).find((b) => b.id === id) || null;
+/** Whether a curve has ends a blend can leave from: a line, an arc, or a spline that is not closed. */
+export const hasEnds = (sk, id) => sk.lines.some((l) => l.id === id) || arcs(sk).some((c) => c.id === id) || splines(sk).some((c) => c.id === id && !c.closed);
+
+/** A parent curve from its end 'a' to its end 'b', in nurbs/curve.js form. */
+function parentCurve(sk, id) {
+  const line = sk.lines.find((l) => l.id === id);
+  if (line) return CRV.line(xyz(byId(sk, line.a)), xyz(byId(sk, line.b)));
+  if (arcs(sk).some((c) => c.id === id)) return curveNurbs(sk, id);
+  return splineCurve(sk, splines(sk).find((c) => c.id === id));
+}
+
+/** The curve of a blend (nurbs/curve.js form), or null when its ends are at one place or an end has no direction to match. */
+export function blendCurveOf(sk, blend) {
+  const b = typeof blend === 'string' ? blendById(sk, blend) : blend;
+  if (!b || [b.from, b.to].some((e) => !hasEnds(sk, e.curve))) return null;
+  const ends = [b.from, b.to].map((e) => ({ curve: parentCurve(sk, e.curve), end: e.end === 'a' ? 'start' : 'end' }));
+  // two control points on one spot leave a spline with no direction there
+  if (ends.some((e, i) => b.g[i] && !(len(CRV.derivs(e.curve, CRV.domain(e.curve)[e.end === 'start' ? 0 : 1], 1)[1]) > 1e-9))) return null;
+  try {
+    const [from, to] = ends, { curve } = blendCurve(from.curve, from.end, to.curve, to.end, { continuity: b.g.map((k) => 'G' + k), bulge: b.bulge });
+    return curve.cvs.every((p) => p.every(Number.isFinite)) ? curve : null;
+  } catch (e) { if (!e.code) throw e; return null; }   // the two ends have met
+}
+
+const goodG = (g) => Array.isArray(g) && g.length === 2 && g.every((k) => Number.isInteger(k) && k >= 0 && k <= BLEND_G_MAX);
+/** From G3 at either end the bulge is held closer to 1: a curve of so high a degree wiggles when it reaches far. */
+const held = (bulge, g) => (Math.max(...g) < 3 ? [...bulge] : bulge.map((v) => Math.min(BLEND_HI_BULGE.max, Math.max(BLEND_HI_BULGE.min, v))));
+const goodBulge = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(x) && x >= BULGE_MIN && x <= BULGE_MAX);
+const sameEnd = (x, y) => x.curve === y.curve && x.end === y.end;
+
+/**
+ * A blend from an end of one curve to an end of another. → the new id, or null when it cannot be: the same curve twice, a curve
+ * with no ends, two ends that already have a blend, ends at one place, or a full list.
+ */
+export function addBlend(sk, from, to, { g = [2, 2], bulge = [1, 1], construction = false } = {}) {
+  if (!from || !to || from.curve === to.curve || !goodG(g) || !goodBulge(bulge) || blends(sk).length >= LIMITS.blends) return null;
+  if (blends(sk).some((b) => (sameEnd(b.from, from) && sameEnd(b.to, to)) || (sameEnd(b.from, to) && sameEnd(b.to, from)))) return null;
+  if ([from, to].some((e) => e.end !== 'a' && e.end !== 'b')) return null;
+  const e = { id: nextId(blends(sk), 'B'), from: { curve: from.curve, end: from.end }, to: { curve: to.curve, end: to.end }, g: [...g], bulge: held(bulge, g), ...(construction ? { construction: true } : {}) };
+  if (!blendCurveOf(sk, e)) return null;
+  (sk.blends ||= []).push(e);
+  return e.id;
+}
+
+/** Change the continuity or the bulge of a blend. → the blend, or null (nothing changed) when the numbers are out of range. */
+export function setBlend(sk, id, { g, bulge } = {}) {
+  const b = blendById(sk, id);
+  if (!b || (g && !goodG(g)) || (bulge && !goodBulge(bulge))) return null;
+  if (g) b.g = [...g];
+  b.bulge = held(bulge || b.bulge, b.g);
+  return b;
+}
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -962,6 +1032,7 @@ export function analyze(sk) {
     for (let k = 0; k < sideCount(c); k++) if (determined.has(c.pts[k]) && determined.has(c.pts[(k + 1) % c.pts.length])) determined.add(sideId(c.id, k));
   }
   for (const [id, q] of curves) if (curvePointIds(q.e).every((p) => determined.has(p)) && [q.m, q.m + 1, q.m + 2, ...(q.k === undefined ? [] : [q.k])].every((k) => fixedVar[k] > 1 - 1e-6)) determined.add(id);
+  for (const b of blends(sk)) if (determined.has(b.from.curve) && determined.has(b.to.curve)) determined.add(b.id);   // MW.1734
   return { dof: n - rank, redundant: [...seen].filter((c) => !gave.has(c)), conflicts: [...conflicts].filter((c) => seen.has(c)), determined };
 }
 
@@ -1113,7 +1184,12 @@ export function pathSegments(sk, ids = null) {
     const g = curveGeometry(sk, c.id), curve = curveNurbs(sk, c.id), [lo, hi] = CRV.domain(curve);
     return { id: c.id, a: CRV.point(curve, lo), b: CRV.point(curve, hi), curve, arc: { c: g.c, n: g.n, r: g.r }, ...(g.a ? {} : { closed: true }) };
   }).filter((s) => s.arc.r > 1e-9);
-  return [...lines, ...curves, ...round];
+  // MW.1734: a blend carries its own curve, like a spline; one that cannot be made (its ends met) is left out
+  const blended = blends(sk).filter(takes).map((b) => {
+    const curve = blendCurveOf(sk, b);
+    return curve && { id: b.id, a: [...curve.cvs[0]], b: [...curve.cvs.at(-1)], curve };
+  }).filter(Boolean);
+  return [...lines, ...curves, ...round, ...blended];
 }
 
 export const clone3d = (sk) => JSON.parse(JSON.stringify(sk));
@@ -1182,6 +1258,15 @@ export function readSketch3d(j, { readPlane, goodName }) {
       if (key === 'arcs' && (!isPoint(c.a) || !isPoint(c.b) || new Set([c.c, c.a, c.b]).size !== 3)) return null;
       if (key === 'circles' && !(num(c.r) && c.r > 1e-9)) return null;
       (sk[key] ||= []).push({ id: c.id, c: c.c, ...(key === 'arcs' ? { a: c.a, b: c.b } : { r: c.r }), n, ...(c.construction === true ? { construction: true } : {}) });
+    }
+  }
+  // MW.1734: blends, after the curves they join. Ends that have since met are kept: the blend is simply not made.
+  if (j.blends !== undefined) {
+    if (!Array.isArray(j.blends) || j.blends.length > LIMITS.blends) return null;
+    const endOk = (e) => !!e && (e.end === 'a' || e.end === 'b') && hasEnds(sk, e.curve);
+    for (const b of j.blends) {
+      if (!b || !take(b.id, 'B') || !endOk(b.from) || !endOk(b.to) || b.from.curve === b.to.curve || !goodG(b.g) || !goodBulge(b.bulge)) return null;
+      (sk.blends ||= []).push({ id: b.id, from: { curve: b.from.curve, end: b.from.end }, to: { curve: b.to.curve, end: b.to.end }, g: [...b.g], bulge: [...b.bulge], ...(b.construction === true ? { construction: true } : {}) });
     }
   }
   for (const c of j.constraints) {

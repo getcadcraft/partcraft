@@ -15,6 +15,9 @@
  *
  * Arcs and circles (MW.1509): an arc takes three clicks (start, end, a point it passes through), a circle its center and then its
  * radius on the chosen plane (clicked or typed). New points snap to their centers, ends and quarter points.
+ *
+ * Blends (MW.1734): the Blend tool takes two clicks, each on a line, arc or open spline near the end to leave from. Each blend has
+ * a row in the list with the continuity (G0 to G4) and the bulge at each of its ends.
  */
 import { t } from './i18n.js';
 import * as S from './sketch3d.js';
@@ -178,6 +181,7 @@ export function mountSketch3d(ctx) {
     const was = snapshot();
     const r = fn();
     if (snapshot() === was) return r;
+    S3.blendFrom = null;   // MW.1734: the end picked first may have moved or gone
     S3.undo.push(was); if (S3.undo.length > 200) S3.undo.shift();
     S3.redo.length = 0;
     solve();
@@ -194,7 +198,7 @@ export function mountSketch3d(ctx) {
   function solve() { S3.result = S.solveSketch3d(S3.sk); return S3.result; }
   function step(from, to) {
     if (S3?.pending.length && from === 'undo') { S3.pending.pop(); hint(); draw(); return; }   // a spline being drawn gives up its last point first
-    S3.pending = []; S3.arcPts = []; S3.ring = null;
+    S3.pending = []; S3.arcPts = []; S3.ring = null; S3.blendFrom = null;
     if (!S3 || !S3[from].length) { status(from === 'undo' ? t('app.undo.nothing_undo') : t('app.undo.nothing_redo')); return; }
     S3[to].push(snapshot());
     S3.sk = JSON.parse(S3[from].pop());
@@ -321,6 +325,74 @@ export function mountSketch3d(ctx) {
   /** The points of an arc or a circle of the sketch, on the screen. */
   const roundPoints = (id) => S.curvePoints(S.curveNurbs(S3.sk, id));
 
+  // ---------------------------------------------------------------- blends (MW.1734)
+  /** A curve that has ends, as points along it from end 'a' to end 'b'. */
+  function endedCurves() {
+    const P = (id) => S.xyz(S.byId(S3.sk, id));
+    return [...S3.sk.lines.map((l) => ({ id: l.id, pts: [P(l.a), P(l.b)] })),
+      ...S.curvesOf(S3.sk).filter((c) => c.a).map((c) => ({ id: c.id, pts: roundPoints(c.id) })),
+      ...(S3.sk.splines || []).filter((c) => !c.closed).map((c) => ({ id: c.id, pts: S.curvePoints(S.splineCurve(S3.sk, c)) }))];
+  }
+  /**
+   * The end under the pointer → { curve, end, p } or null: the curve nearest the pointer, and of its two ends the one nearer
+   * along it. Where two curves meet, a click a little way along one of them takes that one.
+   */
+  function endAt(x, y, not = null) {
+    let best = null, near = SNAP;
+    for (const c of endedCurves()) {
+      if (c.id === not) continue;
+      const q = c.pts.map(screen);
+      let along = 0, hit = null;
+      for (let i = 1; i < q.length; i++) {
+        const a = q[i - 1], b = q[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+        const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (l * l || 1)));
+        const d = Math.hypot(x - a[0] - k * dx, y - a[1] - k * dy);
+        if (d <= near && (!hit || d < hit.d)) hit = { d, at: along + k * l };
+        along += l;
+      }
+      if (!hit) continue;
+      near = hit.d;
+      const end = hit.at <= along / 2 ? 'a' : 'b';
+      best = { curve: c.id, end, p: end === 'a' ? c.pts[0] : c.pts.at(-1) };
+    }
+    return best;
+  }
+  const blendTo = (to) => ({ id: '', from: S3.blendFrom, to, g: [2, 2], bulge: [1, 1] });
+  /** The first click takes one end, the second the other; the new blend is left picked, its row ready to change. */
+  function blendClick(x, y) {
+    const hit = endAt(x, y, S3.blendFrom?.curve);
+    if (!hit) { status(t('s3d.blend.click'), true); return; }
+    S3.sel.clear();
+    if (!S3.blendFrom) { S3.blendFrom = hit; hint(); draw(); panel(); return; }
+    const from = S3.blendFrom;
+    let made = null;
+    act(() => { made = S.addBlend(S3.sk, from, hit); if (made) { S3.sel = new Set([made]); S3.blendFrom = null; } });
+    if (!made) status(t('s3d.blend.refused'), true);
+    hint(); draw(); panel();
+  }
+  /** A blend's row in the list: what it joins, then the continuity and the bulge at each end. */
+  function blendRow(b) {
+    const made = S.blendCurveOf(S3.sk, b), end = (e) => t(e.end === 'a' ? 's3d.blend.start_of' : 's3d.blend.end_of', { id: e.curve });
+    const change = (key, i, v, box) => {
+      const next = [...b[key]];
+      next[i] = v;
+      let done = null;
+      act(() => { done = S.setBlend(S3.sk, b.id, { [key]: next }); });
+      if (!done) { status(t('s3d.bad_value'), true); if (box) box.value = fmt(b[key][i]); }
+    };
+    const row = (i) => h('div', { className: 'd-flex gap-1 align-items-center flex-wrap' },
+      h('span', { className: 'flex-grow-1' }, end(i ? b.to : b.from)),
+      h('select', { className: 'form-select form-select-sm', style: 'width:8rem', ariaLabel: t('s3d.blend.match') + ' · ' + end(i ? b.to : b.from), dataset: { s3dBlend: b.id, s3dKey: 'g' + i },
+        onchange: (e) => change('g', i, Number(e.target.value)) }, ...[0, 1, 2, 3, 4].map((k) => h('option', { value: String(k), selected: k === b.g[i] }, t('s3d.blend.g' + k)))),
+      h('input', { type: 'number', step: 'any', min: String(S.BULGE_MIN), max: String(S.BULGE_MAX), value: fmt(b.bulge[i]), disabled: !b.g[i], className: 'form-control form-control-sm', style: 'width:4rem', title: t('s3d.blend.bulge'), ariaLabel: t('s3d.blend.bulge') + ' · ' + end(i ? b.to : b.from), dataset: { s3dBlend: b.id, s3dKey: 'bulge' + i },
+        onchange: (e) => change('bulge', i, Number(e.target.value), e.target) }));
+    return h('li', { className: 'border-top pt-1' + (made ? '' : ' text-danger'), dataset: { s3dBlendRow: b.id } },
+      h('div', { className: 'd-flex gap-1 align-items-center' },
+        h('button', { type: 'button', className: 'btn btn-link btn-sm p-0 flex-grow-1 text-start text-reset', onclick: () => { S3.sel = new Set([b.id]); draw(); panel(); } }, t('s3d.blend.name', { id: b.id })),
+        h('button', { type: 'button', className: 'btn-close', style: 'font-size:.6rem', ariaLabel: t('s3d.blend.remove'), title: t('s3d.blend.remove'), onclick: () => { act(() => { S.remove(S3.sk, [b.id]); S3.sel.delete(b.id); }); } })),
+      row(0), row(1), made ? null : h('div', {}, t('s3d.blend.not_made')));
+  }
+
   const curveId = (id) => S.sideOf(S3.sk, id)?.spline.id || (S.kindOf(S3.sk, id) === 'spline' ? id : null);
   const pickedSide = () => { const list = [...S3.sel]; return list.length === 1 && S.kindOf(S3.sk, list[0]) === 'side' ? list[0] : null; };
   function insertOn(side) {
@@ -410,7 +482,7 @@ export function mountSketch3d(ctx) {
   const toolName = (kind) => t((EDIT_TOOLS.includes(kind) ? 's3d.edit.' : 's3d.copy.') + kind);
   function openForm(kind) {
     if (S3.form?.kind === kind) { closeForm(); return; }
-    endChain(); endSpline(); S3.arcPts = []; S3.ring = null;
+    endChain(); endSpline(); S3.arcPts = []; S3.ring = null; S3.blendFrom = null;
     const base = { kind, message: '' };
     if (kind === 'mirror') base.plane = planeRef(S3.plane) ? S3.plane : 'right';
     if (kind === 'linear') Object.assign(base, { dir: 'x', n: '3', step: '20', two: false, dir2: 'y', n2: '2', step2: '20' });
@@ -643,6 +715,10 @@ export function mountSketch3d(ctx) {
       const q = roundPoints(c.id).map(screen);
       for (let i = 1; i < q.length; i++) seg(q[i - 1], q[i], c.id);
     }
+    for (const b of S3.sk.blends || []) {
+      const curve = S.blendCurveOf(S3.sk, b), q = curve ? S.curvePoints(curve, 48).map(screen) : [];
+      for (let i = 1; i < q.length; i++) seg(q[i - 1], q[i], b.id);
+    }
     return best;
   }
 
@@ -664,6 +740,7 @@ export function mountSketch3d(ctx) {
       return;
     }
     if (S3.tool === 'arc') { arcClick(snapAt(x, y, e.altKey)); return; }
+    if (S3.tool === 'blend') { blendClick(x, y); return; }   // MW.1734
     if (S3.tool === 'circle') { ringClick(x, y, snapAt(x, y, e.altKey), e.altKey); return; }
     if (S3.tool === 'line') {
       const sn = snapAt(x, y, e.altKey);
@@ -710,6 +787,7 @@ export function mountSketch3d(ctx) {
       return;
     }
     S3.mouse = [x, y, e.altKey];
+    if (S3.tool === 'blend') { S3.hover = null; S3.endHover = endAt(x, y, S3.blendFrom?.curve); draw(); hint(); return; }   // MW.1734: ends, not snaps
     S3.hover = S3.tool !== 'select' ? snapAt(x, y, e.altKey) : null;
     // while a radius is pointed at, empty space is the circle's own plane
     if (S3.ring && S3.hover && ['base', 'free'].includes(S3.hover.kind)) {
@@ -732,7 +810,7 @@ export function mountSketch3d(ctx) {
   // a right-click on a polygon side adds a control point there (a right drag still moves the view)
   function rightDown(e) { if (mine(e) && e.button === 2) { S3.right = local(e); S3.rightPending = !!pendingShape(); } }
   // MW.1758: a right-click that does not drag, while a line chain, spline, arc or circle is half drawn: Finish or Cancel
-  const pendingShape = () => !!S3 && (!!S3.chain || S3.pending.length > 0 || S3.arcPts.length > 0 || !!S3.ring);
+  const pendingShape = () => !!S3 && (!!S3.chain || S3.pending.length > 0 || S3.arcPts.length > 0 || !!S3.ring || !!S3.blendFrom);
   function rightUp(e) {
     if (!mine(e) || e.button !== 2) return;
     const had = S3.rightPending; S3.rightPending = false;
@@ -745,12 +823,12 @@ export function mountSketch3d(ctx) {
     if (!S3) return;
     if (S3.ring) { const n = Number(S3.typed); if (n > 0) makeRing(n); else dropPending(); return; }
     if (S3.pending.length) { endSpline(); return; }
-    if (S3.arcPts.length) { dropPending(); return; }
+    if (S3.arcPts.length || S3.blendFrom) { dropPending(); return; }
     endChain();
   }
   function dropPending() {
     if (!S3) return;
-    S3.pending = []; S3.arcPts = []; S3.ring = null; S3.typed = ''; S3.hover = null;
+    S3.pending = []; S3.arcPts = []; S3.ring = null; S3.blendFrom = null; S3.typed = ''; S3.hover = null;
     endChain(); hint(); draw(); panel();
   }
   function menu(e) {
@@ -784,6 +862,7 @@ export function mountSketch3d(ctx) {
       if (k === 'Backspace') { stop(); if (S3.typed) S3.typed = S3.typed.slice(0, -1); else if (S3.arcPts.length) S3.arcPts.pop(); else S3.ring = null; hint(); draw(); panel(); return; }
       if (k === 'Escape') { stop(); if (S3.typed) S3.typed = ''; else { S3.arcPts = []; S3.ring = null; } hint(); draw(); panel(); return; }
     }
+    if (S3.blendFrom && k === 'Escape') { stop(); S3.blendFrom = null; hint(); draw(); panel(); return; }
     if (S3.chain && /^[0-9.]$/.test(k)) { stop(); S3.typed += k; hint(); draw(); return; }
     if (S3.typed && k === 'Backspace') { stop(); S3.typed = S3.typed.slice(0, -1); hint(); draw(); return; }
     if (k === 'Enter') { stop(); const n = Number(S3.typed); if (S3.typed && n > 0 && S3.hover) { S3.typed = ''; place(S3.hover, n); } else endChain(); return; }
@@ -793,8 +872,9 @@ export function mountSketch3d(ctx) {
     if (k.toLowerCase() === 's') { stop(); setTool('spline'); }
     if (k.toLowerCase() === 'a') { stop(); setTool('arc'); }
     if (k.toLowerCase() === 'c') { stop(); setTool('circle'); }
+    if (k.toLowerCase() === 'b') { stop(); setTool('blend'); }
   }
-  const setTool = (tool) => { if (tool !== 'select') { S3.form = null; S3.preview = null; } if (tool !== 'line') endChain(); if (tool !== 'spline') endSpline(); S3.arcPts = []; S3.ring = null; S3.tool = tool; S3.typed = ''; S3.hover = null; draw(); panel(); };
+  const setTool = (tool) => { if (tool !== 'select') { S3.form = null; S3.preview = null; } if (tool !== 'line') endChain(); if (tool !== 'spline') endSpline(); S3.arcPts = []; S3.ring = null; S3.blendFrom = null; S3.endHover = null; S3.tool = tool; S3.typed = ''; S3.hover = null; draw(); panel(); };
 
   // ---------------------------------------------------------------- drawing
   let layer = null, art = null, card = null, hintEl = null;
@@ -821,7 +901,16 @@ export function mountSketch3d(ctx) {
       path(S.curvePoints(S.splineCurve(S3.sk, c)), { stroke: color(c.id), 'stroke-width': S3.sel.has(c.id) ? 3 : 2, ...(c.construction ? { 'stroke-dasharray': '6 5' } : {}), 'data-spline': c.id });
     }
     for (const c of S.curvesOf(S3.sk)) path(roundPoints(c.id), { stroke: color(c.id), 'stroke-width': S3.sel.has(c.id) ? 3 : 2, ...(c.construction ? { 'stroke-dasharray': '6 5' } : {}), ['data-' + (c.a ? 'arc' : 'circle')]: c.id });
+    for (const b of S3.sk.blends || []) {
+      const curve = S.blendCurveOf(S3.sk, b);
+      if (curve) path(S.curvePoints(curve, 48), { stroke: color(b.id), 'stroke-width': S3.sel.has(b.id) ? 3 : 2, ...(b.construction ? { 'stroke-dasharray': '6 5' } : {}), 'data-blend': b.id });
+    }
     const rubber = { stroke: 'var(--layer-blue, #2f6fd6)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' };
+    if (S3.tool === 'blend') {
+      const from = S3.blendFrom, to = S3.endHover, shown = from && to ? S.blendCurveOf(S3.sk, blendTo(to)) : null;
+      if (shown) path(S.curvePoints(shown, 48), { ...rubber, 'data-pending': 'blend' });
+      for (const [e, what] of [[from, 'from'], [to, 'to']]) if (e) { const s = screen(e.p); art.append(svg('circle', { cx: s[0], cy: s[1], r: 8, fill: 'none', stroke: 'var(--layer-orange, #d9822b)', 'stroke-width': 2, 'data-blend-end': what })); }
+    }
     if (S3.tool !== 'select' && S3.hover?.kind === 'base') drawBase(S3.hover);
     if (S3.tool === 'arc') {
       const pts = [...S3.arcPts.map((q) => q.p), ...(S3.hover ? [S3.hover.p] : [])];
@@ -930,7 +1019,8 @@ export function mountSketch3d(ctx) {
     hintEl.textContent = S3.tool === 'line' ? [t(S3.chain ? 's3d.hint.next' : 's3d.hint.first'), where].filter(Boolean).join(' · ')
       : S3.tool === 'spline' ? [t('s3d.hint.spline', { n: S3.pending.length }), where].filter(Boolean).join(' · ')
       : S3.tool === 'arc' ? [t('s3d.hint.arc' + Math.min(2, S3.arcPts.length)), where].filter(Boolean).join(' · ')
-      : S3.tool === 'circle' ? [t(S3.ring ? 's3d.hint.radius' : 's3d.hint.center'), where].filter(Boolean).join(' · ') : t('s3d.hint.select');
+      : S3.tool === 'circle' ? [t(S3.ring ? 's3d.hint.radius' : 's3d.hint.center'), where].filter(Boolean).join(' · ')
+      : S3.tool === 'blend' ? t(S3.blendFrom ? 's3d.hint.blend_to' : 's3d.hint.blend_from') : t('s3d.hint.select');
   }
 
   // ---------------------------------------------------------------- the panel
@@ -970,7 +1060,7 @@ export function mountSketch3d(ctx) {
       value: dim ? dimHad?.expr ?? fmt(S.measure(S3.sk, dim, dimRefs)) : '', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); dimension(e.target.value); } } });
     const roundSel = S.ROUND_DIMS.includes(dim) ? h('select', { className: 'form-select form-select-sm', style: 'width:7rem', title: tw('s3d.dim.kind'), ariaLabel: tw('s3d.dim.kind'), dataset: { s3dKind: '' }, onchange: (e) => { S3.kind = e.target.value; panel(); } },
       ...S.roundKinds(S3.sk, dimRefs[0]).map((k) => h('option', { value: k, selected: k === dim }, tw('s3d.rel.' + k)))) : null;
-    const lines = [...new Set(sel.map((id) => (S.kindOf(S3.sk, id) === 'line' || isRound(id) ? id : curveId(id))).filter(Boolean))];
+    const lines = [...new Set(sel.map((id) => (['line', 'blend'].includes(S.kindOf(S3.sk, id)) || isRound(id) ? id : curveId(id))).filter(Boolean))];
     const rounds = sel.filter(isRound);
     const curves = [...new Set(sel.map(curveId).filter(Boolean))];
     const reading = curves.map((id) => t('s3d.spline.length', { id, len: fmt(S.splineLength(S3.sk, id)) }));
@@ -984,6 +1074,7 @@ export function mountSketch3d(ctx) {
         btn(t('s3d.tool.arc'), () => setTool('arc'), { s3d: 'arc' }, { on: S3.tool === 'arc', title: t('s3d.tool.arc.title') }),
         btn(t('s3d.tool.circle'), () => setTool('circle'), { s3d: 'circle' }, { on: S3.tool === 'circle', title: t('s3d.tool.circle.title') }),
         btn(t('s3d.tool.spline'), () => setTool('spline'), { s3d: 'spline' }, { on: S3.tool === 'spline', title: t('s3d.tool.spline.title') }),
+        btn(t('s3d.tool.blend'), () => setTool('blend'), { s3d: 'blend' }, { on: S3.tool === 'blend', title: t('s3d.tool.blend.title') }),
         btn(t('s3d.tool.select'), () => setTool('select'), { s3d: 'select' }, { on: S3.tool === 'select' })),
       h('label', { className: 'd-flex gap-1 align-items-center' }, t('s3d.plane'), plane),
       h('div', { className: 'd-flex gap-1 flex-wrap' }, ...[...REL, ...(rounds.length ? CURVE_REL : [])].map((k) => btn(t('s3d.rel.' + k), () => relate(k), { s3dRel: k }, { off: !S.matchRefs(S3.sk, k, sel) }))),
@@ -998,7 +1089,7 @@ export function mountSketch3d(ctx) {
         btn(t('s3d.spline.insert'), () => insertOn(pickedSide()), { s3d: 'insert' }, { off: !pickedSide(), title: t('s3d.spline.insert.title') }),
         btn(t(curves.every((id) => S.byId(S3.sk, id).nopoly) ? 's3d.spline.show_polygon' : 's3d.spline.hide_polygon'), togglePolygon, { s3d: 'polygon' })) : '',
       reading.length ? h('div', { className: 'pc-muted', dataset: { s3dReading: '' } }, reading.join(' · ')) : '',
-      h('ul', { className: 'list-unstyled mb-0', style: 'max-height:12rem;overflow:auto', dataset: { s3dList: '' } }, ...(S3.sk.patterns || []).map(recordRow), ...S3.sk.constraints.filter((c) => !S.TYPES[c.type].tie).map((c) => h('li', { className: 'd-flex gap-1 align-items-center' + (res?.conflicts.includes(c.id) ? ' text-danger' : ''), dataset: { s3dRow: c.type } },
+      h('ul', { className: 'list-unstyled mb-0', style: 'max-height:12rem;overflow:auto', dataset: { s3dList: '' } }, ...(S3.sk.patterns || []).map(recordRow), ...(S3.sk.blends || []).map(blendRow), ...S3.sk.constraints.filter((c) => !S.TYPES[c.type].tie).map((c) => h('li', { className: 'd-flex gap-1 align-items-center' + (res?.conflicts.includes(c.id) ? ' text-danger' : ''), dataset: { s3dRow: c.type } },
         h('span', { className: 'flex-grow-1' }, relWords(c)),
         S.ROUND_DIMS.includes(c.type) ? h('select', { className: 'form-select form-select-sm', style: 'width:5.5rem', title: tw('s3d.dim.kind'), ariaLabel: tw('s3d.dim.kind'), dataset: { s3dKindEdit: c.id }, onchange: (e) => changeKind(c.id, e.target.value) },
           ...S.roundKinds(S3.sk, c.refs[0]).map((k) => h('option', { value: k, selected: k === c.type }, tw('s3d.rel.' + k)))) : null,
@@ -1025,7 +1116,7 @@ export function mountSketch3d(ctx) {
     const from = S.clone3d(f ? ST.regen?.results.get(id)?.sketch3d || f.sketch3d : S.newSketch3d());
     // the equations that drive its dimensions travel with the relations while the sketch is open (MW.1697)
     for (const c of from.constraints) { delete c.expr; const l = f && ST.part.params?.links?.find((x) => x.target === id + '.' + c.id); if (l) { c.expr = l.expr; c.value = f.sketch3d.constraints.find((x) => x.id === c.id)?.value ?? c.value; } }
-    S3 = { id: f ? id : null, part: ST.part, sk: S.clone3d(from), undo: [], redo: [], tool: f ? 'select' : 'line', chain: null, pending: [], right: null, sel: new Set(), arcPts: [], ring: null, form: null, preview: null, plane: 'base', baseAxis: null, hover: null, typed: '', drag: null, refs: null, regen: ST.regen, result: null };
+    S3 = { id: f ? id : null, part: ST.part, sk: S.clone3d(from), undo: [], redo: [], tool: f ? 'select' : 'line', chain: null, pending: [], right: null, sel: new Set(), arcPts: [], ring: null, blendFrom: null, endHover: null, form: null, preview: null, plane: 'base', baseAxis: null, hover: null, typed: '', drag: null, refs: null, regen: ST.regen, result: null };
     ST.pick = null; ST.view.setHighlight(null);
     art = svg('svg', { width: '100%', height: '100%' });
     // no margin: with several files open the tab bar's rule would push it down once more than the view it is placed on
