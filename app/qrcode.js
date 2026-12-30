@@ -31,6 +31,8 @@ const R = (v) => String(+Number(v).toFixed(3));
 
 const NAMED = /\{([\p{L}_][^{}]{0,39})\}/gu;
 export const usesNames = (text) => new RegExp(NAMED.source, 'u').test(String(text));
+/** The names a text writes as {name}, as qrcodeText reads them (a QR code's text, or a braille feature's). */
+export const textNames = (text) => [...String(text ?? '').matchAll(NAMED)].map((m) => m[1]);
 /** True when a code of the part takes words from a parameter or a property (a property change then rebuilds). */
 export const codeNamesUsed = (part) => part.features.some((f) => f.type === 'qrcode' && usesNames(f.text));
 /** The text with each {name} replaced: a parameter's value first, else the part property of that name (any case). → { text, missing } (the first name with no value, or null). */

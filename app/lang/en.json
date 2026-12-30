@@ -18169,6 +18169,13 @@
     "ui.params.uses.picture": "In the 'Used by:' line. {name} = a picture parameter whose Follows formula names this parameter.",
     "ui.params.uses.design": "In the 'Used by:' line: the saved design study varies this parameter.",
     "ui.params.uses.sweep": "In the 'Used by:' line: the last parameter sweep's settings step this parameter.",
+    "ui.params.uses.expect": "In the 'Used by:' line. {n} = how many of the part's expectations (conditions on the built solid) name the parameter.",
+    "ui.params.uses.component": "In the 'Used by:' line. {name} = a placed component with an input, position or turn that names the parameter.",
+    "ui.params.uses.calc": "In the 'Used by:' line: a calc sheet of the part reads this parameter or sets it.",
+    "ui.params.uses.form": "In the 'Used by:' line: the part's parameter form has a row for this parameter.",
+    "ui.params.uses.webpage": "In the 'Used by:' line: the sliders chosen under Save as a web page include this parameter.",
+    "ui.params.uses.code": "In the 'Used by:' line: the ordering code the part was made from sets this parameter.",
+    "ui.params.uses.written": "In the 'Used by:' line and lists of what a parameter drives. {name} = a QR code or braille feature whose text writes the parameter's value.",
     "punused.line": "Line above the parameters table. {n} = how many parameters nothing uses.",
     "punused.show": "Toggle button beside the line: the table lists only the unused parameters.",
     "punused.delete": "Button beside the line: opens a question, then deletes the unused parameters.",
@@ -51167,6 +51174,16 @@
   "ui.params.uses.picture": "picture parameter {name}",
   "ui.params.uses.design": "the design study",
   "ui.params.uses.sweep": "the parameter sweep",
+  "ui.params.uses.expect": {
+    "one": "{n} expectation",
+    "other": "{n} expectations"
+  },
+  "ui.params.uses.component": "component {name}",
+  "ui.params.uses.calc": "a calc sheet",
+  "ui.params.uses.form": "the parameter form",
+  "ui.params.uses.webpage": "the web page",
+  "ui.params.uses.code": "the ordering code",
+  "ui.params.uses.written": "{name} text",
   "punused.line": {
     "one": "{n} parameter is not used.",
     "other": "{n} parameters are not used."
