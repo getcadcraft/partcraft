@@ -37,6 +37,7 @@ import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import { edgeRef, faceRef, findEdge, findFace } from './brep.js';   // MW.259
 import { t } from './i18n.js';
+import { pointWords } from './decimal-comma.js';   // MW.1746
 import { pointXY, splineCurve } from './sketch.js';   // MW.739: sketch points and curves for Path and Join
 import * as SP from './sketch-spline.js';
 import { toWorld, BASE_PLANES, PLANE_NAMES } from './vec.js';
@@ -63,8 +64,8 @@ const NK = { ...N, tools: { ...N.tools,
   run: (doc, id, args, env) => { const X = xs(); return X ? X.surfaces.run(N, doc, id, args, env, xsHooks) : N.tools.run(doc, id, args, env); } } };
 // 0.12 KRN.1 phase 3c: the add-on's buttons come and go with its switch (the panel reads host.groups at every draw)
 if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', () => { try { S.panel?.refresh(); } catch { /* no panel */ } });
-/** The panel's words: a key that starts with xs. is the add-on's own. */
-const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : t(k, v); };
+/** The panel's words: a key that starts with xs. is the add-on's own; the points box's also say how to write a point where 2,5 is a number. */
+const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : pointWords(k, t(k, v)); };
 
 const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null, edges: [], hints: null, top: null, of: null, stash: new Map() };   // of: the part the set was read from; stash: equations of moves that are gone
 

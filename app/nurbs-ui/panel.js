@@ -765,6 +765,7 @@ export function mountSurfacesPanel(box, host) {
       h('textarea', { id: 'nui-pts', class: 'nui-input', rows: 3, data: { nurbsPoints: '' }, 'data-comma-rows': true, value: (S.points || []).map((p) => p.join(', ')).join('\n'), placeholder: '0, 0, 0\n50, 0, 10\n100, 0, 0',
         onchange: (e) => {
           const rows = e.target.value.split(/\n|;/).map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[\s,]+/).map(Number));
+          // commaUnclear: where the host reads a decimal comma, a row such as "0,0, 10" could be three numbers or two (decimal-comma.js)
           if (e.commaUnclear || rows.some((r) => r.length < 2 || r.length > 3 || r.some((v) => !Number.isFinite(v)))) { error = { key: 'nurbs.ui.err.points' }; render(); return; }
           S.setPoints(rows.map((r) => (r.length === 2 ? [r[0], r[1], 0] : r)));
         } }),
