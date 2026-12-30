@@ -130,6 +130,42 @@ export async function runCamLibraryTests({ ok, section, near }) {
   }
 
   // ===================================================================================
+  section('CAM templates: saved operations and setups (0.16 MW.1757)');
+  {
+    const M = await import(DEV + 'cam-templates.js');
+    const K = await import(DEV + 'cam-copy.js');
+    const C = await import(DEV + 'cam.js');
+    const mem = () => { const o = {}; return { getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, _o: o }; };
+    const s = C.newStudy();
+    s.ops = [C.newOp('face', { id: 'oA', name: 'Face 1', tool: 'fm50' }), C.newOp('contour', { id: 'oC', name: 'Contour 1', tool: 'em6', geo: { faces: [{ name: 'f2.top', at: [1, 2, 3] }] }, params: { tabs: 3, tabAt: [[0, 0.5]] } })];
+    const study = C.readStudy(JSON.parse(JSON.stringify(s)));
+    const st = mem();
+    ok(M.savedTemplates(st).list.length === 0 && !M.savedTemplates(st).damaged, 'no templates at first');
+    ok(M.saveTemplate('  ', K.copySetup(study), st).why === 'name' && M.saveTemplate('x', K.copyOps(study, []), st).why === 'empty', 'a name and an operation are needed');
+    ok(M.saveTemplate('Plate', K.copySetup(study, 'A'), st).ok && M.saveTemplate('One', K.copyOps(study, ['oC'], 'A'), st).ok, 'save a whole setup and one operation');
+    const [plate, one] = M.savedTemplates(st).list;
+    ok(plate.packet.setup && !one.packet.setup && plate.packet.ops.length === 2 && one.packet.ops.length === 1, 'the list keeps what each holds');
+    ok(one.packet.ops[0].geo.faces.length === 0 && !one.packet.ops[0].params.tabAt && one.packet.ops[0].params.tabs === 3 && study.ops[1].geo.faces.length === 1, 'nothing picked is kept; settings are; the part is not touched');
+    ok(M.saveTemplate('plate', K.copyOps(study, ['oA']), st).why === 'exists' && M.saveTemplate('plate', K.copySetup(study), st, { replace: true }).ok && M.savedTemplates(st).list.length === 2, 'a taken name asks; replace keeps one');
+    ok(M.renameTemplate('One', 'plate', st).why === 'exists' && M.renameTemplate('One', 'Just the contour', st).ok && M.renameTemplate('gone', 'x', st).why === 'gone', 'rename');
+    const file = M.exportTemplate(M.savedTemplates(st).list[0]);
+    ok(M.deleteTemplate('plate', st) && !M.deleteTemplate('plate', st) && M.savedTemplates(st).list.length === 1, 'delete once');
+    const back = M.importTemplate(file, 'f', st);
+    ok(back.ok && back.name === 'plate' && M.savedTemplates(st).list.at(-1).packet.ops.length === 2 && M.importTemplate(file, 'f', st).name === 'plate (2)', 'export then import brings it back; a taken name gets a number');
+    const target = C.newStudy();
+    const r = K.pasteOps(target, M.savedTemplates(st).list.at(-1).packet, null, { samePart: false, withSetup: true });
+    ok(r.setup && r.ids.length === 2 && r.needs.length === 1 && target.ops.find((o) => o.id === r.needs[0]).type === 'contour', 'applied to another part: the contour needs its faces, Face does not');
+    const bad = (src) => { try { M.importTemplate(src, 'f', st); return false; } catch { return true; } };
+    ok(bad('{nope') && bad('{"format":"x"}') && bad(JSON.stringify({ format: M.TEMPLATE_FORMAT, version: 2 })) && bad(JSON.stringify({ format: M.TEMPLATE_FORMAT, version: 1, packet: { kind: 'cadcraft-cam-ops', version: 1, ops: 'a' } })) && bad('x'.repeat(M.TEMPLATE_BYTES + 1)), 'other files are refused');
+    // entries we cannot read survive a rewrite
+    const j = JSON.parse(st._o[M.TEMPLATE_KEY]); j.templates.unshift({ name: 'from the future', packet: { kind: 'cadcraft-cam-ops', version: 9 } }); st._o[M.TEMPLATE_KEY] = JSON.stringify(j);
+    ok(M.savedTemplates(st).damaged && M.savedTemplates(st).list.length === 3 && M.saveTemplate('More', K.copyOps(study, ['oA']), st).ok && JSON.parse(st._o[M.TEMPLATE_KEY]).templates.some((e) => e.name === 'from the future'), 'an unreadable entry is not listed and not dropped');
+    const broken = mem(); broken._o[M.TEMPLATE_KEY] = '{broken';
+    ok(M.savedTemplates(broken).damaged && M.saveTemplate('New', K.copyOps(study, ['oA']), broken).ok && broken._o[M.TEMPLATE_KEY + '.damaged'] === '{broken', 'a damaged store is kept aside');
+    const full = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
+    ok(M.saveTemplate('a', K.copyOps(study, ['oA']), full).why === 'storage' && M.saveTemplate('a', K.copyOps(study, ['oA']), null).why === 'storage' && M.savedTemplates(null).list.length === 0, 'storage full or off: says so, never throws');
+  }
+
   section('CAM simulation: stock against the model in colour');
   {
     // a 12 × 12 × 5 block as 12 triangles

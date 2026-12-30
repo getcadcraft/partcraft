@@ -131,5 +131,21 @@ try {
     ok([...rm.results.values()].every((x) => x.status !== 'error') && rel(rm.stats.volume, r.bodies[0].volume, 0.01), `the same part on the default kernel: ${rm.stats.volume.toFixed(2)} vs ${r.bodies[0].volume.toFixed(2)}`);
   }
 } finally { for (const r of held) freeBuild(K, r); clearCheckpoints(); }
+section('MW.1219: a turned D bore on the exact wheel');
+{
+  const p = { boreShape: 'd', flat: 5, boreTurn: 30 };
+  const { part, g } = wheel(p, 'T');
+  const r = await xb(part), V0 = exactVolume({ ...base, ...p });
+  ok(!r.krn.fallback && r.results.get(g.id)?.status === 'ok', 'builds exactly: ' + why(r));
+  ok(rel(r.bodies[0]?.volume, V0, 1e-6), `volume ${r.bodies[0]?.volume} equals the closed form ${V0.toFixed(4)}`);
+  const flat = r.faces.find((f) => f.name === `${g.id}.boreflat`);
+  ok(!!flat, 'the flat keeps its face name');
+  if (VERBOSE) console.log('   flat', JSON.stringify(flat).slice(0, 600));
+  const { regenerate } = await import(DEV + 'kernel.js');
+  const M = await (await import(pathToFileURL(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js')).href)).default(); M.setup();
+  const rm = regenerate(part, M);
+  ok(rel(rm.stats.volume, V0, 0.005), `mesh kernel ${rm.stats.volume.toFixed(2)} agrees with the exact ${V0.toFixed(2)}`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

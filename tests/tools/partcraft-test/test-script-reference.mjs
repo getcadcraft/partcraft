@@ -32,7 +32,7 @@ const bad = entries.filter((e) => /\n/.test(e.line) || !/ — \S/.test(e.line) |
 ok(!bad.length, 'each line is "signature — meaning" and names its function', bad.slice(0, 5));
 for (const n of ['part.add', 'part.edit', 'part.sketch', 'part.features', 'part.param', 'part.rebuild', 'part.volume', 'part.sketch.circle', 'part.sketch.finish']) ok(byName.has(n), n + ' is listed');
 const methods = R.partMethods(PART_PY);
-ok(methods.length === entries.length - reg.length && methods.every((m) => m.doc), 'every method on part has its meaning', methods.length);
+ok(methods.length === entries.length - reg.length - R.EXPECT_LINES.length && methods.every((m) => m.doc), 'every method on part has its meaning', methods.length);
 
 // paging
 let off = 0, got = [], pages = 0, total = 0;

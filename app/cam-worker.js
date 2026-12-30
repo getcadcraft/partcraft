@@ -20,7 +20,7 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
   let sim = new Sim(model, { cell });
   ctx.progress(0.05);
   // 0.11 CAM.3: a tilted tool direction is simulated on a height map of its own (the full stock seen from that direction)
-  const prog = generateProgram(st, regen, { sim, model, simFor: (m) => new Sim(m, { cell }) });
+  const prog = generateProgram(st, regen, { sim, model, simFor: (m) => new Sim(m, { cell }), progress: (f) => ctx.progress(0.05 + 0.85 * f) });
   ctx.progress(0.9);
   // 0.15 MW.727: the part at more places: the whole plate is simulated, every copy in program order
   let pattern = null;
@@ -29,7 +29,7 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
     const done = new Map();   // operation id → its first section: the totals of all its places are kept there
     prog.paths.forEach((p, i) => {
       if (p.sim) p.sim = null;
-      if (!p.moves || !p.moves.length || p.error || p.kind === 'probe') return;
+      if (!p.moves || !p.moves.length || p.error || p.kind === 'probe' || p.noSim) return;
       const r = all.run(p), first = done.get(p.op.id);
       if (!first) { p.sim = r; done.set(p.op.id, p); }
       else { for (const k of ['removed', 'gouges', 'rapidCuts']) first.sim[k] += r[k]; for (const k of ['at', 'rapidAt']) first.sim[k].push(...r[k].slice(0, 50 - first.sim[k].length)); }
@@ -54,8 +54,9 @@ export function camProgram({ study, regen, cell = 0 }, ctx = { progress() {}, tr
     zmapA = zmap; zmap = both.mesh(step, { colors: true });
     Object.assign(report, { remaining: both.remaining, maxLeft: both.maxLeft, volume: both.volume, through: both.empty });
     const onA = { ...prog, paths: prog.paths.filter((p) => p.op.side !== 'b') };
-    const secA = cycleTime(onA, st.setup).seconds;
+    const timeA = cycleTime(onA, st.setup), secA = timeA.seconds;
     time.sides = { a: secA, b: time.seconds - secA };   // the tool change at the turn, if any, is side B's
+    if (time.plain) time.plainSides = { a: timeA.plain ?? secA, b: time.plain - (timeA.plain ?? secA) };   // MW.1757
   }
   for (const z of [zmap, zmapA]) if (z) ctx.transfer(z.positions.buffer, z.indices.buffer, ...(z.colors ? [z.colors.buffer] : []));
   const gouges = [];

@@ -352,6 +352,77 @@ section('Flush: the cut, and its volume kept as an inlay (0.14 MW.414)');
   ok(refused !== '', 'a bad fill color is refused: ' + refused);
 }
 
+section('MW.1405: cut off at the face edges (cylinder, part-round wall, cone)');
+{
+  const bars = (sk) => { const ys = [-35, -15, 5, 30, 30]; for (let i = 0; i < 5; i++) { const x = -33 + i * 14, y = ys[i], Q = [[x, y], [x + 6, y], [x + 12, y + 20], [x + 6, y + 20]]; for (let k = 0; k < 4; k++) S.addLine(sk, Q[k], Q[(k + 1) % 4]); } };
+  const run = (shape, draw, opts) => {
+    const part = P.newPart('Trim');
+    if (shape.kind === 'half') {   // a half-round wall: radius 27 to 30, along z
+      const w = S.newSketch(); S.addArc(w, [0, 0], [30, 0], [-30, 0]); S.addLine(w, [-30, 0], [-27, 0]); S.addArc(w, [0, 0], [27, 0], [-27, 0]); S.addLine(w, [27, 0], [30, 0]);
+      const ws = P.addFeature(part, 'sketch', { plane: front, sketch: w }); P.addFeature(part, 'extrude', { sketch: ws.id, op: 'add', end: 'mid', depth: 80 });
+    } else P.addFeature(part, 'shape', shape);
+    const sk = sketchOn(part, front, draw).f, r0 = rm(part), type = shape.kind === 'cone' ? 'cone' : 'cylinder';
+    const face = r0.faces.filter((f) => f.type === type).sort((a, b) => (b.r || 0) - (a.r || 0))[0];
+    const em = P.addFeature(part, 'emboss', { sketch: sk.id, faces: [B.faceRef(face)], mode: 'raised', depth: 1, method: 'wrap', centre: false, ...opts });
+    const r = rm(part), res = r.results.get(em.id), pos = r.mesh.positions ?? r.mesh.vertices;
+    let top = -Infinity; for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i]);
+    return { part, em, sk, r0, r, res, info: res.info?.patterns?.[0], dv: r.stats.volume - r0.stats.volume, top };
+  };
+  const cup = { kind: 'tube', diameter: 60, wall: 3, height: 80 };
+  for (const mode of ['raised', 'cut']) {
+    const off = run(cup, bars, { mode });
+    ok(off.res.status === 'error' && /runs off the end/.test(off.res.message), `${mode}, box not ticked: refused as before`);
+    ok(Math.abs(off.dv) < 1e-6, `${mode}, refused: the cup is unchanged`);
+    const on = run(cup, bars, { mode, trim: true });
+    ok(on.res.status === 'ok' && on.r.stats.bodies === 1, `${mode}, ticked: builds, one body ${on.res.message || ''}`);
+    ok(rel(on.info.kept, 0.8, 1e-6) && rel(on.info.area, 480, 1e-6), `${mode}: 80 % kept (480 of 600 mm2): ${on.info.kept}, ${on.info.area}`);
+    const want = mode === 'raised' ? on.info.expected : -on.info.expected;
+    ok(rel(on.dv, want, 0.03), `${mode}: volume ${on.dv.toFixed(2)} against ${want.toFixed(2)}`);
+    ok(Math.abs(on.top - 80) < 1e-9, `${mode}: nothing stands above the rim (top ${on.top})`);
+    ok(closedShape(on.r, `${mode} cup`).ok, `${mode}: closed, one shell`);
+  }
+  const whole = run(cup, (sk) => S.addRect(sk, [-10, -5], [10, 5]), { trim: true });
+  ok(whole.res.status === 'ok' && whole.info.kept === undefined && rel(whole.dv, whole.info.expected, 0.02), 'ticked, pattern wholly on the face: built as without the tick, no share line');
+  for (const mode of ['raised', 'cut']) {
+    const above = run(cup, (sk) => S.addRect(sk, [-10, 50], [10, 60]), { mode, trim: true });
+    ok(above.res.status === 'error' && /wholly off the face/.test(above.res.message), `${mode}, wholly above the rim: refused in words`);
+  }
+  const wide = run(cup, (sk) => S.addRect(sk, [-100, -5], [100, 5]), { trim: true });
+  ok(wide.res.status === 'error' && /once|round|wide/i.test(wide.res.message), `wider than one turn is still refused: ${wide.res.message}`);
+  for (const mode of ['raised', 'cut']) {
+    const h = run({ kind: 'half' }, (sk) => S.addRect(sk, [-60, -10], [60, 10]), { mode, trim: true, angle: 90 });
+    ok(h.res.status === 'ok' && rel(h.info.kept, Math.PI * 30 / 120, 1e-3) && closedShape(h.r, `half ${mode}`).ok, `half-round wall, ${mode}: cut off at both sides, ${(h.info?.kept * 100).toFixed(2)} % kept, closed ${h.res.message || ''}`);
+    ok(rel(Math.abs(h.dv), h.info.expected, 0.03), `half-round wall, ${mode}: volume ${h.dv.toFixed(1)} against ${h.info.expected.toFixed(1)}`);
+  }
+  for (const [d1, d2] of [[60, 44], [44, 60]]) for (const mode of ['raised', 'cut']) {
+    const c = run({ kind: 'cone', diameter: d1, diameter2: d2, height: 80 }, bars, { mode, trim: true });
+    ok(c.res.status === 'ok' && c.r.stats.bodies === 1 && c.info.kept > 0.7 && c.info.kept < 0.9 && c.top <= 80 + 1e-9, `cone ${d1}-${d2} ${mode}: builds, one body, ${(c.info?.kept * 100).toFixed(1)} % kept, nothing above the rim ${c.res.message || ''}`);
+    ok(closedShape(c.r, `cone ${mode}`).ok && rel(Math.abs(c.dv), c.info.area, 0.12), `cone ${d1}-${d2} ${mode}: closed; volume ${c.dv.toFixed(1)} against about ${c.info.area.toFixed(1)}`);
+  }
+  // MW.1510: level rims and straight sides keep the height-and-angle cut (the solids of before); a hole in the wall is followed
+  ok([['cylinder', run(cup, bars, { trim: true })], ['cone', run({ kind: 'cone', diameter: 60, diameter2: 44, height: 80 }, bars, { trim: true })]].every(([, x]) => x.info.outline === undefined), 'level rims: the cut of before, not the outline');
+  {
+    const part = P.newPart('Holed'); P.addFeature(part, 'shape', cup);
+    const hs = S.newSketch(); S.addCircle(hs, [0, 40], 8);
+    const h = P.addFeature(part, 'sketch', { plane: front, sketch: hs }); P.addFeature(part, 'extrude', { sketch: h.id, op: 'cut', end: 'mid', depth: 100 });
+    const sk = rectSketch(part, [-16, -14], [16, 14]).f, r0 = rm(part), face = r0.faces.filter((f) => f.type === 'cylinder' && f.r === 30)[0];
+    const em = P.addFeature(part, 'emboss', { sketch: sk.id, faces: [B.faceRef(face)], mode: 'raised', depth: 1, method: 'wrap', centre: false, angle: 0, trim: true });
+    const views = [0, 90, 180, 270].map((angle) => { em.angle = angle; const r = rm(part), i = r.results.get(em.id).info?.patterns?.[0]; return { r, i, msg: r.results.get(em.id).message }; });
+    const hit = views.find((v) => v.i?.kept !== undefined);
+    ok(views.every((v) => !v.msg) && hit && hit.i.outline && hit.i.kept < 0.85 && hit.i.kept > 0.7 && hit.r.stats.bodies === 1 && closedShape(hit.r, 'holed').ok, `a hole in a cylinder wall is followed: ${views.map((v) => v.i?.kept?.toFixed(3) || v.msg || '-').join(' ')}`);
+  }
+  // save, open, edit the sketch
+  const s = run(cup, bars, { trim: true });
+  const back = P.readPart(P.toJSON(s.part)), e2 = back.features.find((f) => f.type === 'emboss');
+  ok(e2.trim === true && rel(rm(back).stats.volume, s.r.stats.volume, 1e-12), 'the tick is saved and the reopened part builds the same solid');
+  const nsk = S.newSketch(); S.addRect(nsk, [-10, 30], [10, 50]);
+  P.featureById(back, s.sk.id).sketch = nsk;
+  const r2 = rm(back), i2 = r2.results.get(e2.id).info?.patterns?.[0];
+  ok(i2 && rel(i2.kept, 0.5, 1e-6), 'the sketch edited: the emboss follows (50 % kept)');
+  const bad = JSON.parse(P.toJSON(s.part)); bad.features.find((f) => f.type === 'emboss').trim = 'yes';
+  ok(E.embossProblem({ ...e2, trim: 'yes' }) === 'emboss.err.flag', 'a trim that is not on or off is named');
+}
+
 section('Exact Solids');
 {
   ok(!KB.KRN_BUILT.has('emboss'), 'emboss is not in KRN_BUILT: with Exact Solids on, the part falls back to the mesh kernel and says so');

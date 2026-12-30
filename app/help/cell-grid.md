@@ -43,7 +43,22 @@ Pick the outside or inside wall of a tube and choose {{ui:Cell grid}}. The wall 
 
 Under **Layout**, **Holes per row** and **Rows** (shown for straight and staggered layouts; 0 = as many as fit) set the count yourself. The block of that many cells, at the same steps as always, is centered on the middle of the area inside the margin, then turned by **Angle** and shifted by the position fields. A staggered grid with **Holes per row** 6 and **Rows** 3 has rows of 6, 5 and 6 (17 holes): the shorter rows sit half a step in so the sides of the block are even. A straight one has 18. A honeycomb of hexagons takes the counts the same way.
 
-Type only one and the other is as many as fit with the block centered. Every cell of a typed block is whole; *Cut cells off at the margin* has no meaning for it. If a cell would reach past the margin or land on a hole in the outline, the grid is refused in words that say how many holes fit in a row and how many rows fit. On a Perforate face the margin to the sheet's edges and bend lines is kept too. The counts are not used on a round wall or with a random or Voronoi layout. Saving a part with them writes file version 151, which older versions refuse.
+Type only one and the other is as many as fit with the block centered. Every cell of a typed block is whole; *Cut cells off at the margin* has no meaning for it. If a cell would reach past the margin or land on a hole in the outline, the grid is refused in words that say how many holes fit in a row and how many rows fit. On a Perforate face the margin to the sheet's edges and bend lines is kept too. On a round wall the counts work their own way (below). They are not used with a random or Voronoi layout. Saving a part with counts on a flat face or sketch writes file version 151, which older versions refuse.
+
+### A set number of holes round a wall
+
+On a picked round wall, **Holes per row** is how many holes go round it and **Rows** is how many rows go up it. **Row spacing (mm)** sets the distance from one row to the next, center to center; 0 takes it from the size and the wall, as for any grid.
+
+- All the way round, the holes are spread evenly: 24 holes per row are 15 degrees apart everywhere, across the seam too. The size stays as you typed it, and the wall between holes is what is left.
+- Every row holds the full count. With staggered rows each second row is turned by half a step.
+- The rows are centered between the two margins, so an even number of rows sits level as well.
+- **Wall between cells** is the least wall kept. If the holes would leave less, the grid is refused in words that say how many fit around. Too many rows are refused with the number that fits, and a row spacing that brings rows too close says the least you can use.
+- On part of a turn (**From angle** and **To angle**) the holes per row are spread across that band, inside the margin, and every row holds the full count.
+- Type only one of the two counts and the other is as many as fit.
+
+The panel shows the holes around, the rows, the wall left between holes (measured on the picked wall) and the total. Saving a part with these writes file version 227, which older versions refuse.
+
+Example: a tube 60 mm across with a 2 mm wall, 40 mm high. Choose its outside wall, {{ui:Cell grid}}, circle 4, straight rows, **Holes per row** 24 and **Rows** 5: 120 holes in five level rings.
 
 ## What the panel tells you
 

@@ -15,7 +15,13 @@
  *       finding only: a parameter keeps its one plain name. parentOf / childrenOf / depthOf / pathOf / within / setParent / treeOrder.
  *   nameError(part, name, self?)        null, or 'empty' | 'twice' | 'many'
  *   addGroup / renameGroup / removeGroup / moveGroup / setFolded / setGroup   (part, …) change the part; false = nothing to do
+ *   0.16 MW.1404: part.paramGroupPrefix = true (absent = off; an older reader ignores it): a parameter's name carries its group's path
+ *       (`frame_door_width`). safeWord / prefixOf / prefixed(part, group, name) · applyChange(part, change) · plan(part, change) →
+ *       { list: [[old, new]], problems: [{ old, new, why: 'twice' | 'long' | 'name', text? }] } — nothing is changed by plan().
+ *       change: { on: true } | { move: name, group } | { rename: group, to } | { parent: group, into } | { remove: group }
  */
+import { nameProblem } from './params.js';
+
 export const MAX_GROUPS = 100;
 export const NAME_MAX = 40;
 
@@ -108,6 +114,15 @@ export function treeOrder(groups) {
 }
 const depthIn = (groups, g) => { let n = 1, c = g; while ((c = parentIn(groups, c)) && n <= MAX_DEPTH + 1) n++; return n; };
 
+/** 0.17 ORS4.38: move a parameter in the list to where `target` is (before it when coming from below, after it from above).
+ *  The list order is how rows are shown; values do not depend on it. → true when the order changed. */
+export function moveVar(part, name, target) {
+  const vars = part.params?.vars || [], a = vars.findIndex((v) => v.name === name), b = vars.findIndex((v) => v.name === target);
+  if (a < 0 || b < 0 || a === b) return false;
+  const [v] = vars.splice(a, 1);
+  vars.splice(b, 0, v);
+  return true;
+}
 export function arrange(vars, groups) {
   const favFirst = (list) => [...list.filter((v) => v.fav), ...list.filter((v) => !v.fav)];
   const names = new Set(groups.map((g) => g.name));
@@ -182,4 +197,46 @@ export function setGroup(part, varName, group) {
   if (!v || (group && !has(groupsOf(part), group)) || (v.group || '') === (group || '')) return false;
   if (group) v.group = group; else delete v.group;
   return true;
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1404: the group in the name
+/** A group's name as part of a parameter's name: as typed; anything the name rule refuses becomes one "_" (accents are dropped first). */
+export const safeWord = (name) => String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+/** "frame_door_" for a group, '' for none (or for a path with no usable letter). */
+export function prefixOf(part, group) {
+  if (!group) return '';
+  const words = pathOf(part, group).map(safeWord).filter(Boolean).join('_').replace(/_+/g, '_');
+  return words ? (/^[0-9]/.test(words) ? '_' : '') + words + '_' : '';
+}
+/** The name a parameter of `group` gets when `name` is typed for it: unchanged with the switch off or the prefix already there. */
+export function prefixed(part, group, name) {
+  const p = part.paramGroupPrefix ? prefixOf(part, group) : '';
+  return !p || name.startsWith(p) ? name : p + name;
+}
+export function applyChange(part, c) {
+  if (c.move !== undefined) return setGroup(part, c.move, c.group);
+  if (c.rename !== undefined) return renameGroup(part, c.rename, c.to);
+  if (c.parent !== undefined) return setParent(part, c.parent, c.into);
+  if (c.remove !== undefined) return removeGroup(part, c.remove);
+  return false;
+}
+export function plan(part, change) {
+  const vars = part.params?.vars || [], list = [], problems = [];
+  // the change tried on a copy: only the groups and each parameter's group matter here
+  const after = { paramGroups: groupsOf(part).map((g) => ({ ...g })), params: { vars: vars.map((v) => ({ name: v.name, group: v.group })) } };
+  if (!change.on) applyChange(after, change);
+  const taken = new Set([...vars, ...(part.params?.shared?.vars || []), ...(part.picParams || [])].map((v) => v.name));
+  const made = new Set();
+  vars.forEach((v, i) => {
+    const was = change.on ? '' : prefixOf(part, v.group), now = prefixOf(after, after.params.vars[i].group);
+    if (was === now) return;
+    const base = was && v.name.startsWith(was) && v.name.length > was.length ? v.name.slice(was.length) : v.name;
+    const to = now && base.startsWith(now) ? base : now + base;
+    if (to === v.name) return;
+    const bad = to.length > NAME_MAX ? { why: 'long' } : taken.has(to) || made.has(to) ? { why: 'twice' } : nameProblem(to) ? { why: 'name', text: nameProblem(to) } : null;
+    made.add(to);
+    if (bad) problems.push({ old: v.name, new: to, ...bad });
+    list.push([v.name, to]);
+  });
+  return { list, problems };
 }

@@ -13,6 +13,7 @@
  * step (commit, which rebuilds). PartCraft hands over its parameters (variables and every driveable number, agents.js paramRows /
  * setParameter) and one running total it can stand behind: the part's weight from its material's density and the built volume.
  */
+import { load as loadWorkshop, instruction as workshopSentence } from './workshop.js';   // 0.16 MW.1776
 import { weighPart } from './body-material.js';   // 0.15 MW.798
 import * as UNITS from './unit-table.js';
 import { assistantPrefs, ASSIST_KEY, getHost } from './host.js';
@@ -156,7 +157,8 @@ export function partHost(pc, keep) {
     askLine: () => selectionLine(askList(), locale(), tr),
     onAskSelection: (fn) => { askListeners.add(fn); return () => askListeners.delete(fn); },
     _askSelChanged: () => { for (const fn of askListeners) try { fn(); } catch { /* a listener's own trouble */ } },
-    skillPack: () => packText,
+    // MW.1776: when a workshop is ticked, one sentence in front of the pack (the Ask box cuts a long system text at its end)
+    skillPack: () => [workshopSentence(loadWorkshop()), packText].filter(Boolean).join('\n\n'),
     _selChanged: () => { for (const fn of listeners) try { fn(); } catch { /* a listener's own trouble */ } },
   };
   return host;

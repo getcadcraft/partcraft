@@ -183,6 +183,13 @@ export async function runOrs4RenderTests({ ok, section }) {
     ok(one.name === 'Rim' && one.skyTurn === 180 && one.brightness === 0.5 && one.ground === false && one.lamps.length === 1 && one.skyFile === 'room.hdr' && !('data' in one), 'a set keeps the lighting, sky name, turn, brightness, ground and lamps, never the picture');
     const back = RL.readSetsFile(RL.setsFile([one]));
     ok(JSON.stringify(back) === JSON.stringify([one]), 'a set saved to a file reads back the same');
+    ok(one.warmth === 6500 && one.softness === 50, 'MW.1559: a set without warmth and softness takes 6500 K and 50');
+    const tuned = RL.cleanSet({ name: 'Warm', lighting: 'daylight', warmth: 3000, softness: 80 }), again = RL.readSetsFile(RL.setsFile([tuned]));
+    ok(again[0].warmth === 3000 && again[0].softness === 80 && JSON.parse(RL.setsFile([tuned])).version === 1, 'MW.1559: warmth and softness are saved and read back; the file version is unchanged');
+    const older = RL.readSetsFile('{"kind":"partcraft-lighting","version":1,"sets":[{"name":"Old","lighting":"daylight","brightness":1}]}');
+    ok(older[0].warmth === 6500 && older[0].softness === 50 && older[0].brightness === 1, 'MW.1559: a set file from before loads with the defaults');
+    const rs = WSR.renderSettingsFor(WSR.cleanChoices({ lighting: 'daylight', warmth: 3000, softness: 80 })), plain = WSR.renderSettingsFor(WSR.cleanChoices({ lighting: 'daylight' }));
+    ok(rs.warmth === 3000 && rs.softness === 80 && plain.warmth === 6500 && plain.softness === 50, 'MW.1559: the renderer gets the two values');
     let code = '';
     try { RL.readSetsFile('{"kind":"other"}'); } catch (e) { code = e.code; }
     ok(code === 'lighting_file', 'a foreign file is refused');
@@ -334,6 +341,39 @@ export async function runOrs4RenderTests({ ok, section }) {
     const PKm = await import(DEV + 'render/pt-pack.js');
     const rec = (sc) => PKm.materialRecord('__ground', RF.lightingSettings('dark-studio'), sc, null);
     ok(rec({ groundLook: fl }).some((v, i) => v !== rec({})[i]) && /groundLook/.test(fs.readFileSync(DEV + 'render/render-core.js', 'utf8')) && /groundLook/.test(fs.readFileSync(DEV + 'render/render-pt.js', 'utf8')), 'the floor reaches the path tracer\'s ground material and the fast and WebGL engines\' ground');
+  }
+  section('MW.1281: the standard views in one go');
+  {
+    ok(WSR.STANDARD_VIEWS.map((v) => v.id).join() === 'front,top,right,corner' && new Set(WSR.STANDARD_VIEWS.map((v) => v.cell.join())).size === 4, 'front, top, right and a corner view, each in its own cell');
+    ok(WSR.cleanChoices({}).views === 'one' && WSR.cleanChoices({}).saveAs === 'four' && WSR.cleanChoices({ views: 'all', saveAs: 'sheet', viewNames: true }).viewNames === true && WSR.cleanChoices({ views: 'x' }).views === 'one', 'This view and Four pictures unless chosen; junk dropped');
+    const L = WSR.sheetLayout(600, 400);
+    ok(L.gap === 3 && L.w === 1203 && L.h === 803 && L.at.top.join() === '0,0' && L.at.front.join() === '0,403' && L.at.right.join() === '603,403' && L.at.corner.join() === '603,0', 'the sheet: two by two with a thin gap', JSON.stringify(L));
+    // a long bar: one scale for all four, and only the largest view reaches the edge of its cell
+    const bar = [{ id: 'a', key: 'a', mesh: box(400, 40, 60), matrix: null, look: 'default' }], dirs = WSR.STANDARD_VIEWS.map((v) => v.dir);
+    for (const lens of ['parallel', 'perspective']) {
+      const shots = dirs.map((dir) => SC.buildScene(THREE, { items: bar, dir, lens, oneScale: dirs }));
+      const cams = shots.map((sc) => sc.camera(1.5));
+      ok(cams.every((c) => near(c.proj[0], cams[0].proj[0]) && near(c.proj[5], cams[0].proj[5])), lens + ': the four views share one projection');
+      const center = shots[0].stage.center, dist = cams.map((c) => (c.world[12] - center[0]) * c.world[8] + (c.world[13] - center[1]) * c.world[9] + (c.world[14] - center[2]) * c.world[10]);
+      ok(dist.every((d) => near(d, dist[0], 1e-6)), lens + ': and one distance, so a millimetre is as long in each', dist.map((d) => d.toFixed(4)).join(' '));
+      const reach = shots.map((sc, i) => {
+        const q = sc.items[0].geometry.getAttribute('position'), m = sc.items[0].matrix, W = cams[i].world, P = cams[i].proj;
+        let e = 0;
+        for (let k = 0; k < q.count; k++) {
+          const p = [q.getX(k), q.getY(k), q.getZ(k)], w = [0, 1, 2].map((a) => m[a] * p[0] + m[4 + a] * p[1] + m[8 + a] * p[2] + m[12 + a] - W[12 + a]);
+          const v = [0, 1, 2].map((c) => W[c * 4] * w[0] + W[c * 4 + 1] * w[1] + W[c * 4 + 2] * w[2]);
+          const cl = [0, 1, 3].map((r) => P[r] * v[0] + P[4 + r] * v[1] + P[8 + r] * v[2] + P[12 + r]);
+          e = Math.max(e, Math.abs(cl[0] / cl[2]), Math.abs(cl[1] / cl[2]));
+        }
+        return e;
+      });
+      ok(reach.every((e) => e <= 1 + 1e-9) && Math.max(...reach) > 0.9 && Math.min(...reach) < 0.8, lens + ': every view fits; the largest fills its cell, a smaller one stays small', reach.map((e) => e.toFixed(2)).join(' '));
+    }
+    const top = SC.buildScene(THREE, { items: bar, dir: [0, 1, 0], lens: 'parallel' }).camera(1.5).world;
+    ok(near(top[0], 1) && near(top[6], -1), 'the top view is not rolled: X to the right, the front at the bottom');
+    const src = fs.readFileSync(DEV + 'ws-render.js', 'utf8');
+    ok(/const az = shot \? shot\.az : seen/.test(src) && /azimuth\(host, saved\);\n  const settings/.test(src), 'one azimuth, taken from the screen view, lights all four');
+    ok(/r\.stopped && ctrl\.signal\.aborted\)\) break;/.test(src), 'Stop keeps the finished pictures and drops the one it cut short');
   }
 }
 

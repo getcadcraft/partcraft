@@ -20,7 +20,8 @@ const open = async (exactOn) => {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 429/.test(m.text())) problems.push('console: ' + m.text()); });
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
-  await page.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/lab/partcraft', { waitUntil: 'load', timeout: 120000 });
+  await page.waitForLoadState('networkidle', { timeout: 90000 }).catch(() => {});
   await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 60000 });
   if (exactOn) await page.evaluate(() => window.partcraft.exactReady());
   return page;
@@ -120,7 +121,7 @@ try {
   await page.locator('[data-props] [data-weld-none]').click(); await built();
   for (const k of longs) await tick(k);
   const opts = await pc(() => [...document.querySelectorAll('[data-props] [data-weld-run] option')].map((o) => o.textContent));
-  ok(opts.join() === 'Continuous,Tacks,Intermittent', 'Bead offers Continuous, Tacks, Intermittent: ' + opts.join());
+  ok(opts.join() === 'Continuous,Tacks,Intermittent,Spots,Seam,Projections,Flare groove,Plug and slot,Along picked edges,Along a path', 'Bead offers Continuous, Tacks, Intermittent, Spots: ' + opts.join());
   ok(!(await page.locator('[data-props] [data-weld-sides]').count()), 'the weld length, pitch and sides are hidden until Intermittent');
   const u1 = await pc(() => window.partcraft.undoDepth);
   await page.locator('[data-props] [data-weld-run]').selectOption('stitch'); await built();

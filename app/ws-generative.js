@@ -8,6 +8,7 @@
  * stay on the page; one previews as an overlay and downloads as STL, faceted STEP or a new part file.
  * Top level is DOM-free (Node imports it); the page is touched only in the hooks, through `host`.
  */
+import { meshUnitPref } from './export-mesh.js';   // 0.16 MW.1714: the unit of mesh files
 import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import { newGenStudy, readGenStudy, genJob, MATERIALS, materialOf, autoSize, AUTO_ELEMENTS, LIMITS } from './sim.js';
@@ -16,6 +17,7 @@ import { inStepUnit } from './step-unit.js';   // MW.1740
 import * as U from './sim-ui.js';
 import { exactWhy, noExactKernel } from './exact-client.js';
 import { t } from './i18n.js';
+import { stampJson } from './checksum/checksum.js';
 
 registerStudyReader('generative', (raw) => readGenStudy(raw));
 
@@ -85,14 +87,14 @@ const outName = (host, o) => `${U.baseName(host)}-outcome-${Math.round(o.volfrac
 function download(host, kind) {
   if (!fresh(host) || S.pickOut < 0) return;
   const o = S.out.outcomes[S.pickOut], name = outName(host, o), mesh = { positions: o.mesh.positions, indices: o.mesh.indices };
-  if (kind === 'stl') host.downloadBlob(name + '.stl', new Blob([stlBinary(mesh, name)], { type: 'model/stl' }), 'model/stl');
+  if (kind === 'stl') host.downloadBlob(name + '.stl', new Blob([stlBinary(mesh, name, { unit: meshUnitPref.get() })], { type: 'model/stl' }), 'model/stl');
   else {
     const step = stepFaceted(mesh, name).text;
     if (kind === 'step') host.downloadBlob(name + '.step', new Blob([inStepUnit(step, host.part)], { type: 'model/step' }), 'model/step');
     else {
       const p = host.P.newPart(name.slice(0, 120));
       host.P.addFeature(p, 'import', { file: name + '.step', step, up: 'y' });
-      host.downloadBlob(name + '.partcraft.json', new Blob([host.P.toJSON(p)], { type: 'application/json' }), 'application/json');
+      host.downloadBlob(name + '.partcraft.json', new Blob([stampJson(host.P.toJSON(p))], { type: 'application/json' }), 'application/json');
     }
   }
   host.status(t(kind === 'part' ? 'gen.dl.part' : kind === 'step' ? 'gen.dl.step' : 'gen.dl.stl'));

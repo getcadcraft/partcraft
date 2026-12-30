@@ -80,11 +80,115 @@ try {
   await page.click('.pc-tools [data-features-menu] summary');
   const items = await page.$$eval('.pc-tools [data-features-menu] [data-cmd]', (b) => b.map((x) => x.textContent.trim()));
   ok(items.includes('Offset face') && items.includes('Merge faces'), 'the Features > More menu lists Offset face and Merge faces');
-  await page.click('.pc-tools [data-features-menu] summary');
+  await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelectorAll('.pc-tools details[open]').forEach((d) => { d.open = false; }));
+
+  let s;
+  // MW.1392: the round wall of a hole or a boss, alone and with flat faces
+  console.log('\n== MW.1392 round walls');
+  await newPart();
+  const BK = await addAt({ kind: 'box', length: 60, width: 40, height: 10 });
+  const top0 = { kind: 'face', feature: BK, face: 'end' };
+  const BS = await addAt({ kind: 'cylinder', diameter: 20, height: 8, op: 'add', plane: top0, at: [14, 0] });
+  const HL = await addAt({ kind: 'cylinder', diameter: 10, height: 10, op: 'cut', plane: top0, at: [-15, 0] });
+  await iso();
+  const byName = async (n) => (await seen()).find((q) => q.name === n);
+  const radius = (n) => pc((n) => window.partcraft.regen.faces.find((f) => f.name === n)?.r, n);
+  const statusText = () => pc(() => window.partcraft.host.status?.textContent || document.querySelector('[data-status]')?.textContent || document.body.innerText.slice(-600));
+  const wallPixel = async (n) => { const f = await byName(n); const pts = await pc((i) => { const m = window.partcraft.regen.mesh, out = []; for (let t = 0; t < m.triFace.length; t += 3) if (m.triFace[t] === i) out.push([0, 1, 2].map((k) => (m.positions[m.indices[t * 3] * 3 + k] + m.positions[m.indices[t * 3 + 1] * 3 + k] + m.positions[m.indices[t * 3 + 2] * 3 + k]) / 3)); return out; }, f.i);
+    for (const w of pts) { const px = await pixelOf(f.i, w); if (px) return px; } return null; };
+  const rightOffset = async (n) => { await page.keyboard.press('Escape'); await page.waitForTimeout(200); const px = await wallPixel(n); if (!px) { ok(false, 'a pixel on ' + n); return; }
+    await page.mouse.move(...px); await page.waitForTimeout(150); await page.mouse.click(px[0], px[1], { button: 'right' }); await page.waitForTimeout(500);
+    await page.locator('[data-face-menu]').getByText('Offset face', { exact: true }).first().click(); await settle(); };
+  const before = (await state1()).vol, nSteps = await pc(() => window.partcraft.part.features.length);
+  await rightOffset(BS + '.side');
+  const OB = await last(); await setField(OB + '.distance', 2); s = await state1();
+  ok(!s.bad.length && s.closed && near(await radius(BS + '.side'), 12, 1e-6), 'right click on the boss wall, Offset face, 2: the boss is ' + 2 * await radius(BS + '.side') + ' mm (24) ' + s.bad.join());
+  const card = () => pc(() => [...document.querySelectorAll('[data-offsetface-diameter]')].map((e) => e.dataset.offsetfaceDiameter + ' | ' + e.textContent));
+  let cd = await card(); ok(cd.length === 1 && cd[0].startsWith('24 |') && /was 20/.test(cd[0]), 'the card shows the new diameter beside the distance: ' + cd);
+  await shot('mw1392-1-boss');
+  // drag the arrow on the boss wall outward
+  const hd0 = await pc(() => { const hh = window.partcraft.handles.items[0]?.h; return hh ? { base: hh.base, dir: hh.dir, value: hh.value, key: hh.key } : null; });
+  ok(hd0 && hd0.key === 'distance' && Math.abs(hd0.dir[1]) < 1e-9 && near(hd0.value, 2, 1e-9) && near(Math.hypot(hd0.base[0] - 14, hd0.base[2] - 0), 10, 2.5), 'the arrow stands on the wall, square to the axis: ' + JSON.stringify(hd0));
+  if (hd0) {
+    const k = await pc(() => { const b = window.partcraft.view.box; return Math.max(2, Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.07); });
+    const face12 = hd0.base.map((v, i) => v + hd0.dir[i] * hd0.value);
+    let dragged = false;
+    for (const origin of [hd0.base, face12]) {
+      const at = (d) => origin.map((v, i) => v + hd0.dir[i] * d);
+      const [x0, y0] = await toPage(at(k * 0.7)), [x1, y1] = await toPage(at(k * 0.7 + 2));
+      await page.mouse.move(x0, y0); await page.waitForTimeout(250); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up();
+      await page.waitForTimeout(700); await settle();
+      if ((await feat(OB)).distance !== 2) { dragged = true; break; }
+    }
+    const d = (await feat(OB)).distance, r = await radius(BS + '.side'); cd = await card();
+    ok(dragged && d > 2.5 && d < 6 && near(r, 10 + d, 1e-6) && cd[0]?.startsWith(String(+(2 * r).toFixed(4)) + ' |'), `drag the arrow outward: distance ${d}, the boss ${2 * r} mm, the card ${cd}`);
+    await shot('mw1392-2-drag');
+    await setField(OB + '.distance', 2);
+  }
+  await rightOffset(HL + '.side');
+  const OH = await last(); await setField(OH + '.distance', 1); s = await state1();
+  ok(!s.bad.length && s.closed && near(2 * await radius(HL + '.side'), 8, 1e-6), 'the hole wall, 1: the hole measures ' + 2 * await radius(HL + '.side') + ' mm (8) ' + s.bad.join());
+  await shot('mw1392-3-hole');
+  await setField(OH + '.distance', 6); s = await state1();
+  ok(s.bad.some((b) => /nothing of the round wall/.test(b)) && near(2 * await radius(HL + '.side'), 10, 1e-6), 'a hole offset by more than its radius is refused and the hole stays 10: ' + s.bad.join());
+  await setField(OH + '.distance', 1);
+  let undone = 0; while (undone < 12 && (await pc(() => window.partcraft.part.features.length)) > nSteps) { await undo(); undone++; }
+  ok((await pc(() => window.partcraft.part.features.length)) === nSteps && near((await state1()).vol, before, 1e-6) && near(await radius(BS + '.side'), 10, 1e-6) && near(await radius(HL + '.side'), 5, 1e-6), `Undo (${undone} times): both as before`);
+  // the top and the boss wall together
+  await page.keyboard.press('Escape'); await iso();
+  const top2 = (await topOf()).filter((q) => q.name === BK + '.end');
+  await clickFace(top2[0], { near: [2, 10, 12] });
+  const bpx = await wallPixel(BS + '.side'); await page.keyboard.down('Shift'); await page.mouse.move(...bpx); await page.waitForTimeout(150); await page.mouse.click(...bpx); await page.keyboard.up('Shift'); await page.waitForTimeout(400);
+  await menu('offsetface');
+  const BOTH = await last(); let g = await feat(BOTH); await setField(BOTH + '.distance', 1); s = await state1();
+  ok(g.faces.length === 2 && !s.bad.length && s.closed && near(await radius(BS + '.side'), 11, 1e-6) && near((await topOf()).find((q) => q.name === BK + '.end').at[1], 11, 1e-5), `top and boss wall in one step: boss ${2 * await radius(BS + '.side')} mm, top at 11 ${s.bad.join()}`);
+  await shot('mw1392-4-both');
+  await undo(); ok(g.distance === 1 && (await pc(() => window.partcraft.part.features.length)) === nSteps && near((await state1()).vol, before, 1e-6), 'it started at 1 mm, and one Undo takes the step back');
+  // a rounded edge is refused in words
+  await newPart(); const RB = await addBox();
+  await pc(async () => { const P = await import('/assets/apps/partcraft/dev/part.js'), B = await import('/assets/apps/partcraft/dev/brep.js'); window.partcraft.host.commit('Fillet', () => { const r = window.partcraft.regen; const e = r.edges.find((x) => x.faces.every((n) => n.endsWith('.end') || n.includes('.side'))); P.addFeature(window.partcraft.part, 'fillet', { edges: [B.edgeRef(e)], r: 6, radius: 6 }); }); });
+  await settle(); await iso();
+  const rounded = (await seen()).find((q) => q.type === 'cylinder');
+  ok(!!rounded, 'a box with one rounded edge: ' + (await state1()).bad.join());
+  if (rounded) {
+    const n0 = await pc(() => window.partcraft.part.features.length);
+    const px = await wallPixel(rounded.name);
+    if (px) {
+      await page.mouse.move(...px); await page.waitForTimeout(150); await page.mouse.click(px[0], px[1], { button: 'right' }); await page.waitForTimeout(500);
+      const entries = await page.$$eval('[data-face-menu] button, [data-face-menu] a, [data-face-menu] li', (l) => l.map((x) => x.textContent.trim()));
+      ok(!entries.includes('Offset face'), 'the rounded edge has no Offset face on its right-click menu');
+      await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.mouse.click(px[0], px[1]); await page.waitForTimeout(300);
+      await menu('offsetface');
+      const txt = await statusText();
+      ok(/goes all the way round/.test(txt) && (await pc(() => window.partcraft.part.features.length)) === n0, 'Offset face on it is refused in words, no step: ' + txt.slice(0, 200));
+      await shot('mw1392-5-rounded');
+    } else ok(false, 'a pixel on the rounded edge');
+  }
+  // an opened STEP solid with plain holes: a hole wall offsets; save, reload, edit
+  await newPart();
+  await page.setInputFiles('[data-file]', path.join(REPO, 'fixtures/step/plate.step'));
+  await page.waitForSelector('.pc-dialog'); await page.click('.pc-dialog button[data-key="new"]');
+  await page.waitForFunction(() => window.partcraft.part.features.length === 1); await settle(); await iso();
+  const hw = (await seen()).filter((q) => q.type === 'cylinder');
+  let target = null; for (const q of hw) if (await wallPixel(q.name)) { target = q; break; }
+  ok(!!target, `the STEP plate has ${hw.length} hole walls, one is in view`);
+  if (target) {
+    const r0 = await radius(target.name);
+    await rightOffset(target.name);
+    const SO = await last(); await setField(SO + '.distance', 1); s = await state1();
+    ok(!s.bad.length && s.closed && near(await radius(target.name), r0 - 1, 1e-4), `STEP hole wall offset 1: ${2 * r0} → ${2 * await radius(target.name)} mm ${s.bad.join()}`);
+    await shot('mw1392-6-step');
+    const text = await pc(async () => (await import('/assets/apps/partcraft/dev/part.js')).toJSON(window.partcraft.part));
+    await newPart(); await pc((t) => window.partcraft.openText(t, 'hole.partcraft.json'), text); await settle();
+    s = await state1(); g = await feat(SO);
+    ok(g?.type === 'offsetface' && !s.bad.length && near(await radius(target.name), r0 - 1, 1e-4), 'saved and reopened: the step is there, the hole the same');
+    await pick(SO); await setField(SO + '.distance', 1.5);
+    ok(near(await radius(target.name), r0 - 1.5, 1e-4), `and it can be edited: 1.5 gives ${2 * await radius(target.name)} mm`);
+  }
 
   // 1. box
-  const B = await addBox();
-  let s = await state1();
+  await newPart(); const B = await addBox();
+  s = await state1();
   ok(near(s.vol, 24000, 1e-6), 'the box is 40 x 30 x 20: 24000 mm³');
   const O = await offsetOn((await topOf())[0]);
   let f = await feat(O);
@@ -243,7 +347,7 @@ try {
     await page.mouse.click(px[0], px[1], { button: 'right' });
     await page.waitForTimeout(400);
     const menuItems = await page.$$eval('[data-face-menu] button, [data-face-menu] a, [data-face-menu] li', (l) => l.map((x) => x.textContent.trim()));
-    ok(menuItems.includes('Merge faces') && !menuItems.includes('Offset face'), 'a round face offers Merge faces (not Offset face): ' + menuItems.join(', '));
+    ok(menuItems.includes('Merge faces') && menuItems.includes('Offset face'), 'half of a split hole wall offers Merge faces and Offset face (the two halves are one full wall): ' + menuItems.join(', '));
     await shot('mw921-2-menu');
     await page.keyboard.press('Escape');
   }
@@ -287,6 +391,70 @@ try {
   const want6 = (40 + Math.PI / 2 * 3.88) * 30;
   ok(flat1.bends === 1 && near(flat1.area, want6, 0.05) && flat0.area < want6 - 50, `bracket flat: ${flat0.area?.toFixed(1)} as opened, ${flat1.area?.toFixed(1)} after Merge faces (${want6.toFixed(1)}); faces ${flat0.faces} -> ${flat1.faces}`);
   await shot('mw921-5-bracket');
+
+  // 7. MW.1352: faces picked on two bodies move in one step
+  const tops7 = async () => { const all = await seen(); return { a: all.filter((q) => q.type === 'plane' && q.n[1] > 0.999).sort((p, q) => q.area - p.area)[0], b: all.filter((q) => q.type === 'plane' && q.n[0] > 0.999).sort((p, q) => q.at[0] - p.at[0])[0] }; };
+  const bodies7 = () => pc(async () => { const BS = await import('/assets/apps/partcraft/dev/body-shells.js'), app = window.partcraft; return BS.listBodies(app.part, app.regen).map((b) => ({ id: b.id, name: b.name, vol: b.volume })); });
+  const line7 = () => pc(() => { const p = document.querySelector('[data-offsetface-bodies]'); return p ? { text: p.textContent, v: p.dataset.offsetfaceBodies } : null; });
+  await h.open();   // a fresh page: the sections above leave the most files open that the app takes, and a further New would be refused
+  await page.waitForFunction(() => window.partcraft, null, { timeout: 60000 });
+  await newPart();
+  const A7 = await addAt({ kind: 'box', length: 40, width: 30, height: 20, centred: false, at: [0, 0] });
+  const B7 = await addAt({ kind: 'box', length: 30, width: 20, height: 10, centred: false, at: [60, 0] });
+  await iso();
+  ok((await bodies7()).length === 2, 'two separate shapes: two bodies, 24000 and 6000');
+  const two7 = await tops7();
+  await clickFace(two7.a); await clickFace(two7.b, { shift: true }); await menu('offsetface');
+  const O7 = await last(); let f7 = await feat(O7);
+  ok(f7.type === 'offsetface' && f7.faces.length === 2 && new Set(f7.faces.map((x) => x.name.split('.')[0])).size === 2, 'Offset face takes a face clicked on each body: ' + JSON.stringify(f7.faces.map((x) => x.name)));
+  await undo(); ok((await feat(O7)) === null && near((await state1()).vol, 30000, 0.01), 'one Ctrl+Z takes the step back');
+  await redo();
+  await pick(O7); await setField(O7 + '.distance', 5); s = await state1();
+  let b7 = await bodies7(), l7 = await line7();
+  ok(!s.bad.length && s.closed && b7.length === 2 && near(b7[0].vol, 30000, 0.01) && near(b7[1].vol, 7000, 0.01), `5 out: ${b7.map((x) => x.name + ' ' + x.vol.toFixed(1)).join(', ')} (30000, 7000)`);
+  ok(l7 && l7.v === '30000 7000' && /on 2 bodies/.test(l7.text), 'the result line: ' + l7?.text);
+  await shot('mw1352-1-out');
+  await setField(O7 + '.distance', -5); b7 = await bodies7(); s = await state1();
+  ok(!s.bad.length && near(b7[0].vol, 18000, 0.01) && near(b7[1].vol, 5000, 0.01), `edited to -5 both go in: ${b7.map((x) => x.vol.toFixed(1)).join(', ')}`);
+  await setField(O7 + '.distance', -25); s = await state1();
+  ok(s.bad.some((x) => /Refused at .+, on the body .+\./.test(x)) && near(s.vol, 30000, 0.01), 'a fold is refused naming face and body, nothing changes: ' + s.bad.join(' | '));
+  await shot('mw1352-2-refused');
+
+  // two bodies with names and colors, listed in the Bodies section
+  await newPart();
+  await pc(async () => {
+    const P = await import('/assets/apps/partcraft/dev/part.js'), BS = await import('/assets/apps/partcraft/dev/body-shells.js'), FB = await import('/assets/apps/partcraft/dev/fixedbody.js'), app = window.partcraft;
+    app.host.commit('Shapes', () => { P.addFeature(app.part, 'shape', { kind: 'box', length: 40, width: 30, height: 20, centred: false, at: [0, 0] }); P.addFeature(app.part, 'shape', { kind: 'box', length: 30, width: 20, height: 10, centred: false, at: [60, 0] }); });
+    await app.built();
+    const src = app.part, rs = app.regen, fixed = P.newPart('Fixed');
+    for (const [i, body] of BS.listBodies(src, rs).entries()) { const cap = FB.captureBody(src, rs, { ...body, name: ['Lid', 'Base'][i] }); cap.solids[0].colour = ['#c0392b', '#2471a3'][i]; FB.addFixedBody(fixed, cap); }
+    await app.openText(P.toJSON(fixed), 'Fixed.partcraft.json');
+  });
+  await settle(); await iso();
+  const list7 = () => page.evaluate(() => [...document.querySelectorAll('[data-body-list]')].slice(0, 1).flatMap((ul) => [...ul.querySelectorAll('[data-body-row]')].map((li) => [li.dataset.bodyRow, li.querySelector('[data-body-name]')?.value, li.querySelector('[data-body-colour]')?.dataset.colour].join(' '))));
+  const before7 = await list7();
+  ok(before7.length === 2 && /Lid #c0392b/.test(before7[0]) && /Base #2471a3/.test(before7[1]), 'the Bodies list: ' + before7.join(' | '));
+  const two8 = await tops7();
+  await clickFace(two8.a); await clickFace(two8.b, { shift: true }); await menu('offsetface');
+  const O8 = await last(); await setField(O8 + '.distance', 5); b7 = await bodies7(); l7 = await line7();
+  ok(near(b7[0].vol, 30000, 0.01) && near(b7[1].vol, 7000, 0.01) && /Lid: 30000/.test(l7?.text || '') && /Base: 7000/.test(l7?.text || ''), 'both bodies move; the line names them: ' + l7?.text);
+  await shot('mw1352-3-named');
+  await page.keyboard.press('Escape'); await settle();
+  const after7 = await list7();
+  ok(after7.join() === before7.join(), 'the Bodies list still shows both with names and colors: ' + after7.join(' | '));
+  await shot('mw1352-4-list');
+  // a later hole on the second body keeps its face through an edit of the distance
+  const H7 = await pc(async () => {
+    const P = await import('/assets/apps/partcraft/dev/part.js'), S = await import('/assets/apps/partcraft/dev/sketch.js'), app = window.partcraft;
+    const top = app.regen.faces.filter((q) => q.type === 'plane' && q.n[1] > 0.999).sort((p, q) => p.area - q.area)[0];
+    const fid = top.name.slice(0, top.name.indexOf('.'));
+    const c = S.newSketch(); S.addCircle(c, [70, 10], 3); let id;
+    app.host.commit('Hole', () => { const sk = P.addFeature(app.part, 'sketch', { plane: { kind: 'face', face: 'named', feature: fid, name: top.name }, sketch: c }); id = P.addFeature(app.part, 'extrude', { sketch: sk.id, op: 'cut', end: 'through' }).id; });
+    return id;
+  });
+  await settle(); s = await state1(); const v7 = (await bodies7())[1].vol;
+  await pick(O8); await setField(O8 + '.distance', 3); s = await state1(); const w7 = await bodies7();
+  ok(!s.bad.length && s.closed && v7 < 6900 && w7.length === 2 && w7[1].vol < v7 + 1e-6 && (await feat(H7)) !== null, `a later hole on the second body still builds: ${v7.toFixed(1)} at 5, ${w7[1].vol.toFixed(1)} at 3 ${s.bad.join()}`);
 
   const errs = h.problems.filter((x) => !/429/.test(x));
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ` (${h.problems.length} rate-limit 429 lines set aside)`));

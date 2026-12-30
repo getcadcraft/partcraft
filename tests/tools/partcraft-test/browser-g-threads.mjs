@@ -240,7 +240,7 @@ try {
   await openPart(hq.p, 'Tap.partcraft.json');
   await pc((id) => window.partcraft.selectFeature(id), hq.hole.id); await built();
   const fams = await page.locator('.pc-right select:has(option[value="acme"]) option').evaluateAll((all) => all.map((o) => o.value));
-  ok(fams.includes('rc') && fams.includes('npt') && !fams.includes('r'), 'Thread family offers ' + fams.join(' '));
+  ok(fams.includes('rc') && fams.includes('rp') && fams.includes('npt') && !fams.includes('r'), 'Thread family offers ' + fams.join(' '));
   for (const [fam, size, bore2] of [['rc', 'Rc 1/2', 18.631 - 8.2 / 16], ['npt', '1/2-14 NPT', null]]) {
     await holeSel('acme', fam);
     await holeSel(size, size);

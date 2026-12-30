@@ -143,7 +143,10 @@ export function mountSketchDefine({ ST, root, editor, settings, ask, status, ske
     window.removeEventListener('keydown', escape, true);
   }
   const outside = (e) => { if (menu && !menu.contains(e.target)) closeMenu(); };
-  const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); editor.host.refocus?.(); } };
+  const escape = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); editor.host.refocus?.(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && menu?.contains(e.target)) e.stopPropagation();   // MW.1758: the focused entry's key, not the tool's
+  };
 
   function dimMenu(cid, x, y) {
     closeMenu();
@@ -157,5 +160,29 @@ export function mountSketchDefine({ ST, root, editor, settings, ask, status, ske
     window.addEventListener('keydown', escape, true);
   }
 
-  return { open, offer, sync, hide, dimMenu };
+  // 0.16 MW.1251: a right click on a rectangle: a level one can be freed to turn, a free one made level
+  function rectMenu(st, x, y) {
+    closeMenu();
+    const mode = st.level ? 'free' : 'level';
+    const item = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', role: 'menuitem', dataset: { rectTurn: mode }, onclick: () => { closeMenu(); editor.turnRect(st.lines, mode); editor.host.refocus?.(); } }, t(st.level ? 'ui.sketch.rect.free' : 'ui.sketch.rect.level'));
+    menu = el('div', { className: 'pc-dimmenu', role: 'menu', style: `left:${Math.round(x)}px;top:${Math.round(y)}px` }, item);
+    root.append(menu);
+    item.focus();
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', escape, true);
+  }
+
+  // 0.16 MW.1758: a right click (or a long press) while something is half drawn: Finish keeps what can be kept, Cancel drops it
+  function stepMenu(x, y, { finish, cancel }) {
+    closeMenu();
+    const item = (key, label, fn) => el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc d-block w-100', role: 'menuitem', dataset: { [key]: '' }, onclick: () => { closeMenu(); fn(); editor.host.refocus?.(); } }, label);
+    menu = el('div', { className: 'pc-dimmenu', role: 'menu', style: `left:${Math.round(x)}px;top:${Math.round(y)}px`, dataset: { stepMenu: '' }, oncontextmenu: (e) => e.preventDefault() },
+      item('stepFinish', t('ui.sketch.stepmenu.finish'), finish), item('stepCancel', t('ui.sketch.stepmenu.cancel'), cancel));
+    root.append(menu);
+    menu.firstChild.focus();
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', escape, true);
+  }
+
+  return { open, offer, sync, hide, dimMenu, rectMenu, stepMenu, closeMenu };
 }

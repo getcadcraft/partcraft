@@ -15,8 +15,9 @@
  *       placement as the item transform (Z up like the part export).   parts: Map(pid → { name, mesh }), items: [{ pid, name, matrix }]
  */
 import * as V from './vec.js';
+import { alphaHex, baseLine, alphaFilaments } from './export.js';   // 0.16 MW.1761
 import { VIEWS, SCALES, PAPERS, scaleLabel, winAnsi, madeWith } from './drawing.js';
-import { zipStored } from './export.js';
+import { zipStored, unitScale } from './export.js';
 import { t } from './i18n.js';
 import { escXmlClean as xmlEsc } from './util.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 import { filamentSlots } from './print3d.js';   // 0.15 MW.746
@@ -160,9 +161,9 @@ const zUp = (x, y, z) => [x, -z, y];
 const Y_TO_Z = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
 const Z_TO_Y = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
 
-export function assembly3mf(name, parts, items, colorNames = null, filaments = null) {   // filaments (0.15 MW.746) { '#rrggbb': printer filament number }
-  const out = [];
-  out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
+export function assembly3mf(name, parts, items, colorNames = null, filaments = null, unit = 'mm', { one = false } = {}) {   // one (MW.1761): every copy a part of one object   // filaments (0.15 MW.746) { '#rrggbb': printer filament number }; unit (0.16 MW.1714): mm, m or in
+  const out = [], k1 = unitScale(unit), sc = (v) => (k1 === 1 ? v : v * k1);
+  out.push('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="' + (unit === 'm' ? 'meter' : unit === 'in' ? 'inch' : 'millimeter') + '" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   out.push(` <metadata name="Title">${xmlEsc(name)}</metadata>\n <metadata name="Application">PartCraft</metadata>\n <resources>\n`);
   // 0.14 MW.319: a part (or a copy with a color of its own) that has a color is written as an object with that color; every color is in ONE basematerials group.
   //   parts: Map(pid → { name, mesh, color? }); items: [{ pid, matrix, color? }]; no color anywhere = the file as before.
@@ -171,28 +172,40 @@ export function assembly3mf(name, parts, items, colorNames = null, filaments = n
   const want = (pid, color) => { const k = pid + '|' + (color || ''); if (!ids.has(k)) { ids.set(k, objs.length); objs.push({ pid, color }); } return k; };
   for (const [pid, p] of parts) want(pid, hexOf(p.color));
   for (const it of items) it.key = want(it.pid, hexOf(it.color) || hexOf(parts.get(it.pid)?.color));
+  // MW.1761: parts[pid].see { alpha } | { tri } (export-mesh.js seeThroughMesh): see-through colors carry their alpha, and need a color to
+  for (const o of objs) {
+    const see = parts.get(o.pid).see;
+    if (!see) continue;
+    const rgb = o.color || '#C8C8C8';
+    if (see.alpha !== undefined) o.color = rgb + alphaHex(see.alpha);
+    else { o.tri = see.tri.map((a) => (a < 1 ? rgb + alphaHex(a) : rgb)); o.color = rgb; }
+  }
   const uses = new Map();
-  for (const o of objs) if (o.color) uses.set(o.color, (uses.get(o.color) || 0) + 1);
-  const { slots: palette, at } = filamentSlots([...uses].map(([color, n]) => ({ color, n })), filaments && Object.fromEntries(Object.entries(filaments).map(([k, v]) => [k.toUpperCase(), v])));
+  for (const o of objs) for (const c of o.tri ? [o.color, ...o.tri] : [o.color]) if (c) uses.set(c, (uses.get(c) || 0) + 1);
+  const { slots: palette, at } = filamentSlots([...uses].map(([color, n]) => ({ color, n })), alphaFilaments(filaments, [...uses.keys()]));
   const base = palette.length ? 1 : 0;
-  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c, i) => (c ? `   <base name="${xmlEsc(colorNames?.[c.toLowerCase()] || c)}" displaycolor="${c}FF"/>\n` : `   <base name="unused filament ${i + 1}" displaycolor="#C8C8C8FF"/>\n`)), '  </basematerials>\n');   // i18n-ignore: written into the file
+  if (base) out.push('  <basematerials id="1">\n', ...palette.map((c, i) => (c ? baseLine(c, colorNames) : `   <base name="unused filament ${i + 1}" displaycolor="#C8C8C8FF"/>\n`)), '  </basematerials>\n');   // i18n-ignore: written into the file
   objs.forEach((o, i) => {
     const p = parts.get(o.pid), n = base + i + 1;
     out.push(`  <object id="${n}" type="model" name="${xmlEsc(p.name)}"${o.color ? ` pid="1" pindex="${at.get(o.color)}"` : ''}>\n   <mesh>\n    <vertices>\n`);
     const P = p.mesh.positions, I = p.mesh.indices;
     // objects are stored in the part's own axes turned Z up; the item transform puts them in place
-    for (let i2 = 0; i2 < P.length; i2 += 3) { const [x, y, z] = zUp(P[i2], P[i2 + 1], P[i2 + 2]); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
+    for (let i2 = 0; i2 < P.length; i2 += 3) { const [x, y, z] = zUp(sc(P[i2]), sc(P[i2 + 1]), sc(P[i2 + 2])); out.push(`     <vertex x="${num(x)}" y="${num(y)}" z="${num(z)}"/>\n`); }
     out.push('    </vertices>\n    <triangles>\n');
-    for (let t = 0; t < I.length; t += 3) out.push(`     <triangle v1="${I[t]}" v2="${I[t + 1]}" v3="${I[t + 2]}"/>\n`);
+    for (let t = 0; t < I.length; t += 3) { const c = o.tri?.[t / 3]; out.push(`     <triangle v1="${I[t]}" v2="${I[t + 1]}" v3="${I[t + 2]}"${c && c !== o.color ? ` pid="1" p1="${at.get(c)}"` : ''}/>\n`); }
     out.push('    </triangles>\n   </mesh>\n  </object>\n');
   });
-  out.push(' </resources>\n <build>\n');
+  // MW.1761: all as one object: the copies are its components, with their placements, and there is one build item
+  const together = one && items.length > 1, whole = base + objs.length + 1;
+  if (together) out.push(`  <object id="${whole}" type="model" name="${xmlEsc(name)}">\n   <components>\n`);
+  else out.push(' </resources>\n <build>\n');
   for (const it of items) {
     // Z-up placement: Y_TO_Z · M · Z_TO_Y; 3MF writes the 3×4 as m00 m01 m02 m10 … m30 m31 m32 (row vectors)
     const m = V.matMul(Y_TO_Z, V.matMul(it.matrix, Z_TO_Y));
-    const t = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14]].map(num).join(' ');
-    out.push(`  <item objectid="${base + ids.get(it.key) + 1}" transform="${t}"/>\n`);
+    const t = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], sc(m[12]), sc(m[13]), sc(m[14])].map(num).join(' ');
+    out.push(together ? `    <component objectid="${base + ids.get(it.key) + 1}" transform="${t}"/>\n` : `  <item objectid="${base + ids.get(it.key) + 1}" transform="${t}"/>\n`);
   }
+  if (together) out.push(`   </components>\n  </object>\n </resources>\n <build>\n  <item objectid="${whole}"/>\n`);
   out.push(' </build>\n</model>\n');
   const types = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>\n';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>\n';

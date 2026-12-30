@@ -46,7 +46,6 @@ import { t } from './i18n.js';
 export const FORMATS = ['urdf', 'mjcf', 'sdf'];
 export const DEFAULTS = { effort: 100, velocity: 1 };   // placeholders URDF requires; shown and changeable in the export window
 const MM = 0.001;
-const FLIP = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1];   // assembly.js: B faces A
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const Z_UP = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];   // (x, y, z) → (x, −z, y)
 /** A column-major 4 × 4 in mm → the library's { R (row-major), p (m) }. */
@@ -76,7 +75,7 @@ function stepsOf(j) {
     case 'revolute': return { fixed: V.translation([j.ox || 0, j.oy || 0, val('offset')]), steps: [turn('angle', 'z')] };   // ox, oy: 0.15 MW.743
     case 'slider': return { fixed: V.matMul(V.translation([j.ox || 0, j.oy || 0, 0]), V.rotationAbout([0, 0, 0], [0, 0, 1], val('angle'))), steps: [slide('offset', AXIS.z)] };
     case 'cylindrical': return { fixed: V.translation([j.ox || 0, j.oy || 0, 0]), steps: [slide('offset', AXIS.z), turn('angle', 'z')] };
-    case 'planar': return { fixed: ID, steps: [slide('dx', AXIS.x), slide('dy', AXIS.y), turn('angle', 'z')] };
+    case 'planar': return { fixed: ID, steps: A.centeredFaces(j) ? [turn('angle', 'z')] : [slide('dx', AXIS.x), slide('dy', AXIS.y), turn('angle', 'z')] };   // MW.1592
     case 'ball': return { fixed: ID, steps: [turn('tiltX', 'x'), turn('tiltY', 'y'), turn('angle', 'z')] };
     case 'pinslot': { const d = (j.slotDir || 0) * Math.PI / 180; return { fixed: ID, steps: [slide('slide', [Math.cos(d), Math.sin(d), 0]), turn('angle', 'z')] }; }
     default: return { fixed: A.jointMotion(j), steps: [] };   // rigid
@@ -176,10 +175,10 @@ export function robotModel(asm, builds, { density = null, travel = null } = {}) 
     const parent = inst.get(fromA ? j.a.inst : j.b.inst), child = inst.get(fromA ? j.b.inst : j.a.inst);
     const { fixed, steps } = stepsOf(jointNow(j));
     let start, moves, end;
-    if (fromA) { start = V.matMul(FA, fixed); moves = steps; end = V.matMul(FLIP, A.rigidInverse(FB)); }
+    if (fromA) { start = V.matMul(FA, fixed); moves = steps; end = V.matMul(A.flipOf(j), A.rigidInverse(FB)); }
     else {
       // the other way round: B's mate frame (turned to face A), the moves undone in reverse order, then back through A's
-      start = V.matMul(FB, FLIP);
+      start = V.matMul(FB, A.flipOf(j));
       moves = [...steps].reverse().map((s) => ({ ...s, axis: V.mul(s.axis, -1) }));
       end = V.matMul(A.rigidInverse(fixed), A.rigidInverse(FA));
     }
@@ -248,7 +247,7 @@ export function robotModel(asm, builds, { density = null, travel = null } = {}) 
     const [FA, FB] = frames.get(j.id);
     const now = jointNow(j);
     const atA = V.matMul(partIn.get(j.a.inst), V.matMul(FA, A.jointMotion(now)));   // the joint's frame in a's link
-    const atB = V.matMul(partIn.get(j.b.inst), V.matMul(FB, FLIP));                 // the same frame in b's link
+    const atB = V.matMul(partIn.get(j.b.inst), V.matMul(FB, A.flipOf(j)));                 // the same frame in b's link
     const dof = A.dofOf(j);
     const type = j.type === 'rigid' ? 'fixed' : j.type === 'revolute' ? 'revolute' : j.type === 'slider' ? 'prismatic' : j.type;
     const L = dof.length === 1 ? A.limitOf(j, dof[0]) : null;

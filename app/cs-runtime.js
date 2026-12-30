@@ -143,6 +143,7 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
   const check = (n = 1) => {
     rt.steps += n;
     if (rt.steps > rt.budget) throw new StopError(t('script.rt.budget', { n: plural(rt.budget) }));
+    if (rt.deadline && Date.now() > rt.deadline) throw new StopError(t('script.rt.stopped'));
     if (stopFlag && Atomics.load(stopFlag, 0)) throw new StopError(t('script.rt.stopped'));
   };
   const print = (text) => onPrint(String(text));
@@ -179,22 +180,27 @@ export function createRuntime({ budget = 2e9, onPrint = () => {}, onDisplay = ()
   rt.languages = languageList;
   rt.ctx = { print, display, check, call, invoke, ws, library: lib, runtime: rt, nargout: 1 };
   /** Run a script; resolves { ok, error?, vars, steps, ms } — never rejects for script errors. */
-  rt.run = async (source, { lang = null, file = null, typeCheck = true, partApplies = false } = {}) => {
+  rt.run = async (source, { lang = null, file = null, typeCheck = true, partApplies = false, partPicture = null, wantValue = false, deadline = 0 } = {}) => {
+    rt.deadline = deadline;   // MW.1686: a wall-clock end for a run nothing outside can stop (checked between steps)
     const id = lang || (file && languageForFile(file)) || 'craft';
     const t0 = Date.now();
     rt.steps = 0;
+    rt.asm = null;   // MW.1669: what asm_part and friends record in this run
     if (stopFlag) Atomics.store(stopFlag, 0, 0);
     rt.running = true;
     try {
       const adapter = await loadLanguage(id);
       if (prepare) await prepare(String(source), { lang: id, file });   // e.g. cs-lib-io.js prepareIo (HDF5 preload)
-      const r = await adapter.run(String(source), { ws, call, ctx: { ...rt.ctx, file, lang: id, typeCheck } });
+      const r = await adapter.run(String(source), { ws, call, ctx: { ...rt.ctx, file, lang: id, typeCheck, partPicture, wantValue } });
       // a language with a type check names every place it found (MW.932)
       // MW.1096: a TypeScript script's `part` calls are handed back only to the Script workspace (partApplies); any other run prints one line and adds nothing
-      const gathered = r.ok && Array.isArray(r.partSteps) && r.partSteps.length ? r.partSteps : null;
+      const all = r.ok && Array.isArray(r.partSteps) ? r.partSteps : [];
+      const own = all.filter((x) => !x.asm), gathered = own.length ? own : null;   // MW.1669: the steps of a sub-assembly's parts go with its record
       const partNote = gathered && !partApplies ? t('script.ts.part_only_workspace', { n: gathered.length }) : null;
+      const expects = r.ok && Array.isArray(r.partExpects) ? r.partExpects : [];
+      if (expects.length && !partApplies && !partNote) print('part.expect: the checks run only where the steps are applied (the Script workspace, an assistant\'s program).\n');
       if (partNote) print(partNote + '\n');
-      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), ...(r.diagnostics ? { diagnostics: r.diagnostics } : {}), vars: r.vars || [], ...(gathered && partApplies ? { partSteps: gathered } : {}), ...(partNote ? { partNote } : {}), steps: rt.steps, ms: Date.now() - t0 };
+      return { ok: !!r.ok, ...(r.error ? { error: r.error } : {}), ...(r.diagnostics ? { diagnostics: r.diagnostics } : {}), vars: r.vars || [], ...(gathered && partApplies ? { partSteps: gathered, ...(r.partStamp ? { partStamp: r.partStamp } : {}) } : {}), ...(partNote ? { partNote } : {}), ...(r.value !== undefined ? { value: r.value } : {}), ...(expects.length && partApplies ? { partExpects: expects, ...(r.partStamp ? { partStamp: r.partStamp } : {}) } : {}), ...(r.ok && rt.asm && rt.asm.parts.length ? { asm: { parts: rt.asm.parts, places: rt.asm.places, joints: rt.asm.joints, couplings: rt.asm.couplings, ...(all.some((x) => x.asm) ? { steps: all.filter((x) => x.asm) } : {}) } } : {}), steps: rt.steps, ms: Date.now() - t0 };
     } catch (e) {
       return { ok: false, error: { message: e && e.message ? e.message : String(e), line: e?.line ?? null, col: e?.col ?? null, file, stopped: e instanceof StopError }, vars: [], steps: rt.steps, ms: Date.now() - t0 };
     } finally { rt.running = false; }

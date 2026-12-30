@@ -57,6 +57,44 @@ export async function runAnalysisTests({ ok, section, M, oc }) {
     }
   }
 
+  section('face kinds (analysis-kinds.js, MW.1759)');
+  {
+    const FK = await import(DEV + 'analysis-kinds.js');
+    const front = { kind: 'base', name: 'front' };
+    /** One body per kind: a filleted block with a hole, a cone, a ball, a loft from a circle to a square. */
+    const kindsPart = (regen, exact) => {
+      const part = P.newPart('K');
+      const sketch = (plane, draw) => { const sk = S.newSketch(); draw(sk); return P.addFeature(part, 'sketch', { plane, sketch: sk }); };
+      P.addFeature(part, 'extrude', { sketch: sketch(front, (sk) => { S.addRect(sk, [0, 0], [40, 30]); S.addCircle(sk, [20, 15], 5); }).id, depth: 10 });
+      P.addFeature(part, 'revolve', { sketch: sketch(front, (sk) => { S.addLine(sk, [80, 0], [80, 20], { construction: true }); S.addLine(sk, [80, 0], [90, 0]); S.addLine(sk, [90, 0], [84, 20]); S.addLine(sk, [84, 20], [80, 20]); S.addLine(sk, [80, 20], [80, 0]); }).id });
+      P.addFeature(part, 'revolve', { sketch: sketch(front, (sk) => { S.addLine(sk, [120, -10], [120, 10], { construction: true }); S.addArc(sk, [120, 0], [120, -8], [120, 8]); S.addLine(sk, [120, 8], [120, -8]); }).id });
+      if (exact) {   // the mesh kernel has no Loft: there a turned spline is the free-form face
+        const up = { kind: 'ref', feature: P.addFeature(part, 'plane', { mode: 'offset', planes: [front], d: 25 }).id };
+        const a = sketch(front, (sk) => S.addCircle(sk, [160, 0], 10)), b = sketch(up, (sk) => S.addRect(sk, [154, -6], [166, 6]));
+        P.addFeature(part, 'loft', { sections: [{ sketch: a.id }, { sketch: b.id }] });
+      } else P.addFeature(part, 'revolve', { sketch: sketch(front, (sk) => { S.addLine(sk, [160, 0], [160, 20], { construction: true }); S.addLine(sk, [160, 0], [170, 0]); S.addSpline(sk, [[170, 0], [165, 8], [172, 14], [166, 20]]); S.addLine(sk, [166, 20], [160, 20]); S.addLine(sk, [160, 20], [160, 0]); }).id });
+      const r = regen(part), e = r.edges.find((x) => x.type === 'line' && Math.abs(x.a[0]) < 1e-6 && Math.abs(x.a[1]) < 1e-6 && Math.abs(x.b[0]) < 1e-6 && Math.abs(x.b[1]) < 1e-6);
+      P.addFeature(part, 'fillet', { edges: [B.edgeRef(e)], r: 3 });
+      const out = regen(part), bad = [...out.results].filter(([, x]) => x.status !== 'ok');
+      if (bad.length) throw new Error('did not build: ' + JSON.stringify(bad));
+      return out;
+    };
+    const kernels = [['mesh kernel', (p) => K.regenerate(p, M), false]];
+    if (oc) kernels.push(['exact kernel', (p) => B.regenerateBrep(p, oc), true]);
+    for (const [label, regen, exact] of kernels) {
+      const r = kindsPart(regen, exact), res = FK.faceKinds(r.mesh, r.faces), c = res.count;
+      const figures = FK.FACE_KINDS.filter((k) => c[k]).map((k) => k + ' ' + c[k]).join(', ') + `, ${res.loose} triangles with no face`;
+      ok(c.plane >= 8 && c.cylinder >= 1 && c.cone >= 1 && c.sphere >= 1, `${label}: flat, cylinder (hole, rounded edge), cone and ball are counted (${figures})`);
+      ok(exact ? c.spline >= 1 : c.other >= 1 && !c.spline, `${label}: the ${exact ? 'lofted face is free-form' : 'turned spline face is other'}`);
+      ok([...res.tris.values()].reduce((q, l) => q + l.length, 0) + res.loose === r.mesh.indices.length / 3, `${label}: every triangle is in one face or has none`);
+      ok(res.ids.cylinder.every((i) => r.faces[i].type === 'cylinder') && res.ids.plane.every((i) => r.faces[i].type === 'plane'), `${label}: each kind lists faces of that kind only`);
+      const colors = Object.fromEntries(FK.FACE_KINDS.map((k, i) => [k, [i / 10, 0, 0]])), out = FK.faceKindColors(r.mesh, res, colors);
+      ok(out.length === r.mesh.indices.length * 3 && [...res.of].every((k, t) => Math.abs(out[t * 9] - k / 10) < 1e-6 && Math.abs(out[t * 9 + 6] - k / 10) < 1e-6), `${label}: one color per triangle corner, by the kind`);
+    }
+    const loose = FK.faceKinds({ indices: Uint32Array.from([0, 1, 2]), positions: new Float64Array(9) }, []);
+    ok(loose.loose === 1 && FK.FACE_KINDS[loose.of[0]] === 'other', 'a mesh with no face records takes the other color');
+  }
+
   section('zebra stripes and curvature on any body (analysis.js, 0.4 P22)');
   {
     const dark = [0, 0, 0], light = [1, 1, 1];

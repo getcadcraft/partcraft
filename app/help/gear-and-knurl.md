@@ -1,12 +1,14 @@
 ---
 title: Gears and knurl: toothed gears from a module and a tooth count
-summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels, ratchet wheels and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Spiral bevel, hypoid, globoid worms, profile shift and belts are not built; V, rope and timing belt pulleys are in Printed hardware.
+summary: The Gear feature makes a real toothed solid from typed numbers: spur, helical, herringbone, ring (internal), bevel, crown and worm gears, worm wheels, ratchet wheels, hypoid pairs with crossing shafts and straight racks, with involute or cycloidal teeth, and with Pair it makes the meshing second gear in the same step. Knurl cuts straight or diamond grooves round a shaft. Globoid worms, profile shift and belts are not built; V, rope and timing belt pulleys are in Printed hardware.
 section: tasks
 order: 66
-keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, ratchet, ratchet wheel, pawl, saw teeth, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
+keywords: gear, spur gear, helical, herringbone, ring gear, internal gear, rack, involute, cycloidal, bevel gear, crown gear, face gear, worm, worm wheel, hypoid, hypoid gear, spiral bevel, offset gears, ratchet, ratchet wheel, pawl, saw teeth, gear pair, meshing pair, module, teeth, pressure angle, backlash, knurl, knurling, diamond knurl, grip, pitch
 ---
 
 A **gear** here is a feature in the history, like Extrude: you type a module and a tooth count and PartCraft builds the toothed solid. This page shows a pair of meshing gears and a knurled shaft first, then every setting. In the lab build only.
+
+A frame of slotted profile can add a pair of gears to one of its members from its own panel: see [Drives on the frame](topic:structural-members#drives-on-the-frame).
 
 ## Worked example: a 20-tooth and a 40-tooth gear, then a knurled shaft
 
@@ -75,6 +77,14 @@ A gear (spur, helical, herringbone) or a face coupling can have a **Bore shape**
 - A hole whose round part, with the clearance, comes closer to the tooth roots than a round bore may (a face coupling: reaches the inner diameter of the teeth) is refused, with the reason.
 - A part with a D or double-D bore saves as file version 40; an older PartCraft refuses it instead of cutting a round hole. A round bore saves as before.
 
+**Bore turn and Half tooth.** A D, double D or splined hole can be turned about the gear's axis: once the bore is more than 0 and the shape is not round, **Bore turn (degrees)** shows, 0 to start. Only the hole turns; the teeth stay where they are.
+
+- A positive angle turns the hole **counter-clockwise seen from the side the gear's plane faces** (looking down on a gear that stands on the Top plane), the same way as the gear's **Angle**. With 0, a D flat faces the gear's first axis. The line under the properties says where the flat points.
+- **Half tooth** sets the turn to half a tooth pitch, 180 ÷ teeth degrees (9 for 20 teeth; exactly 180 ÷ 17 for 17). It is for pairs: two gears on flats that line up can then meet tooth to space. A face coupling and a ratchet wheel have the button too; a worm has the field but no button, because it has starts and no teeth round its own axis. A ring gear and a rack have no bore.
+- The value may be from -360 to 360, and may be a parameter or an equation like any number here.
+- With **Pair**, the second gear takes the same turn.
+- A part with a turned hole saves as file version 159; an older PartCraft refuses it instead of cutting the hole unturned. A turn of 0, or a round bore, is not written.
+
 **Splined.** For a shaft with splines all round, choose **Bore shape** **Splined**. **Bore** is the shaft's outside diameter D across the tips of its splines, **Splines** is how many there are (a whole number from 4 to 60, 25 to start) and **Spline root diameter** is the shaft's diameter across the bottoms of its grooves (more than half of D and less than D; when you first choose Splined it is filled as 0.9 of the bore). Measure your shaft or read its data sheet: the numbers are yours to type.
 
 - The shaft is a star of 2 times the number of straight sides. The hole is that star moved out by **Bore clearance** on every side, measured along the radius: a hole for a 6 mm shaft with 25 splines, root 5.4 and clearance 0.1 reaches 3.1 mm from the axis at its widest points and 2.8 mm at its narrowest. One of the widest points faces +x, so two gears made alike line up.
@@ -85,7 +95,7 @@ A gear (spur, helical, herringbone) or a face coupling can have a **Bore shape**
 ### What it does not do
 
 - The flanks are facets exactly on the involute: how many follows the **Curves** setting, so a volume is a little under the exact one. No strength, wear or life of a gear is worked out; the numbers are geometry only.
-- Spiral bevel and hypoid gears, globoid worms, belts (V, rope and timing belt [pulleys](topic:printed-hardware) are in Printed hardware), and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
+- Globoid worms, belts (V, rope and timing belt [pulleys](topic:printed-hardware) are in Printed hardware), and profile shift are not built (bevel, crown and worm gears, cycloidal teeth and the meshing pair are: see below). A ring gear is a spur gear (no helix).
 - With Exact Solids on, a part with a gear is built by the mesh kernel as a whole, and the app says so. The one exception is the [ratchet wheel](topic:gear-and-knurl#ratchet-wheel), which Exact Solids builds with true flat and round faces.
 
 ## Bevel, crown and worm gears, cycloidal teeth, and the meshing pair
@@ -124,8 +134,46 @@ Both bodies belong to the one feature. **Add** adds both, **Cut** cuts both, and
 
 ### What these do not do
 
-- Spiral bevel, hypoid and globoid worms, profile shift and belts are not built. V, rope and timing belt [pulleys](topic:printed-hardware) are a Printed hardware kind.
+- Globoid worms, profile shift and belts are not built. Spiral bevel and hypoid gears are the [Hypoid pair](topic:gear-and-knurl#hypoid-pair) kind, not the Bevel kind. V, rope and timing belt [pulleys](topic:printed-hardware) are a Printed hardware kind.
 - No torque, strength, wear or life is worked out. A printed or cut pair under load has not been tried; only that the two bodies seat in the model without overlap, with the backlash typed.
+
+## Hypoid pair
+
+Two gears whose shafts cross at 90 degrees but do not meet, with curved teeth: a small **pinion** and a large **wheel**. In the lab build only.
+
+1. Add any gear, then change **Kind** to **Hypoid pair** in Properties. It starts as a pinion of 11 teeth and a wheel of 41.
+2. Type the numbers. The wheel lies on the plane with its axis square to it; the pinion stands beside it on its own axis, **Shaft offset** away.
+3. **This body** makes both gears (the usual), only the pinion or only the wheel. One alone stands on the plane on its own axis.
+
+For an example: pinion 11, wheel 41, module 4, face width 22, offset 20, spiral 30, pressure angle 20 and backlash 0.1 give a ratio of 3.727, a pinion spiral angle of about 45 degrees against the wheel's 30, and two bodies whose bore axes are 20 mm apart. To check, pick the wall of each bore with [Measure](topic:measure) and read **Axis to axis**.
+
+### What the numbers mean
+
+| Field | Meaning |
+|---|---|
+| **Pinion teeth**, **Wheel teeth** | The ratio is wheel ÷ pinion. |
+| **Module at wheel rim** | The wheel's pitch diameter at its outer edge is module × wheel teeth. |
+| **Wheel face width** | The length of the wheel teeth. The pinion's length follows from it. |
+| **Shaft offset** | The shortest distance between the two shafts. 0 gives a spiral bevel pair whose shafts meet. |
+| **Wheel spiral angle** | How far the wheel tooth is slanted at its middle (0 to 45 degrees). The pinion's angle is worked out. |
+| **Pinion hand**, **Offset below center** | Which way the teeth curve, and which side of the wheel's axis the pinion passes. Left hand below center, or right hand above, gives the pinion the larger spiral angle (and the larger diameter). The other two combinations give it the smaller one. |
+| **Pressure angle** | The slant of the straight sides of the wheel tooth. |
+| **Backlash** | The play between the two, shared half each. |
+| **Pinion bore**, **Wheel bore** | Round shaft holes, 10 and 30 to start; 0 is none. No D or splined bore on this kind. |
+
+Under the properties you read the ratio, the offset, both spiral angles, both pitch cone angles, the mean cone distances, the outer diameters and the **smallest gap between the flanks**, measured at 48 positions over one tooth. It should be between 0 and about the backlash. It is measured on the flank surfaces to about 0.005 module.
+
+### How the pinion is found from the wheel
+
+The wheel teeth are fixed first: each slot follows a circular arc round the wheel's pitch cone and has straight sides. The pinion is then **shaped from the wheel**: turn both at the ratio and keep, on the pinion, exactly what the wheel tooth never passes through. So the two run together. Where the tip of a wheel tooth takes out part of the pinion flank near its root (an **undercut**, common with few pinion teeth), a warning says so.
+
+### What is refused
+
+With the reason in words: an offset over 40 percent of the wheel's mean pitch radius; fewer than 5 pinion teeth or 20 wheel teeth; a ratio under 1.5; a spiral angle outside 0 to 45 degrees; a face width over 19 percent of the wheel diameter; pinion teeth that come to a point; a bore too large; and numbers for which no pair exists.
+
+### What it does not do
+
+Tooth strength, wear, life and the contact pattern are **not** worked out. The two gears touch along a line with no crowning, so a real pair is sensitive to how accurately it is mounted. No cutter or machine settings are given. With Exact Solids on, the part is built by the mesh kernel, and the app says so. A part with a hypoid pair saves as file version 211; an older PartCraft says the file is newer.
 
 ## Ratchet wheel
 

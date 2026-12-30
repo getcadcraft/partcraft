@@ -47,6 +47,7 @@ import { el, swapChildren } from './ui-util.js';
 import * as PR from './params.js';
 import * as PG from './params-groups.js';   // 0.15 MW.673
 import * as PF from './params-find.js';   // 0.16 MW.1033
+import * as PT from './params-tabs.js';   // 0.16 MW.1386
 import * as PP from './params-part.js';
 import { literal, formatNumber, parse as parseExpr } from './expr.js';
 import * as CR from './config-rules.js';   // 0.14 MW.145
@@ -58,6 +59,7 @@ import { stepsToPython } from './script-python.js';   // MW.913: the same steps 
 import { grammarFiles } from './script-grammar.js';   // 0.14 MW.135
 import * as CF from './configs.js';
 import * as CS from './config-scale.js';   // 0.14 MW.378
+import * as RP from './config-row-print.js';   // MW.1760
 import * as CB from './config-build-check.js';   // 0.16 MW.1123
 import { previewCard } from './config-preview-ui.js';   // 0.16 ORS4.38
 import { failedFeatures } from './variants.js';
@@ -65,7 +67,8 @@ import { openScaledSize } from './config-scale-ui.js';
 import { sweepable, configRow, configName } from './param-sweep.js';   // 0.14 MW.263
 import { followColumns } from './drawing-config-table.js';   // 0.14 MW.245
 import * as EX from './expect.js';   // 0.13 MW.52
-import { paramUses, usesCount } from './params-uses.js';
+import { paramUses, usesCount, codeUses, renameElsewhere, paramSources, sourceText, sourceTitle } from './params-uses.js';
+import * as UU from './params-unused.js';   // 0.16 MW.1245
 import { rewriteWhen } from './build-when.js';   // 0.14 MW.227
 import { renameParam as renameParamNotes } from './part-notes.js';   // 0.16 MW.1148: notes on a parameter follow its new name
 import { renameInValues } from './pattern-values.js';   // 0.15 MW.783
@@ -76,8 +79,10 @@ import { picList, picUseProblem, picUseInParams, followUses, renameInFollows, pi
 import { pictureRows, pictureNew } from './picture-params-ui.js';   // 0.15 MW.690
 import { isFormula } from './typed-size.js';   // 0.14 MW.164
 import * as PU from './part-units.js';   // 0.14 MW.358: sizes in the part's unit
+import { diameterText } from './diameter.js';   // MW.1697
 import { attach as attachComplete, entriesFor } from './expr-complete.js';
 import { planOffer, canCreate, literalFor, withValues, showNameOffer } from './name-offer.js';   // 0.15 MW.830
+import { planPick, applyPick, usedNames } from './dim-name-pick.js';   // 0.16 MW.1772
 
 const fmt = (v) => (v === null || v === undefined ? '' : formatNumber(v));
 let uid = 0;
@@ -92,9 +97,12 @@ export function mountParams(host) {
   let lastLabels = new Map(); // key → label, for saying which equations went with deleted numbers
   let guessOnly = false;            // 0.14 MW.127: the table shows only guessed rows (this window, not saved)
   let favOnly = false;              // 0.14 MW.227: only favourites (this window, not saved)
+  let unusedOnly = null;            // 0.16 MW.1245: the part whose unused parameters alone are shown (not saved; off when the tab is opened)
   let renaming = null;              // 0.15 MW.673: the group whose name box is open
   let findText = '';                // 0.16 MW.1033: the search box's text (this window, not saved, no undo step)
-  let sizesOpen = false;            // 0.16 MW.1033: Model sizes is open (this window, not saved)
+  const ptabs = PT.loadTabs();      // 0.16 MW.1386: the order of the panel's two tabs and the one open (this browser, not the part)
+  const ptabNo = ++uid;
+  const ptabIds = Object.fromEntries(PT.TABS.map((n) => [n, { tab: 'pc-pstab-' + n + '-' + ptabNo, panel: 'pc-pstabpanel-' + n + '-' + ptabNo }]));
   const previewOpen = new Set();    // 0.16 ORS4.38: the configurations whose Preview card is open (this window, not saved, no undo step)
   const previewCache = new Map();   // the readings kept for the visit (config-preview-ui.js previewKey)
   let findTimer = 0, findKept = null;
@@ -114,7 +122,7 @@ export function mountParams(host) {
       if (sec) { const was = sec.hidden; sec.hidden = !on; if (on && was && sec.dataset.addon !== undefined) sec.dispatchEvent(new CustomEvent('cc-tab-shown')); }
       if (on && focus) tb.focus();
     }
-    if (name === 'params') render();
+    if (name === 'params') { unusedOnly = null; render(); }
   }
   for (const tb of tabs) {
     tb.addEventListener('click', () => showTab(tb.dataset.tab));
@@ -167,11 +175,14 @@ export function mountParams(host) {
       if (r && r.pictures) r.pictures(p);   // 0.15 MW.690
       if (ruled) for (const f of p.features) { if (ruled.off.has(f.id)) f.suppressed = true; else if (ruled.release.has(f.id)) delete f.suppressed; }
       p.params = trial;
+      if (r && r.regroup) r.regroup(p);   // 0.16 MW.1404: the group change (or the switch) that renamed them, in the same step
+      if (r && r.also) r.also(p);   // 0.16 MW.1504: what else belongs to this step (the parameter form with its new tick variables)
+      host.formFollow?.(p, before, trial);   // 0.16 MW.1419: the parameter form's rows follow renames and deletes
       if (p.drawing?.items) followColumns(p.drawing.items, before, trial);   // 0.14 MW.245: a renamed parameter keeps its column
       // 0.14 MW.227: conditions follow a renamed parameter, and take the value of one written out on delete
       if (r && r.inlined) { rewriteWhen(p.features, r.inlined.name, r.inlined.value); renameInValues(p.features, r.inlined.name, r.inlined.value); }
       const had = before?.vars || [];
-      if (had.length === trial.vars.length) had.forEach((v, i) => { const now = trial.vars[i].name; if (v.name !== now && !trial.vars.some((x) => x.name === v.name)) { rewriteWhen(p.features, v.name, now); renameInValues(p.features, v.name, now); renameInFollows(p, v.name, now); renameParamNotes(p, v.name, now); } });
+      if (had.length === trial.vars.length) had.forEach((v, i) => { const now = trial.vars[i].name; if (v.name !== now && !trial.vars.some((x) => x.name === v.name)) { rewriteWhen(p.features, v.name, now); renameInValues(p.features, v.name, now); renameInFollows(p, v.name, now); renameParamNotes(p, v.name, now); renameElsewhere(p, v.name, now); } });
       if (r && r.inlined) renameInFollows(p, r.inlined.name, `(${formatNumber(r.inlined.value)})`);   // 0.15 MW.690
       if (r && r.nozzle !== undefined) { if (r.nozzle === PR.NOZZLE.std) delete p.nozzle; else p.nozzle = r.nozzle; }   // 0.14 MW.177
       PP.tidyParams(p);
@@ -232,6 +243,7 @@ export function mountParams(host) {
     if (v.from?.kind !== 'guess') guessOnly = false;
     if (!v.fav) favOnly = false;
     if (v.group) fold(v.group, false);   // 0.15 MW.673: a folded group opens for the row
+    if (ptabs.open !== 'yours') { ptabs.open = 'yours'; PT.saveTabs(ptabs); }   // 0.16 MW.1386: the row is on the first of the panel's tabs
     showTab('params');
     const row = panel?.querySelector(`tr[data-var="${CSS.escape(name)}"]`);
     if (!row) return false;
@@ -267,7 +279,7 @@ export function mountParams(host) {
     // 0.15 MW.830: a size box (a feature's number, a sketch dimension) may create the name being typed
     const keyOf = () => (sizeKey ? sizeKey() : inp.closest('[data-param-key]')?.dataset.paramKey || null);
     return attachComplete(inp, {
-      create: (name) => { const key = keyOf(); return key && PP.partAdapter.targets(host.part()).has(key) && canCreate(host.part().params, name) && !picByName(host.part(), name) ? name : null; },
+      create: (name) => { const key = keyOf(); return key && !picks.map.has(name) && PP.partAdapter.targets(host.part()).has(key) && canCreate(host.part().params, name) && !picByName(host.part(), name) ? name : null; },
       onCreate: (name) => {
         picked = { key: keyOf(), name };
         // the box hands its text on as Enter or leaving it would
@@ -282,12 +294,15 @@ export function mountParams(host) {
   }
 
   // ---------------------------------------------------------------- number fields (feature panels, sketch dimensions)
+  /** The kind of a size the feature does not hold yet (a taper of 0, say): the number pad's unit keys follow it. */
+  const unsetKind = (part, key) => { const [id, field] = String(key).split('.'); return PP.PARAM_FIELDS[part.features.find((f) => f.id === id)?.type]?.[field]?.kind || 'length'; };
+
   function numInput(value, onchange, { min = null, max = null } = {}, key) {
     const part = host.part();
     const link = PP.linkOf(part, key);
     const tg = PP.partAdapter.targets(part).get(key);
     const show = (v) => PU.show(v, tg?.kind || 'length');   // as partcraft.js numInput shows numbers (0.14 MW.358: lengths in the part's unit)
-    const inp = el('input', { type: 'text', className: 'pc-input pc-pnum' + (link ? ' is-driven' : ''), id: 'pc-p' + (++uid), value: show(value), inputMode: 'decimal', autocomplete: 'off', spellcheck: false, dataset: { paramKey: key } });
+    const inp = el('input', { type: 'text', className: 'pc-input pc-pnum' + (link ? ' is-driven' : ''), id: 'pc-p' + (++uid), value: show(value), inputMode: 'decimal', autocomplete: 'off', spellcheck: false, dataset: { paramKey: key, numpad: '', numpadUnits: PU.padUnits(tg ? (tg.integer ? 'count' : tg.kind) : unsetKind(part, key)) } });
     inp.title = link ? t('ui.params.field.driven', { expr: link.expr }) : t('ui.params.field.plain');
     const guessed = link ? PR.guessesBehind(part.params, link.expr) : [];   // 0.14 MW.127
     // The input is returned bare, so panels keep <label> immediately followed by its <input> (tests and layouts rely on
@@ -347,11 +362,15 @@ export function mountParams(host) {
   async function typed(key, raw, old, onchange, { min = null, max = null, anchor = null } = {}) {
     const chosen = picked?.key === key ? picked.name : null;   // 0.15 MW.830: "Create name" was taken from the list
     picked = null;
+    const waiting = picks.key === key ? picks.map : null;   // 0.16 MW.1772: sizes clicked into this box
+    if (waiting) startPicks(null);
     const s = String(raw).trim();
     if (!s) return false;
     const part = host.part();
     const tg = PP.partAdapter.targets(part).get(key);
     if (!tg) return unset(part, key, s, onchange, { min, max });
+    const clicked = waiting ? usedNames(s, waiting.keys()) : [];   // 0.16 MW.1772
+    if (clicked.length) return linkClicked(key, tg, s.replace(/^=\s*/, ''), waiting, clicked);
     const link = PP.linkOf(part, key);
     const sz = PU.unmark(s, tg.integer ? 'count' : tg.kind);   // 0.15 MW.620: a unit of one's own may be typed with its mark
     let lit = s.startsWith('=') ? null : literal(sz);
@@ -380,6 +399,47 @@ export function mountParams(host) {
     if (vp) { host.status(vp + outwardHint(host.part().features.find((x) => x.id === tg.feature)?.type, tg.field, lit)); return false; }
     if (onchange) onchange(lit);
     return { value: lit };
+  }
+
+  // ---------------------------------------------------------------- a dimension clicked into a box (0.16 MW.1772, dim-name-pick.js)
+  let picks = { key: null, map: new Map() };   // the box's target; new name → the clicked dimension. Nothing is made before the box is accepted
+  function startPicks(key) { picks = { key, map: new Map() }; }
+  const PICK_NO = {
+    gone: () => t('dimpick.no.gone'), own: () => t('dimpick.no.own'), reference: () => t('dimpick.no.reference'), linked: () => t('dimpick.no.linked'),
+    angle_in_length: () => t('dimpick.no.angle_in_length'), length_in_angle: () => t('dimpick.no.length_in_angle'),
+    cycle: (v) => t('dimpick.no.cycle', v), name: () => t('dimpick.no.name'), failed: (v) => t('dimpick.no.failed', v),
+  };
+  /** The name to put in the box of target `key` for the clicked dimension `src` → { ok, name } | { ok:false, message }. */
+  function pickDimName(key, src) {
+    if (picks.key !== key) startPicks(key);
+    for (const [name, k] of picks.map) if (k === src) return { ok: true, name };
+    const r = planPick(host.part(), key, src, [...picks.map.keys()]);
+    if (!r.ok) return { ok: false, message: PICK_NO[r.why](r.vars) };
+    if (r.expr !== null) picks.map.set(r.name, src);
+    return { ok: true, name: r.name };
+  }
+  /** The box was accepted with clicked names in it: the new parameters, their dimensions and the box's equation in one undo step. */
+  function linkClicked(key, tg, expr, waiting, names) {
+    const list = names.join(', ');
+    const r = edit(t('dimpick.undo', { names: list }), (p, pt) => {
+      const made = new Map();
+      for (const name of names) {
+        const src = waiting.get(name), plan = planPick(pt, key, src, names.filter((n) => n !== name));
+        if (!plan.ok) return { ok: false, error: PICK_NO[plan.why](plan.vars) };
+        if (plan.expr === null) continue;   // it got a name of its own meanwhile
+        if (PR.allVars(p).some((v) => v.name === name)) return { ok: false, error: t('dimpick.no.gone') };
+        const done = applyPick(p, pt, src, { ...plan, name });
+        if (!done.ok) return done;
+        if (plan.literal) made.set(name, PP.partAdapter.targets(pt).get(src).get());
+      }
+      const linked = PR.setLink(p, PP.partAdapter, pt, key, expr);
+      if (!linked.ok) return linked;
+      const configs = withValues(pt.configs, made);
+      return { ok: true, ...(configs ? { configs } : {}) };
+    });
+    if (r.ok === false) { host.status(t('ui.params.target_error', { label: tg.label, error: r.error }), true); return false; }
+    host.status(t('dimpick.done', { names: list, label: tg.label, expr }));
+    return true;
   }
 
   /** 0.16 MW.1112: a negative Fillet radius or Chamfer distance: one more sentence says where the outward one is (Edge profile › Outward). */
@@ -455,7 +515,8 @@ export function mountParams(host) {
     const key = sketchId + '.' + cid;
     const s = String(raw).trim();
     const linked = !!PP.linkOf(host.part(), key);
-    if (!isFormula(PU.unmark(s), varNames(host.part()))) {   // 0.14 MW.164: a size or a sum: the editor sets it, or says why not
+    if (picks.key === key && usedNames(s, picks.map.keys()).length) { /* 0.16 MW.1772: a clicked size's name is in the box */ }
+    else if (!isFormula(PU.unmark(s), varNames(host.part()))) {   // 0.14 MW.164: a size or a sum: the editor sets it, or says why not
       const tg = PP.partAdapter.targets(host.part()).get(key);
       if (!linked || !PU.read(s, tg?.kind).ok) return false;
     } else if (!s.startsWith('=') && !linked && literal(s) !== null) return false;
@@ -468,11 +529,18 @@ export function mountParams(host) {
     const part = host.part();
     const v = part.params && PR.varByName(part.params, name);
     if (!v) return;
+    let typed = null;   // 0.16 MW.1404: a new name typed without its group's prefix gets it
+    if (fields.rename !== undefined && fields.rename !== name && v.group) {
+      const full = PG.prefixed(part, v.group, fields.rename);
+      if (full === name) { render(); return; }
+      if (full !== fields.rename) { typed = fields.rename; fields = { ...fields, rename: full }; }
+    }
     const label = fields.slider !== undefined ? t('slider.undo.set', { name }) : fields.rename !== undefined ? t('ui.params.undo.rename') : fields.note !== undefined ? t('ui.params.undo.note') : fields.from !== undefined ? t('ui.params.undo.source') : fields.fav !== undefined ? t('share.undo.fav') : fields.scale !== undefined ? t('mw378.undo.mark') : t('ui.params.undo.change_param');
     const r = edit(label, (p) =>
       fields.rename !== undefined ? PR.setVar(p, fields.rename, v.expr, { rename: name })
         : PR.setVar(p, name, fields.expr ?? v.expr, { ...(fields.note !== undefined ? { note: fields.note } : {}), ...(fields.from !== undefined ? { from: fields.from } : {}), ...(fields.slider !== undefined ? { slider: fields.slider } : {}), ...(fields.fav !== undefined ? { fav: fields.fav } : {}), ...(fields.scale !== undefined ? { scale: fields.scale } : {}) }));
     if (r.ok === false) { host.status(r.error, true); render(); }
+    else if (typed !== null) host.status(t('pgroup.prefix.named', { typed, name: fields.rename }));
     else if (fields.fav !== undefined) panel?.querySelector(`[data-fav="${CSS.escape(name)}"]`)?.focus({ preventScroll: true });   // the row moved (favorites first)
   }
   // ---------------------------------------------------------------- groups (0.15 MW.673, params-groups.js)
@@ -481,6 +549,63 @@ export function mountParams(host) {
     host.change(label, () => op(host.part()));
     render();
     if (focus) panel?.querySelector(focus)?.focus({ preventScroll: true });
+  }
+  // ---------------------------------------------------------------- the group in the name (0.16 MW.1404)
+  const renameLines = (list) => list.map(([a, b]) => `${a} → ${b}`).join(', ');
+  function refusal(pl) {
+    const q = pl.problems[0];
+    return q.why === 'twice' ? t('pgroup.prefix.twice', { old: q.old, name: q.new }) : q.why === 'long' ? t('pgroup.prefix.long', { old: q.old, name: q.new, n: PG.NAME_MAX }) : t('pgroup.prefix.bad', { old: q.old, why: q.text });
+  }
+  /** The scripts that read one of `names`: their text is the person's own and is never rewritten. */
+  function scriptsNaming(names) {
+    const uses = paramUses(host.part());
+    return [...new Set(names.flatMap((n) => (uses.get(n)?.scripts || []).filter((x) => !x.all).map((x) => x.name)))];
+  }
+  /** Every rename of `list` and then `regroup(part)`, as one undo step through the usual rename path. */
+  function renameAll(label, list, regroup, focus) {
+    const scripts = scriptsNaming(list.map(([a]) => a));
+    const r = edit(label, (params) => {
+      for (const [from, to] of list) {
+        const x = PR.setVar(params, to, PR.varByName(params, from).expr, { rename: from });
+        if (x.ok === false) return x;
+      }
+      return { ok: true, regroup };
+    });
+    if (r.ok === false) { host.status(r.error, true); render(); return false; }
+    render();
+    if (focus) panel?.querySelector(focus)?.focus({ preventScroll: true });
+    host.status(t('pgroup.prefix.renamed', { n: list.length, list: renameLines(list) }) + (scripts.length ? ' ' + t('pgroup.prefix.scripts', { names: scripts.join(', ') }) : ''), !!scripts.length);
+    return true;
+  }
+  /** A group change (params-groups.js applyChange). With the switch on, the names follow. → false when refused (nothing changed), 'renamed' when names changed (and said so), else true. */
+  function groupChange(label, change, focus, before = null) {
+    const part = host.part();
+    const pl = part.paramGroupPrefix ? PG.plan(part, change) : null;
+    if (pl?.problems.length) { host.status(refusal(pl), true); render(); return false; }
+    before?.();
+    const at = typeof focus === 'function' ? focus(new Map(pl?.list || [])) : focus;   // a focus target may depend on the new names
+    if (!pl?.list.length) { groupStep(label, (p) => PG.applyChange(p, change), at); return true; }
+    return renameAll(label, pl.list, (p) => PG.applyChange(p, change), at) ? 'renamed' : false;
+  }
+  async function setPrefix(on) {
+    const part = host.part();
+    if (!on) {
+      groupStep(t('pgroup.prefix.undo_off'), (p) => { delete p.paramGroupPrefix; }, '[data-group-prefix]');
+      host.status(t('pgroup.prefix.is_off'));
+      return;
+    }
+    const pl = PG.plan(part, { on: true });
+    if (pl.problems.length) { host.status(refusal(pl), true); render(); return; }
+    const scripts = scriptsNaming(pl.list.map(([a]) => a));
+    const body = el('div', { dataset: { prefixList: '' } },
+      el('p', {}, pl.list.length ? t('pgroup.prefix.ask', { n: pl.list.length }) : t('pgroup.prefix.ask_none')),
+      pl.list.length ? el('ul', {}, ...pl.list.map(([a, b]) => el('li', {}, `${a} → ${b}`))) : null,
+      scripts.length ? el('p', {}, t('pgroup.prefix.scripts', { names: scripts.join(', ') })) : null);
+    const pick = await host.ask({ title: t('pgroup.prefix.title'), body, buttons: [['cancel', t('ui.params.cancel'), 'pc-btn btn-line btn-xs-cc'], ['on', t('pgroup.prefix.turn_on'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    const turnOn = (p) => { p.paramGroupPrefix = true; };
+    if (pick !== 'on' || host.part() !== part) { render(); return; }
+    if (!pl.list.length) { groupStep(t('pgroup.prefix.undo_on'), turnOn, '[data-group-prefix]'); host.status(t('pgroup.prefix.is_on')); return; }
+    renameAll(t('pgroup.prefix.undo_on'), pl.list, turnOn, '[data-group-prefix]');
   }
   /** Folding is kept with the part and is no undo step. */
   function fold(name, folded) {
@@ -491,9 +616,8 @@ export function mountParams(host) {
   /** 0.16 MW.1119: put a group inside another (or with null / '' out to the top): one undo step. */
   function putInside(name, parent) {
     if (PG.parentError(host.part(), name, parent)) return;
-    if (parent) fold(parent, false);   // the group stays in sight
-    groupStep(t(parent ? 'pgroup.undo.inside' : 'pgroup.undo.out'), (p) => PG.setParent(p, name, parent), headSel(name, 'inside') + ',' + headSel(name, 'out'));
-    host.status(parent ? t('pgroup.put_inside', { name, parent }) : t('pgroup.took_out', { name }));
+    const done = groupChange(t(parent ? 'pgroup.undo.inside' : 'pgroup.undo.out'), { parent: name, into: parent }, headSel(name, 'inside') + ',' + headSel(name, 'out'), () => { if (parent) fold(parent, false); });   // the group stays in sight
+    if (done === true) host.status(parent ? t('pgroup.put_inside', { name, parent }) : t('pgroup.took_out', { name }));
   }
   const pathText = (name) => PG.pathOf(host.part(), name).join(' \u203a ');
   const headSel = (name, part) => `[data-group-head="${CSS.escape(name)}"] [data-group-${part}]`;
@@ -511,23 +635,21 @@ export function mountParams(host) {
     const bad = to === from ? null : PG.nameError(host.part(), to, from);
     if (bad) host.status(t('pgroup.err.' + bad, { n: PG.MAX_GROUPS }), true);
     if (to === from || bad) { render(); return; }
-    groupStep(t('pgroup.undo.rename'), (p) => PG.renameGroup(p, from, to), headSel(to, 'rename'));
+    groupChange(t('pgroup.undo.rename'), { rename: from, to }, headSel(to, 'rename'));
   }
   function deleteGroup(name) {
-    groupStep(t('pgroup.undo.delete'), (p) => PG.removeGroup(p, name), '[data-new-group]');
-    host.status(t('pgroup.deleted', { name }));
+    if (groupChange(t('pgroup.undo.delete'), { remove: name }, '[data-new-group]') === true) host.status(t('pgroup.deleted', { name }));
   }
   function moveToGroup(name, group) {
     const v = host.part().params && PR.varByName(host.part().params, name);
     if (!v || (v.group || '') === group) return;
-    if (group) fold(group, false);   // the row stays in sight
-    groupStep(t('pgroup.undo.set'), (p) => PG.setGroup(p, name, group), `[data-group-of="${CSS.escape(name)}"]`);
-    host.status(group ? t('pgroup.moved_to', { name, group }) : t('pgroup.moved_main', { name }));
+    const done = groupChange(t('pgroup.undo.set'), { move: name, group }, (ren) => `[data-group-of="${CSS.escape(ren.get(name) || name)}"]`, () => { if (group) fold(group, false); });   // the row stays in sight
+    if (done === true) host.status(group ? t('pgroup.moved_to', { name, group }) : t('pgroup.moved_main', { name }));
   }
   /** 0.16 MW.1033: a new parameter in group `name`: one undo step, its name box ready. */
   function addParamTo(name) {
     const taken = new Set((host.part().params ? PR.allVars(host.part().params) : []).map((v) => v.name));
-    const base = t('pgroup.new_param');
+    const base = PG.prefixed(host.part(), name, t('pgroup.new_param'));   // 0.16 MW.1404
     let n = 1;
     while (taken.has(base + n)) n++;
     const made = base + n;
@@ -579,14 +701,30 @@ export function mountParams(host) {
     if (errors.length) host.status(errors.map((e) => e.message).join(' '), true);
   }
 
-  /** The Model sizes block: built only while open. */
-  function sizesBlock(part, words) {
-    const head = el('button', { type: 'button', className: 'pc-linkbtn pc-msizes-head', 'aria-expanded': String(sizesOpen), dataset: { msizesToggle: '' },
-      onclick: () => { sizesOpen = !sizesOpen; render(); panel.querySelector('[data-msizes-toggle]')?.focus({ preventScroll: true }); } },
-      el('i', { className: 'bi ' + (sizesOpen ? 'bi-chevron-down' : 'bi-chevron-right'), 'aria-hidden': 'true' }), ' ', t('msz.title'));
-    if (!sizesOpen) return el('div', { className: 'pc-block', dataset: { msizes: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, head));
+  // ---------------------------------------------------------------- the panel's two tabs (0.16 MW.1386, params-tabs.js)
+  const focusTab = (name) => panel.querySelector(`[data-pstab="${name}"]`)?.focus();
+  function pickTab(name) {
+    ptabs.open = name; PT.saveTabs(ptabs);
+    render();
+    focusTab(name);
+  }
+  function moveTab(name, delta) {
+    const order = PT.swapped(ptabs.order, name, delta);
+    if (!order) return;
+    ptabs.order = order; PT.saveTabs(ptabs);
+    render();
+    focusTab(name);
+    host.status(t('parmtabs.first', { tab: order[0] === 'sizes' ? t('msz.title') : t('parmtabs.yours') }));
+  }
+  /** Every size of the part that holds the search words, in history order. */
+  function sizeMatches(part, words) {
     const list = PF.modelSizes(part), flat = [];
     for (const m of list) for (const s of m.sizes) if (PF.matchSize({ ...s, feature: m.feature }, words)) flat.push({ m, s });
+    return { list, flat };
+  }
+
+  /** The Model sizes tab's list: built only while that tab is open. */
+  function sizesBlock({ list, flat }) {
     const { shown, more } = PF.cut(flat, PF.ROWS_MAX);
     const body = [];
     let last = null;
@@ -604,7 +742,7 @@ export function mountParams(host) {
       if (!s.link && s.guess) lab.append(' ', guessMark(s.guesses));
       body.push(el('div', { className: 'pc-msize' + (m.suppressed || m.rolledBack ? ' is-off' : ''), dataset: { msize: s.key } }, lab, box));
     }
-    return el('div', { className: 'pc-block', dataset: { msizes: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, head),
+    return el('div', { className: 'pc-block', dataset: { msizesFull: '' } },
       !list.length ? el('p', { className: 'pc-muted', dataset: { msizeEmpty: '' } }, t('msz.empty'))
         : !flat.length ? el('p', { className: 'pc-muted', dataset: { msizeEmpty: '' } }, t('msz.none'))
         : el('div', { className: 'pc-msizes', dataset: { msizeList: String(flat.length) } }, ...body),
@@ -643,13 +781,22 @@ export function mountParams(host) {
         el('button', { type: 'button', className: 'pc-linkbtn pc-pgroup-caret', tabIndex: -1, 'aria-hidden': 'true', onclick: toggle, dataset: { groupCaret: '' } }, el('i', { className: 'bi ' + (open ? 'bi-chevron-down' : 'bi-chevron-right') }))))));
   }
   /** The drag grip and the "Group" list at the end of a parameter's "Used by" line. */
-  function mover(name, group) {
+  function mover(name, group, grouped = true) {
     const sel = el('select', { className: 'pc-select', 'aria-label': t('pgroup.select', { name }), title: t('pgroup.select', { name }), dataset: { groupOf: name } },
       el('option', { value: '', selected: !group }, t('pgroup.none')), ...PG.treeOrder(PG.groupsOf(host.part())).map((g) => el('option', { value: g.name, selected: g.name === group }, pathText(g.name))));   // 0.16 MW.1119: by path
     sel.addEventListener('change', () => moveToGroup(name, sel.value));
-    const grip = el('span', { className: 'pc-pgrip', draggable: true, title: t('pgroup.drag', { name }), dataset: { grip: name } }, el('i', { className: 'bi bi-grip-vertical', 'aria-hidden': 'true' }));
+    const grip = el('span', { className: 'pc-pgrip', draggable: true, tabIndex: 0, role: 'button', title: t('pgroup.order', { name }), 'aria-label': t('pgroup.order', { name }), dataset: { grip: name } }, el('i', { className: 'bi bi-grip-vertical', 'aria-hidden': 'true' }));
     grip.addEventListener('dragstart', (e) => { e.stopPropagation(); e.dataTransfer.setData(DRAG, name); e.dataTransfer.effectAllowed = 'move'; });
-    return el('span', { className: 'pc-pmove' }, grip, sel);
+    // 0.17 ORS4.38: Alt with the up or down arrow moves the row among the rows shown with it (same group, favorite or not)
+    grip.addEventListener('keydown', (e) => {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault(); e.stopPropagation();
+      const vars = host.part().params.vars, me = vars.find((v) => v.name === name), up = e.key === 'ArrowUp';
+      const peers = vars.filter((v) => (v.group || '') === (me.group || '') && !!v.fav === !!me.fav);
+      const other = peers[peers.indexOf(me) + (up ? -1 : 1)];
+      if (other) reorder(name, other.name);
+    });
+    return el('span', { className: 'pc-pmove' }, grip, grouped ? sel : null);
   }
   const DRAG = 'text/x-pc-param';   // i18n-ignore: the drag data's type
   const DRAG_GROUP = 'text/x-pc-group';   // i18n-ignore: the drag data's type of a group heading (0.16 MW.1149)
@@ -688,13 +835,19 @@ export function mountParams(host) {
     });
   }
   let dragGroup = '';
-  /** A parameter may be dropped on a group head or on any row of a block. */
+  function reorder(name, target) {
+    groupStep(t('pgroup.undo.order'), (p) => PG.moveVar(p, name, target), `[data-grip="${CSS.escape(name)}"]`);
+    host.status(t('pgroup.ordered', { name }));
+  }
+  /** A parameter may be dropped on a group head or on any row of a block; on a row of its own block it takes that place. */
   function takeDrops(body) {
     const at = (e) => (e.dataTransfer?.types.includes(DRAG) ? e.target.closest('tr[data-drop-group]') : null);
     const mark = (row) => { for (const r of body.querySelectorAll('tr.is-drop')) r.classList.remove('is-drop'); row?.classList.add('is-drop'); };
     body.addEventListener('dragover', (e) => { const row = at(e); mark(row); if (row) { e.preventDefault(); e.stopPropagation(); } });
     body.addEventListener('dragleave', (e) => { if (!body.contains(e.relatedTarget)) mark(null); });
-    body.addEventListener('drop', (e) => { const row = at(e); mark(null); if (!row) return; e.preventDefault(); e.stopPropagation(); moveToGroup(e.dataTransfer.getData(DRAG), row.dataset.dropGroup); });
+    body.addEventListener('drop', (e) => { const row = at(e); mark(null); if (!row) return; e.preventDefault(); e.stopPropagation(); const from = e.dataTransfer.getData(DRAG), v = host.part().params && PR.varByName(host.part().params, from);
+      if (v && row.dataset.paramRow && row.dataset.paramRow !== from && (v.group || '') === row.dataset.dropGroup) reorder(from, row.dataset.paramRow);
+      else moveToGroup(from, row.dataset.dropGroup); });
   }
   // ---------------------------------------------------------------- a family of sizes by a factor (0.14 MW.378, config-scale.js)
   const scalePick = new Set();   // the parameters ticked in the mark column (this window, not saved)
@@ -708,7 +861,49 @@ export function mountParams(host) {
     host.status(t(scales ? 'mw378.marked_scales' : 'mw378.marked_keeps', { n: list.length, names: list.join(', ') }));
   }
   // 0.16 MW.1123: rows that came in are built off to the side, one after the other, after the window has been drawn. Nothing is written to the file.
-  const buildResults = new Map();   // stamp -> { ok, feature, message, outside }: for this visit only
+  // MW.1760: each row's last build of this visit is kept with a print of what it built (config-row-print.js). A row whose print has
+  // changed since, or that was never built, is marked "not tried". Prints are made off the click, a few at a time, never for a row without a build.
+  const printCache = new Map();   // row as text -> print, for the part print below
+  let printsFor = null, printTimer = 0;
+  function printsOf(part) {
+    const sig = RP.partPrint(part);
+    if (printsFor?.part !== part || printsFor.sig !== sig) { printsFor = { part, sig }; printCache.clear(); }
+    return printCache;
+  }
+  const rowKey = (row) => JSON.stringify(row);
+  function printNow(part, row) {
+    const cache = printsOf(part), key = rowKey(row);
+    let p = cache.get(key);
+    if (p === undefined) { p = RP.rowPrint(part, row); cache.set(key, p); }
+    return p;
+  }
+  /** 'untried' | 'fail' | 'ok' | 'pending' (the print is being made); the failure's result with 'fail'. */
+  function triedState(part, row, cache, wanted) {
+    const rec = RP.triedOf(part, row.name);
+    if (!rec) return { state: 'untried' };
+    const p = cache.get(rowKey(row));
+    if (p === undefined) { wanted.push(row); return { state: 'pending' }; }
+    if (p !== rec.print) return { state: 'untried' };
+    return rec.res.ok ? { state: 'ok' } : { state: 'fail', res: rec.res };
+  }
+  function printLater(part, rows) {
+    clearTimeout(printTimer);
+    if (!rows.length) return;
+    printTimer = setTimeout(() => {
+      if (host.part() !== part) return;
+      const end = performance.now() + 30;
+      let i = 0;
+      try { do { printNow(part, rows[i++]); } while (i < rows.length && performance.now() < end); } catch { return; }
+      if (i < rows.length) printLater(part, rows.slice(i)); else render();
+    }, 0);
+  }
+  /** Keep a build of `row` as it is in the part now (Save, Update, Apply read the open part's own build). */
+  function noteOpenBuild(part, name, problem) {
+    const row = (part.configs?.rows || []).find((r) => r.name === name);
+    if (!row) return;
+    RP.noteTried(part, row, problem ? { ok: false, ...problem } : { ok: true, feature: '', message: '' });
+    render();
+  }
   const BUILD_FIRST = 40;
   let buildRun = 0;
   const buildWhy = (r) => (r.feature ? t('cbuild.why', { feature: r.feature, why: r.message }) : r.message);
@@ -724,9 +919,9 @@ export function mountParams(host) {
         for (const row of some) {
           if (mine !== buildRun || host.part() !== part) return;
           const cur = (cfgOf()?.rows || []).find((r) => r.name === row.name) || row;
-          const key = CB.stampOf(part, cur);
-          let res = buildResults.get(key);
-          if (!res) { res = await CB.rowBuilds(part, cur, { build: host.buildPart }); if (mine !== buildRun || host.part() !== part) return; buildResults.set(key, res); }
+          const print = printNow(part, cur), rec = RP.triedOf(part, cur.name);
+          let res = rec?.print === print ? rec.res : null;
+          if (!res) { res = await CB.rowBuilds(part, cur, { build: host.buildPart }); if (mine !== buildRun || host.part() !== part) return; RP.noteTried(part, cur, res, print); }
           if (!res.ok) found.push({ name: cur.name, why: buildWhy(res) });
         }
       } catch { return; }
@@ -768,6 +963,36 @@ export function mountParams(host) {
     }
     const r = edit(t('ui.params.undo.delete'), (p) => PR.removeVar(p, name));
     if (r.ok === false) host.status(r.error, true); else host.status(t('ui.params.delete.done', { name }));
+  }
+  // ---------------------------------------------------------------- unused parameters (0.16 MW.1245, params-unused.js)
+  async function deleteUnused() {
+    const part = host.part();
+    const uses = paramUses(part), sure = UU.unusedNames(part, uses), maybe = UU.optionalNames(part, uses);
+    if (!sure.length) return;
+    const picked = new Set();
+    const chosen = () => [...sure, ...maybe.map((x) => x.name).filter((n) => picked.has(n))];
+    const then = el('p', { dataset: { unusedThen: '' }, role: 'status' });
+    const sayThen = () => { const names = UU.onlyUsedByUnused(part, chosen(), uses); then.hidden = !names.length; then.textContent = names.length ? t('punused.then', { names: names.join(', '), n: names.length }) : ''; };
+    sayThen();
+    const body = el('div', { dataset: { unusedAsk: '' } },
+      el('p', {}, t('punused.ask', { n: sure.length })),
+      el('ul', { dataset: { unusedNames: '' } }, ...sure.map((n) => el('li', {}, n))),
+      then,
+      ...(maybe.length ? [el('fieldset', { dataset: { unusedMaybe: '' } }, el('legend', {}, t('punused.maybe')),
+        ...maybe.map((x) => el('label', { className: 'pc-guess-only' }, el('input', { type: 'checkbox', dataset: { unusedPick: x.name }, onchange: (e) => { if (e.target.checked) picked.add(x.name); else picked.delete(x.name); sayThen(); } }), ' ', t('punused.why.' + x.why, { name: x.name }))))] : []));
+    const ch = await host.ask({ title: t('punused.title'), body, buttons: [['cancel', t('ui.params.cancel'), 'pc-btn btn-line btn-xs-cc'], ['yes', t('punused.yes'), 'pc-btn btn-line btn-danger btn-xs-cc is-danger']] });
+    if (ch !== 'yes' || host.part() !== part) return;
+    const names = chosen();
+    // the same removal as ×, with nothing written into any expression (nothing uses them)
+    const r = edit(t('punused.undo', { n: names.length }), (p) => {
+      for (const n of names) { const done = PR.removeVar(p, n); if (!done.ok) return done; }
+      return { ok: true };
+    });
+    if (r.ok === false) { host.status(r.error, true); return; }
+    unusedOnly = null;
+    render();
+    host.status(t('punused.done', { n: names.length, names: names.join(', ') }));
+    (panel.querySelector('[data-unused-line]') || panel.querySelector('[data-new-name]'))?.focus({ preventScroll: true });
   }
   function addVar(nameIn, exprIn, kindIn = null, choicesIn = null) {
     const name = nameIn.value.trim(), kind = kindIn?.value || 'number';
@@ -1038,6 +1263,22 @@ export function mountParams(host) {
   /** The names of the features a row turns off (0.6 LC.14), in the part's order. */
   const offNames = (row) => { const off = new Set(row.off || []); return host.part().features.filter((f) => off.has(f.id)).map((f) => f.name); };
   const rowText = (row) => { const off = offNames(row); return off.length ? t('configs.values_off', { values: valuesText(row), off: off.join(', ') }) : valuesText(row); };
+  // 0.16 MW.1568: a configuration's values one by one, each with what it drives (hover text; written under it when ticked, kept on this computer)
+  const SOURCES_KEY = 'partcraft.configSources';
+  let showSources = false;
+  try { showSources = localStorage.getItem(SOURCES_KEY) === '1'; } catch { /* no storage: off */ }
+  const rowValues = (row, sources) => {
+    const items = [...Object.entries(PG.orderedRows({ rows: [row] }, host.part()).rows[0].values).map(([k, v]) => [k, fmt(v)]), ...Object.entries(row.texts || {})];
+    const nodes = items.map(([k, v]) => {
+      const src = sources.get(k);
+      return el('span', { className: 'pc-cfgval', title: src ? sourceTitle(src) : '', dataset: { cfgParam: k } }, `${k} ${v}`, showSources && src ? el('small', { className: 'pc-cfgsrc' }, sourceText(src)) : null);
+    });
+    const list = showSources ? nodes : nodes.flatMap((n, i) => (i ? [', ', n] : [n]));
+    const off = offNames(row);
+    if (!off.length) return list;
+    const [before, after] = t('configs.values_off', { values: '\u0001', off: off.join(', ') }).split('\u0001');
+    return [before, ...list, after];
+  };
   function importTable(file) {
     const rd = new FileReader();
     rd.onload = () => {
@@ -1141,6 +1382,16 @@ export function mountParams(host) {
     if (r.ok === false) host.status(r.error, true);
     else if (!r.applied?.errors?.length) host.status(t('configs.applied', { name: row.name, values: rowText(row) }));
     await settleText();
+    if (r.ok !== false) await noteApplied(row.name);
+  }
+  /** MW.1760: after Apply, Save or Update the open part is the row: its build says whether the row builds. */
+  async function noteApplied(name) {
+    const part = host.part();
+    if (!host.regen) return;   // without the open build the row stays as it was
+    try {
+      const problem = await currentBuildProblem(part, name);
+      if (host.part() === part) noteOpenBuild(part, name, problem);
+    } catch { /* the mark is a help */ }
   }
   // 0.16 MW.1123: does the part build at the sizes it has now? Read from the last build; else the sizes are built off to the side.
   async function currentBuildProblem(part, name) {
@@ -1180,12 +1431,15 @@ export function mountParams(host) {
     } }));
     if (r.ok === false) { host.status(r.error, true); return false; }
     host.status(t('configs.saved', { name: clean, values: rowText(row) }));
-    if (bad) tryRows([clean]);   // 0.16 MW.1123: the row that was kept anyway carries its mark
+    if (host.regen) await noteApplied(clean);
+    else { const saved = (part.configs?.rows || []).find((x) => x.name === clean); if (saved) { RP.noteTried(part, saved, bad ? { ok: false, ...bad } : { ok: true, feature: '', message: '' }); render(); } }
     return true;
   }
   function renameRow(row, to) {
+    const part = host.part();
     const r = edit(t('configs.undo.rename', { name: row.name }), () => ({ ok: true, configs: CF.renameRow(cfgOf(), row.name, to) }));
     if (r.ok === false) { host.status(r.error, true); render(); }
+    else { RP.renameTried(part, row.name, CF.cleanName(to)); render(); }   // MW.1760: a rename builds the same
   }
   function deleteRow(row) {
     const r = edit(t('configs.undo.delete', { name: row.name }), () => ({ ok: true, configs: CF.deleteRow(cfgOf(), row.name) }));
@@ -1287,9 +1541,13 @@ export function mountParams(host) {
     for (const row of rows) {
       if (stopped || mine !== buildRun || host.part() !== part || ruleReport !== report) break;
       set([...found, t('cbuild.check.progress', { i: done + 1, n: rows.length, name: row.name })], true);
-      const key = CB.stampOf(part, row);
-      let res = buildResults.get(key);
-      if (!res) { try { res = await CB.rowBuilds(part, row, { build: host.buildPart }); } catch { break; } buildResults.set(key, res); }
+      const cur = (cfgOf()?.rows || []).find((r) => r.name === row.name) || row;
+      let res;
+      try {
+        const print = printNow(part, cur), rec = RP.triedOf(part, cur.name);
+        res = rec?.print === print ? rec.res : null;
+        if (!res) { res = await CB.rowBuilds(part, cur, { build: host.buildPart }); RP.noteTried(part, cur, res, print); }
+      } catch { break; }
       done++;
       if (!res.ok) found.push(res.feature ? t('cbuild.check.line', { row: row.name, feature: res.feature, why: res.message }) : t('cbuild.check.line_plain', { row: row.name, why: res.message }));
     }
@@ -1509,6 +1767,7 @@ export function mountParams(host) {
   const labelsOf = (part) => new Map([...PP.partAdapter.targets(part)].map(([k, tg]) => [k, tg.label]));
 
   function render() {
+    host.formRender?.();   // 0.16 MW.1419: the Form card above the panel (param-form-ui.js)
     pruneGone();
     updateRollButtons();
     if (drag && drag.part !== host.part()) { clearTimeout(drag.timer); drag = null; }
@@ -1537,26 +1796,46 @@ export function mountParams(host) {
       for (const l of (part.params?.wlinks || []).filter((x) => x.name === name)) items.push(featureBtn({ feature: tgs.get(l.target)?.feature, target: l.target }, tgs.get(l.target)?.label || l.target));   // 0.16 MW.1149: the sketch texts that follow a word or choice
       for (const c of u?.configs || []) items.push(el('span', { dataset: { useConfig: c } }, t('ui.params.uses.config', { name: c })));
       for (const sc of u?.scripts || []) items.push(el('span', { dataset: { useScript: sc.name } }, t(sc.all ? 'ui.params.uses.script_all' : 'ui.params.uses.script', { name: sc.name })));
+      // 0.16 MW.1245
+      if (u?.rules.length) items.push(el('span', { dataset: { useRule: '' } }, t('ui.params.uses.rule', { n: u.rules.length })));
+      if (u?.drawing.length) items.push(el('span', { dataset: { useDrawing: '' } }, t('ui.params.uses.drawing')));
+      for (const n of u?.props || []) items.push(el('span', { dataset: { useProp: n } }, t('ui.params.uses.prop', { name: n })));
+      for (const n of u?.pictures || []) items.push(el('span', { dataset: { usePicture: n } }, t('ui.params.uses.picture', { name: n })));
+      for (const k of u?.studies || []) items.push(el('span', { dataset: { useStudy: k } }, t('ui.params.uses.' + k)));
       const list = [];
       items.forEach((it, i) => { if (i) list.push('; '); list.push(it); });
-      const nUses = usesCount(u) + (part.params?.wlinks || []).filter((x) => x.name === name).length;
+      const nUses = usesCount(u);   // the same count the unused filter uses (params-unused.js)
       return el('tr', { className: 'pc-puses', dataset: { usesOf: name, uses: String(nUses) } },
         el('td', { colSpan: 6 }, el('span', { className: 'pc-muted' }, nUses ? t('ui.params.uses.by') + ' ' : t('ui.params.uses.none')), ...list,
-          groups.length && group !== undefined ? mover(name, group) : null));
+          group !== undefined && (groups.length || (part.params?.vars.length || 0) > 1) ? mover(name, group, groups.length > 0) : null));
     };
     const words = PF.findWords(findText), searching = words.length > 0;   // 0.16 MW.1033
-    const shown = rep.vars.filter((v) => (!guessOnly || v.from?.kind === 'guess') && (!favOnly || v.fav) && (!searching || PF.matchVar(v, v.group || '', words)));
+    const unused = UU.unusedNames(part, uses);   // 0.16 MW.1245
+    if (unusedOnly !== part || !unused.length) unusedOnly = null;
+    const idle = unusedOnly ? new Set(unused) : null;
+    const shown = rep.vars.filter((v) => (!idle || idle.has(v.name)) && (!guessOnly || v.from?.kind === 'guess') && (!favOnly || v.fav) && (!searching || PF.matchVar(v, v.group || '', words)));
     // 0.14 MW.227: the shared file's names first, read-only
-    const sharedShown = guessOnly || favOnly ? [] : rep.shared.filter((v) => !searching || PF.matchVar(v, '', words));
+    const sharedShown = guessOnly || favOnly || idle ? [] : rep.shared.filter((v) => !searching || PF.matchVar(v, '', words));
     const sharedRows = sharedShown.flatMap((v) => [
       el('tr', { className: 'pc-pshared' + (v.error ? ' is-error' : ''), dataset: { sharedVar: v.name } },
         el('td', {}, el('i', { className: 'bi bi-link-45deg', role: 'img', 'aria-label': t('share.from', { file: part.params.shared.name }), title: t('share.from', { file: part.params.shared.name }) }), ' ', el('span', {}, v.name)),
         el('td', {}, v.expr), el('td', {}, el('span', { dataset: { sharedValue: v.name } }, fmt(v.value)), v.error ? el('div', { className: 'pc-perr' }, v.error) : null), el('td', {}, v.note), el('td', {}), el('td', {})),
       usedRow(v.name)]);
     const marks = marksNow();
+    // 0.16 MW.1318: right-click on a parameter's name → Needs and used by
+    const paramMenu = async (e, name) => {
+      e.preventDefault();
+      const anchor = el('span', { style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:0;height:0` });
+      document.body.append(anchor);
+      const { openMenu } = await import('/assets/js/app-workspace-popout.js');
+      const m = openMenu(anchor, name, [[t('mw1318.menu'), 'bi-diagram-3', () => host.linksCard(name)]]);
+      m.ul.dataset.paramMenu = name;
+      m.onClose = () => setTimeout(() => anchor.remove(), 500);
+    };
     const rowsFor = (v) => {
       const name = el('input', { type: 'text', className: 'pc-input', value: v.name, maxLength: 40, 'aria-label': t('ui.params.var.name_of', { name: v.name }), spellcheck: false });
       name.addEventListener('change', () => { const n = name.value.trim(); if (n && n !== v.name) setVarFrom(v.name, { rename: n }); else name.value = v.name; });
+      name.addEventListener('contextmenu', (e) => { if (host.linksCard) paramMenu(e, v.name); });   // 0.16 MW.1318: the value and formula boxes keep the browser's own menu
       const expr = el('input', { type: 'text', className: 'pc-input', value: v.expr, 'aria-label': t('ui.params.var.expr_of', { name: v.name }), spellcheck: false });
       expr.dataset.comma = '';   // MW.1746
       complete(expr, v.name);
@@ -1589,7 +1868,7 @@ export function mountParams(host) {
       }
       const guess = v.from?.kind === 'guess';
       const m = v.measure;   // 0.16 MW.899: measured on the part: no box to type in, its own line instead of the source line
-      const shownValue = !m ? '' : m.kind === 'angle' ? vshow(v.value) + '°' : vshow(v.value);
+      const shownValue = !m ? '' : m.kind === 'angle' ? vshow(v.value) + '°' : m.kind === 'diameter' ? diameterText(vshow(v.value)) : vshow(v.value);   // MW.1697: a measured diameter wears its sign
       const mark = m ? el('span', { className: 'pc-measured', tabIndex: 0, title: t('measured.tip', { what: host.measured.describe(m) }), dataset: { measuredMark: v.name } }, el('i', { className: 'bi bi-rulers', 'aria-hidden': 'true' }), ' ', t('measured.mark')) : null;
       const measuredRow = m ? el('tr', { className: 'pc-psource pc-pmeasured', dataset: { sourceOf: v.name } }, el('td', { colSpan: 6 },
         el('div', { className: 'pc-psource-box' }, el('span', { className: 'pc-muted' }, t('measured.line', { what: host.measured.describe(m) })),
@@ -1623,7 +1902,7 @@ export function mountParams(host) {
           // 0.14 MW.177: only a plain value can be dragged; a formula keeps its slider for when it is a number again
           PR.isDriving(v) ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm pc-pslider-open', 'aria-expanded': String(sliderForm.has(v.name)), 'aria-label': t('slider.button_of', { name: v.name }), title: t('slider.button_title'), onclick: () => { if (sliderForm.has(v.name)) sliderForm.delete(v.name); else sliderForm.set(v.name, formFor(v)); render(); }, dataset: { sliderOpen: v.name } }, t('slider.button')) : null)));
       // 0.16 MW.1149: Kind (number, word, choice) in the source line, offered while nothing depends on the parameter; a choice has its list below
-      const dependsOn = usesCount(uses.get(v.name)) + (part.params?.wlinks || []).filter((x) => x.name === v.name).length > 0;
+      const dependsOn = codeUses(uses.get(v.name)) > 0;
       if (!m && !dependsOn) {
         const ksel = el('select', { className: 'pc-select pc-pkind', 'aria-label': t('param.kind_of', { name: v.name }), title: t('param.kind_title'), dataset: { kindOf: v.name } },
           ...['number', 'word', 'choice'].map((k) => el('option', { value: k, selected: k === (v.kind || 'number') }, t('param.kind.' + k))));
@@ -1653,7 +1932,8 @@ export function mountParams(host) {
         })()),
         el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', title: t('ui.params.var.delete', { name: v.name }), 'aria-label': t('ui.params.var.delete', { name: v.name }), onclick: () => deleteVar(v.name) }, '×'),
           el('button', { type: 'button', className: 'pc-linkbtn pc-pfav' + (v.fav ? ' is-on' : ''), title: t('share.fav', { name: v.name }), 'aria-label': t('share.fav', { name: v.name }), 'aria-pressed': String(v.fav), onclick: () => setVarFrom(v.name, { fav: !v.fav }), dataset: { fav: v.name } }, el('i', { className: 'bi bi-star' + (v.fav ? '-fill' : ''), 'aria-hidden': 'true' })),
-          host.addNote ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('ui.notes.add_param', { name: v.name }), 'aria-label': t('ui.notes.add_param', { name: v.name }), onclick: (e) => host.addNote(v.name, e), dataset: { addNote: v.name } }, el('i', { className: 'bi bi-chat-square-text', 'aria-hidden': 'true' })) : null)),   // 0.16 MW.1148
+          host.addNote ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('ui.notes.add_param', { name: v.name }), 'aria-label': t('ui.notes.add_param', { name: v.name }), onclick: (e) => host.addNote(v.name, e), dataset: { addNote: v.name } }, el('i', { className: 'bi bi-chat-square-text', 'aria-hidden': 'true' })) : null,   // 0.16 MW.1148
+          host.linksCard ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', title: t('mw1318.param_button', { name: v.name }), 'aria-label': t('mw1318.param_button', { name: v.name }), onclick: () => host.linksCard(v.name), dataset: { paramLinks: v.name } }, el('i', { className: 'bi bi-diagram-3', 'aria-hidden': 'true' })) : null)),   // 0.16 MW.1318
       ...(slide ? [slide] : []),
       ...(settings ? [settings] : []),
       measuredRow || source,
@@ -1663,10 +1943,10 @@ export function mountParams(host) {
       usedRow(v.name, v.group)];
     };
     // 0.15 MW.673: main ones first, then each group under its head; while a filter is on, a block with no match is left out
-    const listed = PG.arrange(shown, groups), filtered = guessOnly || favOnly || searching;
-    if (searching) for (const g of listed.groups) g.folded = false;   // 0.16 MW.1033: a group with a match is shown open; its saved fold state is not touched
+    const listed = PG.arrange(shown, groups), filtered = guessOnly || favOnly || searching || !!idle;
+    if (searching || idle) for (const g of listed.groups) g.folded = false;   // 0.16 MW.1033: a group with a match is shown open; its saved fold state is not touched
     const nested = groups.some((g) => g.parent);   // 0.16 MW.1119: indent only when a group is inside another
-    const inBlock = (name, list, depth = 0) => list.flatMap((v) => rowsFor(v).map((tr) => { if (groups.length) tr.dataset.dropGroup = name; if (nested && depth) { tr.classList.add('pc-pg-indent'); tr.style.setProperty('--pg-depth', String(depth)); } return tr; }));
+    const inBlock = (name, list, depth = 0) => list.flatMap((v) => rowsFor(v).map((tr) => { if (groups.length || listed.main.length > 1) { tr.dataset.dropGroup = name; tr.dataset.paramRow = v.name; } if (nested && depth) { tr.classList.add('pc-pg-indent'); tr.style.setProperty('--pg-depth', String(depth)); } return tr; }));
     // a folded group hides the groups inside it; its line counts every parameter within
     const shownGroups = [], countOf = new Map();
     for (const g of listed.groups) countOf.set(g.name, g.vars.length);
@@ -1701,6 +1981,10 @@ export function mountParams(host) {
     takeGroupDrops(tbody);
     const newGroup = el('input', { type: 'text', className: 'pc-input', placeholder: t('pgroup.new'), maxLength: PG.NAME_MAX, 'aria-label': t('pgroup.new'), spellcheck: false, dataset: { newGroup: '' } });
     newGroup.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addGroup(newGroup); } });
+    // 0.16 MW.1404: the switch so a parameter's name carries its group (beside the group tools)
+    const prefixBox = el('input', { type: 'checkbox', checked: !!part.paramGroupPrefix, dataset: { groupPrefix: '' } });
+    prefixBox.addEventListener('change', () => setPrefix(prefixBox.checked));
+    const prefixRow = groups.length || part.paramGroupPrefix ? el('label', { className: 'pc-guess-only', title: t('pgroup.prefix.tip') }, prefixBox, ' ', t('pgroup.prefix.label')) : null;
     const preciseBox = el('input', { type: 'checkbox', checked: !!part.params?.precise, dataset: { precise: '' } });
     preciseBox.addEventListener('change', () => {
       const on = preciseBox.checked;
@@ -1713,8 +1997,12 @@ export function mountParams(host) {
       noteLine(),
       el('label', { className: 'pc-guess-only', title: t('src.precise_title') }, preciseBox, ' ', t('src.precise')),
       share.banner(),
-      findRow(),
-      searching ? el('p', { className: 'pc-muted pc-pfind-count', role: 'status', dataset: { findCount: '' } }, sharedShown.length + shown.length ? t('pfind.count', { n: sharedShown.length + shown.length, m: rep.shared.length + rep.vars.length }) : t('pfind.none')) : null,
+      unused.length ? el('div', { className: 'pc-actions', dataset: { unusedRow: '' } },
+        el('span', { tabIndex: -1, dataset: { unusedLine: '' } }, t('punused.line', { n: unused.length })),
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'aria-pressed': String(!!idle), dataset: { unusedOnly: '' }, onclick: () => { unusedOnly = unusedOnly ? null : part; render(); panel.querySelector('[data-unused-only]')?.focus({ preventScroll: true }); } }, t('punused.show')),
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', dataset: { unusedDelete: '' }, onclick: () => deleteUnused() }, t('punused.delete'))) : null,
+      ptabs.open === 'yours' ? findRow() : null,
+      searching && ptabs.open === 'yours' ? el('p', { className: 'pc-muted pc-pfind-count', role: 'status', dataset: { findCount: '' } }, sharedShown.length + shown.length ? t('pfind.count', { n: sharedShown.length + shown.length, m: rep.shared.length + rep.vars.length }) : t('pfind.none')) : null,
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, only, ' ', t('guess.only')) : null,
       rep.vars.length ? el('label', { className: 'pc-guess-only' }, favBox, ' ', t('share.fav_only')) : null,
       el('table', { className: 'pc-ptable', dataset: { vars: '' } },
@@ -1723,6 +2011,7 @@ export function mountParams(host) {
         el('tfoot', {}, el('tr', {}, el('td', {}, newName), el('td', { colSpan: 4 }, newKind, ' ', newExpr, newChoices), el('td', {}, el('button', { type: 'button', className: 'pc-btn btn-plot btn-xs-cc pc-btn-sm is-primary', onclick: () => addVar(newName, newExpr, newKind, newChoices), dataset: { addVar: '' } }, t('touch.add')))), pictureNew({ host })),
       ),
       rep.vars.length || groups.length ? el('div', { className: 'pc-config-new', dataset: { groupAdd: '' } }, newGroup, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: () => addGroup(newGroup), dataset: { addGroup: '' } }, t('pgroup.add'))) : null,
+      prefixRow,
       [...marks.values()].some((m) => !m.locked) ? el('div', { className: 'pc-actions', dataset: { scaleBulk: '' } }, el('span', { className: 'pc-muted' }, t('mw378.bulk')),
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => setMarks([...scalePick], true), dataset: { scaleSet: 'scales' } }, t('mw378.state.scales')),
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => setMarks([...scalePick], false), dataset: { scaleSet: 'keeps' } }, t('mw378.state.keeps'))) : null,
@@ -1827,12 +2116,18 @@ export function mountParams(host) {
     const csvIn = el('input', { type: 'file', className: 'visually-hidden', accept: '.csv,text/csv', tabIndex: -1, 'aria-hidden': 'true', dataset: { tableFile: '' } });
     csvIn.addEventListener('change', () => { const f = csvIn.files[0]; csvIn.value = ''; if (f) importTable(f); });
     const cfg = cfgOf(), params = host.part().params, feats = host.part().features;
+    const sources = cfg?.rows?.length ? paramSources(host.part()) : new Map();   // 0.16 MW.1568
+    const marking = !!(host.buildPart && cfg?.rows?.length);   // MW.1760
+    const prints = marking ? printsOf(host.part()) : null, wanted = [];
+    let untried = 0;
     const crows = (cfg?.rows || []).map((r, i) => {
       // 0.14 MW.145: what the rules say about this row; features a rule turns off do not make it "changed"
       const res = part.rules && params ? CR.checkRow(part.rules, params, feats, r) : null;
       const broken = res ? [...res.breaches.map((b) => b.message), ...res.setBy.map((x) => t('rules.did.set', { name: x.target, value: fmt(x.value), why: CR.messageOf(x.rule) })), ...res.conflicts.map((c) => t('rules.did.conflict', { name: c.target }))] : [];
       const ruleOff = new Set(res?.off || []);
-      const built = buildResults.get(CB.stampOf(part, r));   // 0.16 MW.1123: a result of the build check, kept for the visit
+      const tried = marking ? triedState(part, r, prints, wanted) : null;   // MW.1760
+      if (tried?.state === 'untried') untried++;
+      const built = tried?.res;   // 0.16 MW.1123: a failed build of the row as it is now, kept for the visit
       const active = cfg.active === r.name, same = active && params && CF.rowMatches(params, r, feats.filter((f) => !ruleOff.has(f.id)), cfg);
       const nameIn = el('input', { type: 'text', className: 'pc-input pc-config-name', value: r.name, maxLength: CF.CONFIG_NAME_MAX, 'aria-label': t('configs.name_label'), dataset: { configName: r.name } });
       nameIn.addEventListener('change', () => { if (CF.cleanName(nameIn.value) !== r.name) renameRow(r, nameIn.value); });
@@ -1840,16 +2135,21 @@ export function mountParams(host) {
       return el('li', { className: 'pc-prow' + (active ? ' is-active' : ''), dataset: { row: String(i), config: r.name } },
         nameIn,
         active ? el('span', { className: 'pc-config-state', dataset: { configState: same ? 'active' : 'changed' } }, t(same ? 'configs.active' : 'configs.active_changed')) : null,
-        el('span', { className: 'pc-muted pc-prow-vals', dataset: { configOff: (r.off || []).length ? offNames(r).join(', ') : '' } }, rowText(r)),
+        el('span', { className: 'pc-muted pc-prow-vals' + (showSources ? ' has-sources' : ''), dataset: { configOff: (r.off || []).length ? offNames(r).join(', ') : '' } }, ...rowValues(r, sources)),
         broken.length ? el('div', { className: 'pc-perr pc-rule-line', title: broken.join(' '), dataset: { configBreach: r.name } }, t('rules.row.mark', { why: [...new Set(broken)].join(' ') })) : null,
+        tried?.state === 'untried' ? el('div', { className: 'pc-muted pc-rule-line', title: t('mw1760.row.untried_tip'), 'aria-label': t('mw1760.row.untried_tip'), dataset: { configUntried: r.name } }, t('mw1760.row.untried')) : null,
         built && !built.ok ? el('div', { className: 'pc-perr pc-rule-line', role: 'note', title: buildWhy(built), 'aria-label': t('cbuild.mark', { why: buildWhy(built) }), dataset: { configNoBuild: r.name } }, t('cbuild.mark', { why: buildWhy(built) })) : null,
         el('span', { className: 'pc-actions' },
           host.buildPart ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'aria-pressed': String(previewOpen.has(r.name)), onclick: () => { if (previewOpen.has(r.name)) previewOpen.delete(r.name); else previewOpen.add(r.name); render(); }, dataset: { configPreviewBtn: r.name }, title: t('cprev.title') }, t('cprev.button')) : null,
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => applyRow(r), dataset: { configApply: r.name }, title: t('configs.apply_title') }, t('configs.apply')),
           el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: () => saveCurrent(r.name, t('configs.undo.update', { name: r.name })), dataset: { configUpdate: r.name }, title: t('configs.update_title') }, t('configs.update')),
           el('button', { type: 'button', className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm', onclick: () => deleteRow(r), dataset: { configDelete: r.name }, title: t('configs.delete_title') }, t('configs.delete'))),
-        host.buildPart && previewOpen.has(r.name) ? previewCard({ el, part, row: r, regen: host.regen?.(), build: host.buildPart, cache: previewCache }) : null);   // 0.16 ORS4.38
+        host.buildPart && previewOpen.has(r.name) ? previewCard({ el, part, row: r, regen: host.regen?.(), build: host.buildPart, cache: previewCache, onTried: () => queueMicrotask(render) }) : null);   // 0.16 ORS4.38
     });
+    if (marking) printLater(part, wanted);
+    const untriedLine = untried ? el('div', { className: 'pc-actions', dataset: { configsUntried: String(untried) } },
+      el('span', { className: 'pc-muted' }, t(untried === 1 ? 'mw1760.count.one' : 'mw1760.count.many', { n: untried })),
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', onclick: checkAll, dataset: { configsCheckAll: '' }, title: t('mw1760.check_tip') }, t('rules.check'))) : null;
     const cfgName = el('input', { type: 'text', className: 'pc-input', maxLength: CF.CONFIG_NAME_MAX, placeholder: t('configs.new_placeholder'), 'aria-label': t('configs.new_label'), dataset: { configNew: '' } });
     const saveNew = async () => { if (await saveCurrent(cfgName.value)) cfgName.value = ''; };
     cfgName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNew(); } e.stopPropagation(); });
@@ -1857,8 +2157,19 @@ export function mountParams(host) {
     const table = el('div', { tabIndex: 0, role: 'group', 'aria-label': t('mw245.paste.table'), dataset: { configTable: '' } }, crows.length ? el('ul', { className: 'pc-prows', dataset: { rows: '' } }, ...crows) : el('p', { className: 'pc-muted' }, t('configs.empty')));
     table.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') e.stopPropagation(); });
     table.addEventListener('paste', (e) => { if (e.target.closest('input, textarea')) return; const text = e.clipboardData?.getData('text/plain'); if (!text) return; e.preventDefault(); e.stopPropagation(); pasteRows(text); });
-    out.push(sizesBlock(part, words));   // 0.16 MW.1033
+    // 0.16 MW.1386: the button stays where Model sizes was, and goes to its tab
+    out.push(el('div', { className: 'pc-block', dataset: { msizes: '' } }, el('p', { className: 'pc-props-sub', style: 'margin:0' },
+      el('button', { type: 'button', className: 'pc-linkbtn pc-msizes-head', dataset: { msizesToggle: '' }, onclick: () => { pickTab('sizes'); panel.querySelector('[data-pstabs]')?.scrollIntoView({ block: 'nearest' }); } },
+        el('i', { className: 'bi bi-chevron-right', 'aria-hidden': 'true' }), ' ', t('msz.title')))));
+    const sourcesTick = el('input', { type: 'checkbox', checked: showSources, dataset: { configSources: '' } });
+    sourcesTick.addEventListener('change', () => {
+      showSources = sourcesTick.checked;
+      try { localStorage.setItem(SOURCES_KEY, showSources ? '1' : '0'); } catch { /* private window: kept until it closes */ }
+      render();
+    });
     out.push(el('div', { className: 'pc-block', dataset: { configs: '' } }, el('p', { className: 'pc-props-sub', style: 'margin-top:0' }, t('configs.title')),
+      crows.length ? el('label', { className: 'pc-cfgsrc-tick' }, sourcesTick, ' ', t('cfgsrc.show')) : null,
+      untriedLine,
       table,
       el('p', { className: 'pc-muted', dataset: { configsHint: '' } }, t('configs.features_hint')),
       el('div', { className: 'pc-config-new' }, cfgName, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', onclick: saveNew, dataset: { configSave: '' } }, t('configs.save'))),
@@ -1890,8 +2201,18 @@ export function mountParams(host) {
     const a = panel.ownerDocument.activeElement;
     const all = a && panel.contains(a) ? [...panel.querySelectorAll('input, button, select')] : [];
     const i = all.indexOf(a);
+    // 0.16 MW.1386: the two tabs. Your parameters is always built (the Problems list and the workspace reach into it); Model sizes only while it is open.
+    const onSizes = ptabs.open === 'sizes';
+    const sizes = onSizes || searching ? sizeMatches(part, words) : null;
+    const strip2 = PT.tabStrip({ el, t, state: ptabs, ids: ptabIds, pick: pickTab, move: moveTab, counts: searching ? { yours: sharedShown.length + shown.length, sizes: sizes.flat.length } : null });
+    const tabPanel = (name, nodes) => el('div', { role: 'tabpanel', id: ptabIds[name].panel, 'aria-labelledby': ptabIds[name].tab, hidden: ptabs.open !== name, dataset: { pstabPanel: name } }, ...nodes);
+    const all2 = [strip2, tabPanel('yours', out), tabPanel('sizes', onSizes ? [
+      findRow(),
+      searching && sizes.flat.length ? el('p', { className: 'pc-muted pc-pfind-count', role: 'status', dataset: { findCount: '' } }, t('pfind.count', { n: sizes.flat.length, m: sizeMatches(part, []).flat.length })) : null,
+      sizesBlock(sizes),
+    ].filter(Boolean) : [])];
     const sel = findKept; findKept = null;   // 0.16 MW.1033: the caret stays where it was typed (taken in findRow, before the box moves into the new table)
-    swapChildren(panel, out);
+    swapChildren(panel, all2);
     if (sel) { findBox.focus({ preventScroll: true }); try { findBox.setSelectionRange(sel[0], sel[1]); } catch { /* a search box always allows it */ } }
     else if (i >= 0) [...panel.querySelectorAll('input, button, select')][i]?.focus({ preventScroll: true });
   }
@@ -1906,5 +2227,6 @@ export function mountParams(host) {
     }
   }
 
-  return { render, numInput, textLink, complete, dimTyped, key, roll, showTab, showParam, setNozzle, get table() { return cfgOf(); } };
+  return { edit, setTextFrom, settleText,   // 0.16 MW.1419: the Form card sets values the way this panel does
+    render, numInput, textLink, complete, dimTyped, pickDimName, startPicks, key, roll, showTab, showParam, setNozzle, get table() { return cfgOf(); } };
 }

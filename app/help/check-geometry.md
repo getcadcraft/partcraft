@@ -1,9 +1,9 @@
 ---
 title: Check geometry
-summary: See what is wrong with each solid of a part, paint it in the view, and read what the repair did when a mesh file was opened.
+summary: See what is wrong with each solid of a part and where its surfaces leave gaps, paint it in the view, and read what the repair did when a mesh file was opened.
 section: tasks
 order: 132
-keywords: heal, repair a body, check geometry, faults, crossing faces, self intersection, folded faces, sliver, loose pieces, open edges, inside out, flipped, closed, watertight, manifold, repair report, opened file, problems list, after rebuild, stl, obj, 3mf
+keywords: surfaces, gaps, gap check, free edges, join surfaces, alongside, overlap, heal, repair a body, check geometry, faults, crossing faces, self intersection, folded faces, sliver, loose pieces, open edges, inside out, flipped, closed, watertight, manifold, repair report, opened file, problems list, after rebuild, stl, obj, 3mf
 ---
 
 A solid can look right and still carry faults: faces that pass through each other, faces folded back over a neighbour, slivers, pieces that float free of the rest. {{ui:Check geometry…}} looks at each solid of the part and lists what it finds.
@@ -18,6 +18,31 @@ A solid can look right and still carry faults: faces that pass through each othe
 **Smallest feature** is the size under which a face counts as a sliver (its area is less than the size squared). Type a value and the lists are made again.
 
 Only the first 2000 places of a line are painted; the count is always the whole.
+
+## Surfaces and gaps
+
+Surfaces drawn in the Surfaces workspace are checked too. That workspace is in the lab build, so use this at /lab/partcraft. The panel lists them under **Surfaces and gaps**, after the solids; a part without surfaces shows nothing extra.
+
+1. Each surface is checked alone for faces that cross each other, folds and slivers. An open edge is not a fault on a surface.
+2. The edges of the surfaces are compared. Two edges that lie within the search distance and run within 30 degrees of each other make a **gap**, with its widest and mean width and its length. When one surface runs past the other one's edge the line reads **edges run alongside**, with the width of the overlap.
+3. Edges closer than the joining distance (0.05 mm) everywhere count as **joined** and are not listed.
+4. An edge with no partner is listed as a **free edge** with its length, so you can see the open rim.
+5. Press {{ui:Show}}. The panel moves to the left so the view shows. A gap is painted as a band between the two edges, colored by its width on the scale above the list, and the view turns to it. Free edges are drawn in red.
+
+**Look for gaps up to** is the search distance. Left empty it is one hundredth of the size of the surfaces together; the field shows the number in use.
+
+The line **These surfaces would close into a solid** shows when no edge would be left free after the listed gaps are joined.
+
+### Join at this distance
+
+{{ui:Join at this distance}} on a gap, or **Join all gaps** under the list, moves the two edges to the middle between them. This changes the shape of both surfaces by up to half the gap. A set of surfaces that then closes becomes one solid; otherwise two surfaces with nothing else to join become one surface. It is one step: take it back with Undo in the Surfaces panel. The check runs again at once.
+
+- The joining distance can be at most one hundredth of the largest surface. A wider gap is refused and nothing changes.
+- Only a gap that runs along a whole untrimmed edge of both surfaces can be joined. Gaps along part of an edge, trimmed edges and overlaps are listed and left alone; match or trim those surfaces in the Surfaces panel.
+- The check looks for crossing faces within one surface. Two separate surfaces that pass through each other are not reported.
+- Hidden surfaces are not checked.
+
+The tick **Check surfaces too** (off by default) adds surfaces to the check after each rebuild: gaps and surfaces that cross themselves add one line to the Problems list. It runs when the part rebuilds, not after each edit in the Surfaces panel, and it can make rebuilds slower when there are many surfaces.
 
 ## When it was opened
 
@@ -98,6 +123,6 @@ A fault line that has faces behind it (slivers, folds, crossing faces, loose pie
 
 ## Not built
 
-Bodies that stay open (Heal refuses them), a joining distance above one hundredth of the body's size, the gap check of surfaces, and repairing crossing faces where the solid cannot be rebuilt are not built. See [What is not built yet](topic:not-built-yet).
+Bodies that stay open (Heal refuses them), a joining distance above one hundredth of the body's size, joining gaps along trimmed or partial edges of surfaces, and repairing crossing faces where the solid cannot be rebuilt are not built. See [What is not built yet](topic:not-built-yet).
 
 See also [Get a part ready for 3D printing](topic:print-3d).

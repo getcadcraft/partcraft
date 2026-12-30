@@ -43,6 +43,10 @@ export function choiceBox(ctx) {
       const b = bodies ?? kept?.bodies;
       if (b && Object.keys(b).length) fresh.bodies = b;
       if (kept?.settings) fresh.settings = kept.settings;   // MW.788: the named print settings stay
+      if (kept?.more) fresh.more = kept.more;   // MW.1359: and the lines of the person's own
+      if (kept?.extras) fresh.extras = kept.extras;   // MW.1640: the stronger regions, and the record of a lighter print
+      if (kept?.light) fresh.light = kept.light;
+      if (kept?.study) fresh.study = kept.study;   // MW.1800
       ctx.set(Object.keys(fresh).length ? fresh : null, label);
       if (fresh.nozzle && fresh.nozzle !== ctx.partNozzle()) ctx.setNozzle(fresh.nozzle);   // the part's nozzle width follows (Parameters stops snap, one step)
       refresh();

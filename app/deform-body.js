@@ -8,7 +8,8 @@
  *            amount (twist, bend: degrees; taper, bulge, stretch: a factor, 1 = no change),
  *            symmetric (the middle of lo…hi stays, each half takes its share; a Taper narrows towards both limits),
  *            turn (bend only: degrees the bend direction is turned about the axis), fineness (mm: the longest edge along the axis inside
- *            the limits after refining; 0 = chosen from the size of the change) }
+ *            the limits after refining; 0 = chosen from the size of the change),
+ *            bodies (0.16 MW.1625, bend only, optional: the body ids wrapped together, each staying a body; absent = the whole part) }
  * The map, with s the place along the axis and u = (s − lo) / (hi − lo) clamped to 0…1, (a, b) the other two coordinates:
  *   twist   turns (a, b) by amount · u about the axis (symmetric: amount · (u − ½)); beyond hi the whole end section is turned by amount.
  *   taper   scales (a, b) by 1 + (amount − 1) · u (symmetric: · |2u − 1|); beyond hi by amount.
@@ -119,11 +120,19 @@ export function readDeform(f, g, c) {
     g.fit = f.fit === 'stretch' ? 'stretch' : 'keep';
   }
   if (f.kind === 'bend' && f.by === 'radius') { g.by = 'radius'; g.radius = f.radius; const a = bendAngle(g); if (Number.isFinite(a)) g.amount = a; }   // 0.16 MW.1094
+  if (f.kind === 'bend' && f.bodies !== undefined && f.bodies !== null) {   // 0.16 MW.1625
+    need(Array.isArray(f.bodies) && f.bodies.length <= 500 && f.bodies.every((b) => typeof b === 'string' && BODY_ID.test(b) && bodyMakers(b).every((x) => c.ids.has(x))), 'deform.file.bad.values');
+    if (f.bodies.length) g.bodies = [...new Set(f.bodies)];
+  }
   need(deformProblem(g) === null, 'deform.file.bad.values');
 }
 export const usesDeform = (part) => part.features.some((f) => f.type === 'deform');
+const BODY_ID = /^f\d+(?::\d+)?(?:@f\d+#\d+)*$/;
+const bodyMakers = (id) => String(id).match(/f\d+/g) || [];
+/** 0.16 MW.1625: a wrap of several bodies, each staying a body (an older PartCraft would bend the whole part, so the file says it is newer). */
+export const usesDeformBodies = (part) => part.features.some((f) => f.type === 'deform' && f.bodies?.length > 0);
 /** Feature ids a deform depends on (its axis, when it is a reference or a sketch line). */
-export const deformDeps = (f) => (f.type === 'deform' ? [...(f.dir && (f.dir.kind === 'ref' || f.dir.kind === 'axis') ? [f.dir.feature] : []), ...(f.curve || []).filter((x) => x.sketch).map((x) => x.sketch)] : []);   // 0.15 MW.614: and the sketches of a flow's curve
+export const deformDeps = (f) => (f.type === 'deform' ? [...(f.dir && (f.dir.kind === 'ref' || f.dir.kind === 'axis') ? [f.dir.feature] : []), ...(f.curve || []).filter((x) => x.sketch).map((x) => x.sketch), ...(f.bodies || []).flatMap(bodyMakers)] : []);   // 0.15 MW.614: and the sketches of a flow's curve
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

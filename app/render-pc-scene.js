@@ -138,7 +138,7 @@ export function reducePoints(P, max = 800) {
  * which every point is inside the frustum, the eye moved sideways to the rectangle's middle. Looking along the same `dir`, with
  * the same picture-shape rules and the same near / far as frame(), so both engines read it alike.
  */
-export function frameFill({ points, center, dir, aspect = 1.5, lens = 'perspective', margin = 1.05 }) {
+export function frameFill({ points, center, dir, aspect = 1.5, lens = 'perspective', margin = 1.05, atLeast = null }) {
   const back = norm(dir);
   const worldUp = Math.abs(back[1]) > 0.999 ? [0, 0, back[1] > 0 ? -1 : 1] : [0, 1, 0];
   const right = norm(cross(worldUp, back)), up = cross(back, right);
@@ -166,14 +166,14 @@ export function frameFill({ points, center, dir, aspect = 1.5, lens = 'perspecti
   let cu, cv, dist, near, far;
   if (lens === 'parallel') {
     cu = (lo[0] + hi[0]) / 2; cv = (lo[1] + hi[1]) / 2; dist = 6;
-    const hh = Math.max(((hi[1] - lo[1]) / 2) * margin, (((hi[0] - lo[0]) / 2) * margin) / aspect, 1e-6), hw = hh * aspect;
+    const hh = Math.max(((hi[1] - lo[1]) / 2) * margin, (((hi[0] - lo[0]) / 2) * margin) / aspect, 1e-6, atLeast?.hh || 0), hw = hh * aspect;
     near = Math.max(0.05, dist - 2.5); far = dist + 400;
     const eye = [0, 1, 2].map((k) => center[k] + back[k] * dist + right[k] * cu + up[k] * cv);
     const world = [right[0], right[1], right[2], 0, up[0], up[1], up[2], 0, back[0], back[1], back[2], 0, eye[0], eye[1], eye[2], 1];
-    return { world, proj: [1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1] };
+    return { world, proj: [1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1], fit: { hh } };
   }
   const X = solve(U, tx, lo[0], hi[0]), Y = solve(W, ty, lo[1], hi[1]);
-  dist = Math.max(X.d, Y.d, zmax + 0.05);
+  dist = Math.max(X.d, Y.d, zmax + 0.05, atLeast?.dist || 0);
   // at the final distance each axis has room: put the eye in the middle of the shifts that still fit
   const mid = (A, t, s0) => {
     let a = -Infinity, b = Infinity;
@@ -185,7 +185,16 @@ export function frameFill({ points, center, dir, aspect = 1.5, lens = 'perspecti
   const eye = [0, 1, 2].map((k) => center[k] + back[k] * dist + right[k] * cu + up[k] * cv);
   const world = [right[0], right[1], right[2], 0, up[0], up[1], up[2], 0, back[0], back[1], back[2], 0, eye[0], eye[1], eye[2], 1];
   const proj = [1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
-  return { world, proj };
+  return { world, proj, fit: { dist } };
+}
+
+/** MW.1281: the camera for `dir` at the one scale that fits every direction of `dirs`, so pictures of the same model taken from
+ *  several sides compare: parallel holds the largest half height, perspective the largest eye distance (the same scale at the
+ *  stage's middle). The largest view fills its picture; the others are drawn at that size. */
+export function frameShared({ points, center, dir, dirs, aspect = 1.5, lens = 'perspective', margin = 1.05 }) {
+  const fits = dirs.map((d) => frameFill({ points, center, dir: d, aspect, lens, margin }).fit || {});
+  const atLeast = { hh: Math.max(0, ...fits.map((f) => f.hh || 0)), dist: Math.max(0, ...fits.map((f) => f.dist || 0)) };
+  return frameFill({ points, center, dir, aspect, lens, margin, atLeast });
 }
 
 /** The camera's azimuth about the vertical (0 = from +Z, π/2 = from +X); a view straight down counts as the front. */
@@ -209,7 +218,7 @@ export function stageMatrix(m, stage) {
   return out;
 }
 
-export function buildScene(THREE, { items, dir = [1, 0.8, 1], rig = { sun: null, lamps: [] }, lens = 'perspective', clip = null, rigFor = null, fit = 'fill', floor = null }) {
+export function buildScene(THREE, { items, dir = [1, 0.8, 1], rig = { sun: null, lamps: [] }, lens = 'perspective', clip = null, rigFor = null, fit = 'fill', floor = null, oneScale = null }) {
   const geos = new Map();
   // one set of corners per part, however many copies of it are placed
   for (const it of items) {
@@ -281,7 +290,8 @@ export function buildScene(THREE, { items, dir = [1, 0.8, 1], rig = { sun: null,
     items: list, defaultColor: '#b9bcc0', up,
     bounds: { min: [-flat, 0, -flat], max: [flat, stage.size[1], flat] },
     groundAt: 0,
-    camera: (aspect) => (fit === 'sphere' ? frame({ center: stage.center, dir, aspect, lens }) : frameFill({ points: stagePoints(), center: stage.center, dir, aspect, lens })),
+    camera: (aspect) => (oneScale ? frameShared({ points: stagePoints(), center: stage.center, dir, dirs: oneScale, aspect, lens })
+      : fit === 'sphere' ? frame({ center: stage.center, dir, aspect, lens }) : frameFill({ points: stagePoints(), center: stage.center, dir, aspect, lens })),
     groundLook: floor || undefined,
     sun: light.sun, lights: light.lamps, clip: planes,
     stage,

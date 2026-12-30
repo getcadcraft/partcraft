@@ -106,7 +106,12 @@ export async function runGdtTests({ ok, section, near }) {
     const gen = G.annotationGeometry(edge({ general: true, off: [320, 60] }), [0, 0]);
     ok(gen.strokes[1].segs.length === 0 && gen.fills.length === 0 && gen.box[0] >= 319 && gen.box[2] < 350, 'the general form has no leader and stands at its place');
     const part = P.newPart('e'); part.drawing = P.readDrawing({ notes: [edge({})] });
-    ok(P.fileVersion(part) === 87 && P.fileVersion(P.newPart('f')) === 2, 'only a part with an edge symbol takes the file version that added it (87)');
+    ok(P.fileVersion(part) === 87 && P.fileVersion(P.newPart('f')) === 2, 'only a part with an edge symbol takes its file version (87)');
+    { // MW.1725: a symbol's leader ends as its own head says, else the sheet's, else the drawing's
+      const ask = (head, ends) => G.annotationGeometry({ ...edge({ off: [20, 20] }), ...(head ? { head } : {}) }, [0, 0], ends);
+      ok(ask(null, {}).fills.length === 1 && ask(null, { drawing: { leaderEnd: 'dot' } }).fills[0].pts.length === 12, 'MW.1725: the drawing\'s leader end');
+      ok(ask(null, { drawing: { leaderEnd: 'dot' }, sheet: { leaderEnd: 'open' } }).strokes[1].segs.length === 3 && ask('none', { drawing: { leaderEnd: 'dot' } }).fills.length === 0, 'MW.1725: the sheet over the drawing, the symbol over both');
+    }
     const read = P.readPart(P.toJSON(part));
     ok((read.part || read).drawing.notes[0].kind === 'edge', 'the part file round-trips it');
   }
@@ -258,6 +263,55 @@ export async function runGdtTests({ ok, section, near }) {
     try { G.readNotes([{ ...old, post: '{nope}' }]); } catch (e) { thrown = e.message; }
     ok(/not a symbol/.test(thrown), 'a file with a bad symbol is refused with the sentence');
     ok(!('pre' in fcf({ char: 'flatness', datums: [] })), 'newAnnotation adds no empty keys');
+  }
+
+  section('MW.1605: the welding symbol standard of a design');
+  {
+    const P = await import(DEV + 'part.js'), N = await import(DEV + 'new-design-defaults.js'), PP = await import(DEV + 'project-policy.js');
+    const side = (type, more = {}) => ({ type, size: '', length: '', ...more });
+    const w = (props) => G.newAnnotation('weld', { id: 'g1', view: 'front', at: [0, 0], off: [20, 20], ...props });
+    const geo = (rec, weld) => G.annotationGeometry(rec, [0, 0], weld ? { weld } : {});
+    const j = JSON.stringify, texts = (g) => g.texts.map((q) => q.text);
+    const Y = 20, segs = (g) => g.strokes[0].segs;
+    const dashed = (g) => segs(g).filter((s) => near(s[1], s[3]) && (near(s[1], Y - 1.4) || near(s[1], Y + 1.4))).length;
+    for (const type of G.WELD_TYPES) {
+      const one = w({ arrow: side(type, { size: '5' }) });
+      ok(j(geo(one)) === j(G.annotationGeometry(one, [0, 0])) && j(geo(one, 'bad')) === j(geo(one)), type + ': no standard or an unknown one draws as before');
+      ok(dashed(geo(one)) === 0 && dashed(geo(one, 'aws')) === 0 && dashed(geo(one, 'iso')) > 3, type + ': only ISO has the dashed line');
+      ok(j(geo(one, 'aws')) === j(geo(one)), type + ': AWS with no intermittent weld is the same drawing');
+      const ys = (g) => segs(g).filter((s) => !(near(s[1], s[3]) && [Y, Y - 1.4].some((y) => near(s[1], y)))).flatMap((s) => [s[1], s[3]]);
+      ok(Math.min(...ys(geo(one, 'aws'))) < Y - 1 && Math.max(...ys(geo(one, 'aws'))) <= Y + 0.1, type + ': AWS arrow side hangs below the line');
+      ok(Math.max(...ys(geo(one, 'iso'))) > Y + 1 && Math.min(...ys(geo(one, 'iso'))) >= Y - 0.1, type + ': ISO arrow side stands on the continuous line');
+      const oth = w({ arrow: null, other: side(type) });
+      ok(Math.min(...ys(geo(oth, 'iso'))) < Y - 2.4 && Math.max(...ys(geo(oth, 'iso'))) <= Y, type + ': ISO other side hangs from the dashed line');
+      ok(dashed(geo(w({ arrow: side(type), other: side(type) }), 'iso')) === 0, type + ': the same weld both sides has no dashed line');
+    }
+    const both = w({ arrow: side('fillet', { size: '5' }), other: side('v'), around: true, field: true, tail: 'GMAW' });
+    ok(texts(geo(both, 'iso')).includes('a5') && texts(geo(both, 'aws')).includes('5') && !texts(geo(both, 'aws')).includes('a5') && texts(geo(both, 'iso')).includes('GMAW'), 'ISO writes the size letter, AWS does not; the tail stays');
+    ok(dashed(geo(both, 'iso')) > 3 && geo(both, 'iso').fills.length === geo(both).fills.length, 'different welds keep the dashed line; arrow and flag stay');
+    ok(texts(geo(w({ arrow: side('fillet', { size: '7', sizeKind: 'z' }) }), 'iso')).includes('z7') && texts(geo(w({ arrow: side('fillet', { size: 'a5' }) }), 'iso')).includes('a5') && texts(geo(w({ arrow: side('plug', { size: '8' }) }), 'iso')).includes('8'), 'z for a leg; a typed letter is not doubled; only fillets take one');
+    const run = w({ arrow: side('fillet', { size: '5', count: '3', length: '20', pitch: '30' }) });
+    ok(texts(geo(run, 'iso')).includes('3 x 20 (30)') && texts(geo(run, 'aws')).includes('20-30') && texts(geo(run)).includes('20'), 'intermittent: 3 x 20 (30) under ISO, 20-30 under AWS, the length as typed when not set');
+    ok(texts(geo(w({ arrow: side('fillet', { length: '50-100' }) }), 'aws')).includes('50-100') && texts(geo(w({ arrow: side('fillet', { length: '20' }) }), 'iso')).includes('20'), 'a pitch typed into length stays as typed; with only a length, just the length');
+    const up = w({ arrow: side('fillet'), dash: 'above' });
+    ok(up.dash === 'above' && segs(geo(up, 'iso')).some((s) => near(s[1], Y + 1.4) && near(s[3], Y + 1.4)), 'the dashed line can lie above');
+    ok(!('dash' in w({ dash: 'below' })) && G.validate({ ...up, dash: 'left' }) !== null && G.validate(w({ arrow: side('fillet', { sizeKind: 'q' }) })) !== null && G.validate(w({ arrow: side('fillet', { count: 'x' }) })) !== null, 'bad fields are refused');
+    const back = G.readNotes(JSON.parse(j([run, { ...up, id: 'g2' }])));
+    ok(back[0].arrow.count === '3' && back[0].arrow.pitch === '30' && back[1].dash === 'above' && !('count' in G.readNotes([w({})])[0].arrow), 'the fields survive the file; unused ones are not written');
+    ok(/3 x 20/.test(G.describe(run)) && /\(30\)/.test(G.describe(run)), 'the description names them');
+    const part = P.newPart('w'); part.drawing = P.readDrawing({ notes: [w({})] });
+    ok(P.fileVersion(part) < 230 && P.fileVersion({ ...part, weldStandard: 'iso' }) === 230 && P.fileVersion({ ...part, drawing: P.readDrawing({ notes: [run] }) }) === 230, 'a standard or a new field gets the new file version, a plain symbol does not');
+    part.weldStandard = 'aws';
+    const again = P.readPart(P.toJSON(part));
+    ok(again.weldStandard === 'aws', 'save and reopen keeps the standard');
+    const odd = P.readPart(P.toJSON(part).replace('"aws"', '"jis"'));
+    ok(odd.weldStandard === undefined && P.lastFolderNotes().some((n) => n.key === 'mw1605.open_dropped'), 'an unknown standard is dropped with a note');
+    const rec = N.take(part, {});
+    const fresh = N.applyPart(P.newPart('n'), rec, (m) => m);
+    ok(rec.weldStandard === 'aws' && fresh.weldStandard === 'aws' && N.clean({ v: 1, weldStandard: 'jis' }).weldStandard === undefined, 'the defaults for new designs carry it');
+    const other = { ...P.newPart('o'), weldStandard: 'iso' };
+    const d = PP.differs(PP.diff(other, rec));
+    ok(d.some((q) => q.key === 'weldStandard') && /ISO.*AWS/.test(PP.diffWords(d.find((q) => q.key === 'weldStandard'), { t: (k) => k, unit: () => '' })), 'the policy check names a design that differs');
   }
 
   section('GD&T: every symbol on a PDF sheet');

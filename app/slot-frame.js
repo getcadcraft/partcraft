@@ -14,6 +14,7 @@
  */
 import * as V from './vec.js';
 import { slotCentres, slotHardware } from './slotted.js';
+import { driveFacts, matePulley } from './pulley.js';   // 0.16 MW.1174
 
 export const nodeKey = (P) => P.map((v) => String(Math.round(v * 1000) / 1000 || 0)).join(',');
 const SLOT_DEPTH = 0.3;   // of the series: neck + chamber (slotted.js)
@@ -90,7 +91,7 @@ export function slotFrame(c) {
     const w = in1b - in1a + 2 * dd, h = in2b - in2a + 2 * dd;
     const centre = V.add(V.add(V.mul(e1, (in1a + in1b) / 2), V.mul(e2, (in2a + in2b) / 2)), V.mul(nn, planeN[0] + off));
     out.tools.push({ m: T(T(M.Manifold.cube([w, h, q.t], true)).transform(V.basisMatrix(e1, e2, nn, centre))), op: 'add' });
-    out.panels.push({ w: r1d(w), h: r1d(h), t: q.t, depth, gap, n: n + 1 });
+    out.panels.push({ w: r1d(w), h: r1d(h), t: q.t, depth, gap, n: n + 1, members: ms.map((m) => m.i), centre });
   });
   out.hardware = [...hw.values()];
   return out;
@@ -113,6 +114,47 @@ export function slotRows(info) {
   rows.push(...g.values());
   for (const h of info.hardware || []) rows.push({ kind: 'hardware', what: h.kind, size: h.size, qty: h.qty, items: [] });
   return rows;
+}
+
+/** 0.16 MW.1174: a Printed hardware pulley or a Gear step whose plane is a face of the frame's members. */
+export const driveStep = (f, memberFeatureId) => ((f.type === 'hardware' && f.kind === 'pulley') || f.type === 'gear') && f.plane?.kind === 'face' && f.plane.feature === memberFeatureId;
+
+const r3d = (v) => Math.round(v * 1000) / 1000;
+/** The sizes a pulley is listed by. */
+const pulleySize = (f) => ({
+  ...(f.groove === 'teeth' ? { teeth: f.beltTeeth, pitch: f.beltPitch } : { od: f.od }),
+  ...(f.centre === 'bearing' ? { seat: f.seatD } : { bore: f.bore }),
+});
+
+/**
+ * 0.16 MW.1174: the drives of one frame for its cut list: pulleys, belts and gears made by steps on its members' faces.
+ * `built(step)` says whether a step is built now (a suppressed one, one past the history bar or one that failed is not counted).
+ * `faceNames` (optional) limits the faces that count. → [{ kind: 'drive', what, size, qty, items: [step names] }], identical ones grouped.
+ */
+export function driveRows(part, memberFeatureId, built = () => true, faceNames = null) {
+  const rows = new Map();
+  const add = (what, size, name) => {
+    const k = what + '|' + JSON.stringify(size);
+    const r = rows.get(k);
+    if (r) { r.qty++; if (!r.items.includes(name)) r.items.push(name); }
+    else rows.set(k, { kind: 'drive', what, size, qty: 1, items: [name] });
+  };
+  for (const f of part?.features || []) {
+    if (!driveStep(f, memberFeatureId) || f.suppressed || (faceNames && !faceNames.includes(f.plane.entity)) || !built(f)) continue;
+    if (f.type === 'gear') {
+      const one = (teeth) => add('gear', { ...(f.kind === 'face' || f.kind === 'ratchet' ? {} : { module: f.module }), teeth, ...(f.kind === 'worm' ? { starts: f.starts } : {}), width: f.width }, f.name);
+      if (f.kind === 'worm') add('gear', { module: f.module, starts: f.starts, width: f.width }, f.name); else one(f.teeth);
+      if (f.pair && f.mate > 0 && ['spur', 'helical', 'bevel', 'worm', 'wheel'].includes(f.kind)) one(f.mate);
+      continue;
+    }
+    add('pulley', pulleySize(f), f.name);
+    const d = f.groove === 'teeth' ? driveFacts(f) : null;
+    if (!d) continue;
+    add('pulley', pulleySize(matePulley(f)), f.name);
+    add('belt', { ...(d.toothed ? { teeth: d.n, pitch: f.beltPitch } : {}), length: r3d(d.length), width: r3d(f.width - 2 * f.toothFit) }, f.name);
+  }
+  const order = { pulley: 0, belt: 1, gear: 2 };
+  return [...rows.values()].sort((a, b) => order[a.what] - order[b.what]);
 }
 
 /**

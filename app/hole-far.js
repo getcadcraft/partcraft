@@ -43,14 +43,8 @@ export function setFar(f, kind) {
 
 const RING = 128;   // rays round a circle: for a flat sloped face the extreme is met to within 0.03 % of the radius times the slope
 
-/**
- * Where the line through `o` along the unit vector `din` leaves the mesh, looked at over the far feature's whole circle.
- * mesh = { vertProperties, numProp, triVerts } (outward wound); ex, ey, din a right-handed unit frame; radii = the circles
- * to look round besides the axis (the hole's and the far feature's); box = the largest distance the body's box allows.
- * → null when nothing is left to leave, else { axis (last exit on the axis, or null), ref (the exit deepest in the part),
- *   hi (the outermost exit), entry (where the wall that holds `ref` begins on the axis) }, all measured along din from o.
- */
-export function farExit(mesh, o, ex, ey, din, radii, box = null) {
+/** The crossings of lines along `din` with the mesh, within R of `o`: (u, v) → [[distance along din, whether the line leaves the material there]]. ex, ey, din right handed. */
+export function rayHits(mesh, o, ex, ey, din, R) {
   const { vertProperties: vp, numProp: np, triVerts: tv } = mesh;
   const nv = vp.length / np, uvw = new Float64Array(nv * 3);
   for (let i = 0; i < nv; i++) {
@@ -59,7 +53,7 @@ export function farExit(mesh, o, ex, ey, din, radii, box = null) {
     uvw[i * 3 + 1] = x * ey[0] + y * ey[1] + z * ey[2];
     uvw[i * 3 + 2] = x * din[0] + y * din[1] + z * din[2];
   }
-  const R = Math.max(...radii), tris = [];
+  const tris = [];
   for (let i = 0; i < tv.length; i += 3) {
     const a = tv[i] * 3, b = tv[i + 1] * 3, c = tv[i + 2] * 3;
     if (Math.min(uvw[a], uvw[b], uvw[c]) > R || Math.max(uvw[a], uvw[b], uvw[c]) < -R) continue;
@@ -68,7 +62,7 @@ export function farExit(mesh, o, ex, ey, din, radii, box = null) {
     const area = (uvw[b] - uvw[a]) * (uvw[c + 1] - uvw[a + 1]) - (uvw[c] - uvw[a]) * (uvw[b + 1] - uvw[a + 1]);
     if (Math.abs(area) > 1e-12) tris.push([a, b, c, area]);
   }
-  const hits = (u, v) => {
+  return (u, v) => {
     const out = [], eps = -1e-7;
     for (const [a, b, c, area] of tris) {
       const wa = ((uvw[b] - u) * (uvw[c + 1] - v) - (uvw[c] - u) * (uvw[b + 1] - v)) / area;
@@ -79,6 +73,17 @@ export function farExit(mesh, o, ex, ey, din, radii, box = null) {
     }
     return out;
   };
+}
+
+/**
+ * Where the line through `o` along the unit vector `din` leaves the mesh, looked at over the far feature's whole circle.
+ * mesh = { vertProperties, numProp, triVerts } (outward wound); ex, ey, din a right-handed unit frame; radii = the circles
+ * to look round besides the axis (the hole's and the far feature's); box = the largest distance the body's box allows.
+ * → null when nothing is left to leave, else { axis (last exit on the axis, or null), ref (the exit deepest in the part),
+ *   hi (the outermost exit), entry (where the wall that holds `ref` begins on the axis) }, all measured along din from o.
+ */
+export function farExit(mesh, o, ex, ey, din, radii, box = null) {
+  const hits = rayHits(mesh, o, ex, ey, din, Math.max(...radii));
   // mesh points come as 32-bit numbers: a face lying on the body's box takes the box's own 64-bit distance
   const snap = (w) => (box !== null && Math.abs(w - box) <= 4e-7 * Math.max(1, Math.abs(box), Math.hypot(...o)) ? box : w);
   const onAxis = hits(0, 0);

@@ -8,8 +8,8 @@
  *    (for 3D printing);
  *  - the helical solid both the Thread feature and a tapped hole's "Modelled" option build on the mesh kernel (kernel.js).
  *
- *   thread { faces: [FaceRef], form: 'iso' | 'tr' | 'unc' | 'unf' | 'bsw' | 'g' | 'r' | 'rc' | 'npt' | 'acme' | 'photo',
- *            size: 'auto' | 'M10' | 'Tr16x4' | '1/4-20 UNC' | '1/2 BSW' | 'G 1/2' | 'R 1/2' | 'Rc 1/2' | '1/2-14 NPT' | '1-5 ACME', length: null (the whole face) | mm,
+ *   thread { faces: [FaceRef], form: 'iso' | 'tr' | 'unc' | 'unf' | 'bsw' | 'g' | 'r' | 'rc' | 'rp' | 'npt' | 'acme' | 'photo',
+ *            size: 'auto' | 'M10' | 'Tr16x4' | '1/4-20 UNC' | '1/2 BSW' | 'G 1/2' | 'R 1/2' | 'Rc 1/2' | 'Rp 1/2' | '1/2-14 NPT' | '1-5 ACME', length: null (the whole face) | mm,
  *            flip (start at the other end), modelled, clearance (mm, radial), hand: 'right' | 'left' }
  *   hole   + modelled, clearance (written only when modelled is on; a tapped hole's thread)
  *
@@ -18,6 +18,8 @@
  * (0.14 MW.254): Unified (ASME B1.1) has the ISO basic shape; Whitworth (BS 84) is 55°, depth 0.640327 P, crests and roots
  * rounded with radius 0.137329 P (drawn as short straight pieces); Acme general purpose (ASME B1.5) is 29°, depth P/2.
  * G pipe threads (0.15 MW.730, ISO 228-1, parallel) have the Whitworth form; their sizes are pipe names, not diameters.
+ * Rp (MW.1754) is the parallel inside pipe thread of ISO 7-1, in a bore only: Whitworth form, the gauge-plane diameters
+ * (the Rc ones, which are G's), no taper and no gauge-length offset.
  * Tapered pipe threads (0.15 MW.761): R (shaft) and Rc (bore) of ISO 7-1 have the Whitworth form, NPT (both) is 60° with a
  * depth of 0.8 P. They taper 1:16 on the diameter from the thread's start (the open end of the face): a shaft grows, a bore
  * narrows. R and Rc have the basic diameters at the gauge length from the small end of the shaft, which is the mouth of the
@@ -48,7 +50,7 @@ import { parseClass, classFor, classLimits, classCorners, classList } from './th
 // the type's name for people, read when shown (a getter: never translated at import)
 export const THREAD_LABELS = { get thread() { return t('model.feature.thread'); } };
 export const THREAD_BASE = { thread: 'Thread' };
-export const THREAD_FORMS = ['iso', 'tr', 'unc', 'unf', 'bsw', 'g', 'r', 'rc', 'npt', 'acme', 'photo', 'sq', 'buttress', 'round', 'p90'];
+export const THREAD_FORMS = ['iso', 'tr', 'unc', 'unf', 'bsw', 'g', 'r', 'rc', 'rp', 'npt', 'acme', 'photo', 'sq', 'buttress', 'round', 'p90'];
 /** The shapes with no table: pitch, depth and groove width typed or by our proportions (0.14 MW.194). */
 export const CUSTOM_FORMS = ['sq', 'buttress', 'round', 'p90'];
 export const MAX_STARTS = 8;
@@ -64,13 +66,34 @@ export const maxLead = (d) => Math.PI * d;
 export const leadAngle = (d, lead) => Math.atan(lead / (Math.PI * d)) * 180 / Math.PI;
 /** True when the lead is no steeper than 45° at the outside diameter (a hair of slack for rounding of typed numbers). */
 export const leadOk = (d, lead) => lead <= maxLead(d) * (1 + 1e-9);
-/** The families with inch names and threads per inch (0.14 MW.254; 'g' 0.15 MW.730, whose diameters are listed in mm; 'r', 'rc', 'npt' 0.15 MW.761, tapered). */
-export const INCH_FORMS = ['unc', 'unf', 'bsw', 'g', 'r', 'rc', 'npt', 'acme'];
+/** The families with inch names and threads per inch (0.14 MW.254; 'g' 0.15 MW.730, whose diameters are listed in mm; 'r', 'rc', 'npt' 0.15 MW.761, tapered; 'rp' MW.1754, parallel). */
+export const INCH_FORMS = ['unc', 'unf', 'bsw', 'g', 'r', 'rc', 'rp', 'npt', 'acme'];
 export const TAPER_FORMS = ['r', 'rc', 'npt'];
 /** A tapered pipe thread's radius change per mm of axis: 1:16 on the diameter. */
 export const TAPER_PER_MM = 1 / 32;
 /** The radius change per mm from the thread's start into the part: a shaft grows, a bore narrows; 0 for a parallel thread. */
 export const taperOf = (form, external) => (TAPER_FORMS.includes(form) ? (external ? TAPER_PER_MM : -TAPER_PER_MM) : 0);
+/**
+ * 0.17 MW.1173: a thread that follows a cone. The half angle (degrees) a cone may have; a pipe thread takes only its own taper
+ * (atan of TAPER_PER_MM), to within CONE_PIPE_TOL. `k` = the cone's radius change per mm from the thread's start into the part.
+ */
+export const CONE_MIN = 0.5, CONE_MAX = 15, CONE_PIPE_TOL = 0.1;
+const deg = (k) => Math.atan(k) * 180 / Math.PI;
+/** Why this form cannot be cut on a cone of slope `k` (on the side `external`), as [key, vars], or null. */
+export function coneProblem(form, k, external) {
+  const a = deg(Math.abs(k));
+  if (form === 'rp') return ['thread.err.cone_rp', {}];   // MW.1754: a parallel thread of a pipe joint, never along a cone
+  if (TAPER_FORMS.includes(form)) {
+    const own = taperOf(form, external);
+    return Math.sign(k) === Math.sign(own) && Math.abs(a - deg(TAPER_PER_MM)) <= CONE_PIPE_TOL ? null : ['thread.err.cone_pipe', { angle: +a.toFixed(2), own: +deg(TAPER_PER_MM).toFixed(2) }];
+  }
+  return a < CONE_MIN - 1e-6 || a > CONE_MAX + 1e-6 ? ['thread.err.cone_angle', { angle: +a.toFixed(2), min: CONE_MIN, max: CONE_MAX }] : null;
+}
+/** The cone's thin end of the run must be wider than the thread is deep (on the face and at the thread's minor diameter). */
+export function coneThinProblem(g, k, rStart, len) {
+  const depth = (g.d - g.d1) / 2, drop = Math.min(0, k * len), rThin = rStart + drop, core = g.d1 / 2 + drop;
+  return rThin > depth && core > depth / 2 ? null : ['thread.err.cone_thin', { d: +(2 * Math.max(0, rThin)).toFixed(2), depth: +depth.toFixed(2) }];
+}
 export const THREAD_HANDS = ['right', 'left'];
 /** A modelled thread's default radial clearance (mm): a common fit for printed parts. */
 export const DEFAULT_CLEARANCE = 0.1;
@@ -137,6 +160,16 @@ export const ISO_METRIC = {
   M24: [24, 3], M27: [27, 3], M30: [30, 3.5], M33: [33, 3.5], M36: [36, 4], M39: [39, 4], M42: [42, 4.5], M45: [45, 4.5],
   M48: [48, 5], M52: [52, 5], M56: [56, 5.5], M60: [60, 5.5], M64: [64, 6],
 };
+/**
+ * 0.16 MW.1171: ISO 261 fine pitches (one per diameter, M6 to M36), for the threaded rod, printed screws and nuts. They are
+ * in ISO_METRIC as properties that are not listed (Object.keys skips them), so the Thread feature's own size list, Fit to the
+ * face and a hole's sizes stay as they were, while a Thread step naming one resolves. Typed by hand: proof before a release.
+ */
+export const ISO_METRIC_FINE = {
+  'M6×0.75': [6, 0.75], 'M8×1': [8, 1], 'M10×1.25': [10, 1.25], 'M12×1.25': [12, 1.25], 'M14×1.5': [14, 1.5], 'M16×1.5': [16, 1.5],
+  'M18×1.5': [18, 1.5], 'M20×1.5': [20, 1.5], 'M22×1.5': [22, 1.5], 'M24×2': [24, 2], 'M27×2': [27, 2], 'M30×2': [30, 2], 'M33×2': [33, 2], 'M36×3': [36, 3],
+};
+for (const [k, v] of Object.entries(ISO_METRIC_FINE)) Object.defineProperty(ISO_METRIC, k, { value: v, enumerable: false, writable: true, configurable: true });
 /** ISO 2904 trapezoidal threads, the preferred pitch of each diameter 8–60: { size: [nominal d, pitch] }. */
 export const ISO_TRAPEZOIDAL = {
   Tr8x1_5: [8, 1.5], Tr10x2: [10, 2], Tr12x3: [12, 3], Tr14x3: [14, 3], Tr16x4: [16, 4], Tr18x4: [18, 4], Tr20x4: [20, 4],
@@ -242,12 +275,13 @@ export const PHOTO_FILTER = Object.fromEntries([
   ...photoRows(0.5, [25, 25.5, 27, 28, 30, 30.5, 34, 35.5]), ...photoRows(0.75, [37]), ...photoRows(0.5, [39, 40.5]),
   ...photoRows(0.75, [43, 46, 49, 52, 55, 58, 62, 67, 72, 77, 82]), ...photoRows(1, [86, 95, 105]),
 ]);
-export const THREAD_TABLES = { photo: PHOTO_FILTER, iso: ISO_METRIC, tr: ISO_TRAPEZOIDAL, unc: inchTable('unc'), unf: inchTable('unf'), bsw: inchTable('bsw'), g: gTable, r: rTable('R'), rc: rTable('Rc'), npt: nptTable, acme: inchTable('acme') };
+export const THREAD_TABLES = { photo: PHOTO_FILTER, iso: ISO_METRIC, tr: ISO_TRAPEZOIDAL, unc: inchTable('unc'), unf: inchTable('unf'), bsw: inchTable('bsw'), g: gTable, r: rTable('R'), rc: rTable('Rc'), rp: rTable('Rp'), npt: nptTable, acme: inchTable('acme') };
 export const THREAD_SOURCES = { iso: 'ISO 68-1 basic profile, ISO 261 coarse pitches', tr: 'ISO 2901 basic profile, ISO 2904 pitches',
   unc: 'ASME B1.1, Unified coarse (UNC)', unf: 'ASME B1.1, Unified fine (UNF)', bsw: 'BS 84, British Standard Whitworth', acme: 'ASME B1.5, general purpose Acme',   // i18n-ignore: standard names (data)
   g: 'ISO 228-1, pipe threads where pressure-tight joints are not made on the threads (G)',   // i18n-ignore: standard name (data)
   r: 'ISO 7-1, pipe threads where pressure-tight joints are made on the threads (R, taper external)',   // i18n-ignore: standard name (data)
   rc: 'ISO 7-1, pipe threads where pressure-tight joints are made on the threads (Rc, taper internal)',   // i18n-ignore: standard name (data)
+  rp: 'ISO 7-1, pipe threads where pressure-tight joints are made on the threads (Rp, parallel internal)',   // i18n-ignore: standard name (data)
   npt: 'ASME B1.20.1, general purpose taper pipe thread (NPT)',   // i18n-ignore: standard name (data)
   get photo() { return t('thread.ui.source_photo'); },
   // 0.14 MW.194: our proportions, not a standard
@@ -296,6 +330,7 @@ export function resolveSize(f, dia, external) {
   if (CUSTOM_FORMS.includes(f.form)) { const c = customSpec(f, dia, external); return c.error ? c : { size: c.spec }; }
   if (f.form === 'r' && !external) return { error: t('thread.err.r_bore') };
   if (f.form === 'rc' && external) return { error: t('thread.err.rc_shaft') };
+  if (f.form === 'rp' && external) return { error: t('thread.err.rp_shaft') };   // MW.1754
   const size = f.size === 'auto' ? sizeFor(f.form, dia, external) : f.size;
   return size ? { size } : { error: t('thread.err.no_size', { d: String(+dia.toFixed(2)) }) };
 }
@@ -322,6 +357,52 @@ export function reliefSpec(f, g, external, faceR, full = Infinity, run = Infinit
   if (!external && !(dia > 2 * faceR + 1e-9)) return no('thread.err.relief_bore', { dia: fmt(dia), face: fmt(2 * faceR) });
   const depth = Math.abs(dia / 2 - faceR);
   return { width, dia, radius: Math.min(rf.radius ?? 0.5 * g.p, width / 2, depth) };
+}
+
+/** 0.16 MW.1455: which ends of a thread's run may be chamfered. */
+export const CHAMFER_ENDS = ['start', 'far', 'both'];
+export const CHAMFER_ANGLES = [15, 75];
+/** The starting sizes of an end chamfer: the thread's depth and a tenth of the pitch, 45°. Our own, not a standard's. g = threadDims(...). */
+export const chamferStart = (g) => ({ size: (g.d - g.d1) / 2 + g.p / 10, angle: 45 });
+
+/**
+ * 0.16 MW.1455: a thread's end chamfers on a face of radius `faceR` → { start, far, size, angle } (size: mm across the radius,
+ * angle: degrees from the axis) or { error } (words). `f.chamfer` holds what was typed; a field left out takes chamferStart.
+ * "start" is where the thread begins, "far" the other end of its run. full: the face's length; run: the thread's run before
+ * a relief groove (the same numbers reliefSpec is given). Whether the start is open is the kernel's test.
+ */
+export function chamferSpec(f, g, external, faceR, full = Infinity, run = Infinity) {
+  const cf = f.chamfer || {}, no = (key, vars) => ({ error: t(key, vars) });
+  if (f.cone === true || TAPER_FORMS.includes(f.form)) return no('thread.err.chamfer_cone');
+  const start = cf.ends === 'start' || cf.ends === 'both', far = cf.ends === 'far' || cf.ends === 'both';
+  const def = chamferStart(g), size = cf.size ?? def.size, angle = cf.angle ?? def.angle;
+  if (far && f.relief !== undefined) return no('thread.err.chamfer_relief');
+  if (far && run < full - 1e-6) return no('thread.err.chamfer_short', { run: fmt(run), full: fmt(full) });
+  if (!(angle >= CHAMFER_ANGLES[0] && angle <= CHAMFER_ANGLES[1])) return no('thread.err.chamfer_angle', { angle: fmt(angle), min: CHAMFER_ANGLES[0], max: CHAMFER_ANGLES[1] });
+  // a shaft keeps at least a quarter of its radius at the end; a bore's mouth opens to twice the bore at most
+  const max = external ? 0.75 * faceR : faceR;
+  if (!(size > 0 && size <= max + 1e-9)) return no(external ? 'thread.err.chamfer_shaft' : 'thread.err.chamfer_bore', { size: fmt(size), max: fmt(max) });
+  const long = size / Math.tan(angle * Math.PI / 180), room = f.relief !== undefined ? run - (f.relief.width ?? 3 * g.p * startsOf(f)) : run;
+  if (long * (start && far ? 2 : 1) > room + 1e-9) return no('thread.err.chamfer_long', { long: fmt(long), run: fmt(Math.max(0, room)) });
+  return { start, far, size, angle };
+}
+
+/**
+ * The half section of one chamfer as three corners [r, z] in the thread's frame: a triangle between the cone and a wall just
+ * outside a shaft's facets (just inside a bore's). z: the end's height; inward: +1 the thread runs on up from it, −1 down.
+ * The cone runs a little past the end so the cut is clean. → { pts, apex: the height of the cone's point, open: +1 | −1 }
+ */
+export function chamferSection({ external, faceR, size, angle, z, inward, pitch, segments = 64, faceSegments = 64 }) {
+  const s = external ? 1 : -1, k = Math.tan(angle * Math.PI / 180);
+  const atEnd = faceR - s * size;
+  const wall = external ? faceR * (1 + 1e-3) / Math.cos(Math.PI / Math.max(8, segments)) : faceR * Math.cos(Math.PI / Math.max(8, faceSegments)) * (1 - 1e-3);
+  const reach = s * (wall - atEnd) / k, past = Math.min(0.05 * pitch, 0.5 * atEnd / k);
+  return { pts: [[atEnd - s * past * k, z - inward * past], [wall, z + inward * reach], [wall, z - inward * past]], apex: z - s * inward * atEnd / k, open: s * inward };
+}
+
+/** 0.16 MW.1455: one end chamfer as a ring cutter in the thread's own frame (axis +z), on the mesh kernel. → a Manifold */
+export function chamferRing(M, T, spec) {
+  return T(T(new M.CrossSection([chamferSection(spec).pts], 'EvenOdd')).revolve(Math.max(24, spec.segments || 64)));
 }
 
 /** The profile of a square, buttress or round thread over one pitch (crest first, as the table shapes). */
@@ -367,7 +448,7 @@ export function tableDims(form, d, p) {
   // tr, acme: H1 = P/2 · bsw, g: 0.640327 P · iso, unc, unf: 5H/8 with H = √3/2 · P
   // npt: 0.8 P (the pitch diameter midway); r, rc as g
   if (form === 'npt') return { d, p, d1: d - 1.6 * p, d2: d - 0.8 * p, depth: 0.8 * p };
-  const pipe = form === 'g' || form === 'r' || form === 'rc';
+  const pipe = form === 'g' || form === 'r' || form === 'rc' || form === 'rp';
   const flat = form === 'tr' || form === 'acme', whitworth = form === 'bsw' || pipe;
   // g: ISO 228-1 tabulates h to 0.001 mm and takes its diameters from that (G 1/2: minor 20.955 − 2 × 1.162 = 18.631)
   const depth = flat ? p / 2 : pipe ? Math.round(WHITWORTH_DEPTH * p * 1000) / 1000 : whitworth ? WHITWORTH_DEPTH * p : 5 * Math.sqrt(3) / 16 * p;
@@ -400,7 +481,7 @@ export function profileCorners(form, size, shift = 0, external, cls = null) {
   // 0.16 MW.1135: an ISO metric thread made at the middle of its tolerance class (cls absent: the basic profile, as before)
   if (cls && form === 'iso') { const lim = classLimits(g.d, g.p, classFor(cls, external !== false), external !== false); const c = lim && classCorners(g.d, g.p, lim, shift); if (c) return c; }
   const R = g.d / 2 + shift, r = g.d1 / 2 + shift, p = g.p;
-  if (form === 'bsw' || form === 'g' || form === 'r' || form === 'rc') return whitworthCorners(R, r, p);
+  if (form === 'bsw' || form === 'g' || form === 'r' || form === 'rc' || form === 'rp') return whitworthCorners(R, r, p);
   // iso, unc, unf: crest P/8, flank 5P/16, root P/4, flank 5P/16 · tr: crest 0.366P, flank, root 0.366P, flank
   // (flank = P/2·tan 15°) · acme: the same with 14.5°, flats 0.3707P · npt: 60°, depth 0.8P, so flats 0.0381P
   const half = form === 'tr' ? Math.PI / 12 : form === 'acme' ? 14.5 * Math.PI / 180 : 0;
@@ -522,13 +603,14 @@ export function taperSolid(M, T, corners, h, { hand = 'right', segments = 96, st
  * (outward by `clearance`), a shaft's = a tube of radius `outer` less the bolt's shape (inward by `clearance`).
  * ext0 / ext1: how far it carries on past z = 0 / z = len (past an open end, so the cut is clean). → Manifold
  */
-export function threadTool(M, T, { form, size, external, len, clearance = 0, hand = 'right', segments = 96, outer = 0, ext0 = 0, ext1 = 0, face = null, starts = 1, cls = null }) {
-  const taper = taperOf(form, external);
+export function threadTool(M, T, { form, size, external, len, clearance = 0, hand = 'right', segments = 96, outer = 0, ext0 = 0, ext1 = 0, face = null, starts = 1, cls = null, taper: coneTaper }) {
+  // 0.17 MW.1173: a given `taper` (radius per mm, signed as taperOf signs it) is the cone face's own, used in place of the form's
+  const cone = coneTaper !== undefined, taper = cone ? coneTaper : taperOf(form, external);
   const corners = profileCorners(form, size, external ? -clearance : clearance, external, cls);
   if (!corners) return null;
   // face { r, segments }: the faceted round face the thread is cut into. A shaft's crest (a bore's root) lying on those
   // facets would leave hundreds of slivers of them, so it moves just inside the facets (a hair, at most their sag)
-  if (face && !taper) {   // a tapered thread's crest only crosses the facets, it never lies along them
+  if (face && (!taper || cone)) {   // a pipe thread's crest only crosses the facets; on a cone face of the same slope it lies along them, as on a straight one
     const lo = face.r * Math.cos(Math.PI / Math.max(8, face.segments)), eps = 1e-4 * face.r;
     const v = (external ? Math.max : Math.min)(...corners.map((c) => c[1]));   // the radius on the face: the crest or the root
     if (v > lo - eps && v < face.r + eps) {
@@ -545,7 +627,10 @@ export function threadTool(M, T, { form, size, external, len, clearance = 0, han
   const whole = len + pre + ext1 + (taper && external ? p : 0);
   const bolt = T(T(taper ? taperSolid(M, T, corners, whole, { hand, segments, starts, taper, z0: pre }) : boltSolid(M, T, corners, whole, { hand, segments, starts })).translate([0, 0, -pre]));
   if (!external) return pre > ext0 + 1e-9 ? T(bolt.trimByPlane([0, 0, 1], -ext0)) : bolt;
-  const tube = T(T(T(M.CrossSection.circle(outer, Math.max(24, segments))).extrude(h)).translate([0, 0, -ext0]));
+  // on a cone the tube leans with the face (`outer` is its radius at z = 0), so it cuts nothing far outside the thin end
+  const o0 = cone ? outer - taper * ext0 : outer, grow = cone ? (outer + taper * (len + ext1)) / o0 : 1;
+  const ring = T(M.CrossSection.circle(o0, Math.max(24, segments)));
+  const tube = T(T(cone ? ring.extrude(h, 0, 0, [grow, grow]) : ring.extrude(h)).translate([0, 0, -ext0]));
   const cut = T(tube.subtract(bolt));
   return cut;
 }
@@ -595,7 +680,7 @@ export function threadName(form, size, external = false) {
   if (!g) return '';
   const custom = CUSTOM_FORMS.includes(form), inch = INCH_FORMS.includes(form);
   const name = custom ? t('thread.callout.custom', { shape: t('thread.shape.' + form), d: fmt(g.d), pitch: fmt(g.p) })
-    : isUserSize(form, size) || form === 'photo' ? size : form === 'tr' ? sizeLabel(form, size) : inch ? size : `${size}×${fmt(g.p)}`;   // i18n-ignore: a thread designation
+    : isUserSize(form, size) || form === 'photo' ? size : form === 'tr' ? sizeLabel(form, size) : inch || size.includes('×') ? size : `${size}×${fmt(g.p)}`;   // i18n-ignore: a thread designation
   return form === 'g' && external ? name + ' A' : name;   // i18n-ignore: ISO 228-1's external tolerance class, part of the designation
 }
 
@@ -611,7 +696,7 @@ export function threadCallout(form, size, { external, length, through = false, m
   let name = threadName(form, size, external);
   if (starts > 1) name = t('thread.callout.starts', { size: name, n: starts, lead: fmt(g.p * starts) });
   // i18n-ignore: tolerance classes (ISO, ASME); Whitworth and filter threads are called out without one
-  let cls = custom || form === 'photo' ? '' : form === 'tr' ? (external ? '7e' : '7H') : form === 'unc' || form === 'unf' ? (external ? '2A' : '2B') : form === 'acme' ? '2G' : form === 'bsw' || form === 'g' || TAPER_FORMS.includes(form) ? '' : (external ? '6g' : '6H');
+  let cls = custom || form === 'photo' ? '' : form === 'tr' ? (external ? '7e' : '7H') : form === 'unc' || form === 'unf' ? (external ? '2A' : '2B') : form === 'acme' ? '2G' : form === 'bsw' || form === 'g' || form === 'rp' || TAPER_FORMS.includes(form) ? '' : (external ? '6g' : '6H');
   // 0.16: a size of your own may carry its own class for a shaft and a bore ('-' = none)
   if (isUserSize(form, size)) { const own = USER_SIZES.get(size)[external ? 'clsExt' : 'clsInt']; if (own) cls = own === '-' ? '' : own; }
   if (toClass && form === 'iso') cls = classFor(toClass, external !== false) || cls;   // 0.16 MW.1135: the class the thread is made to
@@ -654,6 +739,7 @@ export function readThread(f, g, c, R) {
   Object.assign(g, { faces, form: f.form, size: f.size, length: f.length ?? null, flip: f.flip === true, modelled: f.modelled === true,
     clearance: f.clearance ?? DEFAULT_CLEARANCE, hand: f.hand ?? 'right' });
   if (f.followClearance === true) g.followClearance = true;   // 0.14 MW.176
+  if (f.cone === true) g.cone = true;   // 0.17 MW.1173
   // 0.14 MW.194: written only when set, so older parts read back the same
   if (custom) for (const k of ['pitch', 'depth', 'groove']) if (f[k] !== undefined) g[k] = f[k];
   if (f.starts > 1) g.starts = f.starts;
@@ -663,6 +749,13 @@ export function readThread(f, g, c, R) {
     need(r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).every((k) => RELIEF_KEYS.includes(k)), 'thread.file.bad.relief');
     for (const k of RELIEF_KEYS) need(r[k] === undefined || num(r[k], 0.01, 1000), 'thread.file.bad.relief');
     g.relief = Object.fromEntries(RELIEF_KEYS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
+  }
+  // 0.16 MW.1455: end chamfers: which ends, and a size and angle only when typed
+  if (f.chamfer !== undefined) {
+    const c = f.chamfer;
+    need(c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).every((k) => ['ends', 'size', 'angle'].includes(k)), 'thread.file.bad.chamfer');
+    need(CHAMFER_ENDS.includes(c.ends) && (c.size === undefined || num(c.size, 0.01, 1000)) && (c.angle === undefined || num(c.angle, CHAMFER_ANGLES[0], CHAMFER_ANGLES[1])), 'thread.file.bad.chamfer');
+    g.chamfer = { ends: c.ends, ...(c.size !== undefined ? { size: c.size } : {}), ...(c.angle !== undefined ? { angle: c.angle } : {}) };
   }
   if (f.form === 'buttress' && f.flipFlank === true) g.flipFlank = true;
   // 0.16 MW.1135: made to the middle of its tolerance class; written only when on (only an ISO metric thread has one)
@@ -689,8 +782,14 @@ export const usesInchThread = (part) => part.features.some((f) => (f.type === 't
 /** 0.15 MW.730: a G pipe thread or a tapped hole of a G size (an older PartCraft does not know the family). */
 export const usesPipeThread = (part) => part.features.some((f) => (f.type === 'thread' && f.form === 'g') || (f.type === 'hole' && !!f.size && inchFormOf(f.size) === 'g'));
 
+/** MW.1754: an Rp thread or a tapped hole of an Rp size (an older PartCraft does not know the family). */
+export const usesRpThread = (part) => part.features.some((f) => (f.type === 'thread' && f.form === 'rp') || (f.type === 'hole' && !!f.size && inchFormOf(f.size) === 'rp'));
+
 /** 0.15 MW.761: a tapered pipe thread or a tapped hole of an Rc or NPT size (an older PartCraft does not know the families). */
 export const usesTaperThread = (part) => part.features.some((f) => (f.type === 'thread' && TAPER_FORMS.includes(f.form)) || (f.type === 'hole' && !!f.size && TAPER_FORMS.includes(inchFormOf(f.size))));
+
+/** 0.17 MW.1173: a thread on a cone face (`cone`, set from the last rebuild) or a tapped hole with a taper (an older PartCraft would cut it straight). */
+export const usesConeThread = (part) => part.features.some((f) => (f.type === 'thread' && f.cone === true) || (f.type === 'hole' && f.kind === 'tapped' && !!f.taper));
 
 /** 0.14 MW.194: a square, buttress or round thread, or several starts (an older PartCraft would refuse or drop them). */
 export const usesShapedThread = (part) => part.features.some((f) => f.type === 'thread' && (CUSTOM_FORMS.includes(f.form) || f.starts > 1 || f.toClass === true));
@@ -700,5 +799,8 @@ export const usesPhotoThread = (part) => part.features.some((f) => f.type === 't
 
 /** 0.14 MW.412: a thread with a relief groove (an older PartCraft would drop it). */
 export const usesThreadRelief = (part) => part.features.some((f) => f.type === 'thread' && f.relief !== undefined);
+
+/** 0.16 MW.1455: a thread with an end chamfer (an older PartCraft would drop it). */
+export const usesThreadChamfer = (part) => part.features.some((f) => f.type === 'thread' && f.chamfer !== undefined);
 
 export const usesThread = (part) => part.features.some((f) => f.type === 'thread' || (f.type === 'hole' && f.modelled));

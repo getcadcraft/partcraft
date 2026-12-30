@@ -25,6 +25,8 @@ async function textOf(key) {
   if (!r.ok) throw new Error(t('script.ts.check.unavailable'));
   return r.text();
 }
+/** MW.1613: a program that has the compiler hands it in (the part package checks only then): the module and its lib.d.ts text. */
+export function useCompiler(ts, libText) { loading = Promise.resolve({ ts, lib: String(libText) }); libFile = null; old = null; }
 function load() {
   if (!loading) loading = Promise.all([import(vendorUrl('typescript').url), textOf('typescriptLib')])
     .then(([m, lib]) => ({ ts: m.default, lib }))

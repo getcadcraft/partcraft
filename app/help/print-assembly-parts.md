@@ -3,7 +3,7 @@ title: Print the parts of an assembly
 summary: Lay every part of an assembly on the printer bed, each in its print orientation and as many copies as are placed, and download 3MF plates, or a zip with one STL, 3MF, OBJ or GLB file per part.
 section: tasks
 order: 132
-keywords: printer for each part, two printers, plates per printer, print overview, print time, filament, grams, cost, totals, csv, 3d print, 3d printing, assembly, parts, plate, bed, print orientation, flat face, copies, slicer, 3mf, stl, obj, glb, gltf, zip, one file per part, one file per body, print list, gap, too big, flip, turn
+keywords: lay all down, orient all, every part at once, each body on its own, printer for each part, two printers, plates per printer, print overview, print time, filament, grams, cost, totals, csv, 3d print, 3d printing, assembly, parts, plate, bed, print orientation, flat face, copies, slicer, 3mf, stl, obj, glb, gltf, zip, one file per part, one file per body, print list, gap, too big, flip, turn
 ---
 
 The ordinary STL and 3MF exports of an assembly keep every part where it sits in the assembly, which is not how you print it. **Parts for printing** takes each part, turns it onto a flat face, and sets the parts side by side on the bed, ready for the slicer.
@@ -21,6 +21,21 @@ The ordinary STL and 3MF exports of an assembly keep every part where it sits in
 5. Choose the {{ui:Layout}}, **Plates** or **One file per part**, and the file, then {{ui:Download}}.
 
 With **Plates**, each plate is drawn from above under the list, and the line under it says how many parts, copies and plates there are. With **One file per part** there are no plates, so the gap and the drawing are not shown.
+
+## Extra copies for the plate
+
+In the lab build (0.16) you can print more of a part than the assembly holds, without placing more in the model.
+
+- In the assembly list, right-click the part and choose **Add a copy to the print plate**. Each choice adds one, and the status line says how many will be printed.
+- In Parts for printing, the count of each part shows how many are placed and has a box for the **Extra** copies. Type a number up to 999, or clear the box for none.
+
+Placed and extra copies go on the plates, into the 3MF and into `print-list.txt`. **One of each part** still prints one. A part with every placement hidden stays in the list while it has extra copies. A part that is not ticked keeps its extra copies but prints none. The extra copies are saved with the assembly, and {{ui:Undo}} takes a change back. They do not count in the bill of materials, in Pack in a volume or in the flat-part files.
+
+## Lay all down
+
+In the lab build (0.16), **Lay all down** above the list works out the ways to lay every part, as [Lay it down](topic:print-3d#lay-it-down) does for one part, and turns each the best way: least support, then the lowest, then the smallest footprint. Each line then shows the way chosen with its support, height and footprint, and a list to choose another of that part's ways. The plates are laid again, and one {{ui:Undo}} after you close the window takes back every part.
+
+A way you chose yourself (from a list, {{ui:Flip}}, {{ui:Pick the face…}} or **Use this** in the part) is kept and marked **Set by hand**. Tick **Also those I set by hand** to change those too. **Stop** ends a long run and changes nothing. A part with too many triangles to rank (more than 200,000) is listed as too large and left as it is. A part with several bodies is laid as one piece here.
 
 ## How the first guess is made
 
@@ -41,7 +56,7 @@ A part bigger than the bed, even turned a quarter turn, is named in the window a
 
 ## One file for each body of a part
 
-In a part (not an assembly) that has two or more bodies, {{ui:Export}}, then {{ui:Parts for printing (assembly on the bed)…}} saves the same kind of zip: one file for each body, named after the body, in STL, 3MF, OBJ or GLB. Each body stays where it is in the part, so the files fit together again; nothing is turned onto a flat face. Hidden bodies follow the part's export setting for hidden bodies. Separate bodies need the **Exact Solids** add-on.
+In a part (not an assembly) that has two or more bodies, {{ui:Export}}, then {{ui:Parts for printing (assembly on the bed)…}} saves the same kind of zip: one file for each body, named after the body, in STL, 3MF, OBJ or GLB. Each body stays where it is in the part, so the files fit together again; nothing is turned onto a flat face. In the lab build (0.16), when a body has a way of its own ([Each body on its own](topic:print-3d#every-body-of-a-part)), each body is instead turned its way and set on the bed. Hidden bodies follow the part's export setting for hidden bodies. Separate bodies need the **Exact Solids** add-on.
 
 ## Print overview: time and material of every part
 
@@ -52,7 +67,7 @@ In a part (not an assembly) that has two or more bodies, {{ui:Export}}, then {{u
 3. Each line has a picture, the quantity, the material, the size as it lies, the time, grams and cost of one copy, and the same times the quantity. The last line is the total.
 4. {{ui:Save CSV}} writes the table as shown, for a spreadsheet.
 
-Each part lies as **Parts for printing** turns it (your own Turn, Flip or picked face count), in the middle of the bed. A part with its own print material keeps it. In a part, bodies of the same shape, facing the same way and of the same material share a line; turned or mirrored copies get their own.
+Each part lies as **Parts for printing** turns it (your own Turn, Flip or picked face count; a body with [a way of its own](topic:print-3d#every-body-of-a-part) lies that way), in the middle of the bed. A part with its own print material keeps it. In a part, bodies of the same shape, facing the same way and of the same material share a line; turned or mirrored copies get their own.
 
 A part that does not fit the bed, that is not a closed solid, that fails to slice, or that you unticked in **Parts for printing** is marked in its line and left out of the totals, and a note under the table names it. A material without a price gives no cost, and the note says how many lines the cost total leaves out. Resin materials and resin printers are not worked out.
 
@@ -81,3 +96,7 @@ In **Copies**, {{ui:Fill one plate with one part}} shows a list of the assembly'
 ## Limits
 
 Parts are packed by the box each one fills as it lies, not by its true outline, so the plate has some spare room. Parts for printing adds no supports and does not slice. OBJ and GLB files carry no textures, there is no STEP file per part, and not every slicer has been tried with a GLB. Assemblies of more than 200 parts and sub-assemblies deeper than three levels are untested, and each slicer may read several objects in one 3MF in its own way. See also [Get a part ready for 3D printing](topic:print-3d).
+
+## The number of plates is kept
+
+{{ui:Download}} of the plates keeps their number in the assembly (one undo step), for the Plates and Plate names columns of the [Documents file list](topic:documents-walkthrough#save-a-list-of-the-files). One file per part keeps nothing.

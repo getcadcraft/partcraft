@@ -18,14 +18,15 @@ const state = (ed) => ed.blockUi || (ed.blockUi = { card: null, id: null, angle:
 function path(ed, ctx, all, e, toScreen, k) {
   ctx.beginPath();
   if (e.type === 'line') { ctx.moveTo(...toScreen(S.pointXY(all, e.p1))); ctx.lineTo(...toScreen(S.pointXY(all, e.p2))); }
-  else if (e.type === 'circle') { const c = toScreen(S.pointXY(all, e.c)); ctx.arc(c[0], c[1], e.r * k, 0, Math.PI * 2); }
-  else if (e.type === 'arc') { const { c, r, a0, sweep } = S.arcAngles(all, e); const cs = toScreen(c); ctx.arc(cs[0], cs[1], r * k, -a0, -(a0 + sweep), true); }
+  else if (e.type === 'circle') { if (ed) ed.arcPath(ctx, S.pointXY(all, e.c), e.r); else { const c = toScreen(S.pointXY(all, e.c)); ctx.arc(c[0], c[1], e.r * k, 0, Math.PI * 2); } }   // no editor: a card's small picture
+  else if (e.type === 'arc') { const { c, r, a0, sweep } = S.arcAngles(all, e); if (ed) ed.arcPath(ctx, c, r, a0, a0 + sweep); else { const cs = toScreen(c); ctx.arc(cs[0], cs[1], r * k, -a0, -(a0 + sweep), true); } }
   else if (e.type === 'spline') { try { S.tessSpline(all, e, 24).forEach((q, i) => { if (i) ctx.lineTo(...toScreen(q)); else ctx.moveTo(...toScreen(q)); }); } catch { /* points on top of each other */ } }
 }
 
 function words(ctx, rec, toScreen) {
   ctx.beginPath();
   for (const loop of TX.textLoops(rec)) { loop.forEach((q, i) => { if (i) ctx.lineTo(...toScreen(q)); else ctx.moveTo(...toScreen(q)); }); ctx.closePath(); }
+  for (const l of TX.textStrokeLines(rec)) l.forEach((q, i) => { if (i) ctx.lineTo(...toScreen(q)); else ctx.moveTo(...toScreen(q)); });   // 0.16 MW.1777
   ctx.stroke();
 }
 
@@ -52,8 +53,8 @@ export function drawInstances(ed, ctx, T) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    ctx.strokeStyle = on ? T.sel : T.full; ctx.lineWidth = on ? 2.5 : 1.5;
-    for (const r of BL.instanceTexts(sk, inst)) words(ctx, r, screen);
+    ctx.lineWidth = on ? 2.5 : 1.5;
+    for (const r of BL.instanceTexts(sk, inst)) { ctx.strokeStyle = on ? T.sel : r.color || T.full; words(ctx, r, screen); }   // MW.1555: a text's own color
     // the parts' points show when one is picked or under the pointer
     for (const e of BL.instanceEntities(sk, inst)) {
       if (e.type !== 'point' || !lit(e.id)) continue;
@@ -249,6 +250,8 @@ export function render(ed) {
         render(ed);
       }, count > 0));
     row.lastChild.title = count ? t('ui.sketch.block.delete_used', { n: count }) : '';
+    const linked = ed.host.blockReadOnly?.(b.id);   // 0.16 MW.1489: a block that came with a layout link is not edited or renamed here
+    if (linked) for (const x of row.querySelectorAll('[data-block-edit], [data-block-rename], [data-block-delete]')) { x.disabled = true; x.title = linked; }
     return row;
   })));
 }

@@ -16,7 +16,7 @@
  *   dxfParts(paths) -> { segs, bends: [], box }    for export.js dxfFlat
  */
 import { pointXY, arcAngles, curveBS } from './sketch.js';
-import { allTextLoops } from './sketch-text.js';
+import { allTextLoops, allTextStrokes } from './sketch-text.js';
 import { domain, pointAt, derivsAt, spans } from './sketch-spline.js';
 import { loopCircles, dropCollinear, faceLoops2D } from './faces.js';
 import { BASE_PLANES, dot, toPlane } from './vec.js';
@@ -240,6 +240,7 @@ export function fromSketch(sk) {
   }
   loops.push(...chain(loose, 1e-6));
   for (const t of allTextLoops(sk)) loops.push({ closed: true, segs: linesOf(t.loop, true) });
+  for (const t of allTextStrokes(sk)) loops.push({ closed: false, segs: linesOf(t.line, false) });   // 0.16 MW.1777
   return { loops };
 }
 

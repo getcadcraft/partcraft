@@ -10,6 +10,9 @@
  *              at: [u, v] (shift of the grid), edge: 'whole' | 'clip', end: 'through' | 'depth', depth, side: 'in' | 'out' | 'both' }
  *   0.16 MW.1107 (written only when used, file version 151): perRow, rowCount (whole numbers; layouts straight and staggered; absent or 0 = as many as fit):
  *            the block of perRow x rowCount cells is centred on the area inside the margin; staggered rows 2, 4 ... hold perRow - 1 cells half a step in
+ *   0.16 MW.1590 (a picked round wall; written only when used, file version 227): perRow and rowCount count the holes round the wall (or across
+ *            the band) and the rows up it, every row full, staggered rows turned half a step, the block centred in the height;
+ *            rowPitch (row spacing, centre to centre; absent = from size and wall); onWall: true (marks a grid that sits on a round wall)
  *   0.14 MW.144 (Perforate; both written only when used, file version 12):
  *            pitch (centre to centre; the wall is then pitch − size and `wall` is not read; a slot: between rows),
  *            sheet: true (started from Sheet metal › Perforate: the outline lies on a face of the sheet, the cut goes through the sheet's
@@ -19,7 +22,25 @@
  * subtraction. Built by the mesh kernel (cellgrid-mesh.js).
  */
 import { registerParamField } from './params-part.js';
-import { t } from './i18n.js';
+import { t, has, fill } from './i18n.js';
+
+/** 0.16 MW.1590: the words of a set number of holes on a round wall. English here until the language files carry the keys. */
+export const WALL_EN = {
+  'cellgrid.field.row_pitch': 'Row spacing (mm)',
+  'cellgrid.ui.row_pitch_hint': 'Row spacing: center to center, up the wall. 0 = from the size and the wall.',
+  'cellgrid.ui.facts_wrap': '{around} holes around, {rows} rows, {gap} mm of wall between holes, {n} holes in all.',
+  'cellgrid.ui.facts_band': '{around} holes per row, {rows} rows, {gap} mm of wall between holes, {n} holes in all.',
+  'cellgrid.ui.counts_wall_note': 'On a round wall, Holes per row sets how many go round (or across the band) and every row holds that many. Wall between cells is then the least wall kept between holes.',
+  'cellgrid.err.wall_around': '{perRow} holes of this size do not fit around the wall with {wall} mm of wall left between them. At most {max} fit around.',
+  'cellgrid.err.wall_across': '{perRow} holes of this size do not fit across the band with {wall} mm of wall left between them. At most {max} fit in a row.',
+  'cellgrid.err.wall_rows': '{rows} rows do not fit between the margins. At most {max} rows fit at this row spacing.',
+  'cellgrid.err.wall_row_close': 'A row spacing of {pitch} mm leaves less than {wall} mm of wall between the rows. Use at least {min} mm.',
+  'cellgrid.err.wall_block': 'The block of holes does not fit inside the band. Set Turn and the shifts to 0, or use fewer holes or a smaller size.',
+  'cellgrid.err.row_pitch_flat': 'Row spacing is only used on a round wall. Set it to 0.',
+  'cellgrid.err.row_pitch': 'Row spacing must be zero or more.',
+};
+/** t() for keys that may not be in the language files yet. */
+export const tc = (key, vals) => (has(key) || !WALL_EN[key] ? t(key, vals || {}) : fill(WALL_EN[key], vals || {}));
 
 export const CELL_SHAPES = ['circle', 'square', 'hexagon', 'slot', 'teardrop'];   // 0.14 MW.293: teardrop
 export const CELL_LAYOUTS = ['straight', 'staggered', 'random', 'voronoi'];   // 0.14 MW.293: random, voronoi
@@ -40,11 +61,12 @@ export const CELLGRID_DEFAULTS = {
   cellgrid: () => ({ sketch: null, faces: [], shape: 'hexagon', size: 6, slotLength: 12, wall: 1.5, margin: 2, layout: 'staggered', angle: 0, at: [0, 0], edge: 'whole', end: 'through', depth: 1, side: 'in', ...CELLGRID_MORE() }),
 };
 
-const label = (key) => ({ get label() { return t('cellgrid.field.' + key); } });
+const label = (key) => ({ get label() { return tc('cellgrid.field.' + key); } });
 registerParamField('cellgrid', 'size', { ...label('size'), kind: 'length', min: 1e-6, max: 1e5 });
 registerParamField('cellgrid', 'slotLength', { ...label('slot_length'), kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.shape === 'slot' });
 registerParamField('cellgrid', 'wall', { ...label('wall'), kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.pitch === undefined });
 registerParamField('cellgrid', 'pitch', { ...label('pitch'), kind: 'length', min: 1e-6, max: 2e5, when: (f) => f.pitch !== undefined });
+registerParamField('cellgrid', 'rowPitch', { ...label('row_pitch'), kind: 'length', min: 0, max: 2e5, when: (f) => f.rowPitch !== undefined });
 registerParamField('cellgrid', 'margin', { ...label('margin'), kind: 'length', min: 0, max: 1e5 });
 registerParamField('cellgrid', 'depth', { ...label('depth'), kind: 'length', min: 1e-6, max: 1e5, when: (f) => f.end === 'depth' });
 registerParamField('cellgrid', 'round', { ...label('round'), kind: 'length', min: 0, max: 1e5, when: (f) => f.layout === 'voronoi' });
@@ -82,7 +104,8 @@ export function cellgridProblem(f) {
   if (!fin(f.margin, 0, 1e5)) return ['cellgrid.err.margin_neg'];
   if (!CELL_LAYOUTS.includes(f.layout)) return ['cellgrid.err.layout'];
   for (const k of ['perRow', 'rowCount']) if (f[k] !== undefined && !(Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= MAX_CELLS)) return ['cellgrid.err.count', { max: MAX_CELLS }];
-  if ((f.perRow > 0 || f.rowCount > 0) && !countsLayout(f)) return ['cellgrid.err.count_layout'];
+  if (f.rowPitch !== undefined && !fin(f.rowPitch, 0, 2e5)) return ['cellgrid.err.row_pitch'];
+  if ((f.perRow > 0 || f.rowCount > 0 || f.rowPitch > 0) && !countsLayout(f)) return ['cellgrid.err.count_layout'];
   if (!CELL_EDGES.includes(f.edge)) return ['cellgrid.err.edge'];
   if (!CELL_ENDS.includes(f.end)) return ['cellgrid.err.end'];
   if (!CELL_SIDES.includes(f.side)) return ['cellgrid.err.side'];
@@ -161,6 +184,25 @@ export function cellShape(f, n = 64) {
   return { poly, walls };
 }
 
+/** The material between a cell and the same cell moved by (dx, dy): 0 when they touch or overlap. Convex cells; a circle is exact. */
+export function cellGap(f, dx, dy, n = 64) {
+  if (f.shape === 'circle') return Math.max(0, Math.hypot(dx, dy) - f.size);
+  const a = cellShape(f, n).poly, b = a.map(([x, y]) => [x + dx, y + dy]);
+  // apart when some edge's normal separates them (both polygons are convex)
+  const apart = (p, q) => p.some((s, i) => {
+    const e = p[(i + 1) % p.length], nx = e[1] - s[1], ny = s[0] - e[0];
+    return q.every(([x, y]) => (x - s[0]) * nx + (y - s[1]) * ny > 1e-12);
+  });
+  if (!apart(a, b) && !apart(b, a)) return 0;
+  let d = Infinity;
+  for (const [p, q] of [[a, b], [b, a]]) for (const [px, py] of p) for (let i = 0; i < q.length; i++) {
+    const s = q[i], e = q[(i + 1) % q.length], vx = e[0] - s[0], vy = e[1] - s[1], L2 = vx * vx + vy * vy;
+    const k = L2 > 0 ? Math.max(0, Math.min(1, ((px - s[0]) * vx + (py - s[1]) * vy) / L2)) : 0;
+    d = Math.min(d, Math.hypot(px - s[0] - k * vx, py - s[1] - k * vy));
+  }
+  return d;
+}
+
 /** The cell's area as facets make it (the kernel cuts facets): n facets per turn for the round parts. */
 export function facetArea(f, n = 64) {
   const { poly } = cellShape(f, n);
@@ -186,6 +228,8 @@ export function readCellgrid(f, g, c) {
   });
   if (f.pitch !== undefined) g.pitch = f.pitch;   // 0.14 MW.144
   for (const k of ['perRow', 'rowCount']) if (f[k] !== undefined) { need(Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= MAX_CELLS, 'cellgrid.file.bad.size'); if (f[k] > 0) g[k] = f[k]; }   // 0.16 MW.1107
+  if (f.rowPitch !== undefined) { need(typeof f.rowPitch === 'number' && f.rowPitch >= 0 && f.rowPitch <= 2e5, 'cellgrid.file.bad.size'); if (f.rowPitch > 0) g.rowPitch = f.rowPitch; }   // 0.16 MW.1590
+  if (f.onWall !== undefined) { need(typeof f.onWall === 'boolean', 'cellgrid.file.bad.size'); if (f.onWall) g.onWall = true; }
   const more = CELLGRID_MORE();   // 0.14 MW.293
   for (const k of Object.keys(more)) { if (f[k] !== undefined) { need(typeof f[k] === typeof more[k], 'cellgrid.file.bad.size'); g[k] = f[k]; } else g[k] = more[k]; }
   if (f.sheet !== undefined) { need(typeof f.sheet === 'boolean', 'cellgrid.file.bad.size'); if (f.sheet) g.sheet = true; }
@@ -194,6 +238,8 @@ export function readCellgrid(f, g, c) {
 
 /** 0.16 MW.1107: a grid with Holes per row or Rows typed (an older reader would fill the whole outline). */
 export const usesCellgridCounts = (part) => part.features.some((f) => f.type === 'cellgrid' && (f.perRow > 0 || f.rowCount > 0));
+/** 0.16 MW.1590: a row spacing, or counts on a round wall (an older reader would refuse them on a full turn or lay a band otherwise). */
+export const usesCellgridWall = (part) => part.features.some((f) => f.type === 'cellgrid' && (f.rowPitch > 0 || (f.onWall === true && f.faces?.length > 0 && (f.perRow > 0 || f.rowCount > 0))));
 export const usesCellgrid = (part) => part.features.some((f) => f.type === 'cellgrid');
 /** 0.14 MW.144: a grid sized by pitch or made by Perforate (an older reader would drop both and could build another part). */
 export const usesPerforate = (part) => part.features.some((f) => f.type === 'cellgrid' && (f.pitch !== undefined || f.sheet === true));

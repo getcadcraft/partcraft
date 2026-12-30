@@ -6,7 +6,8 @@
  * texture symbols are made with the mouse and the Annotate menu, edited in the panel, copied, pasted, aligned, dragged,
  * deleted, saved and printed. ORS4.14: the assembly's drawing sheet: several views, auto and hand-placed balloons that stay
  * where they are, the parts list reordered, renumbered and edited, revision tags, Issue revision, save, reopen, PDF.
- *   [--row ORS4.13 | ORS4.14] [--out dir]
+ * MW.1282 (its own section): the Italic tick, the PDF, SVG, DXF and DWG, and both CAD files opened in /lab/cadcraft.
+ *   [--row ORS4.13 | ORS4.14 | MW.1282] [--out dir]
  * Run ONLY as:  flock /var/lock/cmp-browser.lock nice -n 10 node tools/partcraft-test/browser-ors4-draw-notes.mjs
  */
 import fs from 'node:fs';
@@ -369,6 +370,63 @@ export async function run(h) {
     const out = spawnSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).stdout || '';
     ok(/2X/.test(out) && /\/ 25/.test(out), 'the PDF carries the text');
     await shot('mw78-pdf-sheet');
+  }
+  if (!ROW || ROW === 'MW.1282') {
+    console.log('\n== MW.1282 italic notes, bold and italic kept in DXF and DWG');
+    const json = await pc(() => {
+      const { P, S } = window.partcraft; const part = P.newPart('Slant');
+      const a = S.newSketch(); S.addRect(a, [0, 0], [100, 50]);
+      const s1 = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: a }); P.addFeature(part, 'extrude', { sketch: s1.id, depth: 20 });
+      return P.toJSON(part);
+    });
+    if (await pc(() => window.partcraft.mode === 'drawing')) { await pc(() => window.partcraft.leaveDrawing()); await wait(300); }
+    h.page.once('dialog', (dlg) => dlg.accept());
+    await pc((t) => window.partcraft.openText(t, 'Slant.partcraft.json'), json); await wait(500);
+    if (await page.isVisible('dialog[open] button[data-key="discard"]')) await page.click('dialog[open] button[data-key="discard"]');
+    await built();
+    await tool('drawing'); await page.waitForFunction(() => window.partcraft.mode === 'drawing' && window.partcraft.drawing?.sheet, null, { timeout: 20000 }); await settled();
+    const noteAt = async (x, y, text) => { await menu('note'); await clickSheet(x, y); await typeIn(field('h'), 6); await field('text').fill(text); await field('text').blur(); await settled(); const id = (await drawing()).items.filter((q) => q.kind === 'note').at(-1).id; return id; };
+    const slant = (w) => page.evaluate((w) => [...document.querySelectorAll('[data-sheet] svg text')].filter((t) => t.textContent.trim() === w).map((t) => [getComputedStyle(t).fontStyle, getComputedStyle(t).fontWeight]), w);
+    await noteAt(40, 250, 'Break all edges');
+    await field('italic').check(); await settled();
+    ok((await slant('Break all edges'))[0]?.[0] === 'italic' && +(await slant('Break all edges'))[0][1] < 600, 'Italic ticked: the note slants on the sheet: ' + await slant('Break all edges'));
+    await shot('mw1282-1-italic');
+    await esc(); await noteAt(40, 230, 'Both ticked'); await field('bold').check(); await settled(); await field('italic').check(); await settled();
+    ok(String(await slant('Both ticked')) === 'italic,700', 'Bold and Italic: bold italic: ' + await slant('Both ticked'));
+    await esc(); await noteAt(40, 210, 'Only bold'); await field('bold').check(); await settled();
+    await esc(); await noteAt(40, 190, 'Plain \\fArial|b0|i1;slanted\\fArial|b0|i0; plain');
+    const mix = [await slant('Plain'), await slant('slanted'), await slant('plain')].map((a) => a[0]?.[0]);
+    ok(mix.join() === 'normal,italic,normal', 'a font code slants the middle word only: ' + mix);
+    await esc(); await shot('mw1282-2-sheet');
+    const items = (await drawing()).items;
+    ok(items.find((q) => q.s === 'Break all edges').italic === true && !('italic' in items.find((q) => q.s === 'Only bold')), 'italic is kept in the part, and not written where off');
+    const pdf = await download(() => tool('dr-pdf'));
+    // read the page's own content streams (the workstation has no pdftotext): each word with the face it is set in
+    const raw = fs.readFileSync(pdf).toString('latin1'), { inflateSync } = await import('node:zlib');
+    const ops = [...raw.matchAll(/\/FlateDecode >>\nstream\n([\s\S]*?)\nendstream/g)].map((m) => inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1')).join('');
+    const faceOf = (w) => new RegExp('/(F\\d) 1 Tf [^()]*Tm \\(' + w + ' ?\\) Tj').exec(ops)?.[1];
+    ok(faceOf('Break all edges') === 'F3' && faceOf('Both ticked') === 'F4' && faceOf('slanted') === 'F3' && faceOf('Only bold') === 'F2' && raw.includes('/BaseFont /Helvetica-Oblique') && raw.includes('/BaseFont /Helvetica-BoldOblique'), 'PDF: real text in the slanted faces: ' + [faceOf('Break all edges'), faceOf('Both ticked'), faceOf('slanted'), faceOf('Only bold')]);
+    fs.copyFileSync(pdf, path.join(h.OUT, 'mw1282.pdf'));
+    const svg = fs.readFileSync(await download(() => tool('dr-svg')), 'utf8');
+    ok(/font-style="italic"[^<]*>Break all edges</.test(svg) && /font-weight="700" font-style="italic"[^<]*>Both ticked</.test(svg), 'SVG: italic and bold italic');
+    const files = { DXF: await download(() => tool('dr-dxf')), DWG: await download(() => tool('dr-dwg')) };
+    const cc = await h.ctx.newPage(); cc.setDefaultTimeout(30000);
+    cc.on('pageerror', (e) => h.problems.push('cadcraft pageerror: ' + e.message));
+    for (const [kind, file] of Object.entries(files)) {
+      await cc.goto(h.BASE + '/lab/cadcraft', { waitUntil: 'networkidle' });
+      await cc.waitForFunction(() => !!window.cadcraft, null, { timeout: 30000 });
+      await cc.setInputFiles('[data-file]', file);
+      await cc.waitForFunction(() => [...window.cadcraft.doc.model.values()].some((e) => e.type === 'text' && e.s === 'Break all edges'), null, { timeout: 30000 });
+      await cc.waitForTimeout(1200);
+      const got = await cc.evaluate(() => Object.fromEntries([...window.cadcraft.doc.model.values()].filter((e) => e.type === 'text').map((e) => { const m = /\|b(\d)\|i(\d)/.exec(e.mt || ''); return [e.s.trim(), m ? m[1] + m[2] : '00']; })));
+      ok(got['Break all edges'] === '01' && got['Both ticked'] === '11' && got['Only bold'] === '10' && got.slanted === '01' && got.Plain === '00' && got.plain === '00', `${kind} in the 2D app: bold and italic are there: ${JSON.stringify({ a: got['Break all edges'], b: got['Both ticked'], c: got['Only bold'], d: got.slanted, e: got.Plain })}`);
+      await cc.evaluate(() => window.cadcraft.host.zoomExtents?.()); await cc.waitForTimeout(500);
+      // closer on the notes, to see the letters
+      await cc.evaluate(() => { const t = [...window.cadcraft.doc.model.values()].find((e) => e.s === 'Both ticked'); const v = window.cadcraft.view; if (v && t) { v.cx = t.x + 30; v.cy = t.y - 15; v.zoom = 12; window.cadcraft.host.redraw?.(); window.cadcraft.redraw?.(); } });
+      await cc.waitForTimeout(800);
+      await cc.screenshot({ path: path.join(h.OUT, 'mw1282-3-' + kind.toLowerCase() + '.png') });
+    }
+    await cc.close();
   }
   ok(appProblems().length === 0, 'no console errors' + (appProblems().length ? ': ' + appProblems().join(' | ') : ''));
 }

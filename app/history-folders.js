@@ -5,13 +5,17 @@
  *   part.folders = [{ id, name, first, last, open }]   (optional; absent when none)
  *
  * A folder holds the steps from `first` to `last` of part.features, in the order they have there: so only steps that follow one another,
- * and a step put inside the run joins it. Folders do not nest and never change the build order (the kernel does not read them).
+ * and a step put inside the run joins it. Folders never change the build order (the kernel does not read them).
+ * 0.16 MW.1604: folders inside folders. Two folders share no step, or one lies wholly inside the other (it may share an end; never the same
+ * run), at most MAX_DEPTH deep. No parent field: the nesting follows from the runs. The list is kept outer first, the order it is written in
+ * (an older reader drops the later of two folders that share a step, so it keeps the outer one).
  * Files: `folders` is an extra top-level key. The released reader builds its part from the keys it knows and ignores the others, so
  * no file version is raised for it (an older PartCraft opens the part flat; a later save there drops the folders).
  * Also here: the history's filters (passes) and the steps of one body (bodySteps, 0.15 MW.802).
  */
 
 export const NAME_MAX = 60;
+export const MAX_DEPTH = 8;   // 0.16 MW.1604: folders inside folders
 const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, NAME_MAX);
 
 const pos = (part) => new Map(part.features.map((f, i) => [f.id, i]));
@@ -20,30 +24,61 @@ const pos = (part) => new Map(part.features.map((f, i) => [f.id, i]));
 export const list = (part) => part.folders || [];
 export const folderById = (part, id) => list(part).find((x) => x.id === id) || null;
 
-/** Step ids inside a folder, in order. */
+/** Step ids inside a folder, in order (the steps of the folders inside it too). */
 export function members(part, folder) {
   const p = pos(part), a = p.get(folder.first), b = p.get(folder.last);
   if (a === undefined || b === undefined || b < a) return [];
   return part.features.slice(a, b + 1).map((f) => f.id);
 }
-/** The folder a step is in (or null). */
-export function folderOf(part, stepId) {
+/** 0.16 MW.1604: folders as runs of places [a, b]. Outer before inner: by the first step, then the longer run. */
+const span = (p, x) => [p.get(x.first), p.get(x.last)];
+const byRun = (p) => (x, y) => p.get(x.first) - p.get(y.first) || p.get(y.last) - p.get(x.last);
+const holds = (p, outer, inner) => { const [a, b] = span(p, outer), [c, d] = span(p, inner); return a <= c && d <= b; };
+/** The folders around a step, the outermost first ([] when in none). */
+export function foldersOf(part, stepId) {
   const p = pos(part), i = p.get(stepId);
-  if (i === undefined) return null;
-  return list(part).find((x) => p.get(x.first) <= i && i <= p.get(x.last)) || null;
+  if (i === undefined) return [];
+  return list(part).filter((x) => p.get(x.first) <= i && i <= p.get(x.last)).sort(byRun(p));
+}
+/** The innermost folder a step is in (or null). */
+export const folderOf = (part, stepId) => foldersOf(part, stepId).at(-1) || null;
+/** A folder and the folders around it, the outermost first. */
+export function chainOf(part, folderId) {
+  const fo = folderById(part, folderId);
+  if (!fo) return [];
+  const p = pos(part);
+  return list(part).filter((x) => holds(p, x, fo)).sort(byRun(p));
+}
+/** The folder right around a folder (or null). */
+export const parentOf = (part, folderId) => chainOf(part, folderId).at(-2) || null;
+/** How many levels a folder and the folders inside it make (1: it holds none). */
+function height(part, fo) {
+  const p = pos(part), inside = list(part).filter((x) => holds(p, fo, x));
+  return Math.max(...inside.map((x) => chainOf(part, x.id).length)) - chainOf(part, fo.id).length + 1;
 }
 
 const nextId = (part) => { let n = 1; const used = new Set(list(part).map((x) => x.id)); while (used.has('d' + n)) n++; return 'd' + n; };
 
-/** May these steps be grouped? → { ok } or { ok:false, reason: lang key, vars } */
+/** May these steps be grouped? → { ok } or { ok:false, reason: lang key, vars }. One step may make a folder only inside a folder. */
 export function canGroup(part, ids) {
   const sel = [...new Set(ids)];
-  if (sel.length < 2) return { ok: false, reason: 'folders.why.few' };
+  const no = (reason, vars) => ({ ok: false, reason, ...(vars ? { vars } : {}) });
   const p = pos(part), at = sel.map((i) => p.get(i));
-  if (at.some((i) => i === undefined)) return { ok: false, reason: 'folders.why.few' };
+  if (!sel.length || at.some((i) => i === undefined)) return no('folders.why.few');
+  if (sel.length < 2 && !folderOf(part, sel[0])) return no('folders.why.few');
   at.sort((a, b) => a - b);
-  for (let k = 1; k < at.length; k++) if (at[k] !== at[k - 1] + 1) return { ok: false, reason: 'folders.why.gap', vars: { name: part.features[at[k - 1] + 1].name } };
-  for (const i of at) { const fo = folderOf(part, part.features[i].id); if (fo) return { ok: false, reason: 'folders.why.in_folder', vars: { name: fo.name } }; }
+  for (let k = 1; k < at.length; k++) if (at[k] !== at[k - 1] + 1) return no('folders.why.gap', { name: part.features[at[k - 1] + 1].name });
+  const lo = at[0], hi = at.at(-1);
+  let around = 0, within = 0;
+  for (const fo of list(part)) {
+    const [a, b] = span(p, fo);
+    if (b < lo || a > hi) continue;
+    if (a === lo && b === hi) return no('folders.why.same', { name: fo.name });
+    if (lo <= a && b <= hi) { within = Math.max(within, height(part, fo)); continue; }
+    if (a <= lo && hi <= b) { if (fo.use) return no('folders.why.in_component', { name: fo.name }); around++; continue; }
+    return no('folders.why.cut', { name: fo.name });
+  }
+  if (around + 1 + within > MAX_DEPTH) return no('folders.why.deep', { n: MAX_DEPTH });
   return { ok: true };
 }
 
@@ -57,7 +92,7 @@ export function group(part, ids, name) {
   sortFolders(part);
   return fo;
 }
-function sortFolders(part) { const p = pos(part); part.folders.sort((a, b) => p.get(a.first) - p.get(b.first)); }
+function sortFolders(part) { if (part.folders) part.folders.sort(byRun(pos(part))); }
 function store(part, arr) { if (arr.length) part.folders = arr; else delete part.folders; }
 
 export function rename(part, id, name) {
@@ -68,63 +103,132 @@ export function rename(part, id, name) {
   return true;
 }
 export function setOpen(part, id, open) { const fo = folderById(part, id); if (!fo) return false; fo.open = !!open; return true; }
+/** Remove one folder; its steps and the folders inside it stay in the folder around it. */
 export function ungroup(part, id) { const fo = folderById(part, id); if (!fo) return false; store(part, list(part).filter((x) => x !== fo)); return true; }
 
-/** Take the step right before `first` or right after `last` into the folder (the order stays) → { ok } or { ok:false, reason }. */
+/**
+ * Take the step right before `first` or right after `last` into the folder (the order stays) → { ok } or { ok:false, reason }.
+ * The folders around it grow with it. A step of another folder cannot come.
+ */
 export function takeIn(part, folderId, stepId) {
   const fo = folderById(part, folderId), p = pos(part), i = p.get(stepId);
   if (!fo || i === undefined) return { ok: false, reason: 'folders.why.edge' };
   if (fo.use) return { ok: false, reason: 'folders.why.component' };
-  if (folderOf(part, stepId)) return { ok: false, reason: 'folders.why.in_folder', vars: { name: folderOf(part, stepId).name } };
-  if (i === p.get(fo.first) - 1) { fo.first = stepId; return { ok: true }; }
-  if (i === p.get(fo.last) + 1) { fo.last = stepId; return { ok: true }; }
-  return { ok: false, reason: 'folders.why.edge' };
+  const chain = chainOf(part, folderId), other = foldersOf(part, stepId).filter((x) => !chain.includes(x)).at(-1);
+  if (other || holds(p, fo, { first: stepId, last: stepId })) { const x = other || fo; return { ok: false, reason: 'folders.why.in_folder', vars: { name: x.name } }; }
+  const [a, b] = span(p, fo);
+  if (i !== a - 1 && i !== b + 1) return { ok: false, reason: 'folders.why.edge' };
+  const grown = chain.map((x) => { const [c, d] = span(p, x); return [Math.min(c, i), Math.max(d, i)]; });
+  for (let k = 1; k < grown.length; k++) if (grown[k][0] === grown[k - 1][0] && grown[k][1] === grown[k - 1][1]) return { ok: false, reason: 'folders.why.same', vars: { name: chain[k - 1].name } };
+  chain.forEach((x, k) => { x.first = part.features[grown[k][0]].id; x.last = part.features[grown[k][1]].id; });
+  sortFolders(part);
+  return { ok: true };
 }
-/** Take a step at the first or last place of its folder out (the order stays; a folder keeps at least two steps, else use Ungroup). */
+/** Take a step at the first or last place of its innermost folder out (the order stays; it stays in the folder around). */
 export function takeOut(part, stepId) {
   const fo = folderOf(part, stepId);
   if (!fo) return { ok: false, reason: 'folders.why.no_folder' };
   if (fo.use) return { ok: false, reason: 'folders.why.component' };
   const m = members(part, fo);
-  if (m.length < 3) return { ok: false, reason: 'folders.why.two' };
-  if (m[0] === stepId) { fo.first = m[1]; return { ok: true }; }
-  if (m.at(-1) === stepId) { fo.last = m.at(-2); return { ok: true }; }
-  return { ok: false, reason: 'folders.why.edge' };
+  if (m.length < (parentOf(part, fo.id) ? 2 : 3)) return { ok: false, reason: 'folders.why.two' };
+  if (m[0] !== stepId && m.at(-1) !== stepId) return { ok: false, reason: 'folders.why.edge' };
+  const first = m[0] === stepId ? m[1] : m[0], last = m.at(-1) === stepId ? m.at(-2) : m.at(-1);
+  const twin = list(part).find((x) => x !== fo && x.first === first && x.last === last);
+  if (twin) return { ok: false, reason: 'folders.why.same', vars: { name: twin.name } };
+  fo.first = first; fo.last = last;
+  sortFolders(part);
+  return { ok: true };
+}
+
+/** Make the folders obey the rule: two that cross: the later is trimmed; two with the same steps: the inner goes; deeper than 8 goes. */
+export function tidy(part) {
+  if (!part.folders) return;
+  const p = pos(part), out = [];
+  for (const fo of [...part.folders].sort(byRun(p))) {
+    let [a, b] = span(p, fo);
+    for (const o of out) { const [c, d] = span(p, o); if (a > c && a <= d && b > d) a = d + 1; }
+    if (a === undefined || b === undefined || b < a) continue;
+    fo.first = part.features[a].id;
+    if (out.some((o) => o.first === fo.first && o.last === fo.last)) continue;
+    if (out.filter((o) => holds(p, o, fo)).length >= MAX_DEPTH) continue;
+    out.push(fo);
+  }
+  store(part, out.sort(byRun(p)));
 }
 
 /**
- * After a move or a delete of steps: `before` is the list of step ids as it was, `moved` the one step that was moved (null for a delete). A folder keeps its surviving steps that still follow
- * one another (the longest such run); steps put inside the run join; no step left, no folder. Folders that now overlap: the later one
- * shrinks to the steps outside the earlier, or goes.
+ * After a move, a delete, a restore or a cut of steps: `before` is the list of step ids as it was, `moved` the step that was moved (an id),
+ * the steps moved together (a Set), or null. Each folder keeps its surviving steps that still follow one another (the longest such run);
+ * a moved or restored step that lands between them is in; no step left, no folder. With a Set, a folder made only of moved steps goes with them.
  */
 export function afterChange(part, before, moved = null) {
   if (!part.folders) return;
   const old = new Map(before.map((id, i) => [id, i])), out = [];
-  const flat = part.features.filter((f) => f.id !== moved), now = new Map(flat.map((f, i) => [f.id, i]));   // the order without the step that moved
-  const real = pos(part);
+  const gone = moved instanceof Set ? moved : new Set(moved === null ? [] : [moved]);
+  const flat = part.features.filter((f) => !gone.has(f.id) && old.has(f.id)), now = new Map(flat.map((f, i) => [f.id, i]));   // the order without the steps that moved or came back
   for (const fo of part.folders) {
     const a = old.get(fo.first), b = old.get(fo.last);
     if (a === undefined && b === undefined) continue;
-    const lo = a ?? 0, hi = b ?? before.length - 1;
-    const surv = before.slice(Math.min(lo, hi), Math.max(lo, hi) + 1).filter((id) => now.has(id)).map((id) => now.get(id)).sort((x, y) => x - y);
+    const was = before.slice(Math.min(a ?? 0, b ?? before.length - 1), Math.max(a ?? 0, b ?? before.length - 1) + 1);
+    if (moved instanceof Set && was.every((id) => gone.has(id))) { out.push({ ...fo }); continue; }
+    const surv = was.filter((id) => now.has(id)).map((id) => now.get(id)).sort((x, y) => x - y);
     let best = [], run = [];
     for (const i of surv) { if (run.length && i === run.at(-1) + 1) run.push(i); else run = [i]; if (run.length > best.length) best = [...run]; }
     if (!best.length) continue;
-    // a moved step that was in the folder is out unless it landed between the others; one from outside that landed between them is in (it is inside first..last)
-    out.push({ ...fo, first: flat[best[0]].id, last: flat[best.at(-1)].id });
+    out.push({ ...fo, first: flat[best[0]].id, last: flat[best.at(-1)].id });   // a step that landed between first and last is inside
   }
-  out.sort((x, y) => real.get(x.first) - real.get(y.first));
-  const fixed = [];
-  for (const fo of out) {
-    const prev = fixed.at(-1);
-    if (prev && real.get(fo.first) <= real.get(prev.last)) {
-      const i = real.get(prev.last) + 1;
-      if (i > real.get(fo.last)) continue;
-      fo.first = part.features[i].id;
-    }
-    fixed.push(fo);
+  store(part, out);
+  tidy(part);
+}
+
+/**
+ * The steps `ids` (next to each other in the list, already where they belong) are to sit directly in the folder `folderId` (null: in none):
+ * the folders around it grow over them, folders that are not around it let them go. A folder made only of these steps stays as it is when
+ * `keep` (a whole folder was moved). → { ok } or { ok:false, reason, vars }; the part is changed only when ok.
+ */
+export function place(part, ids, folderId, keep = false) {
+  const p = pos(part), at = ids.map((id) => p.get(id)).sort((a, b) => a - b), lo = at[0], hi = at.at(-1);
+  const inner = keep ? list(part).filter((x) => { const [a, b] = span(p, x); return a >= lo && b <= hi; }) : [];
+  const chain = folderId ? chainOf(part, folderId) : [];
+  if (chain.some((x) => inner.includes(x))) return { ok: false, reason: 'folders.why.itself' };
+  const want = new Map();
+  for (const fo of list(part)) {
+    if (inner.includes(fo)) continue;
+    let [a, b] = span(p, fo);
+    if (chain.includes(fo)) {
+      if (b < lo - 1 || a > hi + 1) return { ok: false, reason: 'folders.why.edge' };
+      a = Math.min(a, lo); b = Math.max(b, hi);
+    } else if (a >= lo && b <= hi) continue;   // emptied: its steps left it
+    else if (a < lo && b > hi) return { ok: false, reason: 'folders.why.edge' };
+    else if (a >= lo && a <= hi) a = hi + 1;
+    else if (b >= lo && b <= hi) b = lo - 1;
+    want.set(fo, [a, b]);
   }
-  store(part, fixed);
+  const runs = [...want.values(), ...inner.map((x) => span(p, x))].map(String);
+  for (const fo of chain) if (runs.indexOf(String(want.get(fo))) !== runs.lastIndexOf(String(want.get(fo)))) return { ok: false, reason: 'folders.why.same', vars: { name: fo.name } };
+  const under = inner.length ? Math.max(...inner.map((x) => chainOf(part, x.id).length)) - Math.min(...inner.map((x) => chainOf(part, x.id).length)) + 1 : 0;
+  if (chain.length + under > MAX_DEPTH) return { ok: false, reason: 'folders.why.deep', vars: { n: MAX_DEPTH } };
+  if (chain.some((x) => x.use)) return { ok: false, reason: 'folders.why.component' };
+  for (const [fo, [a, b]] of want) { fo.first = part.features[a].id; fo.last = part.features[b].id; }
+  store(part, [...want.keys(), ...inner]);
+  tidy(part);
+  return { ok: true };
+}
+
+/**
+ * The steps of an instance folder were built again (script-components.js): `was` are the ids of the old steps, `ids` of the new ones,
+ * standing where the old ones stood. Every folder that held them holds the new ones.
+ */
+export function replaceSteps(part, orig, folderId, was, ids) {
+  const gone = new Set(was), now = pos(part);
+  for (const fo of list(part)) {
+    if (fo.id === folderId) continue;
+    const o = folderById(orig, fo.id), m = o ? members(orig, o) : [];
+    if (!m.some((id) => gone.has(id))) continue;
+    const run = [...m.filter((id) => !gone.has(id) && now.has(id)), ...ids].sort((a, b) => now.get(a) - now.get(b));
+    fo.first = run[0]; fo.last = run.at(-1);
+  }
+  sortFolders(part);
 }
 
 /** Read the `folders` of a file against its steps → { folders: [] | undefined-worthy, notes: [{ key, vars }] } — a broken folder is dropped with a note. */
@@ -137,30 +241,50 @@ export function read(raw, part, readUse = null) {
     const nm = r && typeof r === 'object' ? clean(r.name) : '';
     const id = r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(r.id) && !ids.has(r.id) ? r.id : null;
     const fi = p.get(r?.first), la = p.get(r?.last);
-    const why = !id ? 'bad_id' : fi === undefined || la === undefined ? 'unknown' : la < fi ? 'order' : out.some((o) => !(la < p.get(o.first) || fi > p.get(o.last))) ? 'overlap' : '';
+    const use = readUse?.(r?.use);   // 0.16 MW.933: the folder is a component instance
+    // 0.16 MW.1604: folders may lie inside one another; dropped: crossing ones, the same steps twice, a plain folder inside a component
+    const crosses = () => out.some((o) => {
+      const c = p.get(o.first), d = p.get(o.last);
+      if (la < c || fi > d) return false;
+      if (fi === c && la === d) return true;
+      if (c <= fi && la <= d) return !!o.use && !use;
+      return !(fi <= c && d <= la) || (!!use && !o.use);
+    });
+    const why = !id ? 'bad_id' : fi === undefined || la === undefined ? 'unknown' : la < fi ? 'order' : crosses() ? 'overlap' : '';
     if (why) { notes.push({ key: 'folders.file.' + why, vars: { name: nm || String(r?.id ?? '') } }); continue; }
     ids.add(id);
-    const use = readUse?.(r.use);   // 0.16 MW.933: the folder is a component instance
     out.push({ id, name: nm || 'Folder', first: r.first, last: r.last, open: r.open !== false, ...(use ? { use } : {}) });
   }
-  out.sort((x, y) => p.get(x.first) - p.get(y.first));
-  return { folders: out, notes };
+  out.sort(byRun(p));
+  const kept = [];
+  for (const fo of out) {
+    if (kept.filter((o) => holds(p, o, fo)).length >= MAX_DEPTH) { notes.push({ key: 'folders.file.deep', vars: { name: fo.name, n: MAX_DEPTH } }); continue; }
+    kept.push(fo);
+  }
+  return { folders: kept, notes };
 }
 
-/** Rows of the history for drawing: [{ kind:'step', id } | { kind:'folder', folder, ids, open }]; a step in a closed folder is not listed. `force(id)`
- *  true opens a folder for display only (a filter match inside, the rollback bar inside). */
+/**
+ * Rows of the history for drawing, in order: a folder { kind:'folder', folder, ids, open, depth } before what it holds; a step { kind:'step', id }
+ * with, inside folders, `in` (the innermost) and `chain` (all, outermost first). Nothing inside a closed folder is listed (the folders inside keep
+ * their own state). `force(id)` true opens every folder around a step for display only (a filter match inside, the rollback bar inside).
+ */
 export function rows(part, force = () => false) {
-  const out = [], inFolder = new Map();
-  for (const fo of list(part)) for (const id of members(part, fo)) inFolder.set(id, fo);
-  const done = new Set();
+  const out = [], p = pos(part), sorted = [...list(part)].sort(byRun(p));
+  const around = new Map(part.features.map((f) => [f.id, []]));
+  for (const fo of sorted) for (const id of members(part, fo)) around.get(id).push(fo);
+  const open = new Map(), idsOf = new Map(), done = new Set();
+  const isOpen = (fo) => { if (!open.has(fo.id)) { idsOf.set(fo.id, members(part, fo)); open.set(fo.id, fo.open || idsOf.get(fo.id).some((i) => force(i, fo))); } return open.get(fo.id); };
   for (const f of part.features) {
-    const fo = inFolder.get(f.id);
-    if (!fo) { out.push({ kind: 'step', id: f.id }); continue; }
-    if (done.has(fo.id)) continue;
-    done.add(fo.id);
-    const ids = members(part, fo), open = fo.open || ids.some((i) => force(i, fo));
-    out.push({ kind: 'folder', folder: fo, ids, open });
-    if (open) for (const id of ids) out.push({ kind: 'step', id, in: fo.id });
+    const chain = around.get(f.id);
+    let shut = false;
+    for (let k = 0; k < chain.length && !shut; k++) {
+      const fo = chain[k], o = isOpen(fo);
+      if (!done.has(fo.id)) { done.add(fo.id); out.push({ kind: 'folder', folder: fo, ids: idsOf.get(fo.id), open: o, depth: k }); }
+      shut = !o;
+    }
+    if (shut) continue;
+    out.push(chain.length ? { kind: 'step', id: f.id, in: chain.at(-1).id, chain: chain.map((x) => x.id) } : { kind: 'step', id: f.id });
   }
   return out;
 }
@@ -223,6 +347,61 @@ export function bodySteps(part, results, bodyId, depsOf) {
   }
   for (const f of part.features) if (f.type === 'thread' && !builders.has(f.id) && ok(f.id) && depsOf(f).some((d) => builders.has(d) && out.has(d))) out.add(f.id);
   return out;
+}
+
+/**
+ * 0.16 MW.1336: the steps under each body, for the Bodies list. One pass says which steps built which body; a body's own list is
+ * worked out when it is asked for.  → { of(id) → [step ids in build order], rest() → [ids in no listed body] }
+ * memory (a Map the caller keeps): a suppressed, rolled back or failing step builds nothing, so it stays under the bodies it built
+ * while it was last built (nothing is written into the part). Never throws on partial results.
+ */
+export function bodyLists(part, results, bodyIds, depsOf, memory = new Map()) {
+  const res = results || new Map(), hist = new Map(), builders = new Set(), own = new Map();
+  for (const f of part.features) {
+    const made = res.get(f.id)?.made || [], gone = res.get(f.id)?.gone || made.gone || [];
+    if (!made.length && !gone.length) continue;
+    builders.add(f.id);
+    const next = made.map((m) => [m.id, new Set([...(m.from || []).flatMap((id) => [...(hist.get(id) || [])]), f.id])]);
+    for (const [id, steps] of next) hist.set(id, steps);
+    for (const id of gone) if (hist.has(id) && !next.some(([n]) => n === id)) hist.get(id).add(f.id);
+  }
+  const byId = new Map(part.features.map((f) => [f.id, f]));
+  const ok = (id) => res.get(id)?.status === 'ok';
+  const key = (f) => [f.id, f.type, f.sketch ?? f.name].join(' ');   // a step's own sizes may change while it is off or being edited
+  for (const [body, steps] of hist) {
+    for (const id of steps) {
+      const f = byId.get(id);
+      if (!f) continue;
+      const k = key(f);
+      if (!own.has(k)) own.set(k, new Set());
+      own.get(k).add(body);
+    }
+  }
+  for (const [k, set] of own) memory.set(k, set);
+  const kept = new Map();   // body id → the steps that are not built now and were its steps when they were
+  for (const f of part.features) {
+    if (ok(f.id) || builders.has(f.id)) continue;
+    for (const body of memory.get(key(f)) || []) { if (!kept.has(body)) kept.set(body, new Set()); kept.get(body).add(f.id); }
+  }
+  const closure = (seeds) => {
+    const out = new Set(seeds.filter((id) => byId.has(id))), stack = [...out];
+    while (stack.length) {
+      const f = byId.get(stack.pop());
+      for (const d of depsOf(f) || []) {
+        if (out.has(d) || builders.has(d) || !byId.has(d) || (ok(f.id) && !ok(d))) continue;
+        if (!ok(d) && memory.has(key(byId.get(d)))) continue;   // a step that built another body is not pulled in while it is off
+        out.add(d); stack.push(d);
+      }
+    }
+    for (const f of part.features) if (f.type === 'thread' && !builders.has(f.id) && ok(f.id) && (depsOf(f) || []).some((d) => builders.has(d) && out.has(d))) out.add(f.id);
+    return out;
+  };
+  const seedsOf = (body) => [...(hist.get(body) || []), ...(kept.get(body) || [])];
+  const inOrder = (ids) => part.features.filter((f) => ids.has(f.id)).map((f) => f.id);
+  return {
+    of: (body) => inOrder(closure(seedsOf(body))),
+    rest: () => { const held = closure(bodyIds.flatMap(seedsOf)); return part.features.filter((f) => !held.has(f.id)).map((f) => f.id); },
+  };
 }
 
 /** 0.16 MW.1046: the steps that only PLACE a body (a rigid move); every other step on a body is a change (a Scale is one). */

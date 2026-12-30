@@ -190,6 +190,29 @@ export async function runPuTests({ ok, section, M = null }) {
     ok(HM.sizeHandles({ id: 'f2', type: 'offsetsurf', sheet: 'f1', d: 5 }, { sheets: [sheets[0]] }).length === 0, 'no new surface built: no arrow');
   }
 
+  section('MW.1229 the mouse wheel while a handle is held');
+  {
+    const HM = await import(DEV + 'handle-math.js');
+    const depth = { kind: 'extrude', value: 20, scale: 1 };
+    const st = (h, o) => HM.wheelStep(h, h.value, o);
+    ok(st(depth) === 1 && st(depth, { shift: true }) === 10 && st(depth, { ctrl: true }) === 0.1, 'a depth of 20: 1 mm, Shift 10, Ctrl 0.1 (the step the drag snaps to)');
+    ok(st(depth, { lengthStep: 2.5 }) === 2.5 && st(depth, { lengthStep: 2.5, ctrl: true }) === 0.25 && st({ kind: 'extrude', value: 20, step: 1 }) === 1 && st({ kind: 'size', value: 2, step: 0.1, unit: ' mm' }, { shift: true }) === 1, 'a typed length step is used, else the handle\'s own');
+    const ang = { kind: 'revolve', value: 90 }, dr = { kind: 'draft', value: 5 };
+    ok(st(ang, { lengthStep: 7 }) === 1 && st(ang, { shift: true }) === 10 && st(dr, { ctrl: true }) === 0.1 && st(dr, { angleStep: 5 }) === 5, 'angles: degrees, 1 / 10 / 0.1, or the typed angle step (the length step does not touch them)');
+    const count = { kind: 'size', value: 3, integer: true, step: 1, min: 2, max: 1000, unit: '' };
+    ok(st(count) === 1 && st(count, { shift: true, lengthStep: 5 }) === 1 && st(count, { ctrl: true }) === 1, 'a count: one per notch whatever the key');
+    ok(HM.applyWheel(depth, 20, 3) === 23 && HM.applyWheel(depth, 20, -50) === 0.01 && HM.applyWheel(count, 3, -5) === 2 && HM.applyWheel(ang, 359, 10) === 360 && HM.applyWheel(dr, 88, 10) === 89 && HM.applyWheel(dr, 1, -1) === -0.01 && HM.applyWheel(depth, 20.1, 0.2) === 20.3, 'the sum is held inside the handle\'s limits, a count stays whole, a draft never 0, no float dust');
+    ok(HM.applyWheel({ kind: 'size', min: 0.1, max: 1e5 }, 2, 0) === 2 && HM.applyWheel({ kind: 'offset' }, 0, -5) === -5, 'no offset: the value as it is; a Split\'s offset may be negative');
+    const script = { kind: 'script', value: 12, step: 2, min: 6, max: 30 };
+    ok(st(script, { lengthStep: 5 }) === 2 && st(script, { shift: true }) === 20 && st(script, { ctrl: true }) === 2 && HM.applyWheel(script, 30, 2) === 30, 'a script\'s handle keeps to its declared step and range');
+    const notch = (deltaY, deltaMode = 0, acc = 0, deltaX = 0) => HM.wheelNotches(acc, { deltaY, deltaX, deltaMode });
+    ok(notch(-100).n === 1 && notch(120).n === -1 && notch(-240).n === 2 && notch(3, 1).n === -1 && notch(0, 0, 0, -100).n === 1, 'one mouse notch (100, 120, three lines, or sideways with Shift) is one step, up = more');
+    let acc = 0, n = 0;
+    for (let i = 0; i < 50; i++) { const r = HM.wheelNotches(acc, { deltaY: -6, deltaMode: 0 }); acc = r.acc; n += r.n; }
+    ok(n === 3 && notch(10, 0, -90).n === 0 && notch(10, 0, -90).acc === 10, `50 small deltas of 6 make 3 steps (${n}); turning back drops the part-notch`);
+    ok(HM.isWheelLength(null) && HM.isWheelLength(0.5) && !HM.isWheelLength(0) && !HM.isWheelAngle(null) && !HM.isWheelAngle(91) && HM.isWheelAngle(1), 'what the settings may hold');
+  }
+
   section('MW.1050 edges picked on the part: one plane, one outline (mesh kernel)');
   {
     if (!M) { const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js')); M = await Module(); M.setup(); }

@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const APPS = path.join(ROOT, 'public_html/assets/apps');
 const SRC = path.join(APPS, 'modelcraft/dev/render');
-const COPIES = ['bimcraft', 'partcraft'];   // ORS4.21: PartCraft's Render workspace mounts the same engine
+const COPIES = ['bimcraft', 'partcraft', 'civilcraft'];   // ORS4.21: PartCraft's Render workspace mounts the same engine; CivilCraft: its 3D site view
 const EXTRA = { 'sun.js': path.join(APPS, 'modelcraft/dev/sun.js') };   // copied beside the folder's own files
 const LOCALES = ['en', 'es-MX'];
 const check = process.argv.includes('--check');

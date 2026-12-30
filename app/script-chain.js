@@ -216,12 +216,15 @@ export function readChain(body, line, fail) {
     const st = { kw: null, rest: name, line, props: [], chain: true, seedOf: seed };
     const value = (tok, key) => prop(st, `${key} ${tok.group ?? tok.w}`, tok.at);
     if (word === 'row') {
-      const axis = String(rest[2]?.w ?? 'x').toLowerCase();
-      if (rest.length < 2 || rest.length > 3 || !['x', 'y', 'z'].includes(axis)) throw bad(head.at, 'xch.script.chain.form', { form: 'row <count> <spacing> [x|y|z]' });   // i18n-ignore: chain syntax
+      const gapped = String(rest[1]?.w ?? '').toLowerCase() === 'gap';   // MW.1575: row <count> gap <g> [x|y|z]
+      const size = rest[gapped ? 2 : 1], dirTok = rest[gapped ? 3 : 2], axis = String(dirTok?.w ?? 'x').toLowerCase();
+      if (!size || rest.length > (gapped ? 4 : 3) || !['x', 'y', 'z'].includes(axis)) throw bad(head.at, 'xch.script.chain.form', { form: 'row <count> <spacing> [x|y|z] | row <count> gap <g> [x|y|z]' });   // i18n-ignore: chain syntax
+      if (gapped && Number(size.w) < 0) throw bad(size.at, 'xch.script.chain.form', { form: 'row <count> gap <g> [x|y|z], g >= 0' });   // i18n-ignore: chain syntax
       st.kw = 'lpattern';
       value(rest[0], 'count');
-      value(rest[1], 'spacing');
-      prop(st, `dir ${axis}`, rest[2]?.at ?? head.at);
+      value(size, 'spacing');
+      if (gapped) prop(st, 'spacingIs gap', rest[1].at);
+      prop(st, `dir ${axis}`, dirTok?.at ?? head.at);
     } else {
       if (rest.length < 1 || rest.length > 2) throw bad(head.at, 'xch.script.chain.form', { form: 'ring <count> [degrees]' });   // i18n-ignore: chain syntax
       st.kw = 'cpattern';
@@ -414,6 +417,8 @@ export function writeChain(part, { num }) {
       else { out.push(`${Object.keys(OPS).find((k) => OPS[k] === f.op)} (${[sizes, ...places].join(' | ')})${quoted}`); last = f.id; }
     } else if (f.type === 'fillet' || f.type === 'chamfer') {
       if (typeof f.edgeRule !== 'string' || f.edges.length) return no(f, 'picked');
+      if (f.corners === 'swept') return no(f, 'step');   // MW.1668: nor for swept inside corners
+      if (f.cornerCut) return no(f, 'step');   // MW.1623: the chain form has no word for it, so it is never dropped
       const r = f.edgeRule;
       const short = r.startsWith('of ') ? r.slice(3) : null;
       const pick = r === 'sharp' ? '' : short && FACE_FIRST.has(short.split(' ')[0]) ? ` ${short}` : /^(vertical|horizontal|straight|tangent)$/.test(r) ? ` ${r}` : ` where ${r}`;
@@ -427,7 +432,7 @@ export function writeChain(part, { num }) {
       out.push(`mirror ${axis}${quoted}`);
     } else if (f.type === 'lpattern' || f.type === 'cpattern') {
       if (!last || f.seeds?.length !== 1 || f.seeds[0] !== last || f.layers !== undefined || f.rings !== undefined) return no(f, 'step');
-      if (f.type === 'lpattern' && f.dir?.kind === 'world') out.push(`row ${val(f, 'count')} ${val(f, 'spacing')} ${f.dir.axis}${quoted}`);
+      if (f.type === 'lpattern' && f.dir?.kind === 'world') out.push(`row ${val(f, 'count')} ${f.spacingIs === 'gap' ? 'gap ' : ''}${val(f, 'spacing')} ${f.dir.axis}${quoted}`);
       else if (f.type === 'cpattern' && f.axis?.kind === 'world' && f.axis.axis === 'y') out.push(`ring ${val(f, 'count')}${f.angle === 360 && !links.has(f.id + '.angle') ? '' : ` ${val(f, 'angle')}`}${quoted}`);
       else return no(f, 'step');
     } else return no(f, 'step');

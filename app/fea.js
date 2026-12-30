@@ -578,6 +578,11 @@ export function modal(model, cons, density, { modes = 4, maxIter = 40, onProgres
  * → { grid summary, stats, results (static) | freqs (modal), field arrays for plotting }.
  */
 export function solveStudy(job, onProgress = () => {}, cancelled = null) {
+  return solveStudyCases({ ...job, loadSets: null }, onProgress, cancelled)[0];
+}
+/** MW.1799: one grid, then one solve per load set (job.loadSets [{ loads }]; without it the job's own loads). Progress: case i of n covers [i/n, (i+1)/n]. */
+export function solveStudyCases(job, onProgress = () => {}, cancelled = null) {
+  const sets = job.loadSets || [{ loads: job.bcs.loads }], n = sets.length;
   job = applyEnv(job);   // EG.32: the environment fills gravity, gauge pressure and ambient temperature (env/env.js)
   const t0 = Date.now(), mat = readMaterial(job.material), rho = tonnesPerMm3(mat.density);
   onProgress(0, 'Building the voxel mesh');   // i18n-ignore: progress label, never shown
@@ -585,19 +590,24 @@ export function solveStudy(job, onProgress = () => {}, cancelled = null) {
   if (!grid.count) throw new Error(t('study.fea.no_elements'));
   const model = makeModel(grid, { E: mat.E, nu: mat.nu, type: job.elem || 'h8i' });
   const exactArea = job.faces ? job.faces.map((f) => f.area || 0) : null;
-  const bc = boundaryConditions(model, job.mesh, job.bcs, { density: rho, exactArea });
-  const free = rigidCheck(model, bc.cons);
-  if (free) throw new Error(t('study.fea.not_held', { free: free.join(', ') }));
   const summary = { elements: model.elems.length, nodes: model.active.reduce((s, a) => s + a, 0), h: grid.h, nx: grid.nx, ny: grid.ny, nz: grid.nz, oddRows: grid.oddRows, volume: model.elems.length * grid.h ** 3, mass: model.elems.length * grid.h ** 3 * rho * 1000 };
   summary.dofs = 3 * summary.nodes;
-  if (job.kind === 'modal') {
-    const r = modal(model, bc.cons, rho, { modes: job.modes || 4, onProgress, cancelled });
-    return { kind: 'modal', summary, freqs: r.freqs, shapes: r.shapes, model, grid, ms: Date.now() - t0 };
-  }
-  onProgress(0, 'Preparing the solver');   // i18n-ignore: progress label, never shown
-  const sol = pcg(model, bc.cons, bc.f, { tol: job.tol || 1e-8, onProgress, cancelled, ...preconditioner(model, bc.cons) });
-  if (!sol.converged) throw new Error(t('study.fea.no_converge', { res: sol.residual.toExponential(1), n: sol.iterations }));
-  onProgress(1, 'Stresses');   // i18n-ignore: progress label, never shown
-  const res = postprocess(model, sol.u, bc.f, bc.cons, { yieldStress: mat.yield, groups: bc.groups.constraints });
-  return { kind: 'static', summary, material: mat, u: sol.u, iterations: sol.iterations, residual: sol.residual, loadTotal: bc.loadTotal, groups: bc.groups, ...res, model, grid, ms: Date.now() - t0 };
+  return sets.map((set, i) => {
+    const report = n > 1 ? (f, what) => onProgress((i + Math.min(f, 0.999)) / n, what) : onProgress;
+    const t1 = i ? Date.now() : t0;
+    const bcs = applyEnv({ ...job, bcs: { ...job.bcs, loads: set.loads } }).bcs;
+    const bc = boundaryConditions(model, job.mesh, bcs, { density: rho, exactArea });
+    const free = rigidCheck(model, bc.cons);
+    if (free) throw new Error(t('study.fea.not_held', { free: free.join(', ') }));
+    if (job.kind === 'modal') {
+      const r = modal(model, bc.cons, rho, { modes: job.modes || 4, onProgress: report, cancelled });
+      return { kind: 'modal', summary, freqs: r.freqs, shapes: r.shapes, model, grid, ms: Date.now() - t1 };
+    }
+    report(0, 'Preparing the solver');   // i18n-ignore: progress label, never shown
+    const sol = pcg(model, bc.cons, bc.f, { tol: job.tol || 1e-8, onProgress: report, cancelled, ...preconditioner(model, bc.cons) });
+    if (!sol.converged) throw new Error(t('study.fea.no_converge', { res: sol.residual.toExponential(1), n: sol.iterations }));
+    report(1, 'Stresses');   // i18n-ignore: progress label, never shown
+    const res = postprocess(model, sol.u, bc.f, bc.cons, { yieldStress: mat.yield, groups: bc.groups.constraints });
+    return { kind: 'static', summary, material: mat, u: sol.u, iterations: sol.iterations, residual: sol.residual, loadTotal: bc.loadTotal, groups: bc.groups, ...res, model, grid, ms: Date.now() - t1 };
+  });
 }

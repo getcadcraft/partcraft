@@ -3,7 +3,7 @@ title: Fully define a sketch with relations and dimensions
 summary: Add relations from the right panel and dimensions with the Dimension tool, read the under, fully and over defined colors, and fix a sketch that is over defined.
 section: tasks
 order: 20
-keywords: relations, constraints, dimensions, smart dimension, fully defined, under defined, over defined, degrees of freedom, fractions, mixed number, units, inches, feet, calculate, sum, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, conflict, redundant
+keywords: relations, constraints, dimensions, smart dimension, fully defined, under defined, over defined, degrees of freedom, fractions, mixed number, units, inches, feet, calculate, sum, coincident, horizontal, vertical, parallel, perpendicular, tangent, equal, concentric, midpoint, fix, conflict, redundant, tolerance, plus and minus, plus minus, limits, decimals
 ---
 
 A sketch is **fully defined** when every point and every size is fixed by relations and dimensions. A fully defined sketch changes only when you change a number, so the part behaves predictably when you edit it later. PartCraft does not force you to fully define a sketch, but it always shows how close you are.
@@ -70,16 +70,49 @@ Sums, fractions and units in size boxes are in the lab.
 - A whole number, a space and a fraction is a mixed number: `1 1/2` is one and a half. With a minus sign it is a subtraction: `1-1/2` is 0.5, and `1'-6"` is one foot **less** six inches.
 - The units are `mm`, `cm`, `m`, `in` or `"`, and `ft` or `'`. A number without a unit is millimeters. A unit under a fraction belongs to the whole fraction.
 - Angle boxes take `°` or `deg`. Count boxes, such as the number of copies, take whole results only: `2+2` is accepted, `5/2` is not.
-- A point always works as the decimal mark. Where the app's language writes 2,5, you can type a single number with a comma as well; in a sum or a formula, write decimals with a point. See [Typing a decimal comma](topic:settings#typing-a-decimal-comma). A leading `⌀`, `Ø` or `R` is ignored.
+- A point always works as the decimal mark. Where the app's language writes 2,5, you can type a single number with a comma as well; in a sum or a formula, write decimals with a point. See [Typing a decimal comma](topic:settings#typing-a-decimal-comma). A leading `⌀`, `Ø` or `R` is ignored. A diameter is written with the sign Ø, and the value box of a diameter shows it in front of the number.
 - If the text cannot be read, the box in the sketch stays open and says why under it; {{key:Esc}} keeps the old value. Clicking elsewhere also keeps the old value.
 - The boxes for feature sizes in the right panel, the value typed in the history, the value boxes of the sketch tools and [sizes typed while you draw](topic:sketch-basics) read text the same way. A feature box shows the result afterwards (millimeters for a length); what you typed is not kept. If it cannot read the text, it keeps the old value and the status bar says why.
 - Coordinate entry and the parameter table do not work out sums in the box as these do. They, and the assembly's move and turn boxes, read a decimal comma as above.
 
-To change a dimension later, double-click its number in the sketch, or choose **Edit** beside it in the list in the right panel.
+To change a dimension later, double-click its number in the sketch, or choose **Edit** beside it in the list in the right panel. While that box is open, click another dimension to make this one follow it ([Click a dimension to use its size](topic:parameters#click-a-dimension-to-use-its-size), in the lab).
 
 :::tip
 You can also select geometry first (Select tool) and choose a dimension button in the right panel: {{ui:Distance}}, {{ui:Horizontal distance}}, {{ui:Vertical distance}}, {{ui:Radius}}, {{ui:Diameter}}, {{ui:Arc length}} or {{ui:Angle}}. Only the ones that fit the selection are shown. This is the way to give a circle a radius instead of a diameter, and to hold an arc to a length along the curve.
 :::
+
+## Keep a size with the padlock
+
+With the Select tool, click what you want to keep. Its present size shows beside it as a light, dashed label with an open padlock:
+
+- one line: its length
+- one circle: its diameter; one arc: its radius; one ellipse: both half axes
+- two lines (hold {{key:Shift}} for the second): the angle between them, or the distance when they are parallel
+- two points, or a point and a line: the distance
+
+**Click the open padlock** to keep the size as it is. It becomes a driving dimension at the measured value, with nothing typed, and its padlock closes. If other relations already fix that size, nothing is added and the status line says so.
+
+**Click the closed padlock** to free the size again: the dimension is removed. If it is set by a formula, carries a tolerance or belongs to an offset, you are asked first. Each click is one undo step.
+
+**Click the number** of a light label to add the dimension and type a new value at once. A reference dimension (in brackets) shows an open padlock: a click makes it a driving dimension.
+
+The light labels are only on the screen: they are not printed or exported. The same sizes are also buttons in the Properties panel, which you can reach with the keyboard. Designer is responsible for confirming values.
+
+## A tolerance on a sketch dimension
+
+Double click a dimension. Under the value box is **Tolerance**, set to **None**. Accepting a dimension needs nothing here.
+
+- **Plus and minus**: two boxes, the amount the size may be over and under. 40 with +0.1 and -0.05 reads `40 +0.1 −0.05`.
+- **Limits**: the upper and the lower limit, typed as sizes. 40 with 40.1 and 39.9 reads `40 max 40.1 min 39.9`. An upper limit below the lower one is refused.
+- **Decimals**: how many decimals the figure has. It is offered once a tolerance is chosen.
+
+Press {{key:Enter}} or click elsewhere to accept; {{key:Esc}} drops the change. The tolerance is one undo step, together with the value if you changed both. A diameter, a radius and an angle (in degrees) take a tolerance the same way. On a reference dimension, double click shows the tolerance boxes alone.
+
+The geometry stays at the nominal size: the tolerance changes no shape, no solve and no export of the solid. A new value, a configuration or a linked value keeps the tolerance, and so do a copy of the sketch and a sketch block. **Dimensions from the part** on a drawing shows it, see [Dimensions on a drawing](topic:drawing-dimensions). If you type an equation and change the tolerance in the same box, they are two undo steps.
+
+In the Code view a dimension line carries it in square brackets, for example `[plus 0.1; minus -0.05]`, `[upper 40.1; lower 39.9]` or `[decimals 2]`.
+
+Not built: fit classes (such as H7), and a tolerance on an extrude depth or a fillet radius.
 
 ## Distances to the edge of a circle
 

@@ -19,6 +19,7 @@
  * lies inside the tooth by the chord sag only. area() / areaClosed() give the area of the polygon and of the exact outline.
  */
 import { GEAR_RACK } from './shapes/parts.js';
+import { hypoidProblem, hypoidReadout } from './gear-hypoid.js';   // 0.16 MW.1516
 
 export const DEG = Math.PI / 180;
 export const inv = (a) => Math.tan(a) - a;
@@ -64,8 +65,13 @@ export const splineRootOf = (p) => p.splineRoot ?? 0.9 * (p.bore || 0);
  *  (`splineRoot`); the hole is that star moved out by `boreClear` along the radius. A groove of the hole (a far corner) faces +x. Shared by the mesh kernel, Exact Solids and the pulley cutter. */
 export function splineStar(p) {
   const N = splineCount(p), c = p.boreClear || 0, R = (p.bore || 0) / 2 + c, r = splineRootOf(p) / 2 + c, TAU = 2 * Math.PI;
-  return Array.from({ length: 2 * N }, (_, i) => { const a = i * Math.PI / N, rr = i % 2 ? r : R; return [rr * Math.cos(a), rr * Math.sin(a), a - Math.floor(a / TAU) * TAU]; });
+  const turn = (p.boreTurn || 0) * DEG;   // MW.1219
+  return Array.from({ length: 2 * N }, (_, i) => { const a = i * Math.PI / N + turn, rr = i % 2 ? r : R; return [rr * Math.cos(a), rr * Math.sin(a), a - Math.floor(a / TAU) * TAU]; });
 }
+/** MW.1219: the turn of a bore about the axis, degrees, counter-clockwise seen from the side the gear's plane faces (0 = none; a round hole has none). Only the hole turns: the teeth stay. */
+export const boreTurnOf = (p) => (boreShapeOf(p) === 'round' || !Number.isFinite(p.boreTurn) ? 0 : p.boreTurn);
+/** The turn that puts half a tooth between the flat and a tooth: 180 / teeth, or null where the kind has no teeth round its own axis (worm) or no bore (ring, rack). */
+export const halfTooth = (f) => (!['worm', 'ring', 'rack'].includes(f.kind) && Number.isInteger(f.teeth) && f.teeth > 0 ? 180 / f.teeth : null);
 export function boreHole(p) {
   const sh = boreShapeOf(p), bR = (p.bore || 0) / 2;
   if (sh === 'round' || !(bR > 0)) return { shape: 'round', r: bR, xf: null };
@@ -79,6 +85,8 @@ export function boreLoop(p, res) {
   const pt = (r, a) => { const th = a - Math.floor(a / TAU) * TAU; return [r * Math.cos(a), r * Math.sin(a), th]; };
   if (h.shape === 'round') return Array.from({ length: n }, (_, i) => pt(h.r, i * TAU / n));
   if (h.shape === 'spline') return splineStar(p);
+  const turn = boreTurnOf(p) * DEG;   // MW.1219: the outline is made with the flat on +x, then turned as a whole
+  const turned = (list) => (turn ? list.map(([x, y]) => { const c = Math.cos(turn), s = Math.sin(turn), X = x * c - y * s, Y = x * s + y * c, a = Math.atan2(Y, X); return [X, Y, a < 0 ? a + TAU : a]; }) : list);
   const tf = Math.acos(Math.max(-1, Math.min(1, h.xf / h.r)));
   // an arc from a0 to a1 with a vertex at every quarter turn inside it, so the far side and the widest points are exact
   const arc = (a0, a1) => {
@@ -87,14 +95,15 @@ export function boreLoop(p, res) {
     for (let j = 0; j + 1 < cuts.length; j++) { const k = Math.max(1, Math.ceil(n * (cuts[j + 1] - cuts[j]) / TAU)); for (let i = 0; i < k; i++) out.push(pt(h.r, cuts[j] + (cuts[j + 1] - cuts[j]) * i / k)); }
     out.push(pt(h.r, a1)); return out;
   };
-  if (h.shape === 'd') return arc(tf, TAU - tf);
-  return [...arc(tf, Math.PI - tf), ...arc(Math.PI + tf, TAU - tf)];
+  if (h.shape === 'd') return turned(arc(tf, TAU - tf));
+  return turned([...arc(tf, Math.PI - tf), ...arc(Math.PI + tf, TAU - tf)]);
 }
 /** Why a bore cannot be: a gear.err.* word or null. `wallR` is the radius the hole may reach (mm). */
 function boreProblem(p, wallR) {
   const fin = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!BORE_SHAPES.includes(p.boreShape ?? 'round')) return ['gear.err.bore_shape'];
   if (!fin(p.boreClear ?? 0, 0, 5)) return ['gear.err.bore_clear'];
+  if (boreShapeOf(p) !== 'round' && (p.bore || 0) > 0 && !fin(p.boreTurn ?? 0, -360, 360)) return ['gear.err.bore_turn'];   // MW.1219
   if (boreShapeOf(p) === 'spline' && (p.bore || 0) > 0) {   // 0.16 MW.1116
     if (!(Number.isInteger(splineCount(p)) && splineCount(p) >= 4 && splineCount(p) <= 60)) return ['gear.err.spline_count'];
     const d = splineRootOf(p);
@@ -114,6 +123,7 @@ export function gearProblem(p) {
   if (p.kind === 'worm') return wormProblem(p);
   if (p.kind === 'wheel') return wheelProblem(p);
   if (p.kind === 'ratchet') return ratchetProblem(p);   // MW.903
+  if (p.kind === 'hypoid') return Number.isFinite(p.backlash ?? 0) && (p.backlash ?? 0) >= 0 && (p.backlash ?? 0) <= p.module * 0.5 ? hypoidProblem(p) : ['gear.err.backlash'];   // 0.16 MW.1516
   const m = p.module, z = p.teeth;
   if (!(p.form === undefined || p.form === 'involute' || p.form === 'cycloidal')) return ['gear.err.form'];
   if (!fin(p.roll ?? 0, 0, 1e6)) return ['gear.err.cyc_roll'];
@@ -463,7 +473,7 @@ export function crownAsFace(p) {
   const m = p.module, a = p.pressure * DEG, b = p.backlash || 0, ha = GEAR_RACK.addendum * m, hf = GEAR_RACK.dedendum * m;
   const Ro = m * p.teeth / 2, s = Math.PI * m / 2 - b, F = Math.min(p.width, Ro / 3);
   return { teeth: p.teeth, outer: 2 * Ro, inner: 2 * (Ro - F), tooth: 2 * p.pressure, crest: s - 2 * ha * Math.tan(a), rootflat: Math.PI * m - s - 2 * hf * Math.tan(a), base: p.base ?? 4,
-    clearance: 0, mating: false, kr: hf / (ha + hf), bore: p.bore || 0, boreShape: p.boreShape, flat: p.flat, boreClear: p.boreClear, clamped: p.width > Ro / 3 * (1 + 1e-12) };
+    clearance: 0, mating: false, kr: hf / (ha + hf), bore: p.bore || 0, boreShape: p.boreShape, flat: p.flat, boreClear: p.boreClear, boreTurn: p.boreTurn, clamped: p.width > Ro / 3 * (1 + 1e-12) };
 }
 export function crownProblem(p) {
   if (!finN(p.module, 1e-3, 1e3)) return ['gear.err.module'];
@@ -775,7 +785,8 @@ export function boreSegs(p) {
   if (!(h.r > 0)) return null;
   if (h.shape === 'round') return [{ type: 'circle', c: [0, 0], r: h.r, id: 'bore' }];
   if (h.shape === 'spline') { const s = splineStar(p); return s.map((q, i) => ({ type: 'line', a: [q[0], q[1]], b: [s[(i + 1) % s.length][0], s[(i + 1) % s.length][1]], id: 'bore' + i })); }   // 0.16 MW.1116
-  const pt = (a) => [h.r * Math.cos(a), h.r * Math.sin(a)];
+  const turn = boreTurnOf(p) * DEG;   // MW.1219
+  const pt = (a) => [h.r * Math.cos(a + turn), h.r * Math.sin(a + turn)];
   const tf = Math.acos(Math.max(-1, Math.min(1, h.xf / h.r)));
   const arc = (a0, a1, id) => ({ type: 'arc', c: [0, 0], r: h.r, a: pt(a0), mid: pt((a0 + a1) / 2), b: pt(a1), id });
   if (h.shape === 'd') { const a = arc(tf, TAU - tf, 'bore'); return [a, { type: 'line', a: a.b, b: a.a, id: 'boreflat' }]; }
@@ -812,6 +823,7 @@ export function kindReadout(p) {
   if (p.kind === 'crown') return { kind: 'crown', ...crownReadout(p) };
   if (p.kind === 'worm' || p.kind === 'wheel') return { kind: p.kind, ...wormReadout(p) };
   if (p.kind === 'ratchet') return { kind: 'ratchet', ...ratchetReadout(p) };
+  if (p.kind === 'hypoid') return { kind: 'hypoid', ...hypoidReadout(p) };   // 0.16 MW.1516
   return null;
 }
 

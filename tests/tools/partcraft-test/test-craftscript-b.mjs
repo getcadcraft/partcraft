@@ -190,6 +190,10 @@ export async function runCraftscriptBTests({ ok, section, near = (a, b, t) => Ma
   { save(['t.npy', T3]); const t = load(['t.npy']); ok(t.shape.join() === '2,3,4' && t.data.every((x, i) => x === i), 'NPY round trip (2×3×4, Fortran order)'); }
   { save(['bag.json', bag]); const j = load(['bag.json']).fields; ok(maxAbs(j.A.data, A.data) === 0 && j.S.t === 'sparse' && Array.from(j.S.val).join() === '5,6,7' && j.c.items[1] === 'two' && j.mesh.kind === 'tri' && j.inner.fields.x === 2, 'JSON round trip: tensor, sparse, cell, mesh, nested struct'); }
   { fs.writeFileSync(path.join(TMP, 'plain.json'), JSON.stringify({ a: [1, 2, 3], m: [[1, 2], [3, 4]], s: 'x', 'bad key': null })); const j = load(['plain.json']).fields; ok(j.a.shape.join() === '1,3' && j.m.data.join() === '1,3,2,4' && j.s === 'x' && Number.isNaN(j.xbad_key), 'plain JSON: vectors, matrices (rows), strings, odd keys made valid, null → NaN'); }
+  { IO.setIoHost(IO.nodeFs(TMP, { step: { part: () => ({ text: 'PART' }), model: (mesh) => ({ text: 'MODEL ' + mesh.indices.length / 3 }) } }));   // MW.1549: save() hands STEP to the host's writer
+    save(['open.step']); save(['m.stp', box]);
+    ok(fs.readFileSync(path.join(TMP, 'open.step'), 'utf8') === 'PART' && fs.readFileSync(path.join(TMP, 'm.stp'), 'utf8') === 'MODEL 12', 'MW.1549: save(.step) writes the open part, or a model given');
+    IO.setIoHost(IO.nodeFs(TMP)); }
   await IO.prepareIo("save('x.h5', w)");
   { save(['bag.h5', bag]); const f = load(['bag.h5']).fields;
     ok(maxAbs(f.A.data, A.data) === 0 && f.T3.shape.join() === '2,3,4' && f.T3.data.every((x, i) => x === i), 'HDF5 round trip: matrices and a 3-D tensor (C order inside)');

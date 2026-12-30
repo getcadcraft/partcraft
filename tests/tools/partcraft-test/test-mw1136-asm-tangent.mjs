@@ -73,5 +73,45 @@ const big = Array.from({ length: 30 }, (_, i) => [`i${i}`, i % 2 ? 'r' : 'p', id
 let t0 = performance.now(); run(big, false, { section: null, detail: null, notes: [] }); const tOff = performance.now() - t0;
 t0 = performance.now(); run(big, true, D1); const tOn = performance.now() - t0;
 console.log(`timing 30 parts: off ${tOff.toFixed(0)} ms, tangent ${tOn.toFixed(0)} ms`);
+// MW.1272: a view says it part by part
+{
+  const DM2 = await import(DEV + 'drawing-model.js');
+  const two = [['a', 'r', ident(0)], ['c', 'r2', ident(150)]];
+  builds.set('r2', { mesh: mesh(rounded()) });
+  const d = { section: null, detail: null, notes: [], tangent: 'thin' };
+  DM2.setPerBody(d, 'top', 'r2', { tangent: 'off' });
+  const got = run(two, true, d).data;
+  const by = got.views.top.tangentBy;
+  ok(by && by.a && by.c, 'tangent lines copy by copy (MW.1479): ' + Object.keys(by || {}).join());
+  const phantom = (dd, data) => total((D.composeSheet(data, { name: 'T', drawing: dd, date: new Date('2026-12-07T00:00:00Z') }).strokes.find((q) => q.tangent) || {}).segs);
+  const both = { section: null, detail: null, notes: [], tangent: 'thin' };
+  ok(phantom(d, got) < phantom(both, run(two, true, both).data) - 1, 'the part left out has none in that view');
+}
+
+// MW.1479: hidden lines chosen for a placed copy: a small block inside the outline of a bigger one, both of one part
+{
+  const DM3 = await import(DEV + 'drawing-model.js');
+  const pin = block(); builds.set('s', { mesh: mesh(pin) });
+  const half = [0.3, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 0.3, 0, 35, 5, -15, 1];
+  const two = [['box', 'p', ident(0)], ['pin', 's', half], ['pin2', 's', [0.2, 0, 0, 55, 0, 0.2, 0, 4, 0, 0, 0.2, -30, 0, 0, 0, 1]]];
+  const dashes = (d) => { const a = make(two); const sc = AS.asmScene(a.asm, builds, a.world); const data = AS.asmViewData(sc, d, M); return { data, len: total((D.composeSheet(data, { name: 'H', drawing: d, date: new Date('2026-12-07T00:00:00Z') }).strokes.find((q) => q.dash && q.dash.length === 2 && q.width === 0.25) || {}).segs) }; };
+  const base = () => ({ section: null, detail: null, notes: [] });
+  const all = dashes(base()).len;
+  const d1 = base(); DM3.setPerBody(d1, 'front', 'pin', { hiddenEdges: 'off' });
+  const one = dashes(d1);
+  ok(one.data.views.front.hiddenBy?.pin && one.data.views.front.hiddenBy?.pin2, 'hidden lines are known copy by copy (two copies of one part): ' + Object.keys(one.data.views.front.hiddenBy || {}).join());
+  const off = base(); for (const id of ['front', 'top', 'right']) DM3.setLayout(off, id, { hiddenEdges: 'off' });
+  const noneLen = dashes(off).len;
+  const s1 = JSON.parse(JSON.stringify(off)); DM3.setPerBody(s1, 'front', 'pin', { hiddenEdges: 'on' });
+  const only = dashes(s1).len;
+  console.log(`hidden per copy (mm of dashes): all ${all.toFixed(1)}, pin left out ${one.len.toFixed(1)}, views off ${noneLen.toFixed(1)}, pin shown alone ${only.toFixed(1)}`);
+  ok(one.len < all - 1, 'the copy left out loses its dashes');
+  ok(only > noneLen + 1 && only < all, 'a copy set to Show has its dashed lines while the view has them off');
+  const old = base(); DM3.setPerBody(old, 'top', 's', { hiddenEdges: 'off' });
+  const both = base(); DM3.setPerBody(both, 'top', 'pin', { hiddenEdges: 'off' }); DM3.setPerBody(both, 'top', 'pin2', { hiddenEdges: 'off' });
+  const lo = dashes(old).len, lb = dashes(both).len;
+  ok(lo < all - 1 && Math.abs(lo - lb) < 1e-6, 'a say kept under the part holds for both of its copies');
+}
+
 console.log(fail ? `FAIL ${fail}/${pass + fail}` : `ok ${pass} checks`);
 process.exit(fail ? 1 : 0);

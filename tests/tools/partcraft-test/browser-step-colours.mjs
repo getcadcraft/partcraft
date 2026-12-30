@@ -1,11 +1,14 @@
 #!/usr/bin/env node
+// gpu-with: lib public_html/assets/apps/partcraft/dev
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * browser-step-colours.mjs — 0.14 MW.418 on the page (/lab/partcraft, the mesh kernel): Open › a STEP file whose solids have
  * different colors: the dialog says how many colors were read, each solid shows in its color; a file with one face colored
  * differently keeps that face's color; "Show the file's colors" off and on; Export GLB and 3MF keep the colors (the files are
  * opened again and read); a STEP file without colors opens gray with the same triangle count. Fixtures come from
- * test-step-colours.mjs --write.   node tools/partcraft-test/browser-step-colours.mjs [--state <file>] [--out <dir>]
+ * test-step-colours.mjs --write.
+ * MW.1517: fixtures/step-three-faces.step (test-step-face-colors.mjs --write) goes out as STEP and back: the same colors.
+ *   node tools/partcraft-test/browser-step-colours.mjs [--state <file>] [--out <dir>]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,7 +95,8 @@ try {
   ok(J.meshes.length === 2, 'two meshes, one per color');
   const f3 = await menuSave('export-3mf'), xml = unzip3mf(f3);
   const bases = [...xml.matchAll(/<base name="(#[0-9A-F]{6})"/g)].map((m) => m[1]);
-  ok((xml.match(/<object /g) || []).length === 2 && bases.includes('#FF0000') && bases.includes('#0000FF'), '3MF read again: 2 objects, base materials ' + bases.join(' '));
+  // MW.1540: a face of its own color shares its solid's surface: one closed object, the color on the face's triangles (two solids of a color each stay two objects)
+  ok((xml.match(/<object /g) || []).length === 1 && (xml.match(/<triangle [^>]*p1=/g) || []).length === 2 && bases.includes('#FF0000') && bases.includes('#0000FF'), '3MF read again: 1 object, 2 triangles of their own color, base materials ' + bases.join(' '));
 
   console.log('\n== no colors in the file');
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.partcraft && window.partcraft.regen); await pc(() => window.partcraft.built());
@@ -104,6 +108,78 @@ try {
   await built();
   s = await snap();
   ok(s.tris === 24 && !s.styles.length && Object.keys(s.painted).length === 0 && (await page.locator('[data-file-colours]').count()) === 0, 'gray as before, 24 triangles, no switch');
+  console.log('\n== MW.1517: the colors read from a STEP file are written back');
+  const SOURCE = path.join(HERE, 'fixtures/step-three-faces.step');
+  const openNew = async (file) => {
+    await page.reload({ waitUntil: 'networkidle' }); await page.waitForFunction(() => window.partcraft && window.partcraft.regen); await pc(() => window.partcraft.built());
+    await openStep(file);
+    await page.click('.pc-dialog button[data-key="new"]');
+    await page.waitForFunction(() => window.partcraft.part.features.length === 1 && window.partcraft.part.features[0].type === 'import');
+    await built();
+  };
+  /** What the screen shows per color: the area and the number of faces of the part. */
+  const shown = () => pc(() => {
+    const p = window.partcraft, m = p.regen.mesh, g = p.view.mesh.geometry, col = g.getAttribute('color'), P = m.positions, I = m.indices, out = {};
+    if (!col) return '{}';
+    const n = I.length / 3;
+    for (let t = 0; t < n; t++) {
+      const k = '#' + [0, 1, 2].map((j) => Math.round(col.array[t * 9 + j] * 255).toString(16).padStart(2, '0')).join('');
+      const [a, b, c] = [0, 1, 2].map((j) => I[t * 3 + j] * 3), u = [0, 1, 2].map((j) => P[b + j] - P[a + j]), v = [0, 1, 2].map((j) => P[c + j] - P[a + j]);
+      const o = out[k] || (out[k] = { area: 0, faces: new Set() });
+      o.area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; o.faces.add(m.triFace[t]);
+    }
+    return JSON.stringify(Object.fromEntries(Object.entries(out).sort().map(([k, o]) => [k, [Math.round(o.area), o.faces.size]])));
+  });
+  const same = async (file, want, label) => { await openNew(file); const got = await shown(); ok(got === want, `${label}: opened again, [area, faces] per color ${got}`); };
+  const text = (f) => fs.readFileSync(f, 'utf8');
+  const keep = (f, name) => { const to = path.join(TMP, name); fs.copyFileSync(f, to); return to; };
+
+  await openNew(SOURCE);
+  const before = await shown();
+  ok(Object.keys(JSON.parse(before)).length === 4, 'the source: three face colors and a body color ' + before);
+  await h.shot('mw1517-1-source');
+  const out = {};
+  for (const [cmd, name] of [['export-step214', 'ap214'], ['export-step', 'ap242'], ['export-step214-faceted', 'ap214-faceted'], ['export-step-faceted', 'ap242-faceted'], ['export-step203', 'ap203']]) {
+    out[name] = keep(await menuSave(cmd), `mw1517-${name}.step`);
+    if (name === 'ap203') {
+      await page.waitForFunction(() => document.body.innerText.includes('AP203 files carry no colors'), null, { timeout: 15000 }).catch(() => {});
+      ok((await page.evaluate(() => document.body.innerText)).includes('AP203 files carry no colors') && !/COLOUR_RGB|STYLED_ITEM/.test(text(out.ap203)), 'AP203: no colors in the file, and the app says so');
+      await h.shot('mw1517-2-ap203');
+    }
+  }
+  // (f) the assistant's export tool, from the module the page serves
+  const tool = await pc(async () => {
+    const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/partcraft\/dev\/agents\.js/.test(n)) || '/assets/apps/partcraft/dev/agents.js';
+    const A = await import(url), p = window.partcraft;
+    const r = await A.exportBytes(p.regen, 'step', 'x', p.part, { schema: 'AP242' });
+    return new TextDecoder().decode(r.bytes);
+  });
+  const data = (t) => t.slice(t.indexOf('DATA;'));
+  ok(data(tool) === data(text(out.ap242)), `the assistant's export holds the same records as the menu's (${data(tool).length} and ${data(text(out.ap242)).length} characters)`);
+  for (const name of ['ap214', 'ap242', 'ap214-faceted', 'ap242-faceted']) await same(out[name], before, name);
+  await h.shot('mw1517-3-reopened');
+
+  console.log('\n== a color given in PartCraft wins');
+  await openNew(SOURCE);
+  const box = await page.locator('canvas').first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForSelector('[data-face-color]', { timeout: 20000 });
+  await page.locator('[data-face-color-custom]').evaluate((e) => { e.value = '#ffcc00'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await built();
+  await page.waitForFunction(() => window.partcraft.part.faceColors?.length === 1);
+  await page.keyboard.press('Escape');
+  const mine = await shown(), M1 = JSON.parse(mine), B = JSON.parse(before), lost = Object.keys(B).filter((k) => !M1[k] || M1[k][0] !== B[k][0]);
+  const added = Object.keys(M1).filter((k) => !B[k]);   // (the screen's vertex colors are linear: #ffcc00 reads as #ff9a00)
+  ok(added.join() === '#ff9a00' && lost.length === 1 && M1[added[0]][0] === B[lost[0]][0] - (M1[lost[0]]?.[0] || 0) && (await pc(() => window.partcraft.part.faceColors[0].color)) === '#ffcc00', `one face recolored: ${mine}`);
+  await h.shot('mw1517-4-own');
+  const own = keep(await menuSave('export-step'), 'mw1517-own.step');
+  await same(own, mine, 'with the PartCraft color');
+
+  console.log('\n== a part with no read colors');
+  await openNew(path.join(TMP, 'plain.step'));
+  const plain = text(await menuSave('export-step'));
+  ok(!/COLOUR_RGB|STYLED_ITEM/.test(plain), 'no colors in the file');
+
   const bad = h.problems.filter((x) => !/status of 429/.test(x));   // (the site's rate limit answering this run's page reloads is not the app)
   ok(bad.length === 0, 'no console errors' + (bad.length ? ': ' + bad.join(' | ') : ''));
 } catch (e) { await h.failed(e); }

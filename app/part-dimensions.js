@@ -15,7 +15,8 @@
  */
 import * as TR from './topo-refs.js';
 import { cleanOn } from './part-notes.js';
-import { fmtNum, spread } from './dim-figures.js';
+import { fmtNum, spread, tolFields, tolWords, TOL_KEYS, markFields, MARK_KEYS } from './dim-figures.js';
+import { diameterText } from './diameter.js';   // MW.1697
 
 export const MODES = ['distance', 'length', 'diameter', 'radius'];
 export const MAX_MEMBERS = 200;
@@ -54,16 +55,7 @@ export function memberOf(target) {
   return { kind: KIND_OF_ON[on.kind], ref: on.ref };
 }
 
-function tolFields(src) {
-  const o = {};
-  for (const k of ['plus', 'minus', 'upper', 'lower']) { const v = num(src[k]); if (Number.isNaN(v)) return { error: 'annot.err.size_number' }; if (v !== undefined) o[k] = v; }
-  const pm = o.plus !== undefined || o.minus !== undefined, lim = o.upper !== undefined || o.lower !== undefined;
-  if (pm && lim) return { error: 'annot.err.size_both' };
-  if (lim && o.upper !== undefined && o.lower !== undefined && o.upper < o.lower) return { error: 'annot.err.size_limits' };
-  if (src.dec !== undefined && src.dec !== null && src.dec !== '') { if (!Number.isInteger(src.dec) || src.dec < 0 || src.dec > 4) return { error: 'annot.err.dec' }; o.dec = src.dec; }
-  return { fields: o };
-}
-export const TOL_KEYS = ['plus', 'minus', 'upper', 'lower', 'dec'];
+export { TOL_KEYS };
 
 // ------------------------------------------------------------------------------------------------ the points and directions of records
 
@@ -113,7 +105,8 @@ export function measureDim(a, tbl) {
   if (a.refs.length !== 2) return { error: 'annot.err.dim_two' };
   const [r1, r2] = rs;
   const f1 = a.refs[0].kind === 'face' && r1 && r1.type === 'plane' && r1.n, f2 = a.refs[1].kind === 'face' && r2 && r2.type === 'plane' && r2.n;
-  if (a.refs.some((m, i) => m.kind === 'face' && rs[i] && !(rs[i].type === 'plane' && rs[i].n))) return { error: 'annot.err.dim_flat' };
+  // MW.1365: a round face stands for its axis, so a flat face to a hole's axis can be dimensioned (and read back from a file)
+  if (a.refs.some((m, i) => m.kind === 'face' && rs[i] && !(rs[i].type === 'plane' && rs[i].n) && !(rs[i].type === 'cylinder' && rs[i].axis))) return { error: 'annot.err.dim_flat' };
   if (f1 && f2) {
     const n = unit(r1.n);
     if (Math.abs(dot(n, unit(r2.n))) < 0.9999) return { error: 'annot.err.dim_parallel' };
@@ -156,16 +149,11 @@ function dimDirection(m) {
   return unit(sub(m.p2, m.p1)) || [1, 0, 0];
 }
 
-const tolWords = (a, T) => {
-  const n = (v) => String(Number(v.toFixed(4)));
-  if (a.upper !== undefined || a.lower !== undefined) return [a.upper !== undefined ? T('annot.size.upper', { v: n(a.upper) }) : '', a.lower !== undefined ? T('annot.size.lower', { v: n(a.lower) }) : ''].filter(Boolean).join(' ');
-  const sg = (v) => (v >= 0 ? '+' : '−') + n(Math.abs(v));
-  return [a.plus !== undefined ? sg(Math.abs(a.plus)) : '', a.minus !== undefined ? sg(-Math.abs(a.minus)) : ''].filter(Boolean).join(' ');
-};
 /** The figure of a dimension as text: Ø or R first, the digits, then the tolerance; "(?)" when a reference is gone. T = the app's t(). */
 export function dimText(a, value, lost, T) {
-  const head = a.mode === 'diameter' ? 'Ø' : a.mode === 'radius' ? 'R' : '';
-  return [head + fmtNum(value, a.dec), tolWords(a, T)].filter(Boolean).join(' ') + (lost ? ' (?)' : '');
+  const size = a.mode === 'diameter' ? diameterText(fmtNum(value, a.dec)) : (a.mode === 'radius' ? 'R' : '') + fmtNum(value, a.dec);
+  const figure = size + (a.fit ? ' ' + a.fit : '');
+  return (a.ref ? '(' + figure + ')' : [figure, tolWords(a, T)].filter(Boolean).join(' ')) + (lost ? ' (?)' : '');   // MW.1365: a reference size stands in brackets
 }
 
 /**
@@ -188,14 +176,14 @@ export function geometryDim(a, tbl, T = (k) => k) {
     arrows.push([e1, e2], [e2, e1]);
     const outer = add(e2, mul(u, a.gap));
     segs.push([e2, outer]);
-    return { segs, arrows, label: { at: outer, text }, value: m.value, lost: m.lost, normal: n, center: m.c };
+    return { segs, arrows, label: { at: outer, text, ...(a.basic ? { basic: true } : {}) }, value: m.value, lost: m.lost, normal: n, center: m.c };
   }
   const o = unit(cross(n, d)) || [0, 0, 1];
   const q1 = add(m.p1, mul(o, a.gap)), q2 = add(m.p2, mul(o, a.gap));
   const over = (p) => add(p, mul(o, a.gap * 1.15));
   segs.push([m.p1, over(m.p1)], [m.p2, over(m.p2)], [q1, q2]);
   arrows.push([q1, q2], [q2, q1]);
-  return { segs, arrows, label: { at: mid(q1, q2), text }, value: m.value, lost: m.lost, normal: n, p1: m.p1, p2: m.p2 };
+  return { segs, arrows, label: { at: mid(q1, q2), text, ...(a.basic ? { basic: true } : {}) }, value: m.value, lost: m.lost, normal: n, p1: m.p1, p2: m.p2 };
 }
 
 // ------------------------------------------------------------------------------------------------ ordinate series
@@ -274,7 +262,8 @@ export function cleanItem(r) {
     if (refs.some((x) => !x) || (r.mode === 'distance') !== (refs.length === 2)) return null;
     const tol = tolFields(r);
     if (tol.error) return null;
-    return { kind: 'dim', mode: r.mode, refs, plane, gap, at: r.at.map(r6), ...(fin(r.val) ? { val: r6(r.val) } : {}), ...(pt3(r.pt2) ? { pt2: r.pt2.map(r6) } : {}), ...hid, ...lost, ...tol.fields };
+    const marks = markFields(r).fields || {};
+    return { kind: 'dim', mode: r.mode, refs, plane, gap, at: r.at.map(r6), ...(fin(r.val) ? { val: r6(r.val) } : {}), ...(pt3(r.pt2) ? { pt2: r.pt2.map(r6) } : {}), ...hid, ...lost, ...tol.fields, ...marks };
   }
   if (r.kind === 'ord') {
     const origin = cleanMember(r.origin);
@@ -302,7 +291,9 @@ export function makeDim(spec, tbl) {
   if ((spec.mode === 'distance') !== (refs.length === 2)) return { error: 'annot.err.dim_two' };
   const tol = tolFields(spec);
   if (tol.error) return { error: tol.error };
-  const item = { kind: 'dim', mode: spec.mode, refs, plane: 'z', gap: 1, at: [0, 0, 0], ...tol.fields };
+  const marks = markFields(spec);
+  if (marks.error) return { error: marks.error };
+  const item = { kind: 'dim', mode: spec.mode, refs, plane: 'z', gap: 1, at: [0, 0, 0], ...tol.fields, ...marks.fields };
   const m = measureDim({ ...item, refs }, tbl);
   if (m.error) return { error: m.error };
   const d = dimDirection(m);
@@ -387,8 +378,12 @@ export function editItem(a, patch = {}, tbl = null) {
     for (const k of TOL_KEYS) if (k in patch) { if (patch[k] === undefined || patch[k] === null || patch[k] === '') delete merged[k]; else merged[k] = patch[k]; }
     const tol = tolFields(merged);
     if (tol.error) return { error: tol.error };
+    for (const k of MARK_KEYS) if (k in patch) merged[k] = patch[k];
+    const marks = markFields(merged);
+    if (marks.error) return { error: marks.error };
     for (const k of TOL_KEYS) delete a[k];
-    Object.assign(a, tol.fields);
+    for (const k of MARK_KEYS) delete a[k];
+    Object.assign(a, tol.fields, marks.fields);
   } else if ('dec' in patch) {
     const tol = tolFields({ dec: patch.dec === '' ? undefined : patch.dec });
     if (tol.error) return { error: tol.error };
@@ -500,6 +495,9 @@ export function forDrawingView(part, tbl, view, drawing = {}) {
       if (!def) { why.anchor++; continue; }
       if (a.upper !== undefined || a.lower !== undefined) def.tol = { kind: 'limits', plus: a.upper !== undefined ? r6(a.upper - a.val) : 0, minus: a.lower !== undefined ? r6(a.lower - a.val) : 0 };
       else if (a.plus !== undefined || a.minus !== undefined) def.tol = { kind: 'dev', plus: Math.abs(a.plus || 0), minus: -Math.abs(a.minus || 0) };
+      if (a.fit && !def.tol) def.tol = { kind: 'fit', code: a.fit };   // MW.1365
+      if (a.basic) def.basic = true;
+      if (a.ref) def.paren = true;
       if (a.dec !== undefined) def.dec = a.dec;
       dims.push({ src: a.id, def });
     } else {

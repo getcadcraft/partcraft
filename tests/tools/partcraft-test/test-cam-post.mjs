@@ -434,7 +434,7 @@ export async function runCamPostTests({ ok, section, near, extra = [] }) {
     ok(/Q211=0\.5 ;DWELL/.test(posted('heidenhain', 'drill', { dwell: 0.5 })) && /Q211=0\.5 ;DWELL/.test(posted('heidenhain', 'peck', { dwell: 0.5 })), 'conversational: the cycle definition carries the dwell');
     ok(count(posted('heidenhain', 'peck', { dwell: 0.5, reduce: 1, qmin: 2 }), /CYCL DEF 9\.1 DWELL 0\.5/g) === 2, 'conversational, written-out pecks: CYCL DEF 9 dwell');
     for (const post of ['fanuc', 'linuxcnc', 'grbl', 'heidenhain']) ok(!/G83|CYCL DEF/.test(posted(post, 'peck', { reduce: 1, qmin: 2 })), `${post}: a shrinking peck is written out`);
-    const oldCopy = PB.postCopy('fanuc', 'mine', 'Mine').replace('dwell-cycles drill\n', '').replace(/on dwell\n[^\n]*\nend\n/, '');
+    const oldCopy = PB.postCopy('fanuc', 'mine', 'Mine').replace(/dwell-cycles [^\n]*\n/, '').replace(/on dwell\n[^\n]*\nend\n/, '');
     let why = null; try { PO.post(dp('drill', { dwell: 0.5 }), { post: 'custom:mine', posts: [{ id: 'mine', text: oldCopy }] }); } catch (x) { why = x.message; }
     ok(/dwell/.test(why || ''), 'a post of one\'s own with no dwell event refuses a dwell instead of dropping it: ' + why);
     // refusals: the event this post lacks

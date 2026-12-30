@@ -1,0 +1,30 @@
+--- a/source/SMLib/src/SmTess.cpp	2026-11-24 02:06:18.271344465 +0000
++++ b/source/SMLib/src/SmTess.cpp	2026-12-26 00:04:39.469435320 +0000
+@@ -6570,7 +6570,12 @@
+   SmPolyBrep     * pFPB_PolyBrep = (pSC != NULL) ? pSC->mTS_pPolyBrep : NULL ;
+   SmFaceuse      * pFU           = pFace->GetUpwardFaceuse();
+   double           dTolerance    = pFace->GetBrep()->GetTolerance();
+-  SmBoolean        bReverse      = (pFU->GetShell()->GetRegion() != pFace->GetBrep()->GetInfiniteRegion() ) ? TRUE : FALSE;
++  // Modified by CadCraft: a face whose upward side looks into a closed void inside the part (a cavity: a region marked void
++  // that is not the infinite one) is not reversed either. Only the infinite region was tested, so in a part with a cavity
++  // every cavity face whose surface normal points into the cavity came out with its triangles the wrong way round and the
++  // mesh of a valid solid was not consistently oriented.
++  SmBoolean        bReverse      = (   pFU->GetShell()->GetRegion() != pFace->GetBrep()->GetInfiniteRegion()
++                                    && pFU->GetShell()->GetRegion()->IsVoid() != TRUE ) ? TRUE : FALSE;
+ 
+   // increment and lock an unlocked mark
+   SmNewMarkAndLock sMarkLock( pFace->GetContext(), SM_MT_ALLMARKS) ; // increment and lock any unlocked mark
+@@ -7288,7 +7293,12 @@
+   // locals
+   SmSurface      * pSurf           = pFace->GetSurface();
+   SmFaceuse      * pFU             = pFace->GetUpwardFaceuse();
+-  SmBoolean        bReverse        = (pFU->GetShell()->GetRegion() != pFace->GetBrep()->GetInfiniteRegion() ) ? TRUE : FALSE;
++  // Modified by CadCraft: a face whose upward side looks into a closed void inside the part (a cavity: a region marked void
++  // that is not the infinite one) is not reversed either. Only the infinite region was tested, so in a part with a cavity
++  // every cavity face whose surface normal points into the cavity came out with its triangles the wrong way round and the
++  // mesh of a valid solid was not consistently oriented.
++  SmBoolean        bReverse        = (   pFU->GetShell()->GetRegion() != pFace->GetBrep()->GetInfiniteRegion()
++                                      && pFU->GetShell()->GetRegion()->IsVoid() != TRUE ) ? TRUE : FALSE;
+   ULONG            lIndexCnt       = 0 ;
+   //SmExtent3d       sFaceBBox ;
+   //pFace->CalculateBoundingBox(sFaceBBox) ;

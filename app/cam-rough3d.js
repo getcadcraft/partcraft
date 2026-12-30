@@ -30,11 +30,18 @@
  *   most two diameters at the ramp angle); a pass too short for that is plunged at the plunge feed and counted. Rapids go
  *   down only as far as the stock map says is clear.
  *
+ *   Even load (0.16 MW.1804; params.clearing = 'even'). Deep levels (deepStep) are cleared in curved passes of one cutting
+ *   width, worked in from the open sides of the stock (cam-adaptive regionPasses on the grid: allowed = T ≤ z, cleared = no
+ *   stock above z), going down by a helix where a place is closed in. After each deep level the slopes are stepped up in
+ *   small levels (fineStep), from the bottom, the same way. A place too narrow for curved passes is cut in rows and said so.
+ *
  * Limits (the help says the same): rows are straight lines, not offsets of the shape (more air moves than an offset or
  * adaptive strategy would make); the first row at each level cuts the full tool width; walls keep up to m extra stock;
  * the tool shank and holder are not checked; undercuts are not seen (the model from above).
  */
 import { profile } from './cam-tools.js';
+import { regionPasses } from './cam-adaptive.js';
+import * as O from './cam-offset.js';
 import { t } from './i18n.js';
 
 const hyp = Math.hypot;
@@ -86,8 +93,28 @@ export function heightMax(mesh, x0, y0, g, nx, ny) {
   return H;
 }
 
+const KEPT = 1e9;   // "the tool may never be here" (finite, so the outline's interpolation stays on the allowed side)
+
+/** Squared distance (in cells) from every cell to the nearest cell with model (Felzenszwalb–Huttenlocher, columns then rows). */
+function distance2(Hm, nx, ny) {
+  const D = new Float64Array(nx * ny);
+  for (let k = 0; k < D.length; k++) D[k] = Hm[k] > -Infinity ? 0 : 1e12;
+  const line = (start, step, len) => {
+    const f = Array.from({ length: len }, (_, q) => D[start + q * step]), v = [0], z = [-Infinity, Infinity];
+    for (let q = 1; q < len; q++) {
+      let s;
+      for (;;) { const a = v[v.length - 1]; s = (f[q] + q * q - f[a] - a * a) / (2 * q - 2 * a); if (s > z[v.length - 1]) break; v.pop(); }
+      v.push(q); z[v.length - 1] = s; z[v.length] = Infinity;
+    }
+    for (let q = 0, k = 0; q < len; q++) { while (z[k + 1] < q) k++; D[start + q * step] = (q - v[k]) ** 2 + f[v[k]]; }
+  };
+  for (let i = 0; i < nx; i++) line(i, nx, ny);
+  for (let j = 0; j < ny; j++) line(j * nx, 1, nx);
+  return D;
+}
+
 export class RoughGrid {
-  constructor(model, tool, { leave = 0, bottom = -Infinity, stockAt = null, maxPoints = 600000, cell = 0, simCell = 0 } = {}) {
+  constructor(model, tool, { leave = 0, bottom = -Infinity, stockAt = null, maxPoints = 600000, cell = 0, simCell = 0, keep = 0 } = {}) {
     const st = model.stock, R = tool.d / 2;
     let g = cell > 0 ? cell : Math.min(1, Math.max(0.1, R / 12));
     const span = (k) => st.max[k] - st.min[k] + 2 * R;
@@ -98,8 +125,10 @@ export class RoughGrid {
     this.ny = Math.ceil((st.max[1] + R + 2 * g - this.y0) / g) + 1;
     const n = this.nx * this.ny, { nx, ny } = this;
     const prof = profile({ ...tool, kind: tool.kind === 'face' ? 'flat' : tool.kind });
+    this.prof = prof;
     // where the tool may be: T(s) = max over cells c of [ top(c) + L − h(max(0, |c − s| − L − m)) ]
     const Hm = heightMax(model.mesh, this.x0, this.y0, g, nx, ny);
+    this.Hm = Hm;
     let hTop = -Infinity;
     for (let k = 0; k < n; k++) if (Hm[k] > hTop) hTop = Hm[k];
     const reach = R + leave + this.m, rc = Math.ceil(reach / g);
@@ -127,6 +156,29 @@ export class RoughGrid {
       this.T[k] = Math.max(tv, bottom);
       const inside = st.kind === 'cylinder' ? hyp(x - st.c[0], y - st.c[1]) <= st.r : x >= st.min[0] && x <= st.max[0] && y >= st.min[1] && y <= st.max[1];
       this.S[k] = inside ? (stockAt ? stockAt(x, y, 0) : top) : -Infinity;   // the stock at the point itself (the nearest cell of the simulation)
+    }
+    // keep > 0: the tool stays within `keep` of the part's outline seen from above, so the stock farther out is left in one
+    // piece. Only OUTSIDE the outline: a window through the part is cleared, or its middle would come loose with nothing holding it.
+    this.keptArea = 0;
+    if (keep > 0) {
+      const outside = new Uint8Array(n), queue = [];
+      const visit = (k) => { if (!outside[k] && Hm[k] === -Infinity) { outside[k] = 1; queue.push(k); } };
+      for (let i = 0; i < nx; i++) { visit(i); visit((ny - 1) * nx + i); }
+      for (let j = 0; j < ny; j++) { visit(j * nx); visit(j * nx + nx - 1); }
+      while (queue.length) {
+        const k = queue.pop(), i = k % nx;
+        if (i > 0) visit(k - 1);
+        if (i < nx - 1) visit(k + 1);
+        if (k >= nx) visit(k - nx);
+        if (k < n - nx) visit(k + nx);
+      }
+      const d2 = distance2(Hm, nx, ny);
+      const centre = ((keep - R) / g) ** 2, far = (keep / g) ** 2;
+      for (let k = 0; k < n; k++) {
+        if (!outside[k]) continue;
+        if (d2[k] > centre) this.T[k] = KEPT;
+        if (d2[k] > far && this.S[k] > -Infinity) this.keptArea += g * g;
+      }
     }
     // the cutter's footprint on the grid: offsets and the height of its cutting surface above the tip there
     const r = Math.ceil(R / g);
@@ -183,6 +235,18 @@ export class RoughGrid {
       if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
       const k = b * nx + a;
       if (S[k] > z + h) S[k] = z + h;
+    }
+  }
+  /** Lower the stock map along a straight move that does not lie on the grid (a curved pass), from the true positions. */
+  stampPath(a, b, z) {
+    const { nx, ny, S, g, R, prof } = this, r = Math.ceil(R / g) + 1;
+    const n = Math.max(1, Math.ceil(hyp(b[0] - a[0], b[1] - a[1]) / (g * 0.75)));
+    for (let k = 0; k <= n; k++) {
+      const x = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n, i0 = this.ix(x), j0 = this.iy(y);
+      for (let j = Math.max(0, j0 - r); j <= Math.min(ny - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(nx - 1, i0 + r); i++) {
+        const rho = hyp(this.X(i) - x, this.Y(j) - y);
+        if (rho <= R) { const v = z + prof.h(rho), q = j * nx + i; if (S[q] > v) S[q] = v; }
+      }
     }
   }
   /** Stamp along a straight move (2D) at z. */
@@ -285,6 +349,18 @@ function headOf(pts, len) {
   return out;
 }
 
+/** The part of a mask that holds a disc of radius r cells: films thinner than that are dropped. */
+function opened(mask, nx, ny, r) {
+  const n = nx * ny;
+  const out = distance2(Float64Array.from(mask, (v) => (v ? -Infinity : 0)), nx, ny);   // squared distance to the nearest unset
+  const core = new Float64Array(n);
+  for (let k = 0; k < n; k++) core[k] = mask[k] && out[k] > r * r ? 0 : -Infinity;
+  const back = distance2(core, nx, ny);
+  const res = new Uint8Array(n);
+  for (let k = 0; k < n; k++) res[k] = mask[k] && back[k] <= r * r ? 1 : 0;
+  return res;
+}
+
 function levelsOf(top, bottom, step, extra) {
   const zs = [];
   if (top > bottom + 1e-9) {
@@ -301,16 +377,25 @@ function rough(op, ctx, P, rest) {
   if (!['flat', 'bull', 'ball', 'face'].includes(tool.kind)) throw new Error(t('mfg.rough.tool'));
   const st = model.stock, top = st.max[2];
   const bottom = Math.max(p.bottom ?? model.bottom, st.min[2] - 50);
-  const clearance = top + p.clearance, retract = Math.min(clearance, top + p.retract);
+  let clearance = top + p.clearance, retract = Math.min(clearance, top + p.retract);
+  if (ctx.clampZ !== undefined) { clearance = Math.max(clearance, ctx.clampZ); retract = Math.max(retract, ctx.clampZ); }   // 0.16 MW.1753
   if (rest && !ctx.hasSim) ctx.warn(t('mfg.rest.no_sim'));
-  const G = new RoughGrid(model, tool, { leave: p.leave, bottom, stockAt: ctx.hasSim ? ctx.stockAt : null, cell: ctx.cell3d || 0, simCell: ctx.simCell || 0 });
+  // rest machining with nothing typed keeps what the roughing before it kept, or it would go and clear the offcut
+  let keep = p.keepBeyond || (rest ? ctx.shared?.keepBeyond || 0 : 0);
+  if (keep > 0 && bottom - st.min[2] < 1 - 1e-9) { ctx.warn(t('mfg.keep.warn.no_base')); keep = 0; }
+  if (keep > 0 && keep < tool.d + p.leave + 1) { keep = tool.d + p.leave + 1; ctx.warn(t('mfg.keep.warn.widened', { width: fmt(keep) })); }
+  if (keep > 0 && ctx.shared) ctx.shared.keepBeyond = keep;
+  const even = !rest && p.clearing === 'even';
+  const G = new RoughGrid(model, tool, { leave: p.leave, bottom, stockAt: ctx.hasSim ? ctx.stockAt : null, cell: ctx.cell3d || 0, simCell: ctx.simCell || 0, keep, ...(even ? { maxPoints: 300000 } : {}) });
   const g = G.g;
   let sTop = -Infinity;
   for (let k = 0; k < G.S.length; k++) if (G.S[k] > sTop) sTop = G.S[k];
   if (sTop === -Infinity) { ctx.warn(t('mfg.rough.nothing')); return; }
   const flats = [];
   if (p.flats) for (const f of model.faces) if (model.isFloor(f)) flats.push(f.o[2] + p.leave);
-  const zs = levelsOf(Math.min(top, sTop), bottom, p.stepdown, flats);
+  const deep = even ? p.deepStep ?? Math.min(tool.fluteLen > 0 ? tool.fluteLen : 2 * tool.d, 2 * tool.d) : p.stepdown;
+  const fine = even ? Math.min(deep, p.fineStep ?? deep / 4) : 0;
+  const zs = levelsOf(Math.min(top, sTop), bottom, deep, flats);
   if (!zs.length) { ctx.warn(t('mfg.rough.nothing')); return; }
   if (top - bottom > tool.fluteLen) ctx.warn(t('mfg.rough.deep', { depth: fmt(top - bottom), flute: fmt(tool.fluteLen) }));
   const ns = Math.max(1, Math.round((p.stepover * tool.d) / g));
@@ -345,23 +430,129 @@ function rough(op, ctx, P, rest) {
   const cut = (pts, z) => {
     const s = pts[0];
     const here = P.pos && Math.abs(P.pos[2] - z) < 1e-9 ? [P.pos[0], P.pos[1]] : null;
-    if (here && hyp(here[0] - s[0], here[1] - s[1]) <= linkMax && G.clearLine(here, s, z)) { P.feed(s[0], s[1], z, sp.feed); G.stampLine(here, s, z); }
+    if (here && hyp(here[0] - s[0], here[1] - s[1]) <= linkMax && G.clearLine(here, s, z) && (!even || stockClear(here, s, z))) { P.feed(s[0], s[1], z, sp.feed); stamp(here, s, z); }
+    else if (even) enterEven(pts, z);
     else enter(pts, z);
-    for (let q = 1; q < pts.length; q++) { P.feed(pts[q][0], pts[q][1], z, sp.feed); G.stampLine(pts[q - 1], pts[q], z); }
+    for (let q = 1; q < pts.length; q++) { P.feed(pts[q][0], pts[q][1], z, sp.feed); stamp(pts[q - 1], pts[q], z); }
     cutLen += pathLength(pts); passes++;
   };
 
-  for (const z of zs) {
-    // rows
+  /** Note what a straight move at z has cut: a curved pass is stamped from where it really is. */
+  function stamp(u, v, z) { if (even) G.stampPath(u, v, z); else G.stampLine(u, v, z); }
+  /** Is there no stock above z (more than minStock) within r of the point? */
+  const emptyNear = (x, y, z, r) => {
+    const i = G.ix(x), j = G.iy(y), k = Math.max(0, Math.floor(r / g)), tol = Math.max(p.minStock, 1e-3);
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && b >= 0 && a < G.nx && b < G.ny && hyp(di, dj) * g <= r && G.S[b * G.nx + a] > z + tol) return false;
+    }
+    return true;
+  };
+  const evenW = even ? Math.min(0.9 * R, Math.max(g, (p.evenWidth ?? 0.15) * tool.d)) : 0;
+  const biteFree = Math.max(0, R - evenW - 1.5 * g);
+  /** A straight move at z that bites no more stock than a pass does. */
+  const stockClear = (a, b, z) => {
+    const n = Math.max(1, Math.ceil(hyp(b[0] - a[0], b[1] - a[1]) / g));
+    for (let k = 0; k <= n; k++) if (!emptyNear(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, z, biteFree)) return false;
+    return true;
+  };
+  /** Down at the start of an even-load pass: in the open straight down, a bite no wider than a pass at the plunge feed, else a ramp. */
+  const enterEven = (pts, z) => {
+    const s = pts[0], i = G.ix(s[0]), j = G.iy(s[1]);
+    if (!emptyNear(s[0], s[1], z, biteFree)) { enter(pts, z); return; }
+    if (!P.pos) P.rapid(s[0], s[1], clearance);
+    else { P.rapidZ(retract); P.rapid(s[0], s[1], retract); }
+    const touch = G.touch(i, j);
+    P.rapidZ(Math.min(retract, Math.max(z, touch) + p.feedHeight));
+    P.feedZ(z, sp.plunge);
+  };
+  /** Into a closed place: a helix of radius er about c, from just above the stock there. */
+  const helixDown = (c, er, z) => {
+    const s = [c[0] + er, c[1]];
+    let zTop = z;
+    for (let k = 0; k < 16; k++) zTop = Math.max(zTop, G.touch(G.ix(c[0] + er * Math.cos((k * Math.PI) / 8)), G.iy(c[1] + er * Math.sin((k * Math.PI) / 8))));
+    if (!P.pos) P.rapid(s[0], s[1], clearance);
+    else { P.rapidZ(retract); P.rapid(s[0], s[1], retract); }
+    const from = Math.min(retract, zTop + p.feedHeight);
+    P.rapidZ(from);
+    const circ = O.circle(c, er, true, 0), pitch = 2 * Math.PI * er * tanA;
+    P.ramp(Array.from({ length: Math.max(1, Math.ceil((from - z) / pitch)) }, () => circ), from, z, sp.plunge);
+    P.loop([circ], z, sp.feed);
+    const around = Array.from({ length: 33 }, (_, k) => [c[0] + er * Math.cos((k * Math.PI) / 16), c[1] + er * Math.sin((k * Math.PI) / 16)]);
+    for (let k = 1; k < around.length; k++) stamp(around[k - 1], around[k], z);
+    ramps++;
+  };
+  let narrow = 0, unreached = 0;
+  /** One level by even load: the curved passes of every region, rows where a region is too narrow, then the edge of the model. */
+  const evenLevel = (z, deepLevel) => {
+    const { nx, ny } = G, n = nx * ny, tol = Math.max(p.minStock, 1e-3);
+    const allowed = new Uint8Array(n), mat = new Uint8Array(n);
+    for (let k = 0; k < n; k++) { allowed[k] = G.T[k] <= z + 1e-9 ? 1 : 0; mat[k] = G.S[k] > z + tol ? 1 : 0; }
+    // films thinner than about three grid cells are left to the pass along the model's edge
+    const cleared = opened(mat, nx, ny, 1.5);
+    for (let k = 0; k < n; k++) cleared[k] = cleared[k] ? 0 : 1;
+    const got = regionPasses({ cols: nx, rows: ny, cell: g, x0: G.x0, y0: G.y0, allowed, cleared }, { R, w: evenW, helixR: 0.5 * R });
+    for (const reg of got.regions) {
+      if (!reg.passes.length) continue;
+      let first = true;
+      if (reg.entry && reg.entry.r > Math.max(0.05, g)) helixDown(reg.entry.c, reg.entry.r, z); else if (reg.entry) first = false;
+      reg.passes.forEach((lp, q) => {
+        const pts = reg.closed[q] ? [...lp, lp[0]] : lp;
+        const s = pts[0], here = P.pos && Math.abs(P.pos[2] - z) < 1e-9 ? [P.pos[0], P.pos[1]] : null;
+        if (here && first && reg.down[q] && G.clearLine(here, s, z) && stockClear(here, s, z)) { P.feed(s[0], s[1], z, sp.feed); stamp(here, s, z); }
+        else enterEven(pts, z);
+        first = true;
+        for (let k = 1; k < pts.length; k++) { P.feed(pts[k][0], pts[k][1], z, sp.feed); stamp(pts[k - 1], pts[k], z); }
+        cutLen += pathLength(pts); passes++;
+      });
+    }
+    for (const reg of got.tight) {
+      const [bx, by, W, H] = reg.box, before = passes;
+      rowsAt(z, (i, j) => i >= bx && j >= by && i < bx + W && j < by + H && reg.mask[(j - by) * W + (i - bx)] === 1);
+      if (passes > before) narrow++;
+    }
+    outlineAt(z);
+    // places of open space the tool is too wide to go into (not looked for when the stock is kept round the part)
+    if (deepLevel && !keep) unreached = Math.max(unreached, tooNarrow(z, allowed));
+  };
+  /** How many places of empty space in the part, wide enough to matter, the tool cannot reach at z. */
+  const tooNarrow = (z, allowed) => {
+    const { nx, ny } = G, n = nx * ny, tol = Math.max(p.minStock, 1e-3);
+    const model = new Uint8Array(n), none = new Uint8Array(n);
+    for (let k = 0; k < n; k++) { model[k] = G.Hm[k] > z - 1e-3 ? 1 : 0; none[k] = allowed[k]; }
+    const dModel = distance2(Float64Array.from(model, (v) => (v ? 0 : -Infinity)), nx, ny);
+    const dTool = distance2(Float64Array.from(none, (v) => (v ? 0 : -Infinity)), nx, ny);
+    const film = ((p.leave + G.m) / g) ** 2, out = ((R + g) / g) ** 2;
+    const seen = new Uint8Array(n);
+    let places = 0;
+    for (let s = 0; s < n; s++) {
+      if (seen[s] || !(G.S[s] > z + tol && !model[s] && dModel[s] > film && dTool[s] > out)) continue;
+      const list = [s];
+      seen[s] = 1;
+      for (let q = 0; q < list.length; q++) {
+        const k = list[q], i = k % nx;
+        for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+          if (m >= 0 && m < n && !seen[m] && G.S[m] > z + tol && !model[m] && dModel[m] > film && dTool[m] > out) { seen[m] = 1; list.push(m); }
+        }
+      }
+      if (list.length * g * g > 0.6 * R * R) places++;
+    }
+    return places;
+  };
+
+  /** Straight rows a stepover apart over the allowed points at z (only where `within` says, when given). */
+  function rowsAt(z, within = null) {
+    const ok = within ? (i, j) => within(i, j) : (i, j) => G.allowed(i, j, z);
     const rows = [];
-    for (let j = 0; j < G.ny; j += ns) rows.push(j);
+    // a narrow place may lie between two rows of the usual spacing
+    for (let j = 0; j < G.ny; j += within ? Math.min(ns, 2) : ns) rows.push(j);
     for (const j of rows) {
       const pieces = [];
       let i = 0;
       while (i < G.nx) {
-        if (!G.allowed(i, j, z)) { i++; continue; }
+        if (!ok(i, j)) { i++; continue; }
         let e = i;
-        while (e + 1 < G.nx && G.allowed(e + 1, j, z)) e++;
+        while (e + 1 < G.nx && ok(e + 1, j)) e++;
         // the needed parts of the run [i, e]
         let from = -1, last = -1;
         const flush = () => { if (from >= 0) pieces.push([Math.max(i, from - pad), Math.min(e, last + pad)]); from = -1; };
@@ -388,7 +579,9 @@ function rough(op, ctx, P, rest) {
       }
       flip = !flip;
     }
-    // the outline of the allowed area, where stock is still left along it
+  }
+  /** The outline of the allowed area at z, where stock is still left along it. */
+  function outlineAt(z) {
     for (const line of G.outline(z)) {
       if (line.length < 2) continue;
       const need = line.map((q) => G.needed(G.ix(q[0]), G.iy(q[1]), z, p.minStock, true));
@@ -413,11 +606,38 @@ function rough(op, ctx, P, rest) {
         cut(pts, z);
       }
     }
-    if (P.pos) P.rapidZ(retract);
+  }
+
+  if (even) {
+    let above = Math.min(top, sTop), stepUp = 0, small = 0;
+    zs.forEach((z, k) => {
+      ctx.progress?.(k / zs.length);
+      evenLevel(z, true);
+      // the slopes: small levels from the bottom up, between this level and the one before
+      const n = Math.max(1, Math.ceil((above - z) / fine - 1e-9));
+      for (let q = 1; q < n; q++) {
+        const before = passes;
+        evenLevel(z + ((above - z) * q) / n, false);
+        if (passes > before) { small++; if (q === 1) stepUp = Math.max(stepUp, above - z - (above - z) / n); }
+      }
+      above = z;
+      if (P.pos) P.rapidZ(retract);
+    });
+    if (tool.fluteLen > 0 && Math.max(stepUp, Math.min(deep, Math.min(top, sTop) - bottom)) > tool.fluteLen + 1e-9) ctx.warn(t('mfg.rough.even.flute', { depth: fmt(Math.max(stepUp, Math.min(deep, Math.min(top, sTop) - bottom))), flute: fmt(tool.fluteLen) }));
+    if (narrow) ctx.warn(t('mfg.rough.even.rows'));
+    if (unreached) ctx.warn(t('mfg.rough.even.unreached', { n: unreached, d: fmt(tool.d) }));
+    ctx.info.fineLevels = small; ctx.info.deepStep = deep; ctx.info.fineStep = fine; ctx.info.evenWidth = evenW;
+  } else {
+    for (const z of zs) {
+      rowsAt(z);
+      outlineAt(z);
+      if (P.pos) P.rapidZ(retract);
+    }
   }
   if (!P.pos) { ctx.warn(t(rest ? 'mfg.rest.nothing' : 'mfg.rough.nothing')); return; }
   P.rapidZ(clearance);
   if (plunges) ctx.warn(t('mfg.rough.plunges', { n: plunges }));
+  if (G.keptArea) ctx.info.kept = G.keptArea * (top - bottom);
   ctx.info.levels = zs.length; ctx.info.passes = passes; ctx.info.cell = g; ctx.info.wallExtra = G.m; ctx.info.ramps = ramps; ctx.info.plunges = plunges; ctx.info.cutLength = cutLen;
 }
 

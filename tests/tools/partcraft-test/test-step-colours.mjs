@@ -10,14 +10,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEV = path.join(HERE, '../../public_html/assets/apps/partcraft/dev/');
 const VERBOSE = process.argv.includes('--verbose');
 const WRITE = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; if (VERBOSE) console.log('  ok   ' + m); } else { fail++; console.log('  FAIL ' + m); } };
-const RD = await import(path.join(HERE, '../../lib/step/read.js')), MI = await import(DEV + 'meshimport.js');
+const load = (p) => import(pathToFileURL(p).href);   // (a plain drive-letter path is not importable on Windows)
+const RD = await load(path.join(HERE, '../../lib/step/read.js')), MI = await load(path.join(DEV, 'meshimport.js'));
 
 /** A STEP file: a builder with ids. add(text) → '#n'. */
 function file(build) {
@@ -127,6 +128,15 @@ SEC('transparency kept as a number');
     styled(add, add(`PRESENTATION_STYLE_ASSIGNMENT((${add(`SURFACE_STYLE_USAGE(.BOTH.,${add(`SURFACE_SIDE_STYLE('',(${rend}))`)})`)}))`), a.solid); });
   const s = RD.readStep(new TextEncoder().encode(t)).solids[0];
   ok(near(s.colour, [0.2, 0.4, 0.6]) && Math.abs(s.alpha - 0.75) < 1e-9, 'the colour of a rendering style, alpha 0.75 kept');
+}
+SEC('MW.1549: fill and rendering styles in either order');
+for (const first of ['fill', 'rendering']) {
+  const t = file((add) => { const a = cube(add, 0, 'A'); const col = add("COLOUR_RGB('',0.2,0.4,0.6)");
+    const fill = add(`SURFACE_STYLE_FILL_AREA(${add(`FILL_AREA_STYLE('',(${add(`FILL_AREA_STYLE_COLOUR('',${col})`)}))`)})`);
+    const rend = add(`SURFACE_STYLE_RENDERING_WITH_PROPERTIES(.NORMAL_SHADING.,${col},(${add('SURFACE_STYLE_TRANSPARENT(0.6)')}))`);
+    styled(add, add(`PRESENTATION_STYLE_ASSIGNMENT((${add(`SURFACE_STYLE_USAGE(.BOTH.,${add(`SURFACE_SIDE_STYLE('',(${first === 'fill' ? fill + ',' + rend : rend + ',' + fill}))`)})`)}))`), a.solid); });
+  const s = RD.readStep(new TextEncoder().encode(t)).solids[0];
+  ok(near(s.colour, [0.2, 0.4, 0.6]) && Math.abs(s.alpha - 0.4) < 1e-9, first + ' style first: the color and alpha 0.4');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

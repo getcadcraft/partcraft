@@ -70,6 +70,8 @@
  * FeatureExtrusion3, FeatureFillet over FeatureFillet3, InsertMirrorFeature over InsertMirrorFeature2) and the body
  * check after each step catches a wrong direction.
  */
+import { cornerWords } from './corner-meet-words.js';   // MW.1623
+import { rimWords } from './rim-corners-words.js';   // MW.1668
 import { usesExtent } from './pattern-extent.js';
 import { BASE_PLANES, frameFor, toWorld, norm, cross, dot, sub, add, mul, len } from './vec.js';
 import { byId, pointXY, loosePoints, ORIGIN, arcAngles, tessSpline, tessCurve, pointsOf, isBSCurve } from './sketch.js';
@@ -79,6 +81,7 @@ import { evaluateVars, flatParams } from './params.js';
 import { whenOff } from './build-when.js';   // 0.14 MW.227
 import { dependsOn } from './part.js';
 import { holeThread } from './design-features.js';
+import { startMoves } from './start-offset.js';
 import { t } from './i18n.js';
 import { add2, dot2, mid2 as mid, sub2 } from './geom-vec.js';   // shared helpers (0.11 PERF.74; tools/perf/util-copies.mjs)
 
@@ -1320,6 +1323,7 @@ export function partToSwb(input, opts = {}) {
     const skf = part.features.find((g) => g.id === f.sketch);
     const info = sketchInfo.get(f.sketch);
     const pts = loosePoints(skf.sketch).filter((p) => !p.construction);
+    if (startMoves(f)) return skip(f, t('xch.swm.why.hole_start'));   // MW.1754: never written at the sketch plane
     if (f.corners) return skip(f, t('xch.swm.why.four_corners'));   // 0.15 MW.741: its positions are not the sketch's points
     if (!pts.length) return skip(f, t('xch.swm.why.no_points'));
     const thread = f.kind === 'tapped' ? holeThread(f.size) : null;
@@ -1415,6 +1419,7 @@ export function partToSwb(input, opts = {}) {
   function emitPattern(f, i) {
     const lin = f.type === 'lpattern';
     if (usesExtent(f)) return skip(f, t('xch.swm.why.pattern_extent'));   // 0.14 MW.171
+    if (f.bounds || f.spacingStep || f.spacingStep2 || f.sizeStep || f.sizeStep2 || f.angleStep) return skip(f, t('xch.swm.why.pattern_steps'));   // 0.16 MW.1242
     if (f.layers > 1) return skip(f, t('xch.swm.why.pattern_layers'));   // 0.16 MW.1020
     if (f.rings > 1) return skip(f, t('xch.swm.why.pattern_layers'));   // 0.16 MW.1107
     const dl = dirLines(lin ? f.dir : f.axis, 'MarkPatternDir');
@@ -1481,6 +1486,7 @@ export function partToSwb(input, opts = {}) {
     let dims = [];
     if (f.type === 'fillet') {
       if (typeof f.r2 === 'number') note(t('xch.swm.note.fillet_var', { name: f.name, r: f.r, r2: f.r2 }));
+      if (f.corners === 'swept') note(rimWords('xch.swm.note.rim_swept', { name: f.name }));   // MW.1668
       lines.push(`Set feat = swFeatMgr.FeatureFillet(FilletOptions, ${m(f.r)}, 0, 0, 0, 0, 0)`);
       dims = [['r', f.r / 1000]];
       dimInfo.set(`${f.id}.r`, { full: `r@${swn}`, factor: 1 });
@@ -1489,6 +1495,7 @@ export function partToSwb(input, opts = {}) {
       if (mode === 'two') { lines.push(`Set feat = swFeatMgr.InsertFeatureChamfer(0, swChamferDistanceDistance, ${m(f.d)}, 0, ${m(f.d2)}, 0, 0, 0)`); note(t('xch.swm.note.chamfer_two', { name: f.name })); }
       else lines.push(`Set feat = swFeatMgr.InsertFeatureChamfer(0, swChamferAngleDistance, ${m(f.d)}, ${rad(mode === 'angle' ? f.angle : 45)}, 0, 0, 0, 0)`);
       if (mode === 'angle') note(t('xch.swm.note.chamfer_angle', { name: f.name }));
+      if (f.cornerCut) note(cornerWords('xch.swm.note.chamfer_corner_cut', { name: f.name }));   // MW.1623
       dims = [['d', f.d / 1000]];
       dimInfo.set(`${f.id}.d`, { full: `d@${swn}`, factor: 1 });
     }

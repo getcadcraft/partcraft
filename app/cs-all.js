@@ -21,6 +21,7 @@ import * as MESH from './cs-lib-mesh.js';
 import * as IO from './cs-lib-io.js';
 import * as FIELD from './cs-lib-field.js';   // 0.8 CE.2: signed-distance fields, lattices, TPMS, to_body
 import * as ENG from './cs-lib-eng.js';       // 0.8 CE.4: units with dimensions, fluids, materials (the formulas are craftlib/eng/*.craft)
+import './cs-lib-asm.js';            // 0.16 MW.1669: a script builds a whole sub-assembly (asm_part …)
 import './cs-lib-nodes.js';           // 0.8 DC.54: every node of cc-nodes is a function nd_<node> (lib/nodes, nodes_PART_3)
 import { has, init } from './i18n.js';
 

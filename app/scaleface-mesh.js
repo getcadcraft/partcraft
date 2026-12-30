@@ -14,51 +14,16 @@
  * and the tools' surface lists in ctx.toolSurfs are replaced (never edited in place: checkpoints share them).
  */
 import * as V from './vec.js';
-import { findFace } from './brep.js';
+import { cutsItself, surfTables, putSurfs, widen } from './scaleface-surf.js';
+/** MW.1766: what a refusal says in machine words: why, and (for Offset face and Move face) that a smaller distance may fit. */
+export const sizeFault = (ns, why) => ({ why, ...(ns === 'offsetface' ? { code: 'offset_no_fit' } : ns === 'moveface' ? { code: 'move_no_fit' } : {}) });
+
+export { cutsItself, surfTables, putSurfs, widen };
+import { findFace, findEdge } from './brep.js';
+import { scaleRound } from './scaleround-mesh.js';
 import * as MF from './meshfaces.js';
-import { scalefaceProblem } from './scaleface.js';
+import { scalefaceProblem, scaleDirection } from './scaleface.js';
 import { t } from './i18n.js';
-
-const CHECK_CAP = 6e7;   // edges × triangles the self-cut test may run through; beyond it the test is skipped and the step says so
-
-/** Segment p→q through the inside of triangle abc? (touching edges and corners do not count.) */
-function pierces(p, q, a, b, c) {
-  const d = V.sub(q, p), e1 = V.sub(b, a), e2 = V.sub(c, a), h = V.cross(d, e2), det = V.dot(e1, h);
-  if (Math.abs(det) <= 1e-12 * V.len(d) * V.len(e1) * V.len(e2)) return false;
-  const f = 1 / det, s = V.sub(p, a), u = f * V.dot(s, h), eps = 1e-6;
-  if (u <= eps || u >= 1 - eps) return false;
-  const qv = V.cross(s, e1), v = f * V.dot(d, qv);
-  if (v <= eps || u + v >= 1 - eps) return false;
-  const tt = f * V.dot(e2, qv);
-  return tt > eps && tt < 1 - eps;
-}
-
-/** Does any moved triangle's edge pass through another triangle, or any edge through a moved triangle? → true | false | null (too big to say). */
-export function cutsItself(P, I, movedTri) {
-  const nt = I.length / 3, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
-  const moved = [];
-  for (let ti = 0; ti < nt; ti++) if (movedTri[ti]) moved.push(ti);
-  const edgesOf = (tris) => { const s = new Map(); for (const ti of tris) for (let k = 0; k < 3; k++) { const u = I[ti * 3 + k], v = I[ti * 3 + (k + 1) % 3]; s.set(u < v ? u * 4294967296 + v : v * 4294967296 + u, [u, v]); } return [...s.values()]; };
-  const eMoved = edgesOf(moved), eAll = edgesOf(Array.from({ length: nt }, (_, i) => i));
-  if (nt * (eMoved.length + moved.length * 3) > CHECK_CAP) return null;
-  const bb = new Float64Array(nt * 6);
-  for (let ti = 0; ti < nt; ti++) for (let k = 0; k < 3; k++) {
-    let lo = Infinity, hi = -Infinity;
-    for (let j = 0; j < 3; j++) { const x = P[I[ti * 3 + j] * 3 + k]; lo = Math.min(lo, x); hi = Math.max(hi, x); }
-    bb[ti * 6 + k] = lo; bb[ti * 6 + 3 + k] = hi;
-  }
-  const hit = (u, v, ti) => {
-    if (I[ti * 3] === u || I[ti * 3 + 1] === u || I[ti * 3 + 2] === u || I[ti * 3] === v || I[ti * 3 + 1] === v || I[ti * 3 + 2] === v) return false;
-    const p = pt(u), q = pt(v);
-    for (let k = 0; k < 3; k++) if (Math.max(p[k], q[k]) < bb[ti * 6 + k] || Math.min(p[k], q[k]) > bb[ti * 6 + 3 + k]) return false;
-    return pierces(p, q, pt(I[ti * 3]), pt(I[ti * 3 + 1]), pt(I[ti * 3 + 2]));
-  };
-  for (const [u, v] of eMoved) for (let ti = 0; ti < nt; ti++) if (hit(u, v, ti)) return true;
-  for (const ti of moved) for (const [u, v] of eAll) if (hit(u, v, ti)) return true;
-  return false;
-}
-
-/* The next four are shared with Move face (moveface-mesh.js, 0.15 MW.790): `ns` picks the message family (`<ns>.err.*`). */
 
 /** The picked flat face of the body so far: its own triangles' points, outward normal, area and centre of area. */
 export function flatFace(ctx, ref, { bodyFaces, fail, ns }) {
@@ -104,10 +69,10 @@ export function warpFace(ctx, { Pp, I, nt, onFace }, moveP, { fail, ns, name }) 
   for (let ti = 0; ti < nt; ti++) {
     if (!movedTri[ti]) continue;
     const a = nrm(Pp, ti), b = nrm(newP, ti), la = V.len(a), lb = V.len(b);
-    if (la > 1e-12 && (lb < 1e-9 * la || V.dot(a, b) < 0)) fail(t(ns + '.err.folds', { face: name }));
+    if (la > 1e-12 && (lb < 1e-9 * la || V.dot(a, b) < 0)) fail(t(ns + '.err.folds', { face: name }), sizeFault(ns, 'folds'));
   }
   const cut = cutsItself(newP, I, movedTri);
-  if (cut) fail(t(ns + '.err.cuts', { face: name }));
+  if (cut) fail(t(ns + '.err.cuts', { face: name }), sizeFault(ns, 'cuts'));
 
   // the warp
   const before = ctx.body.volume();
@@ -116,28 +81,8 @@ export function warpFace(ctx, { Pp, I, nt, onFace }, moveP, { fail, ns, name }) 
     const q = moveP(p);
     p[0] = q[0]; p[1] = q[1]; p[2] = q[2];
   }));
-  if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t(ns + '.err.not_solid'));
+  if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t(ns + '.err.not_solid'), { why: 'not_solid' });
   return { newP, movedTri, cut, body, before };
-}
-
-/** The tools' surfaces by name, with the tolerances the refit uses (call before ctx.body is replaced). */
-export function surfTables(ctx) {
-  const gm = ctx.body.getMesh(), size = (() => { const bb = ctx.body.boundingBox(); return Math.max(1e-9, V.len(V.sub(bb.max, bb.min))); })();
-  const tol = 2e-6 * size + 1e-7, sag = 1.5 * (1 - Math.cos(Math.PI / Math.max(8, ctx.part.resolution || 64)));
-  const byName = new Map();
-  for (const oid of new Set(gm.runOriginalID)) (ctx.toolSurfs.get(oid) || []).forEach((s, k) => { if (s.name) (byName.get(s.name) || byName.set(s.name, []).get(s.name)).push({ oid, k }); });
-  return { size, tol, sag, byName };
-}
-
-/** Replace records ("oid:k" → record) in the tools' surface lists (never edited in place: checkpoints share them). */
-export function putSurfs(ctx, changes) {
-  const lists = new Map();
-  for (const [ck, rec] of changes) {
-    const [oid, k] = ck.split(':').map(Number);
-    if (!lists.has(oid)) lists.set(oid, [...ctx.toolSurfs.get(oid)]);
-    lists.get(oid)[k] = rec;
-  }
-  for (const [oid, list] of lists) ctx.toolSurfs.set(oid, list);
 }
 
 export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
@@ -145,8 +90,12 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
     const prob = scalefaceProblem(f);
     if (prob) fail(t(prob));
     if (!ctx.body) fail(t('scaleface.err.no_body'));
-    if (!f.faces?.length) fail(t('scaleface.err.pick'));
+    if (!f.faces?.length) fail(t('scaleface.err.pick2'));
     const ref = f.faces[0];
+    // 0.16 MW.1331: a round wall goes its own way
+    const B0 = bodyFaces(ctx), i0 = findFace(B0.faces, ref);
+    if (i0 >= 0 && (B0.faces[i0].type === 'cylinder' || B0.faces[i0].type === 'cone')) return scaleRound(f, ctx, { B: B0, fi: i0, ref, fail });
+    if (i0 >= 0 && B0.faces[i0].type !== 'plane') fail(t('scaleface.err.kind', { face: ref.name }));
     const face = flatFace(ctx, ref, { bodyFaces, fail, ns: 'scaleface' });
     const { B, Pp, I, nt, fi, onFace, n, area, cen } = face;
     const vert = (i) => [Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]];
@@ -158,16 +107,29 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
     // the in-plane map
     let u = null, w = null;
     if (!uniform) {
-      const axis = Array.isArray(f.dir) ? f.dir : { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[f.dir];
+      const axis = scaleDirection(f, B, { fail, findEdge });
       const din = V.sub(V.norm(axis), V.mul(n, V.dot(V.norm(axis), n)));
       if (V.len(din) < 1e-6) fail(t('scaleface.err.dir_normal', { face: ref.name }));
       u = V.norm(din); w = V.cross(n, u);
     }
+    // 0.16 MW.1331: the end ring of a tube with its own factor for the inner circle (factor is then the outer circle's)
+    let ring = null;
+    if (f.inner !== undefined && f.inner !== null) {
+      if (!uniform || f.mode !== 'uniform') fail(t('scaleface.err.inner_mode'));
+      const dist = [...onFace].map((i) => V.len(V.sub(vert(i), o))), lo = Math.min(...dist), hi = Math.max(...dist), mid = (lo + hi) / 2, eps = 1e-5 * hi + 1e-6;
+      if (!(hi - lo > 100 * eps) || !dist.every((r) => Math.abs(r - (r < mid ? lo : hi)) <= eps)) fail(t('scaleface.err.not_ring', { face: ref.name }));
+      if (!(f.inner * lo < f1 * hi - Math.max(0.01, 1e-4 * hi))) fail(t('scaleface.err.inner_past', { face: ref.name }));
+      ring = { mid };
+    }
     const moveP = (p) => {
       const v = V.sub(p, o);
+      if (ring) return V.add(o, V.mul(v, V.len(v) < ring.mid ? f.inner : f1));
       if (uniform) return V.add(o, V.mul(v, f1));
       return V.add(o, V.add(V.mul(u, f1 * V.dot(v, u)), V.mul(w, f2 * V.dot(v, w))));
     };
+    // a flat ring between two circles (the end of a tube) can take an inner factor of its own
+    const far = [...onFace].map((i) => V.len(V.sub(vert(i), cen))), rlo = Math.min(...far), rhi = Math.max(...far);
+    const isRing = rhi - rlo > 1e-3 * rhi + 1e-6 && far.every((r) => Math.abs(r - rlo) <= 1e-5 * rhi + 1e-6 || Math.abs(r - rhi) <= 1e-5 * rhi + 1e-6);
     const { newP, cut, body, before } = warpFace(ctx, face, moveP, { fail, ns: 'scaleface', name: ref.name });
 
     // the named surfaces on the new points
@@ -195,20 +157,9 @@ export function installScalefaceMesh(FEATURES, { fail, bodyFaces }) {
     }
     putSurfs(ctx, changes);
 
-    return { body, info: { scaled: { face: ref.name, mode: f.mode, factor: f1, factor2: f2, area, volume0: before, volume: body.volume(), moved: onFace.size, surfaces: report, checked: cut === false } },
+    return { body, info: { scaled: { face: ref.name, mode: f.mode, factor: f1, factor2: f2, at: [...o], n: [...n], reach: Math.max(...[...onFace].map((i) => V.len(V.sub(vert(i), o)))), ring: isRing, inner: ring ? f.inner : null, area, volume0: before, volume: body.volume(), moved: onFace.size, surfaces: report, checked: cut === false } },
       ...(cut === null ? { warning: t('scaleface.warn.unchecked') } : {}) };
   };
-}
-
-/** Widen a bounded plane's within / span so the points still lie in them. */
-export function widen(s, pts, tol) {
-  const r = { ...s };
-  if (s.within) { const m = Math.max(...pts.map((p) => { const v = V.sub(p, s.within.o); return V.len(V.sub(v, V.mul(s.within.d, V.dot(v, s.within.d)))); })); r.within = { ...s.within, r: Math.max(s.within.r, m + tol) }; }
-  if (s.span) {
-    const us = pts.map((p) => V.dot(V.sub(p, s.span.a), s.span.d)), lo = Math.min(0, ...us), hi = Math.max(s.span.len, ...us);
-    r.span = { a: V.add(s.span.a, V.mul(s.span.d, lo)), d: s.span.d, len: hi - lo };
-  }
-  return r;
 }
 
 /** The surface `old` after its points (`pts`, were `was`) moved, as a surface record of the same name. */

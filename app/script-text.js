@@ -11,8 +11,10 @@
  *   #@loops <id> <stamp> n n n …     a new outline (stamp: 8 hex digits)
  *   #@loops <id> + n n n …           another outline (same stamp)
  *   #@loops <id> . n n n …           the rest of the outline above (a line holds at most CHUNK numbers)
+ *   #@loops <id> @ x0 x1 n line …    (0.16 MW.1620, a text along a path) where each letter sits among the outlines, four numbers a letter
  */
 export const CHUNK = 240;
+import { layoutRecord } from './sketch-text-path.js';   // 0.16 MW.1620
 
 /** A short stamp of what the letters depend on. */
 export function textStamp(r) {
@@ -28,6 +30,10 @@ export function loopLines(rec, indent = '  ') {
   (rec.loops || []).forEach((flat, li) => {
     for (let i = 0; i < flat.length; i += CHUNK) out.push(`${indent}#@loops ${rec.id} ${i ? '.' : li ? '+' : stamp} ${flat.slice(i, i + CHUNK).join(' ')}`);
   });
+  if (rec.path && out.length) {
+    const g = (rec.glyphs || []).flat();
+    for (let i = 0; i < g.length; i += CHUNK) out.push(`${indent}#@loops ${rec.id} @ ${g.slice(i, i + CHUNK).join(' ')}`);
+  }
   return out;
 }
 
@@ -44,7 +50,8 @@ export function scanLoops(src) {
       if (!rec || rec.id !== m[1]) { rec = { id: m[1], stamp: null, loops: [], bad: false }; by.set(last, rec); }
       const nums = (m[3] || '').split(/\s+/).filter(Boolean).map(Number);
       if (!nums.every(Number.isFinite)) rec.bad = true;
-      if (m[2] === '.') { if (!rec.loops.length) rec.bad = true; else rec.loops[rec.loops.length - 1].push(...nums); }
+      if (m[2] === '@') (rec.glyphs ||= []).push(...nums);
+      else if (m[2] === '.') { if (!rec.loops.length) rec.bad = true; else rec.loops[rec.loops.length - 1].push(...nums); }
       else if (m[2] === '+') rec.loops.push(nums);
       else { if (rec.stamp !== null && rec.stamp !== m[2]) rec.bad = true; rec.stamp = m[2]; rec.loops.push(nums); }
       return;
@@ -54,17 +61,22 @@ export function scanLoops(src) {
   return by;
 }
 
+/** 0.16 MW.1620: a text along a path is not laid out yet: its outlines are there but not where each letter sits (a script carries no
+ *  places), so it has to be set again like a stale one. */
+export const needsLetters = (rec) => !rec.loops?.length || (!!rec.path && !rec.glyphs);
+
 /** Texts of a part whose outlines are missing or no longer fit their fields: [{ sk, rec }]. */
 export function staleTexts(part) {
   const out = [];
-  for (const f of part.features || []) if (f.type === 'sketch') for (const rec of f.sketch?.texts || []) if (!rec.loops?.length && rec.text.trim()) out.push({ sk: f.sketch, rec });
+  for (const f of part.features || []) if (f.type === 'sketch') for (const rec of f.sketch?.texts || []) if (needsLetters(rec) && rec.text.trim()) out.push({ sk: f.sketch, rec });
   return out;
 }
 
 /** Make the outlines of every stale text (loads fonts; `TF` is text-font.js, passed in so Node tests need no fonts). Throws a plain Error. */
 export async function bakeStale(part, TF) {
-  for (const { rec } of staleTexts(part)) {
+  for (const { sk, rec } of staleTexts(part)) {
     const got = await TF.resolveText(rec);
     TF.bake(rec, got.font);
+    if (rec.path) layoutRecord(sk, rec);   // 0.16 MW.1620: set along its path at once
   }
 }

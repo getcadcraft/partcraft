@@ -292,6 +292,18 @@ section('AP203 edition 2: written and read back');
   ok(c.schema === 'AP203' && c.solids.length === 1 && JSON.stringify(Array.from(c.solids[0].positions)) === JSON.stringify(Array.from(a.solids[0].positions)), `read as ${c.schema}, the same solid as from AP242`);
 }
 
+section('MW.1549: part number, revision and see-through through the text pass');
+{
+  const { finishStep } = await import(DEV + 'step-body-products.js'), PP = await import(DEV + 'part-props.js');
+  const sk = S.newSketch(); S.addRect(sk, [0, 0], [10, 10]);
+  const part = P.newPart('Lid'), f = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'front' }, sketch: sk });
+  P.addFeature(part, 'extrude', { sketch: f.id, depth: 5 });
+  for (const [name, v] of [['Part number', 'P-1'], ['Revision', 'B']]) PP.setValue(part, PP.addField(part, { name }).id, v);
+  part.bodyInfo = { f0: { opacity: 0.4 } };
+  const regen = K.regenerate(part, M), out = finishStep(SE.stepExact(regen, 'Lid', { schema: 'AP242' }).text, { part, regen }).text;
+  const got = RD.readStep(new TextEncoder().encode(out));
+  ok(out.includes("PRODUCT('P-1','Lid'") && out.includes("PRODUCT_DEFINITION_FORMATION('B',") && got.solids.length === 1 && got.solids[0].alpha === 0.4, 'the whole part see-through, numbered and revised');
+}
 if (!KEEP) fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}`);
 process.exit(fail ? 1 : 0);

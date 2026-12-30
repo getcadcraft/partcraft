@@ -405,7 +405,7 @@ section('MW.667: Tube profiles and a solid bar');
   const tube = (props) => { const part = P.newPart('T'); const f = shape(part, 'tube', { diameter: 20, wall: 2, height: 30, across: 20, ...props }); return { part, f }; };
   const inArea = (f) => (f.inner === 'none' ? 0 : !f.inner || f.inner === 'same' ? area[f.outer || 'round'](((f.outer || 'round') === 'round' ? f.diameter : f.across) - 2 * f.wall, f.outer === 'square' ? Math.max(0, (f.corner || 0) - f.wall) : 0) : area[f.inner](f.bore, f.inner === 'square' ? Math.max(0, (f.corner || 0) - (f.across - f.bore) / 2) : 0));
   let pairs = 0, worstMesh = 0, worstExact = 0; const bad = [];
-  for (const outer of SH.TUBE_OUTERS) for (const inner of SH.TUBE_INNERS) {
+  for (const outer of SH.TUBE_OUTERS.filter((o) => !SH.TUBE_OVALS.includes(o))) for (const inner of SH.TUBE_INNERS) {
     const { part, f } = tube({ outer, inner, bore: 10, corner: outer === 'square' ? 3 : 0 });
     const want = (area[outer](20, f.corner) - inArea(f)) * 30;
     const r = build(part), x = await exact(part);
@@ -632,6 +632,66 @@ section('Dome shape (0.16 MW.1138)');
   // marks
   { const MK = await import(DEV + 'shape-marks.js'); const o = MK.shapeOutline({ ...SH.SHAPE_DEFAULTS.shape('dome') }); ok(o.length === 3 && o.every((l) => l.length > 10 && l.every((p) => p.every(Number.isFinite))), 'the outline for the view has a ring and two arcs');
     const top = Math.max(...o[1].map((p) => p[2])); ok(near(top, 20, 1e-9), 'outline arc reaches the height'); }
+}
+section('MW.1184: ellipse and slot bars');
+{
+  const TP = await import(DEV + 'tube-profile.js'), MK = await import(DEV + 'shape-marks.js'), KB = await import(DEV + 'krn-build.js');
+  const tube = (props) => { const part = P.newPart('O'); const f = shape(part, 'tube', { diameter: 20, wall: 2, height: 30, length: 30, width: 18, ...props }); return { part, f }; };
+  const names = (r) => [...new Set(r.faces.map((q) => q.name))];
+  ok(SH.TUBE_OUTERS.slice(0, 5).join() === 'round,square,hex,oct,poly' && SH.TUBE_OUTERS.slice(5).join() === 'ellipse,slot' && !SH.TUBE_INNERS.includes('slot'), 'the two outlines are added at the end of Outside only');
+  // outline points, areas, perimeter
+  const ep = TP.tubePoints(TP.tubeOutline(TP.tubeSpecs(tube({ outer: 'ellipse', inner: 'none' }).f).outer, 'side'), 62);
+  ok(ep.length === 64 && ep.every(([x, y]) => near((x / 15) ** 2 + (y / 9) ** 2, 1, 1e-12) && ep.some((q) => near(q[0], -x, 1e-9) && near(q[1], y, 1e-9)) && ep.some((q) => near(q[0], x, 1e-9) && near(q[1], -y, 1e-9))), 'ellipse points: a multiple of four, on the ellipse, mirrored both ways');
+  ok(near(TP.ellipsePerimeter(10, 10), 2 * Math.PI * 10, 1e-12) && near(TP.ellipsePerimeter(15, 9), Array.from({ length: 4000 }, (_, i) => Math.hypot(15 * Math.sin(2 * Math.PI * i / 4000), 9 * Math.cos(2 * Math.PI * i / 4000))).reduce((a, b) => a + b, 0) * 2 * Math.PI / 4000, 1e-9), 'ellipse perimeter');
+  // solid volumes
+  for (const [outer, props, want] of [['ellipse', {}, Math.PI * 15 * 9 * 30], ['slot', {}, (Math.PI * 81 + 2 * 9 * (30 - 18)) * 30], ['slot', { width: 30 }, Math.PI * 225 * 30]]) {
+    const { part, f } = tube({ outer, inner: 'none', ...props }); const r = build(part);
+    ok(okAll(r) && closed(r.mesh) && Math.abs(r.stats.volume - want) / want < 0.002 && near(SH.shapeVolume(f), want, 1e-8), `${outer} ${f.length} x ${f.width}: mesh ${r.stats.volume.toFixed(2)}, closed form ${want.toFixed(2)}`);
+  }
+  // hollow: the even wall
+  {
+    const { part, f } = tube({ outer: 'slot' }); const r = build(part), want = ((Math.PI * 81 + 2 * 9 * 12) - (Math.PI * 49 + 2 * 7 * 12)) * 30;
+    ok(okAll(r) && closed(r.mesh) && Math.abs(r.stats.volume - want) / want < 0.004 && near(SH.shapeVolume(f), want, 1e-8) && TP.tubeWall(f) === 2, `hollow slot ${r.stats.volume.toFixed(2)} vs ${want.toFixed(2)}`);
+    const e = tube({ outer: 'ellipse' }), re = build(e.part), we = (TP.ellipsePerimeter(15, 9) * 2 - Math.PI * 4) * 30;
+    ok(okAll(re) && closed(re.mesh) && Math.abs(re.stats.volume - we) / we < 0.005 && near(SH.shapeVolume(e.f), we, 1e-8), `hollow ellipse ${re.stats.volume.toFixed(2)} vs ${we.toFixed(2)}`);
+    const inner = TP.tubePoints(TP.tubeOutline(TP.tubeSpecs(e.f).inner, 'inner'), 256), outer = TP.tubePoints(TP.tubeOutline(TP.tubeSpecs(e.f).outer, 'side'), 4096);
+    const d = inner.map((p) => Math.min(...outer.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+    ok(Math.min(...d) > 2 - 1e-3 && Math.max(...d) < 2 + 1e-3, `the inside is the outline pushed in: ${Math.min(...d).toFixed(5)} to ${Math.max(...d).toFixed(5)} from it`);
+    const nm = names(re); ok([`${e.f.id}.side`, `${e.f.id}.inner`, `${e.f.id}.start`, `${e.f.id}.end`].every((n) => nm.includes(n)) && nm.length === 4, 'ellipse faces: ' + nm.join(' '));
+    const ns = names(r); ok(['side:s0', 'side:c0', 'side:s1', 'side:c1', 'inner:s0', 'inner:c0', 'inner:s1', 'inner:c1', 'start', 'end'].every((n) => ns.includes(`${f.id}.${n}`)) && ns.length === 10, 'slot faces: ' + ns.join(' '));
+    f.length = 44; const r2 = build(part); ok(okAll(r2) && names(r2).sort().join() === ns.sort().join(), 'a size change keeps the face names');
+  }
+  // flares
+  for (const outer of ['ellipse', 'slot']) {
+    const { part, f } = tube({ outer, inner: 'none', footFlare: 4, topFlare: 2, topFlareKind: 'chamfer', topFlareHeight: 3, plane: { kind: 'base', name: 'top' } });
+    const r = build(part), want = SH.shapeVolume(f), nm = names(r);
+    const tol = outer === 'slot' ? 0.002 : 0.005;
+    ok(okAll(r) && closed(r.mesh) && Math.abs(r.stats.volume - want) / want < tol, `flared ${outer}: mesh ${r.stats.volume.toFixed(2)} vs ${want.toFixed(2)} (${pct(r.stats.volume, want).toFixed(3)} %)`);
+    ok(r.faces.filter((q) => q.name === `${f.id}.foot`).length === 1 && r.faces.filter((q) => q.name === `${f.id}.top`).length === 1 && !r.faces.some((q) => !q.name), `flared ${outer}: foot and top are one face each: ${r.faces.map((q) => q.name).join(' ')}`);
+    const o = SH.flareOutline(f); ok(o.kappa === Math.PI && o.join === (outer === 'slot' ? 'Round' : 'Miter') && (outer !== 'slot' || (near(o.A, Math.PI * 81 + 2 * 9 * 12, 1e-9) && near(o.P, 2 * Math.PI * 9 + 24, 1e-9))), `${outer} flare outline`);
+    f.length = 40; f.width = 22; f.at = [5, -3]; const r2 = build(part); ok(okAll(r2) && Math.abs(r2.stats.volume - SH.shapeVolume(f)) / SH.shapeVolume(f) < tol && part.features.length === 1, `${outer}: the flare follows the sizes, no new step`);
+    const cut = P.newPart('k'); shape(cut, 'box', { length: 80, width: 60, height: 5 }); const c = shape(cut, 'tube', { diameter: 20, wall: 2, height: 3, length: 30, width: 18, outer, inner: 'none', op: 'cut', footFlare: 1, plane: { kind: 'face', feature: cut.features[0].id, face: 'end' } });
+    const rc = build(cut), wc = 24000 - SH.shapeVolume(c); ok(okAll(rc) && closed(rc.mesh) && near(rc.stats.volume, wc, wc * 0.001), `flared ${outer} pocket as Cut ${rc.stats.volume.toFixed(1)} vs ${wc.toFixed(1)}`);
+    const nb = tube({ outer, inner: 'none', op: 'new' }); ok(okAll(build(nb.part)), `${outer} as New body in an empty part`);
+    const h = tube({ outer, footFlare: 4 }); ok(!SH.shapeFlareKind(h.f) && !SH.shapeHasFlare(h.f), `a hollow ${outer} takes no flare`);
+    ok(SH.shapeProblem(tube({ outer, inner: 'none', footFlare: 30 }).f) === 'shape.err.flare_height', `a flare as high as the ${outer} is refused`);
+    const mk = MK.shapeOutline(f); ok(mk[0].length > 20 && near(Math.max(...mk[0].map((p) => p[0])), 20, 1e-6) && near(Math.max(...mk[0].map((p) => p[1])), 11, 1e-6), `${outer} preview outline`);
+    ok(TP.tubeExact(f) === false, `${outer} is built by the mesh kernel, not Exact Solids`);
+  }
+  // refusals, in words
+  for (const [what, props, key] of [['length under width', { outer: 'slot', width: 31 }, 'shape.err.oval_length'], ['ellipse length under width', { outer: 'ellipse', width: 31 }, 'shape.err.oval_length'], ['angle cut', { outer: 'slot', inner: 'none', sweep: 90 }, 'shape.err.oval_sweep'],
+    ['angle cut', { outer: 'ellipse', sweep: 359 }, 'shape.err.oval_sweep'], ['a named inside', { outer: 'ellipse', inner: 'round', bore: 4 }, 'shape.err.oval_inner'], ['wall 0.2', { outer: 'ellipse', wall: 0.2 }, 'shape.err.tube_thin'],
+    ['wall past the curvature', { outer: 'ellipse', wall: 5.5 }, 'shape.err.ellipse_wall'], ['slot wall half the width', { outer: 'slot', wall: 9 }, 'shape.err.tube_inside']]) {
+    const g = tube(props).f; const k = SH.shapeProblem(g); ok(k === key && I18N.t(k, SH.shapeProblemVars(g)) !== k && !/\{/.test(I18N.t(k, SH.shapeProblemVars(g))), `${what}: ${k}`);
+  }
+  ok(/under 5\.4 mm/.test(I18N.t('shape.err.ellipse_wall', SH.shapeProblemVars(tube({ outer: 'ellipse' }).f))) && SH.shapeProblem(tube({ outer: 'ellipse', wall: 5.39 }).f) === null && closed(build(tube({ outer: 'ellipse', wall: 5.39 }).part).mesh), 'the largest wall is named (b*b/a = 5.4) and just under it builds');
+  // file
+  for (const outer of ['ellipse', 'slot']) {
+    const { part } = tube({ outer, inner: 'none', footFlare: 2 }); const j = JSON.parse(P.toJSON(part)), back = P.readPart(JSON.stringify(j)), g = back.features[0];
+    ok(j.version === 185 && g.outer === outer && g.length === 30 && g.width === 18 && near(build(back).stats.volume, build(part).stats.volume, 1e-9), `${outer}: saved as ${j.version}, opens as the same solid`);
+    const bad = JSON.parse(JSON.stringify(j)); delete bad.features[0].width; let m = ''; try { P.readPart(JSON.stringify(bad)); } catch (e) { m = e.message; } ok(!!m, `${outer} without a width is refused when opening`);
+  }
+  const plain = P.newPart('q'); shape(plain, 'tube', { inner: 'none' }); const pj = P.toJSON(plain); ok(JSON.parse(pj).version === 70 && !/"length"|"width"/.test(pj), 'a part without these outlines writes what it did');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

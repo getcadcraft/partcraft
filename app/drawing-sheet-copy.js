@@ -38,7 +38,7 @@ export function duplicateSheet(d, id, { maps = {}, scale = null, copyName = (n) 
   const all = M.sheetsOf(d), src = all.find((s) => s.id === id);
   if (!src) throw new Error(t('draw.err.no_view'));
   const own = (d.sheets || []).find((s) => s.id === id);
-  const props = own ? clone(own) : { size: src.size, ...(src.portrait ? { portrait: true } : {}), ...(src.scale ? { scale: src.scale } : {}) };
+  const props = own ? clone(own) : { size: src.size, ...(src.portrait ? { portrait: true } : {}), ...(src.scale ? { scale: src.scale } : {}), ...(src.margins ? { margins: clone(src.margins) } : {}), ...(src.dimEnd ? { dimEnd: src.dimEnd } : {}), ...(src.leaderEnd ? { leaderEnd: src.leaderEnd } : {}) };
   delete props.id;
   if (src.name) props.name = String(copyName(src.name)).slice(0, 40).trim();
   const views = M.viewIds(d).filter((k) => M.viewSheet(d, k) === id);
@@ -72,10 +72,15 @@ export function duplicateSheet(d, id, { maps = {}, scale = null, copyName = (n) 
   let count = ids.size;
 
   // dimensions, center marks and ordinates of those views
+  const dimIds = new Map();
   for (const [key, prefix, max] of [['dims', 'm', MAX_DIMS], ['marks', 'c', MAX_MARKS], ['ordinates', 'o', MAX_ORDINATES]]) {
     const mine = (d[key] || []).filter((q) => ids.has(q.view));
     if ((d[key]?.length || 0) + mine.length > max) throw new Error(t('draw.dim.err.too_many', { n: max }));
-    for (const q of mine) d[key] = [...d[key], { ...clone(q), id: M.newId(d, prefix), view: ids.get(q.view) }];
+    for (const q of mine) {
+      const c = { ...clone(q), id: M.newId(d, prefix), view: ids.get(q.view) };
+      if (key === 'dims') dimIds.set(q.id, c.id);   // MW.1755
+      d[key] = [...d[key], c];
+    }
     count += mine.length;
   }
 
@@ -96,7 +101,9 @@ export function duplicateSheet(d, id, { maps = {}, scale = null, copyName = (n) 
   const symbolCopies = symbols.map((q) => {
     while (used.has('g' + next)) next++;
     used.add('g' + next);
-    return { ...clone(q), id: 'g' + next, view: ids.get(q.view) };
+    const c = { ...clone(q), id: 'g' + next, view: ids.get(q.view) };
+    if (c.dim !== undefined) { if (dimIds.has(c.dim)) c.dim = dimIds.get(c.dim); else delete c.dim; }   // MW.1755: the copy hangs on the copy's dimension
+    return c;
   });
   if (symbolCopies.length) d.notes = [...d.notes, ...symbolCopies];
   // what sat on an alignment line sits on the copied line

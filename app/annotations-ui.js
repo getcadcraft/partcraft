@@ -89,6 +89,10 @@ export function createAnnotations(ctx) {
       const tx = sv('text', { class: 'pc-annot-text', x: s1.x.toFixed(1), y: (s1.y + 4).toFixed(1), 'text-anchor': 'middle', 'font-size': 12, ...extra }); tx.textContent = text; g.append(tx);
     };
     if (geo.label) label(geo.label.at, geo.label.text, { 'data-dim-figure': '' });
+    if (geo.label?.basic) {   // MW.1365: a basic size stands in a box
+      const s1 = px(geo.label.at), w = Math.max(14, geo.label.text.length * 6.6 + 8), h = 17;
+      if (s1) g.append(sv('rect', { class: 'pc-annot-line', 'data-dim-basic': '', style: 'fill:none;pointer-events:none', x: (s1.x - w / 2).toFixed(1), y: (s1.y - h / 2).toFixed(1), width: w, height: h }));
+    }
     for (const it of geo.items || []) if (it.row) label(it.row, it.text, { 'data-ord-figure': it.i });
     return true;
   }
@@ -478,6 +482,11 @@ export function createAnnotations(ctx) {
         if (a.kind === 'dim' && (a.mode === 'diameter' || a.mode === 'radius')) body.append(field(t('ui.annot.dlg.mode'), sel([['diameter', t('annot.dim.diameter')], ['radius', t('annot.dim.radius')]], work.mode, (v) => { work.mode = v; }, 'mode')));
         if (a.kind === 'dim') body.append(field(t('ui.annot.dlg.plus'), numIn(work.plus, setNum('plus'), 'plus')), field(t('ui.annot.dlg.minus'), numIn(work.minus, setNum('minus'), 'minus')),
           field(t('ui.annot.dlg.upper'), numIn(work.upper, setNum('upper'), 'upper')), field(t('ui.annot.dlg.lower'), numIn(work.lower, setNum('lower'), 'lower')));
+        if (a.kind === 'dim') {   // MW.1365: fit class, basic and reference
+          const tick = (key, label) => el('label', { className: 'pc-annot-field' }, el('input', { type: 'checkbox', 'data-annot': key, checked: !!work[key], onchange: (e) => { if (e.target.checked) work[key] = true; else delete work[key]; } }), el('span', {}, label));
+          body.append(field(t('mw1365.dlg.fit'), el('input', { type: 'text', className: 'pc-input', maxLength: 6, 'data-annot': 'fit', value: work.fit || '', onchange: (e) => { const v = e.target.value.trim(); if (v) work.fit = v; else delete work.fit; } })),
+            tick('basic', t('mw1365.dlg.basic')), tick('ref', t('mw1365.dlg.ref')));
+        }
         body.append(field(t('ui.annot.dlg.dec'), numIn(work.dec, (v) => { if (v === '') delete work.dec; else work.dec = Number(v); }, 'dec')),
           field(t('ui.annot.dlg.gap'), numIn(work.gap, (v) => { work.gap = Number(v.replace(',', '.')); }, 'gap')),
           field(t('ui.annot.dlg.plane'), sel(['x', 'y', 'z'].map((p) => [p, t('ui.annot.plane.' + p)]), work.plane, (v) => { work.plane = v; }, 'plane')));
@@ -496,7 +505,7 @@ export function createAnnotations(ctx) {
     fill();
     const apply = () => {
       for (const i of body.querySelectorAll('input,select')) i.dispatchEvent(new Event('change'));   // a typed value not yet committed by Enter
-      const patch = A.isDim(a) ? { ...Object.fromEntries(['plus', 'minus', 'upper', 'lower', 'dec'].map((k) => [k, work[k] === undefined ? '' : work[k]])), gap: work.gap, plane: work.plane, ...(work.mode !== a.mode && a.kind === 'dim' ? { mode: work.mode } : {}) } : work;
+      const patch = A.isDim(a) ? { ...Object.fromEntries(['plus', 'minus', 'upper', 'lower', 'dec', ...(a.kind === 'dim' ? ['fit', 'basic', 'ref'] : [])].map((k) => [k, work[k] === undefined ? '' : work[k]])), gap: work.gap, plane: work.plane, ...(work.mode !== a.mode && a.kind === 'dim' ? { mode: work.mode } : {}) } : work;
       const trial = JSON.parse(JSON.stringify(a)); const probe = A.editAnnotation({ annotations: [trial] }, trial.id, patch);
       if (probe && probe.error) { msg.textContent = probe.error; return; }
       closeBox();

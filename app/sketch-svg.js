@@ -25,6 +25,7 @@ import * as S from './sketch.js';
 import { t as tr } from './i18n.js';
 import { MAX_TEXTS } from './sketch-text.js';
 import * as TF from './text-font.js';
+import * as SP from './sketch-spline.js';
 
 const err = (key, vars) => new Error(tr('model.sketch_svg.' + key, vars));
 
@@ -134,6 +135,7 @@ const hidden = (attrs) => { const st = styleOf(attrs); const d = (st.display ?? 
 function mapCurve(m, q) {
   if (q.k === 'line') return { k: 'line', a: ap(m, q.a), b: ap(m, q.b) };
   if (q.k === 'bez') return { k: 'bez', P: q.P.map((p) => ap(m, p)) };
+  if (q.k === 'nurbs') return { ...q, P: q.P.map((p) => ap(m, p)) };   // MW.1163: a spline with its own knots and weights (step-sketch.js)
   return { k: 'ell', c: ap(m, q.c), u: apv(m, q.u), v: apv(m, q.v), t0: q.t0, t1: q.t1 };
 }
 
@@ -426,9 +428,17 @@ function bezAt(P, t) {
   while (Q.length > 1) Q = Q.slice(1).map((p, i) => [Q[i][0] + (p[0] - Q[i][0]) * t, Q[i][1] + (p[1] - Q[i][1]) * t]);
   return Q[0];
 }
+/** MW.1163: the 'nurbs' curve (poles, degree, knots or uniform, weights) as sketch-spline.js evaluates it. */
+const nurbsAt = (q, n) => {
+  const c = SP.controlCurve(q.P, { deg: q.deg, knots: q.knots, w: q.w });
+  const a = c.knots[c.deg], b = c.knots[c.poles.length];
+  return Array.from({ length: n + 1 }, (_, i) => SP.pointAt(c, a + (b - a) * i / n));
+};
+
 /** Points along a curve (for the bounding box: exact at ends and at the extremes of lines; 64 steps on curves). */
 export function samples(q, n = 64) {
   if (q.k === 'line') return [q.a, q.b];
+  if (q.k === 'nurbs') return nurbsAt(q, Math.max(n, 16 * q.P.length));
   const out = [];
   for (let i = 0; i <= n; i++) out.push(q.k === 'bez' ? bezAt(q.P, i / n) : ellAt(q, q.t0 + (q.t1 - q.t0) * i / n));
   if (q.k === 'ell') {   // the ellipse's own extremes inside the range
@@ -621,7 +631,8 @@ export function placeTransform(data, at = [0, 0], width = null, angle = 0, flipH
   let o = offsets.get(data);
   if (!o || o.key !== key) {
     let x0, y0;
-    if (co === 0 || si === 0) {   // quarter turns: the drawing's box stays a box
+    if (data.anchor) [x0, y0] = ap(L, data.anchor);   // MW.1163: a STEP file goes by the start of its first curve, not its corner
+    else if (co === 0 || si === 0) {   // quarter turns: the drawing's box stays a box
       const c = [[0, 0], [data.size.w, 0], [0, data.size.h], [data.size.w, data.size.h]].map((p) => ap(L, p));
       x0 = Math.min(...c.map((p) => p[0])); y0 = Math.min(...c.map((p) => p[1]));
     } else ({ x0, y0 } = boundsOf(data.curves.map((q) => mapCurve(L, q))));
@@ -644,6 +655,7 @@ export function outlineOf(data, { maxPts = OUTLINE_PTS } = {}) {
   for (const q of data.curves) {
     let pts;
     if (q.k === 'line') pts = [q.a, q.b];
+    else if (q.k === 'nurbs') pts = nurbsAt(q, Math.min(256, Math.max(16, 8 * q.P.length)));
     else {
       const n = q.k === 'bez' ? 16 : Math.max(2, Math.ceil((q.t1 - q.t0) / (2 * Math.PI) * 48));
       pts = Array.from({ length: n + 1 }, (_, i) => (q.k === 'bez' ? bezAt(q.P, i / n) : ellAt(q, q.t0 + (q.t1 - q.t0) * i / n)));
@@ -732,6 +744,10 @@ export function addSvg(sk, data, at = [0, 0], width = null, { angle = 0, flipH =
       // a straight Bezier with its poles inside the chord traces the chord: a line, same points
       if (flat) { const p1 = mk(P[0]), p2 = mk(P[P.length - 1]); if (p1 !== p2) { const id = nextId('l'); sk.entities.push({ id, type: 'line', p1, p2 }); ids.push(id); made.line++; } continue; }
       spline(P);
+    } else if (q.k === 'nurbs') {   // MW.1163: the file's own poles, degree, weights and knots
+      const P = q.P, pts = P.map((p, i) => (i === 0 || i === P.length - 1 ? mk(p) : S.addPoint(sk, p[0], p[1])));
+      const r = S.addSpline(sk, pts, { kind: 'control', deg: q.deg, w: q.w || undefined, knots: q.knots || undefined });
+      ids.push(r.id); made.spline++;
     } else {
       const whole = q.t1 - q.t0 >= 2 * Math.PI - 1e-12;
       if (isRound(q)) {

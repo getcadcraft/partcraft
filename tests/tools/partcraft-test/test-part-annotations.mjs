@@ -265,6 +265,13 @@ console.log('== dimensions and ordinate series on the part (MW.456)');
   const dLen = A.addDimension(pt, rg, { mode: 'length', refs: [E('f2.top', 'f2.ymin')] });
   ok(!dLen.error && Math.abs(dLen.val - 60) < 1e-9, 'one edge: length 60');
   ok(A.addDimension(pt, rg, { mode: 'length', refs: [mem('edge', 'f2.top|f3.wall@2')] }).error, 'a circle is not a length');
+  {   // MW.1365: fit class, basic and reference
+    const m = P.newPart('M'), add = (spec) => A.addDimension(m, rg, { mode: 'diameter', refs: [F('f3.wall@1')], ...spec });
+    const h = add({ fit: 'H7' }), b = add({ basic: true }), r = add({ ref: true });
+    ok(h.fit === 'H7' && b.basic && r.ref && A.cleanAnnotations(JSON.parse(JSON.stringify(m.annotations))).map((x) => [x.fit, x.basic, x.ref].join()).join(';') === 'H7,,;,true,;,,true', 'fit, basic and reference are kept in the file');
+    ok(add({ fit: 'H19' }).error && add({ basic: true, ref: true }).error && add({ ref: true, plus: 0.1 }).error, 'a bad class, both marks, or a marked size with a tolerance are refused');
+    ok(!A.editAnnotation(m, h.id, { fit: '', basic: true }).error && h.basic && h.fit === undefined, 'the box changes the marks');
+  }
   ok(A.addDimension(pt, rg, { mode: 'diameter', refs: [F('f2.top')] }).error, 'a flat face has no diameter');
   const dPts = A.addDimension(pt, rg, { mode: 'distance', refs: [mem('edge', 'f2.top|f3.wall@1'), mem('edge', 'f2.top|f3.wall@2')] });
   ok(Math.abs(dPts.val - Math.hypot(10, 16)) < 1e-5, 'two hole centers: the straight distance ' + dPts.val.toFixed(4));

@@ -121,6 +121,44 @@ export async function runParamUsesTests({ ok, section }) {
     ok(u.get('w').when.length === 1 && u.get('h').when.length === 0, 'w too; h is not in it');
     delete h1.buildWhen;
   }
+
+  section('parameters: what each one drives, where configurations are listed (0.16 MW.1568)');
+  {
+    const q = P.newPart('Sources');
+    const q1 = P.addFeature(q, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: F.blockSketch(100, 50).sk });
+    const ex = P.addFeature(q, 'extrude', { sketch: q1.id, depth: 20 });
+    const pts = S.newSketch(); S.addPoint(pts, 20, 20);
+    const q2 = P.addFeature(q, 'sketch', { plane: { kind: 'face', feature: ex.id, face: 'end' }, sketch: pts });
+    const ho = P.addFeature(q, 'hole', { sketch: q2.id, d: 6 });
+    q.features.push({ id: 'f9', type: 'fillet', name: 'Fillet1', r: 2, edges: [] });
+    q.params = { vars: [{ name: 'k', expr: '10' }, { name: 'w', expr: 'k * 2' }, { name: 'd', expr: '4' }, { name: 'spare', expr: '1' }],
+      links: [{ target: 'f9.r', expr: 'd' }, { target: ex.id + '.depth', expr: 'w' }, { target: ho.id + '.d', expr: 'd' }] };
+    q.configs = { rows: [{ name: 'A', values: { w: 30, d: 3 } }, { name: 'B', values: { w: 40, d: 5 } }, { name: 'C', values: { w: 50, d: 6 } }], active: null };
+    const word = (n) => U.sourceText(U.paramSource(q, n));
+    ok(word('w') === 'Extrude1 depth' && U.sourceTitle(U.paramSource(q, 'w')) === 'Extrude1 depth', 'w: Extrude1 depth');
+    ok(word('d') === 'Hole1 diameter +1 more' && U.sourceTitle(U.paramSource(q, 'd')) === 'Hole1 diameter, Fillet1 radius', 'd: first in history order, one more, both in the hover text: ' + word('d'));
+    ok(word('k') === 'feeds w' && word('spare') === 'not used' && U.paramSource(q, 'nope') === null, 'k: feeds w; spare: not used; an unknown name: nothing');
+    q.params.vars.push({ name: 'd2', expr: 'k + 1' });
+    ok(word('k') === 'feeds w, d2', 'two parameters fed');
+    q.params.vars.pop();
+    ex.name = 'Base';
+    ok(word('w') === 'Base depth', 'a renamed feature shows its new name');
+    ex.name = 'Extrude1';
+    ho.buildWhen = 'spare > 0';
+    ok(word('spare') === 'Hole1 (Build when)', 'a Build when condition is an input too: ' + word('spare'));
+    delete ho.buildWhen;
+
+    const T = await import(DEV + 'drawing-config-table.js');
+    const off = T.readTableCfg({ cols: ['w', 'd', 'k'], h: 2.5 }), on = T.readTableCfg({ cols: ['w', 'd', 'k'], h: 2.5, src: true });
+    ok(off.src === undefined && on.src === true && T.readTableCfg({ cols: ['w'], src: 'yes' }).src === undefined && T.readTableCfg({ cols: [], asm: true, src: true }).src === undefined, 'the option is saved with the table (only true; not on an assembly table)');
+    const plain = T.configRecord(q, off), lined = T.configRecord(q, on);
+    const flat = (r, c) => { const x = r.cells[1][c]; return String(x.s ?? x).replace(/\n/g, ' '); };
+    ok(lined.rec.rows.length === plain.rec.rows.length + 1 && lined.rec.kinds === 'hhddd' && flat(lined.rec, 0) === '' && flat(lined.rec, 1) === 'Extrude1 depth' && flat(lined.rec, 2) === 'Hole1 diameter +1 more' && flat(lined.rec, 3) === 'feeds w', 'a second header line with the words, all of them');
+    ok(lined.rec.cells[1][1].h < 2.5 && JSON.stringify(lined.rec.cells.filter((_, i) => i !== 1)) === JSON.stringify(plain.rec.cells), 'in the smaller size; the other cells as they were');
+    q.configs.active = 'A'; q.params.vars[1].expr = '30'; q.params.vars[2].expr = '3';
+    const m0 = T.configRecord(q, off), m1 = T.configRecord(q, on);
+    ok(m0.marked === 1 && m1.marked === 2, 'the shown configuration stays marked: ' + m0.marked + ', ' + m1.marked);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

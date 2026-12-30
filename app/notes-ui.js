@@ -23,6 +23,8 @@ import * as TR from './topo-refs.js';
 import { toWorld } from './vec.js';
 import * as SK from './sketch.js';
 import { markPad, renderMarked } from './note-marks.js';
+import { itemCurve, itemExists } from './note-curves.js';
+import { nw } from './note-s3d-words.js';
 import { t, locale } from './i18n.js';
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -46,11 +48,18 @@ export function createNotes(ctx) {
     const m = mode();
     if (m === 'assembly') return [...list(), ...extra()].filter((n) => n.on.kind !== 'sketch' && n.at);
     if (m === 'sketch') return list().filter((n) => n.on.kind === 'sketch' && n.on.ref.feature === ctx.sketch?.editing());
-    return list().filter((n) => n.at && (n.on.kind !== 'sketch' || ctx.sketchShown?.(n.on.ref.feature)));   // 0.16 MW.1148: a note with no place has no marker
+    return list().filter((n) => n.at && (n.on.kind !== 'sketch' || ctx.sketchShown?.(n.on.ref.feature) || inEditor(n)));   // 0.16 MW.1148: a note with no place has no marker
+  };
+  /** 0.16 MW.1710: is this note on the 3D sketch that is open in its editor? Its item is then where the editor has it. */
+  const inEditor = (n) => mode() === 'model' && n.on.kind === 'sketch' && !n.on.inst && !!ctx.sk3?.()?.active && ctx.sk3().editing === n.on.ref.feature;
+  const liveGone = (n) => inEditor(n) && !!n.on.ref.item && !itemExists({ type: 'sketch3d', sketch3d: ctx.sk3().sketch }, n.on.ref.item);
+  const liveAt = (n) => {
+    const c = n.on.ref.item ? itemCurve(part(), n.on.ref, ctx.regen(), ctx.sk3().sketch) : null;
+    return c ? c.point || (n.on.ref.t !== undefined ? c.at(n.on.ref.t) : n.at) : n.at;
   };
   const mul = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
   /** Where a note is in the view: a note on a placed part is in that part's axes. */
-  const worldAt = (n) => { if (!n.at) return null; if (!n.on.inst) return n.at; const M = ctx.instMatrix?.(n.on.inst); return M ? mul(M, n.at) : null; };
+  const worldAt = (n) => { if (!n.at) return null; if (inEditor(n)) return liveAt(n); if (!n.on.inst) return n.at; const M = ctx.instMatrix?.(n.on.inst); return M ? mul(M, n.at) : null; };
   const chg = (label, fn) => (mode() === 'assembly' ? ctx.changeAsm(label, fn) : ctx.change(label, fn));
   const ensureLayer = () => {
     if (layer) return layer;
@@ -85,7 +94,7 @@ export function createNotes(ctx) {
       b.title = who + n.text + (n.lost ? '\n' + t('ui.notes.lost_hint') : '');
       b.setAttribute('aria-label', t('ui.notes.title') + ' ' + who + n.n + ': ' + n.text);
       b.classList.toggle('is-done', !!n.done);
-      b.classList.toggle('is-lost', !!n.lost);
+      b.classList.toggle('is-lost', !!n.lost || liveGone(n));
       b.classList.toggle('is-ro', !!n.ro);
       b.classList.toggle('is-sel', st.sel === key);
     }
@@ -102,6 +111,7 @@ export function createNotes(ctx) {
       const w = n && worldAt(n);
       const s = w && project(w);
       if (!s) { b.style.display = 'none'; continue; }
+      if (inEditor(n)) b.classList.toggle('is-lost', liveGone(n));
       b.style.display = ''; b.style.left = s.x + 'px'; b.style.top = s.y + 'px';
     }
     const key = [...view.camera.matrixWorld.elements, view.camera.zoom].map((v) => v.toFixed(4)).join();
@@ -141,14 +151,14 @@ export function createNotes(ctx) {
     const tbl = TR.tables(r);
     if (n.on.kind === 'face') { const rec = TR.find('face', tbl, n.on.ref); if (rec && !n.lost) { view.setHighlight(null); view.setMarks?.({ faces: [rec.index], edges: [] }); return; } }
     else if (n.on.kind === 'edge') { const rec = TR.find('edge', tbl, n.on.ref); if (rec && !n.lost) { view.setHighlight(null); view.setMarks?.({ edges: [rec.index], faces: [] }); return; } }
-    else if (n.on.kind === 'point') { view.setHighlight({ kind: 'point', p: [...n.at] }); return; }
+    else if (n.on.kind === 'point' || (n.on.kind === 'sketch' && !n.lost && P_feature(n.on.ref.feature)?.type === 'sketch3d')) { view.setHighlight({ kind: 'point', p: [...worldAt(n)] }); return; }
     view.setHighlight(null);
   }
   function select(id, { zoom = true, act = false } = {}) {
     st.sel = id;
     const n = byKey(id);
-    highlight(n);
     if (act && n && !n.ro && mode() === 'model') reveal(n);
+    highlight(n);
     const w = n && worldAt(n);
     if (w && zoom && mode() !== 'sketch') zoomTo(w);
     markers(); renderCard();
@@ -158,6 +168,10 @@ export function createNotes(ctx) {
   function reveal(n) {
     if (n.lost) return;
     const r = n.on.ref;
+    if (n.on.kind === 'sketch' && P_feature(r.feature)?.type === 'sketch3d') {   // 0.16 MW.1710: the item is selected, or its sketch
+      if (inEditor(n)) ctx.sk3().select(r.item); else if (!ctx.sk3?.()?.active) ctx.showFeature?.(r.feature);
+      return;
+    }
     if (n.on.kind === 'feature') ctx.showFeature?.(r.feature);
     else if (n.on.kind === 'param') ctx.showParam?.(r.name);
     else if (n.on.kind === 'body') ctx.showBody?.(r.body);
@@ -446,9 +460,36 @@ export function createNotes(ctx) {
     } });
   }
   const P_feature = (id) => (part()?.features || []).find((f) => f.id === id);
+  // ---------------------------------------------------------------- 0.16 MW.1710: a note on an item of a 3D sketch, from its editor
+  /** The share of the curve's length under the pointer: the place whose picture is nearest the click. */
+  function shareUnder(c, screen, x, y) {
+    const d = (t) => { const s = screen(c.at(t)); return Math.hypot(s[0] - x, s[1] - y); };
+    let best = 0, bd = Infinity;
+    for (let i = 0; i <= 400; i++) { const v = d(i / 400); if (v < bd) { bd = v; best = i / 400; } }
+    let lo = Math.max(0, best - 1 / 400), hi = Math.min(1, best + 1 / 400);
+    for (let i = 0; i < 40; i++) { const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (d(a) < d(b)) hi = b; else lo = a; }
+    return (lo + hi) / 2;
+  }
+  function pick3d(feat, item, sketch, screen, x, y, ev) {
+    if (!feat) { ctx.status(nw('notes.s3d.unfinished'), true); return; }
+    if (st.box) return;
+    const c = item ? itemCurve(part(), { feature: feat, item }, ctx.regen(), sketch) : null;
+    if (!c) { ctx.status(t('notes.err.where')); return; }
+    const along = c.point ? undefined : +shareUnder(c, screen, x, y).toFixed(9);
+    const at = (c.point || c.at(along)).map((v) => +v.toFixed(6));
+    openBox({ x: ev.clientX, y: ev.clientY, onKeep: (v) => {
+      if (!String(v).trim()) { ctx.status(t('notes.err.empty'), true); return; }
+      if (list().length >= N.MAX_NOTES) { ctx.status(t('notes.err.many'), true); return; }
+      let made = null;
+      chg(t('ui.notes.undo.add'), () => { made = N.addNote(doc(), { text: v, on: { kind: 'sketch', ref: { feature: feat, item, ...(along === undefined ? {} : { t: along }) } }, at, by: ctx.author() }); });
+      if (made?.error) { ctx.status(t(made.error), true); return; }
+      st.panel = true;
+      select(made.id, { zoom: false });
+    } });
+  }
   if (ctx.sketch?.canvas) for (const type of ['pointerdown', 'mousedown', 'click']) ctx.sketch.canvas.addEventListener(type, (e) => { if (st.cmd && mode() === 'sketch') { if (type === 'pointerdown') sketchDown(e); else { e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
 
-  function toggleCommand() { st.cmd = !st.cmd; if (st.cmd) { st.panel = true; ctx.status(t('ui.notes.start'), true); } else closeBox(); renderCard(); ctx.changed?.(); }
+  function toggleCommand() { st.cmd = !st.cmd; if (st.cmd) { st.panel = true; ctx.status(t('ui.notes.start'), true); } else closeBox(); renderCard(); ctx.changed?.(); ctx.sk3?.()?.noteMode(); }
   function togglePanel() { st.panel = !st.panel; renderCard(); ctx.changed?.(); }
   function keydown(e) {
     if (e.key === 'Escape' && st.box?.dataset.picNote) { closeBox(); return true; }   // the open picture, wherever the focus went
@@ -466,12 +507,13 @@ export function createNotes(ctx) {
   function resolve() {
     if (mode() === 'assembly') { if (ctx.asm()?.notes) N.resolveAsmNotes(ctx.asm(), (id) => ctx.instBuild(id)); return; }
     const r = ctx.regen();
-    if (part()?.notes && r) N.resolveNotes(part(), r);
+    // MW.1710: while a 3D sketch is open, its notes are judged when it is finished: it may hold items the part does not have yet
+    if (part()?.notes && r) N.resolveNotes(part(), r, ctx.sk3?.()?.active ? part().notes.filter((n) => !n.on.inst && !inEditor(n)) : null);
   }
 
   return {
     state: st, get cmdActive() { return st.cmd; }, get panelOpen() { return st.panel; },
-    pick, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); syncPicture(); },
+    pick, pick3d, markers, keydown, toggleCommand, togglePanel, refresh, update, select, redraw: () => { if (mode() === 'assembly') resolve(); markers(); renderCard(); syncPicture(); },
     hover: (h) => (h && h.kind === 'edge' && h.edge !== undefined && ctx.named() ? { kind: 'edges', edges: [h.edge] } : h && h.kind === 'face' ? { tris: h.tris } : null),
     api: { edit, remove, renum, csv, editBox, openPicture, addOn },
     addOn, bodyName, target, openBox,   // 0.14 MW.270: named spots pick the same way and name in the same box

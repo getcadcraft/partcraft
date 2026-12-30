@@ -37,7 +37,7 @@ const rows = () => pc(() => [...document.querySelectorAll('[data-measure] dt')].
 const all = (r, k) => r.filter(([x]) => x === k).map(([, v]) => v);
 const row = (r, k) => all(r, k)[0];
 const show = (r) => r.map((x) => x.join(': ')).join(' · ');
-const num = (s) => parseFloat(String(s).replace(/^[^\d−-]*/, ''));
+const num = (s) => parseFloat(String(s).replace(/^Ø\s*/, '').replace(/^[^\d−-]*/, ''));
 
 /** A part made of one sketch and one extrude, opened in the app. */
 const openPart = async (plane, depth, kind) => {
@@ -155,7 +155,7 @@ async function acceptance(label, exact) {
     await clear();
     await click([radius * Math.cos(a), 10, radius * Math.sin(a)]);
     r = await rows();
-    ok(row(r, 'Cut outline') === 'Arc' && Math.abs(num(row(r, 'Diameter')) - 2 * radius) < 0.01, `${tag}the ${which} arc: diameter ${row(r, 'Diameter')}`);
+    ok(row(r, 'Cut outline') === 'Arc' && Math.abs(num(row(r, 'Diameter')) - 2 * radius) < 0.01 && row(r, 'Diameter').startsWith('Ø '), `${tag}the ${which} arc: diameter ${row(r, 'Diameter')}`);
     ok(/^0, 10, 0 mm/.test(row(r, 'Center')), `${tag}its center ${row(r, 'Center')}`);
     const across = (row(r, 'Point across') || '').split(',').map((s) => parseFloat(s));
     ok(Math.abs(across[0] + radius * Math.cos(a)) < 0.2 && Math.abs(across[2] + radius * Math.sin(a)) < 0.2, `${tag}the point across ${row(r, 'Point across')}`);

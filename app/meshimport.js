@@ -7,7 +7,7 @@
  *
  *   readMeshFile(bytes, name) → { format: 'stl'|'obj'|'3mf', positions: Float64Array, indices: Uint32Array, unit: null|UNIT,
  *                                  objects, notes: [{ key, vars }] }                                       (async: 3MF inflates)
- *   repairMesh({ positions, indices[, triTag, surfs] }, { gap }) → { positions, indices, report[, round] }   weld, drop degenerate / doubled triangles,
+ *   repairMesh({ positions, indices[, triTag, surfs, colours] }, { gap }) → { positions, indices, report[, round, from] }   weld, drop degenerate / doubled triangles,
  *       close small gaps (boundary points within `gap` of each other, default 1e-3 of the size), fill small holes, orient every
  *       shell consistently and outward. report = { vertices, triangles, welded, degenerate, duplicates, gapsClosed,
  *       holesFilled, holesLeft, openEdges, nonManifold, flipped, shells, closed }
@@ -19,7 +19,10 @@
  * Units: STL and OBJ carry none (the import asks; mm by default); 3MF says its unit. Positions stay in the file's units and
  * axes; kernel.js scales and turns them (feature fields `units`, `up`).
  */
+import { isKeptName, FILE_MAX, ALL_MAX } from './slicer-keep.js';   // MW.1359
 
+import { readRecord } from './part-free.js';
+import { stlUnitNote, objUnitNote } from './io/meshfmt/unit-note.js';   // MW.1714
 export const MAX_TRIS = 3000000;          // triangles in one import (a 3 M triangle STL is 150 MB)
 export const MAX_BYTES = 200 * 1024 * 1024;
 export const UNITS = { um: 0.001, mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
@@ -119,7 +122,7 @@ function stlBinary(bytes, n) {
     for (let k = 0; k < 9; k++) positions[t * 9 + k] = dv.getFloat32(at + 4 * k, true);
     indices[t * 3] = t * 3; indices[t * 3 + 1] = t * 3 + 1; indices[t * 3 + 2] = t * 3 + 2;
   }
-  return { positions, indices, unit: null, objects: 1, notes: [] };
+  return { positions, indices, unit: stlUnitNote(latin1(bytes.subarray(0, 80))), objects: 1, notes: [] };   // MW.1714: a unit our own header names
 }
 
 function stlAscii(text) {
@@ -193,7 +196,7 @@ export function readObj(bytes) {
   const notes = [];
   if (bad) notes.push({ key: 'mesh.note.skipped_faces', vars: { n: bad } });
   if (curves) notes.push({ key: 'mesh.note.obj_curves' });
-  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), unit: null, objects: Math.max(1, objects), notes };
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), unit: objUnitNote(text), objects: Math.max(1, objects), notes };   // MW.1714
 }
 
 // ---- 3MF (a zip of XML parts; the 3MF Core Specification 1.3) ---------------------------------------------------------
@@ -273,6 +276,144 @@ function mul3mf(a, b) {
   return r;
 }
 
+// ---- 3MF colors (0.16 MW.1540): base materials and color groups, per object and per triangle --------------------------
+
+export const MAX_3MF_COLORS = 4096;   // as many as a part file keeps (readImportStyles)
+const RES_KIND = { basematerials: 'colour', colorgroup: 'colour', texture2dgroup: 'tex', compositematerials: 'mix', multiproperties: 'mix' };
+// quoted values may hold ">" (a material's name): the alternation has one way to match each character, so it stays linear
+const RES_TAG = /<(\/?)(?:[\w.-]{1,64}:)?(basematerials|colorgroup|texture2dgroup|compositematerials|multiproperties|base|color)(?=[\s/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
+
+/** '#RRGGBB' or '#RRGGBBAA' (sRGB text, the alpha is dropped) → '#rrggbb', else null. */
+const colour3mf = (s) => { const m = /^\s*#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?\s*$/.exec(s || ''); return m ? '#' + m[1].toLowerCase() : null; };
+
+/** MW.1761: the alpha of '#RRGGBBAA' as 0…1; 1 when the text has none. */
+const alpha3mf = (s) => { const m = /^\s*#[0-9a-fA-F]{6}([0-9a-fA-F]{2})\s*$/.exec(s || ''); return m ? parseInt(m[1], 16) / 255 : 1; };
+
+/** One model part's property resources: id → { kind: 'colour' | 'tex' | 'mix', list: ['#rrggbb' | null], alpha: [0…1] }. */
+function resources3mf(xml) {
+  const out = new Map();
+  let open = null;
+  for (const m of xml.matchAll(RES_TAG)) {
+    const [, close, name, tail] = m;
+    if (name === 'base' || name === 'color') {
+      if (!close && open && open.name === (name === 'base' ? 'basematerials' : 'colorgroup')) { const a = attrs(tail), text = name === 'base' ? a.displaycolor : a.color; open.res.list.push(colour3mf(text)); open.res.alpha.push(alpha3mf(text)); }
+      continue;
+    }
+    if (close) { open = null; continue; }
+    const id = attrs(tail).id, res = { kind: RES_KIND[name], list: [], alpha: [] };
+    if (id !== undefined) out.set(id, res);
+    open = tail.endsWith('/') ? null : { name, res };
+  }
+  return out;
+}
+
+// what a triangle's property comes to: a palette index ≥ 0, or why it has no color
+const NO_PROP = -1, BAD_PROP = -2, TEX_PROP = -3, MIX_PROP = -4;
+
+/** The color a resource id and entry name, as a code (above); `code` gives a color text its index in the file's one palette. */
+function prop3mf(res, pid, ix, code) {
+  if (pid === undefined || ix === undefined) return NO_PROP;
+  const r = res.get(pid);
+  if (!r) return BAD_PROP;
+  if (r.kind !== 'colour') return r.kind === 'tex' ? TEX_PROP : MIX_PROP;
+  if (!/^\d+$/.test(ix) || +ix >= r.list.length) return BAD_PROP;
+  const c = r.list[+ix];
+  return c ? code(c) : BAD_PROP;
+}
+
+/** MW.1761: the alpha of the color a resource id and entry name (1 when it names none). */
+function propAlpha(res, pid, ix) {
+  const r = pid === undefined ? null : res.get(pid);
+  return r && r.kind === 'colour' && /^\d+$/.test(ix ?? '') && +ix < r.alpha.length ? r.alpha[+ix] : 1;
+}
+
+/** MW.1761: the lowest see-through a body can be drawn with (bodies.js OPACITY_MIN). */
+export const ALPHA_MIN_3MF = 0.1;
+
+/** MW.1761: one object's see-through, from the alpha of each of its triangles (`ta`) and their areas: the alpha that covers most of the
+ *  area, rounded to a hundredth and raised to the floor → { alpha, floored, mixed } (mixed = the triangles did not all agree). */
+function objectAlpha(vs, ts, ta) {
+  const area = new Map();
+  for (let t = 0; t < ta.length; t++) {
+    const a = ts[t * 3] * 3, b = ts[t * 3 + 1] * 3, c = ts[t * 3 + 2] * 3;
+    const ux = vs[b] - vs[a], uy = vs[b + 1] - vs[a + 1], uz = vs[b + 2] - vs[a + 2], vx = vs[c] - vs[a], vy = vs[c + 1] - vs[a + 1], vz = vs[c + 2] - vs[a + 2];
+    const k = Math.round(ta[t] * 100) / 100;
+    area.set(k, (area.get(k) || 0) + Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx));
+  }
+  let best = 1, most = -1;
+  for (const [k, v] of area) if (v > most) { best = k; most = v; }
+  return { alpha: Math.max(ALPHA_MIN_3MF, best), floored: best < ALPHA_MIN_3MF, mixed: area.size > 1 };
+}
+
+/** The file's palette cut to MAX_3MF_COLORS (the most used stay) and unused entries left out. `t` (palette index | −1) is rewritten. */
+export function packColours(all, t, max = MAX_3MF_COLORS) {
+  const n = new Array(all.length).fill(0);
+  for (const c of t) if (c >= 0) n[c]++;
+  let used = [];
+  for (let i = 0; i < all.length; i++) if (n[i]) used.push(i);
+  const dropped = used.length > max ? used.length - (max - 1) : 0;
+  if (dropped) used = used.sort((a, b) => n[b] - n[a] || a - b).slice(0, max - 1).sort((a, b) => a - b);
+  const map = new Int32Array(all.length).fill(-1);
+  used.forEach((i, k) => { map[i] = k; });
+  let painted = 0;
+  for (let i = 0; i < t.length; i++) { t[i] = t[i] >= 0 ? map[t[i]] : -1; if (t[i] >= 0) painted++; }
+  return { p: used.map((i) => all[i]), t, painted, dropped };
+}
+
+/** The colors of a read file (read.colours) laid onto the repaired mesh, in the shape stepColourRuns returns: one body, color
+ *  runs over its triangles. `fixed.from` (repairMesh) names the file's triangle each one came from; a triangle the repair made
+ *  has no color. → { solids: [{ name: '', tris }], fcol: { p, r } } | null. */
+export function meshColourRuns(colours, fixed) {
+  if (!colours || !fixed) return null;
+  const nt = fixed.indices.length / 3, from = fixed.from;
+  if (!from && colours.t.length !== nt) return null;
+  const pal = [], ix = new Map(), r = [];
+  let any = false, last = -2, run = 0;
+  for (let t = 0; t < nt; t++) {
+    const at = from ? from[t] : t, c = at >= 0 ? colours.t[at] : -1;
+    let k = -1;
+    if (c >= 0) { k = ix.get(c); if (k === undefined) { k = pal.length; ix.set(c, k); pal.push(colours.p[c]); } any = true; }
+    if (k === last) run++; else { if (run) r.push(run, last); last = k; run = 1; }
+  }
+  if (run) r.push(run, last);
+  return any && pal.length <= MAX_3MF_COLORS ? { solids: [{ name: '', tris: nt }], fcol: { p: pal, r } } : null;
+}
+
+/** MW.1761: see-through laid onto the repaired mesh. `see` is read3mf's [{ tris, alpha }] per object; `fixed` what repairMesh gave.
+ *  One alpha for the whole file → { fixed, sizes: null, alphas: [a] } (the mesh stays one). Different per object → the triangles are
+ *  put in object order (a triangle the repair made goes with a neighbour's object), so each object is a run of triangles:
+ *  → { fixed, sizes: [triangles per object], alphas: [per object] }. null = nothing see-through, or more objects than a part keeps. */
+export function meshSeeThrough(see, fixed, { max = SEE_BODIES_MAX } = {}) {
+  if (!see?.length || !see.some((x) => x.alpha < 1) || !fixed) return null;
+  if (see.every((x) => x.alpha === see[0].alpha)) return { fixed, sizes: null, alphas: [see[0].alpha] };
+  const nt = fixed.indices.length / 3, from = fixed.from, total = see.reduce((n, x) => n + x.tris, 0);
+  if (see.length > max || (from ? from.length !== nt : nt !== total)) return null;
+  const ob = new Int32Array(total);
+  for (let i = 0, t = 0; i < see.length; i++) for (let k = 0; k < see[i].tris; k++) ob[t++] = i;
+  const of = new Int32Array(nt).fill(-1);
+  for (let t = 0; t < nt; t++) { const at = from ? from[t] : t; if (at >= 0 && at < total) of[t] = ob[at]; }
+  if (of.includes(-1)) {   // hole fills: the object of a triangle on a shared point
+    const I = fixed.indices, at = new Map();
+    for (let t = 0; t < nt; t++) if (of[t] >= 0) for (let k = 0; k < 3; k++) at.set(I[t * 3 + k], of[t]);
+    for (let t = 0; t < nt; t++) if (of[t] < 0) of[t] = at.get(I[t * 3]) ?? at.get(I[t * 3 + 1]) ?? at.get(I[t * 3 + 2]) ?? 0;
+  }
+  const count = new Array(see.length).fill(0);
+  for (let t = 0; t < nt; t++) count[of[t]]++;
+  const next = [];
+  for (let i = 0, n = 0; i < see.length; i++) { next.push(n); n += count[i]; }
+  const indices = new Uint32Array(nt * 3), fr = from ? new Int32Array(nt) : null;
+  for (let t = 0; t < nt; t++) {
+    const to = next[of[t]]++;
+    for (let k = 0; k < 3; k++) indices[to * 3 + k] = fixed.indices[t * 3 + k];
+    if (fr) fr[to] = from[t];
+  }
+  const some = count.map((n, i) => [n, see[i].alpha]).filter(([n]) => n > 0);   // an object the repair left nothing of has no run
+  return { fixed: { ...fixed, indices, ...(fr ? { from: fr } : {}) }, sizes: some.map(([n]) => n), alphas: some.map(([, a]) => a) };
+}
+
+/** MW.1761: a part keeps at most 500 entries of body display (bodies.js readBodyInfo). */
+export const SEE_BODIES_MAX = 400;
+
 export async function read3mf(bytes) {
   const zip = readZip(bytes);
   const text = async (name) => { const f = zip.get(name); if (!f) return null; return new TextDecoder('utf-8').decode(await f()); };
@@ -280,6 +421,8 @@ export async function read3mf(bytes) {
   const rels = await text('_rels/.rels');
   if (rels) for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) { const a = attrs(m[0]); if (/3dmodel$/.test(a.Type || '') && a.Target) root = a.Target.replace(/^\/+/, ''); }
   const models = new Map();   // path → { unit, objects: Map(id → { mesh?, comps? }), build }
+  const all = [], allIx = new Map();   // MW.1540: one palette for the whole file; resource ids are each model part's own
+  const code = (c) => { let k = allIx.get(c); if (k === undefined) { k = all.length; all.push(c); allIx.set(c, k); } return k; };
   async function model(path) {
     if (models.has(path)) return models.get(path);
     const xml = await text(path);
@@ -289,12 +432,16 @@ export async function read3mf(bytes) {
     const md = { unit: UNIT_3MF[attrs(head[0]).unit || 'millimeter'] || null, objects: new Map(), build: [] };
     if (!md.unit) fail('mesh.err.3mf_unit');
     models.set(path, md);
+    const res = resources3mf(xml);
     for (const om of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
       const a = attrs(om[1]);
       const body = om[2], ob = { type: a.type || 'model' };
       const mesh = /<mesh\b[^>]*>([\s\S]*?)<\/mesh>/.exec(body);
       if (mesh) {
-        const vs = [], ts = [];
+        const vs = [], ts = [], tc = [];   // tc: each triangle's color code, kept only when the object or a triangle names a property
+        let across = null, propped = a.pid !== undefined;
+        const own = prop3mf(res, a.pid, a.pindex, code), ownAlpha = propAlpha(res, a.pid, a.pindex);
+        const ta = [];   // MW.1761: each triangle's alpha
         for (const v of mesh[1].matchAll(/<vertex\b([^>]*?)\/?>/g)) { const q = attrs(v[1]); vs.push(+q.x, +q.y, +q.z); }
         const nv = vs.length / 3;
         for (const tr of mesh[1].matchAll(/<triangle\b([^>]*?)\/?>/g)) {
@@ -302,9 +449,16 @@ export async function read3mf(bytes) {
           const i = [q.v1, q.v2, q.v3].map((x) => (/^\d+$/.test(x || '') ? +x : -1));
           if (i.some((x) => x < 0 || x >= nv)) fail('mesh.err.3mf_bad');
           ts.push(...i);
+          if (q.p1 !== undefined) {
+            const pid = q.pid ?? a.pid;
+            tc.push(prop3mf(res, pid, q.p1, code));
+            ta.push(propAlpha(res, pid, q.p1));
+            if (((q.p2 !== undefined && q.p2 !== q.p1) || (q.p3 !== undefined && q.p3 !== q.p1)) && res.get(pid)?.kind === 'colour') (across ||= new Set()).add(tc.length - 1);
+            propped = true;
+          } else { tc.push(own); ta.push(ownAlpha); }
         }
         if (!vs.every(Number.isFinite)) fail('mesh.err.3mf_bad');
-        ob.mesh = { vs, ts };
+        ob.mesh = { vs, ts, tc: propped ? tc : null, across: across ? across.size : 0, see: ta.some((x) => x < 1) ? objectAlpha(vs, ts, ta) : null };
       }
       const comps = [...body.matchAll(/<component\b([^>]*?)\/?>/g)].map((c) => { const q = attrs(c[1]); return { id: q.objectid, path: (q['p:path'] || '').replace(/^\/+/, '') || null, M: transform3mf(q.transform) }; });
       if (comps.length) ob.comps = comps;
@@ -317,7 +471,10 @@ export async function read3mf(bytes) {
   const top = await model(root);
   if (!top.build.length) fail('mesh.err.3mf_no_items');
   const pos = [], idx = [];
-  let objects = 0, skipped = 0;
+  let objects = 0, skipped = 0, across = 0;
+  const see = [];   // MW.1761: one { tris, alpha } per placed object, in the order of the triangles
+  let floored = 0, faced = 0;
+  const tcol = [], lost = { [BAD_PROP]: 0, [TEX_PROP]: 0, [MIX_PROP]: 0 };
   const scale = UNITS[top.unit];
   async function place(path, id, M, depth) {
     if (depth > 16) fail('mesh.err.3mf_bad');
@@ -328,13 +485,18 @@ export async function read3mf(bytes) {
     const s = UNITS[md.unit] / scale;   // a part file in another unit, in the root's
     if (ob.mesh) {
       objects++;
-      const base = pos.length / 3, { vs, ts } = ob.mesh;
+      const base = pos.length / 3, { vs, ts, tc } = ob.mesh;
       for (let i = 0; i < vs.length; i += 3) {
         const x = vs[i] * s, y = vs[i + 1] * s, z = vs[i + 2] * s;
         pos.push(x * M[0] + y * M[3] + z * M[6] + M[9], x * M[1] + y * M[4] + z * M[7] + M[10], x * M[2] + y * M[5] + z * M[8] + M[11]);
       }
       for (const v of ts) idx.push(base + v);
       if (idx.length / 3 > MAX_TRIS) fail('mesh.err.too_many', { max: MAX_TRIS });
+      for (let t = 0; t < ts.length / 3; t++) { const c = tc ? tc[t] : NO_PROP; tcol.push(c); if (c < NO_PROP) lost[c]++; }
+      across += ob.mesh.across;
+      if (ts.length) see.push({ tris: ts.length / 3, alpha: ob.mesh.see ? ob.mesh.see.alpha : 1 });
+      if (ob.mesh.see?.floored) floored++;
+      if (ob.mesh.see?.mixed) faced++;
     }
     for (const c of ob.comps || []) await place(c.path || path, c.id, c.M ? mul3mf(c.M, M) : M, depth + 1);
   }
@@ -342,7 +504,36 @@ export async function read3mf(bytes) {
   if (!idx.length) fail('mesh.err.empty');
   const notes = [];
   if (skipped) notes.push({ key: 'mesh.note.3mf_skipped', vars: { n: skipped } });
-  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), unit: top.unit, objects, notes };
+  let colours = null;
+  if (all.length) {
+    const pk = packColours(all, Int32Array.from(tcol));
+    if (pk.painted) {
+      colours = { p: pk.p, t: pk.t };
+      notes.push({ key: 'mesh.note.3mf_colours', vars: { n: pk.p.length, tris: pk.painted } });
+      if (pk.dropped) notes.push({ key: 'mesh.note.3mf_many_colours', vars: { n: pk.dropped, max: MAX_3MF_COLORS - 1 } });
+      if (across) notes.push({ key: 'mesh.note.3mf_across', vars: { n: across } });
+    }
+  }
+  const seeThrough = see.some((x) => x.alpha < 1);
+  if (seeThrough) notes.push({ key: 'mesh.note.3mf_see', vars: { n: see.filter((x) => x.alpha < 1).length } });
+  if (floored) notes.push({ key: 'mesh.note.3mf_see_floor', vars: { n: floored, min: Math.round(ALPHA_MIN_3MF * 100) } });
+  if (faced) notes.push({ key: 'mesh.note.3mf_see_faces', vars: { n: faced } });
+  if (lost[TEX_PROP]) notes.push({ key: 'mesh.note.3mf_textures', vars: { n: lost[TEX_PROP] } });
+  if (lost[MIX_PROP]) notes.push({ key: 'mesh.note.3mf_mixed', vars: { n: lost[MIX_PROP] } });
+  if (lost[BAD_PROP]) notes.push({ key: 'mesh.note.3mf_bad_colour', vars: { n: lost[BAD_PROP] } });
+  // MW.1359: what a slicer left under Metadata/ is kept: the text parts that are not ours, at most 2 MB each and 8 MB together
+  const kept = [], left = [];
+  let total = 0;
+  for (const name of zip.keys()) {
+    if (!name.startsWith('Metadata/') || name.endsWith('/') || name === 'Metadata/cc-print.ini' || name === 'Metadata/cc-process.json') continue;
+    if (!isKeptName(name)) { left.push(name.slice(9)); continue; }
+    let body = null;
+    try { const data = await zip.get(name)(); if (data.length <= FILE_MAX && total + data.length <= ALL_MAX) { body = new TextDecoder('utf-8', { fatal: true }).decode(data); total += data.length; } } catch { body = null; }
+    if (body === null || body.includes('\u0000')) left.push(name.slice(9)); else kept.push({ name, text: body });
+  }
+  if (kept.length) notes.push({ key: 'mesh.note.3mf_kept', vars: { n: kept.length } });
+  if (kept.length && left.length) notes.push({ key: 'mesh.note.3mf_left', vars: { list: left.slice(0, 8).join(', ') + (left.length > 8 ? ' …' : '') } });
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx), unit: top.unit, objects, notes, ...(colours ? { colours } : {}), ...(seeThrough ? { see } : {}), ...(kept.length ? { kept } : {}) };
 }
 
 // ---- repair -----------------------------------------------------------------------------------------------------------
@@ -354,74 +545,181 @@ function sizeOf(P) {
 }
 
 /** Merge points within tol. A grid of 4·tol cells keyed by a numeric hash (collisions only cost a distance check); a point
- *  looks into a neighbouring cell only on the sides it is within tol of, so most points look into one cell. Old → new index. */
+ *  looks into a neighbouring cell only on the sides it is within tol of, so most points look into one cell. Old → new index.
+ *  (MW.1534: the cells are linked lists in two typed arrays, nothing allocated per point: millions of corners.) */
 function weld(P, tol, only = null) {
-  const n = P.length / 3, map = new Int32Array(n).map((_, i) => i);
-  const cell = Math.max(4 * tol, 1e-300), grid = new Map();
+  const n = P.length / 3, map = new Int32Array(n), next = new Int32Array(n);
+  for (let i = 0; i < n; i++) map[i] = i;
+  const cell = Math.max(4 * tol, 1e-300), grid = new Map(), t2 = tol * tol;
   const key = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
-  const near = [[0], [0], [0]];
   for (let i = 0; i < n; i++) {
     if (only && !only[i]) continue;
-    const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], c = p.map((v) => Math.floor(v / cell));
-    for (let k = 0; k < 3; k++) {
-      const off = p[k] - c[k] * cell;
-      near[k] = off < tol ? (cell - off < tol ? [0, -1, 1] : [0, -1]) : cell - off < tol ? [0, 1] : [0];
-    }
-    let hit = -1, best = tol * tol;
-    for (const dx of near[0]) for (const dy of near[1]) for (const dz of near[2]) {
-      const l = grid.get(key(c[0] + dx, c[1] + dy, c[2] + dz));
-      if (!l) continue;
-      for (const j of l) { const d = (P[j * 3] - p[0]) ** 2 + (P[j * 3 + 1] - p[1]) ** 2 + (P[j * 3 + 2] - p[2]) ** 2; if (d <= best && (hit < 0 || d < best || j < hit)) { best = d; hit = j; } }
+    const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2];
+    const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell);
+    const ox = px - cx * cell, oy = py - cy * cell, oz = pz - cz * cell;
+    const x0 = ox < tol ? -1 : 0, x1 = cell - ox < tol ? 1 : 0, y0 = oy < tol ? -1 : 0, y1 = cell - oy < tol ? 1 : 0, z0 = oz < tol ? -1 : 0, z1 = cell - oz < tol ? 1 : 0;
+    let hit = -1, best = t2;
+    for (let dx = x0; dx <= x1; dx++) for (let dy = y0; dy <= y1; dy++) for (let dz = z0; dz <= z1; dz++) {
+      let j = grid.get(key(cx + dx, cy + dy, cz + dz));
+      for (j = j === undefined ? -1 : j; j >= 0; j = next[j]) {
+        const d = (P[j * 3] - px) ** 2 + (P[j * 3 + 1] - py) ** 2 + (P[j * 3 + 2] - pz) ** 2;
+        if (d <= best && (hit < 0 || d < best || j < hit)) { best = d; hit = j; }
+      }
     }
     if (hit >= 0) { map[i] = hit; continue; }
-    const k = key(c[0], c[1], c[2]), l = grid.get(k);
-    if (l) l.push(i); else grid.set(k, [i]);
+    const k = key(cx, cy, cz), head = grid.get(k);
+    next[i] = head === undefined ? -1 : head;
+    grid.set(k, i);
   }
   return map;
 }
 
-const ekey = (u, v) => (u < v ? u * 4294967296 + v : v * 4294967296 + u);
+/** Which half edges (3 per triangle, h = 3 t + k from corner k to the next) lie on one edge, in typed arrays (MW.1534: a
+ *  Map with a list for each of millions of edges was most of the time and the memory of a large file). → { first, count, other }:
+ *  first[h] the edge's lowest half edge, count[first] how many share it, other[h] for an edge of two the other's triangle
+ *  (other[first] also names the second triangle when more than two share it). */
+export function halfEdges(I) {
+  const n = I.length;
+  let nv = 0;
+  for (let h = 0; h < n; h++) if (I[h] >= nv) nv = I[h] + 1;
+  const low = new Int32Array(n), high = new Int32Array(n), start = new Int32Array(nv + 1);
+  for (let h = 0; h < n; h++) {
+    const u = I[h], v = I[h % 3 === 2 ? h - 2 : h + 1];
+    low[h] = u < v ? u : v; high[h] = u < v ? v : u;
+    start[low[h] + 1]++;
+  }
+  for (let i = 0; i < nv; i++) start[i + 1] += start[i];
+  const at = start.slice(0, nv), list = new Int32Array(n);
+  for (let h = 0; h < n; h++) list[at[low[h]]++] = h;
+  const first = new Int32Array(n), count = new Int32Array(n), other = new Int32Array(n).fill(-1);
+  const byHigh = (a, b) => high[a] - high[b] || a - b;
+  for (let i = 0; i < nv; i++) {
+    const from = start[i], to = start[i + 1];
+    // the lines from one corner, those to the same far corner next to each other (a fan of thousands is sorted, not searched)
+    if (to - from > 24) list.subarray(from, to).sort(byHigh);
+    else for (let a = from + 1; a < to; a++) { const h = list[a]; let b = a - 1; while (b >= from && byHigh(list[b], h) > 0) { list[b + 1] = list[b]; b--; } list[b + 1] = h; }
+    for (let a = from; a < to;) {
+      const h = list[a];
+      let b = a + 1;
+      while (b < to && high[list[b]] === high[h]) b++;
+      for (let c = a; c < b; c++) first[list[c]] = h;
+      count[h] = b - a;
+      if (b - a > 1) other[h] = (list[a + 1] / 3) | 0;
+      if (b - a === 2) other[list[a + 1]] = (h / 3) | 0;
+      a = b;
+    }
+  }
+  return { first, count, other };
+}
 
 /** Directed boundary half-edges (u → v with no v → u) and edges used by more than two triangles. */
 function edgeCensus(I) {
-  const und = new Map(), dir = new Set();
-  for (let t = 0; t < I.length / 3; t++) for (let k = 0; k < 3; k++) {
-    const u = I[t * 3 + k], v = I[t * 3 + (k + 1) % 3], key = ekey(u, v);
-    und.set(key, (und.get(key) || 0) + 1);
-    dir.add(u * 4294967296 + v);
-  }
+  const { first, count } = halfEdges(I);
   const open = [];
   let nonManifold = 0;
-  for (const [key, c] of und) {
-    if (c > 2) { nonManifold++; continue; }
-    if (c !== 1) continue;
-    const a = Math.floor(key / 4294967296), b = key % 4294967296;
-    open.push(dir.has(a * 4294967296 + b) ? [a, b] : [b, a]);
+  for (let h = 0; h < I.length; h++) {
+    if (first[h] !== h) continue;
+    if (count[h] > 2) { nonManifold++; continue; }
+    if (count[h] === 1) open.push([I[h], I[h % 3 === 2 ? h - 2 : h + 1]]);
   }
   return { open, nonManifold };
 }
 
+/**
+ * A triangle with three different corners and no area lies along one of its own sides: dropped alone it leaves its neighbors' edges
+ * unmatched (a hole). The triangle across the long side is split at the middle corner instead, and the sliver goes. A round face
+ * tessellated to a point (a cone to its apex) has them. → { I, tag, from, split: how many were removed }.
+ */
+function splitSlivers(P, I, areaTol, tag, from) {
+  const nt = I.length / 3, n = P.length / 3, thin = [];
+  const len2 = (a, b) => (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2;
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2];
+    if (a === b || b === c || a === c) continue;
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    if (!(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 > areaTol)) thin.push(t);
+  }
+  if (!thin.length) return { I, tag, from, split: 0 };
+  const tri = Array.from(I), tg = tag ? Array.from(tag) : null, fr = from ? Array.from(from) : null, dead = new Set();
+  const edges = new Map(), key = (a, b) => a * n + b, flat = new Set(thin);
+  const put = (t) => { for (let k = 0; k < 3; k++) edges.set(key(tri[t * 3 + k], tri[t * 3 + (k + 1) % 3]), t); };
+  for (let t = 0; t < nt; t++) put(t);
+  let split = 0;
+  // a sliver may lie against another sliver: a few rounds, each taking what now has a neighbor with area
+  for (let round = 0, left = thin; round < 8 && left.length; round++) {
+    const later = [];
+    for (const t of left) {
+      const c = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]];
+      let k = 0;
+      for (let j = 1; j < 3; j++) if (len2(c[j], c[(j + 1) % 3]) > len2(c[k], c[(k + 1) % 3])) k = j;
+      const x = c[k], y = c[(k + 1) % 3], m = c[(k + 2) % 3], o = edges.get(key(y, x));
+      if (o === undefined || o === t || dead.has(o) || flat.has(o)) { later.push(t); continue; }
+      const q = [tri[o * 3], tri[o * 3 + 1], tri[o * 3 + 2]], z = q.find((v) => v !== x && v !== y);
+      if (z === undefined || z === m) { later.push(t); continue; }
+      dead.add(t);
+      for (let j = 0; j < 3; j++) if (edges.get(key(c[j], c[(j + 1) % 3])) === t) edges.delete(key(c[j], c[(j + 1) % 3]));
+      edges.delete(key(y, x));
+      tri[o * 3] = y; tri[o * 3 + 1] = m; tri[o * 3 + 2] = z;
+      const u = tri.length / 3;
+      tri.push(m, x, z);
+      if (tg) tg.push(tg[o]);
+      if (fr) fr.push(fr[o]);
+      put(o); put(u);
+      split++;
+    }
+    if (later.length === left.length) break;
+    left = later;
+  }
+  const out = [], outTag = [], outFrom = [];
+  for (let t = 0; t < tri.length / 3; t++) {
+    if (dead.has(t)) continue;
+    out.push(tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]);
+    if (tg) outTag.push(tg[t]);
+    if (fr) outFrom.push(fr[t]);
+  }
+  return { I: Uint32Array.from(out), tag: tg ? Int32Array.from(outTag) : null, from: fr ? Int32Array.from(outFrom) : null, split };
+}
+
 /** Drop triangles with a repeated corner or no area, and doubled ones (two the same way: one kept; opposite ways: both go). */
-function cleanTris(P, I, areaTol, tag = null) {
-  const out = [], seen = new Map();
-  let degenerate = 0, duplicates = 0;
-  for (let t = 0; t < I.length / 3; t++) {
+function cleanTris(P, I, areaTol, tag = null, from = null) {
+  const nt = I.length / 3;
+  let cap = 16;
+  while (cap < nt * 2) cap *= 2;
+  // the triangles kept, found again by their three corners (open addressing: MW.1534, no string or record per triangle)
+  const slot = new Int32Array(cap).fill(-1), kt = new Int32Array(nt), gone = new Uint8Array(nt), par = new Uint8Array(nt);
+  const sorted = new Int32Array(nt * 3);
+  let kept = 0, degenerate = 0, duplicates = 0;
+  for (let t = 0; t < nt; t++) {
     const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2];
     if (a === b || b === c || a === c) { degenerate++; continue; }
     const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
     const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
     const ar = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
     if (!(ar > areaTol)) { degenerate++; continue; }
-    const s = [a, b, c].sort((x, y) => x - y), k = s.join(',');
-    const par = ((a < b) + (b < c) + (c < a)) & 1;   // which way round, independent of the starting corner
-    const prev = seen.get(k);
-    if (prev) { duplicates++; if (prev.par !== par) prev.gone = true; continue; }
-    const rec = { tri: [a, b, c], par, gone: false, tag: tag ? tag[t] : -1 };
-    seen.set(k, rec); out.push(rec);
+    const s0 = Math.min(a, b, c), s2 = Math.max(a, b, c), s1 = a + b + c - s0 - s2;
+    const p = ((a < b) + (b < c) + (c < a)) & 1;   // which way round, independent of the starting corner
+    let h = (Math.imul(s0, 73856093) ^ Math.imul(s1, 19349663) ^ Math.imul(s2, 83492791)) & (cap - 1), q = -1;
+    while (slot[h] >= 0) {
+      const k = slot[h];
+      if (sorted[k * 3] === s0 && sorted[k * 3 + 1] === s1 && sorted[k * 3 + 2] === s2) { q = k; break; }
+      h = (h + 1) & (cap - 1);
+    }
+    if (q >= 0) { duplicates++; if (par[q] !== p) gone[q] = 1; continue; }
+    slot[h] = kept; kt[kept] = t; par[kept] = p; sorted[kept * 3] = s0; sorted[kept * 3 + 1] = s1; sorted[kept * 3 + 2] = s2; kept++;
   }
-  const keep = [], kept = [];
-  for (const r of out) { if (r.gone) { duplicates++; continue; } keep.push(...r.tri); kept.push(r.tag); }
-  return { I: Uint32Array.from(keep), degenerate, duplicates, tag: tag ? Int32Array.from(kept) : null };
+  let left = 0;
+  for (let k = 0; k < kept; k++) { if (gone[k]) { duplicates++; continue; } left++; }
+  const out = new Uint32Array(left * 3), tags = tag ? new Int32Array(left) : null, src = from ? new Int32Array(left) : null;
+  for (let k = 0, o = 0; k < kept; k++) {
+    if (gone[k]) continue;
+    const t = kt[k];
+    out[o * 3] = I[t * 3]; out[o * 3 + 1] = I[t * 3 + 1]; out[o * 3 + 2] = I[t * 3 + 2];
+    if (tags) tags[o] = tag[t];
+    if (src) src[o] = from[t];
+    o++;
+  }
+  return { I: out, degenerate, duplicates, tag: tags, from: src };
 }
 
 /** Boundary half-edges chained into loops (each walks u → v → …); edges at a pinch point may end in an open chain (skipped). */
@@ -518,15 +816,10 @@ function flatLoop(P, loop, tol) {
 
 /** Turn triangles so neighbours agree (an edge is walked once each way), then each closed shell so it encloses volume. */
 function orient(P, I) {
-  const nt = I.length / 3, edgeTris = new Map();
-  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
-    const key = ekey(I[t * 3 + k], I[t * 3 + (k + 1) % 3]);
-    const l = edgeTris.get(key);
-    if (l) l.push(t); else edgeTris.set(key, [t]);
-  }
-  const has = (t, u, v) => { for (let k = 0; k < 3; k++) if (I[t * 3 + k] === u && I[t * 3 + (k + 1) % 3] === v) return true; return false; };
+  const nt = I.length / 3, { first, count, other } = halfEdges(I);
   const turned = new Uint8Array(nt);   // net: a triangle turned twice (to agree, then with its shell) is as it came
   const flipT = (t) => { const x = I[t * 3 + 1]; I[t * 3 + 1] = I[t * 3 + 2]; I[t * 3 + 2] = x; turned[t] ^= 1; };
+  const has = (t, u, v) => { for (let k = 0; k < 3; k++) if (I[t * 3 + k] === u && I[t * 3 + (k + 1) % 3] === v) return true; return false; };
   const shell = new Int32Array(nt).fill(-1);
   let shells = 0;
   const shellTris = [];
@@ -538,9 +831,9 @@ function orient(P, I) {
       const t = q.pop();
       for (let k = 0; k < 3; k++) {
         const u = I[t * 3 + k], v = I[t * 3 + (k + 1) % 3];
-        const l = edgeTris.get(ekey(u, v));
-        if (!l || l.length !== 2) continue;   // open or non-manifold edges do not carry the orientation
-        const o = l[0] === t ? l[1] : l[0];
+        const h = t * 3 + (turned[t] ? 2 - k : k);   // (the table was made before any turn: a turned triangle's edge k was its edge 2 − k)
+        if (count[first[h]] !== 2) continue;   // open or non-manifold edges do not carry the orientation
+        const o = other[h];
         if (shell[o] >= 0) continue;
         if (has(o, u, v)) flipT(o);
         shell[o] = id; list.push(o); q.push(o);
@@ -611,8 +904,10 @@ function compact(P, I) {
 export const HOLE_MAX_EDGES = 2000;    // holes up to this many edges are filled
 export const HOLE_MAX_SPAN = 0.25;     // … and no wider than this share of the mesh's size
 
-export function repairMesh({ positions, indices, triTag = null, surfs = null, tol = 0 }, { gap = null, tags = false } = {}) {
+export function repairMesh({ positions, indices, triTag = null, surfs = null, tol = 0, colours = null }, { gap = null, tags = false } = {}) {
   let P = positions, I = indices;
+  // MW.1540: a file with colors: which of its triangles each repaired one came from (−1 = made by the repair); else not tracked
+  let from = colours && colours.t.length === indices.length / 3 ? new Int32Array(indices.length / 3).map((_, i) => i) : null;
   // 0.9.1: each triangle's exact surface (a STEP file's round faces, meshFromStep) follows it through the repair; −1 = none
   // MW.1742: `tags`: the tags are the caller's own numbers (no surfaces): they follow the triangles and come back as triTag
   let tag = triTag && (tags || (surfs && surfs.length)) && triTag.length === indices.length / 3 ? Int32Array.from(triTag) : null;
@@ -621,10 +916,11 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
   const badPt = new Uint8Array(P.length / 3);
   for (let i = 0; i < P.length / 3; i++) if (!(Number.isFinite(P[i * 3]) && Number.isFinite(P[i * 3 + 1]) && Number.isFinite(P[i * 3 + 2]))) badPt[i] = 1;
   if (badPt.includes(1)) {
-    const keep = [], keepTag = [];
-    for (let t = 0; t < I.length / 3; t++) if (!badPt[I[t * 3]] && !badPt[I[t * 3 + 1]] && !badPt[I[t * 3 + 2]]) { keep.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]); if (tag) keepTag.push(tag[t]); } else report.degenerate++;
+    const keep = [], keepTag = [], keepFrom = [];
+    for (let t = 0; t < I.length / 3; t++) if (!badPt[I[t * 3]] && !badPt[I[t * 3 + 1]] && !badPt[I[t * 3 + 2]]) { keep.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]); if (tag) keepTag.push(tag[t]); if (from) keepFrom.push(from[t]); } else report.degenerate++;
     I = Uint32Array.from(keep);
     if (tag) tag = Int32Array.from(keepTag);
+    if (from) from = Int32Array.from(keepFrom);
     const fin = new Float64Array(P);
     for (let i = 0; i < badPt.length; i++) if (badPt[i]) fin[i * 3] = fin[i * 3 + 1] = fin[i * 3 + 2] = 0;
     P = fin;
@@ -642,8 +938,9 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
     const c = compact(P, I); P = c.P; I = c.I;
   }
   const areaTol = 1e-14 * size * size;
-  let cl = cleanTris(P, I, areaTol, tag);
-  I = cl.I; tag = cl.tag; report.degenerate += cl.degenerate; report.duplicates += cl.duplicates;
+  { const got = splitSlivers(P, I, areaTol, tag, from); I = got.I; tag = got.tag; from = got.from; report.degenerate += got.split; }
+  let cl = cleanTris(P, I, areaTol, tag, from);
+  I = cl.I; tag = cl.tag; from = cl.from; report.degenerate += cl.degenerate; report.duplicates += cl.duplicates;
   // 2. small gaps: boundary points within gapTol of another boundary point are merged
   let census = edgeCensus(I);
   if (census.open.length) { report.openBefore = census.open.length; const v0 = census.open[0][0]; report.openAt = [P[v0 * 3], P[v0 * 3 + 1], P[v0 * 3 + 2]]; }   // MW.391: what the file had before gaps and holes were closed (the Open report says it)
@@ -655,7 +952,7 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
     for (let i = 0; i < map.length; i++) if (map[i] !== i) merged++;
     if (merged) {
       I = I.map((v) => map[v]);
-      cl = cleanTris(P, I, areaTol, tag); I = cl.I; tag = cl.tag; report.degenerate += cl.degenerate; report.duplicates += cl.duplicates;
+      cl = cleanTris(P, I, areaTol, tag, from); I = cl.I; tag = cl.tag; from = cl.from; report.degenerate += cl.degenerate; report.duplicates += cl.duplicates;
       const before = census.open.length;
       census = edgeCensus(I);
       report.gapsClosed = Math.max(0, before - census.open.length);
@@ -702,7 +999,9 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
       all.set(I); all.set(extra, I.length);
       let allTag = null;
       if (tag) { allTag = new Int32Array(all.length / 3).fill(-1); allTag.set(tag); }   // a filled hole's triangles lie on no surface of the file
-      cl = cleanTris(P, all, areaTol, allTag); I = cl.I; tag = cl.tag;
+      let allFrom = null;
+      if (from) { allFrom = new Int32Array(all.length / 3).fill(-1); allFrom.set(from); }
+      cl = cleanTris(P, all, areaTol, allTag, allFrom); I = cl.I; tag = cl.tag; from = cl.from;
       census = edgeCensus(I);
     }
   }
@@ -715,7 +1014,7 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
   report.vertices = P.length / 3; report.triangles = I.length / 3;
   report.closed = !census.open.length && !census.nonManifold;
   const round = !tags && tag && tag.length === I.length / 3 && tag.some((x) => x >= 0) ? { surfs, triSurf: tag } : null;
-  return { positions: P, indices: I, report, ...(round ? { round } : {}), ...(tags && tag ? { triTag: tag } : {}), ...(tol > 0 ? { tol } : {}) };
+  return { positions: P, indices: I, report, ...(round ? { round } : {}), ...(tags && tag ? { triTag: tag } : {}), ...(tol > 0 ? { tol } : {}), ...(from ? { from } : {}) };
 }
 
 // ---- flat faces -------------------------------------------------------------------------------------------------------
@@ -738,15 +1037,10 @@ export function planarRegions(P, I) {
   }
   const parent = new Int32Array(nt).map((_, i) => i);
   const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
-  const edgeTris = new Map();   // edge → [t] or [t, s] (a third triangle on an edge makes it −1: not a face border we can judge)
-  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
-    const key = ekey(I[t * 3 + k], I[t * 3 + (k + 1) % 3]);
-    const l = edgeTris.get(key);
-    if (l === undefined) { edgeTris.set(key, [t]); continue; }
-    if (l === -1) continue;
-    if (l.length === 2) { edgeTris.set(key, -1); continue; }
-    l.push(t);
-    const s = l[0];
+  const { first, count, other } = halfEdges(I);   // (MW.1534: no list for each of millions of edges)
+  for (let h = 0; h < nt * 3; h++) {
+    if (first[h] !== h || count[h] < 2) continue;   // a third triangle on an edge: the first two are still judged
+    const s = (h / 3) | 0, t = other[h];
     const d = N[s * 3] * N[t * 3] + N[s * 3 + 1] * N[t * 3 + 1] + N[s * 3 + 2] * N[t * 3 + 2];
     if (d < cosA) continue;
     // the other triangle's corners on this one's plane
@@ -760,13 +1054,13 @@ export function planarRegions(P, I) {
   const cosS = Math.cos(SHARP_ANGLE * Math.PI / 180);
   const border = new Map();   // region root → [sharp length, all length]
   const addB = (r, len, sharp) => { let b = border.get(r); if (!b) border.set(r, (b = [0, 0])); b[1] += len; if (sharp) b[0] += len; };
-  for (const [key, l] of edgeTris) {
-    const u = Math.floor(key / 4294967296), v = key % 4294967296;
+  for (let h = 0; h < nt * 3; h++) {
+    if (first[h] !== h || count[h] > 2) continue;
+    const u = I[h], v = I[h % 3 === 2 ? h - 2 : h + 1], l0 = (h / 3) | 0;
+    if (count[h] === 2 && find(l0) === find(other[h])) continue;
     const len = Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]);
-    if (l === -1) continue;
-    if (l.length === 1) { addB(find(l[0]), len, true); continue; }
-    const [s, t] = l, rs = find(s), rt = find(t);
-    if (rs === rt) continue;
+    if (count[h] === 1) { addB(find(l0), len, true); continue; }
+    const s = l0, t = other[h], rs = find(s), rt = find(t);
     const sharp = N[s * 3] * N[t * 3] + N[s * 3 + 1] * N[t * 3 + 1] + N[s * 3 + 2] * N[t * 3 + 2] < cosS;
     addB(rs, len, sharp); addB(rt, len, sharp);
   }
@@ -810,6 +1104,7 @@ export function planarRegions(P, I) {
 // ---- kept in the part file --------------------------------------------------------------------------------------------
 
 function toB64(u8) {
+  if (u8.toBase64) return u8.toBase64();   // MW.1534: the engine's own, where it has it (the same text, several times faster for a large mesh)
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(s);
@@ -849,7 +1144,7 @@ function readSurf(q) {
   if (q.type === 'cone' && vec3ok(q.o) && dirOk(q.d) && posOk(q.k)) return { type: 'cone', o: [...q.o], d: [...q.d], k: q.k };
   if (q.type === 'sphere' && vec3ok(q.c) && posOk(q.r)) return { type: 'sphere', c: [...q.c], r: q.r };
   if (q.type === 'torus' && vec3ok(q.c) && dirOk(q.d) && posOk(q.R) && posOk(q.r)) return { type: 'torus', c: [...q.c], d: [...q.d], R: q.R, r: q.r };
-  return null;
+  return readRecord(q);   // 0.16 MW.1508: a free-form face of a linked body (bspline, revolution, extrusion)
 }
 /** The round surfaces kept with a mesh, checked: every surface one we know, every triangle's number in range. Anything wrong
  *  → null (the body is then its triangles alone, as before 0.9.1), never an error. */
@@ -965,7 +1260,7 @@ export function stepStyles(step) {
   let any = false, anyFace = false, last = -2, run = 0;
   for (const s of step.solids) {
     const tris = s.indices.length / 3;
-    const colour = Array.isArray(s.colour) && s.colour.length === 3 ? hex2(s.colour) : null;
+    const colour = ownColour(s);
     const name = cleanSolidName(s.name);
     solids.push({ name, ...(colour ? { colour } : {}), tris });
     if (colour || name) any = true;
@@ -985,6 +1280,12 @@ export function stepStyles(step) {
   return { solids, ...(anyFace && pal.length <= 4096 ? { fcol: { p: pal, r } } : {}) };
 }
 
+/** A solid's color as hex, or null. MW.1549: the plain grey a see-through body with no color of its own is written with is none. */
+function ownColour(s) {
+  const hex = Array.isArray(s.colour) && s.colour.length === 3 ? hex2(s.colour) : null;
+  return hex === '#c8ced6' && s.alpha < 1 ? null : hex;
+}
+
 /** 0.14 MW.418: a STEP file opened on its own (plain Open) as ONE body whose triangles carry the file's colours: { solids: [{ name: '', tris }], fcol } with a colour per
  *  triangle (its face's own, else its solid's), or null when the file gives no colour. Names stay unread on Open and the solids are not split into bodies. */
 export function stepColourRuns(step) {
@@ -992,7 +1293,7 @@ export function stepColourRuns(step) {
   const pal = [], palIx = new Map(), r = [];
   let tris = 0, any = false, last = -2, run = 0;
   for (const s of step.solids) {
-    const nt = s.indices.length / 3, own = Array.isArray(s.colour) && s.colour.length === 3 ? hex2(s.colour) : null;
+    const nt = s.indices.length / 3, own = ownColour(s);
     const fc = Array.isArray(s.faceColours) ? s.faceColours : null, tf = s.triFace;
     for (let k = 0; k < nt; k++) {
       const f = fc && tf && tf[k] < fc.length ? fc[tf[k]] : null;

@@ -54,7 +54,13 @@ Notes are saved in the part file (and an assembly's in the assembly file), in an
 
 ## Notes in a sketch
 
-While you edit a sketch, {{ui:Note}} also works there: click a line, an arc, a circle or a point of the sketch and type. The note stays on that sketch item. It shows while that sketch is open, and in the model view while the sketch is drawn there (a sketch that a feature uses is drawn only when you select it). If the item or the sketch step is deleted, the note is marked **Lost**, like a note on a deleted face.
+While you edit a sketch, {{ui:Note}} also works there: click a line, an arc, a circle or a point of the sketch and type. The note stays on that sketch item. It shows while that sketch is open, and in the model view while the sketch is drawn there (a sketch that a feature uses is drawn only when you select it). If the item or the sketch step is deleted, the note is marked **Lost**, like a note on a deleted face; undo brings it back pinned.
+
+**The note follows its item.** A note on a line, an arc, a circle or a spline keeps its place as a share of the curve's length: when the sketch changes, the marker moves with the item and stays a quarter, or half, of the way along it. A note on a point goes with the point. A note saved by an earlier version takes the place on its item nearest to where its marker was, and follows from there.
+
+### In a 3D sketch
+
+While a [3D sketch](topic:sketch-3d) is open, {{ui:Note}} works there too: point at a line, an arc, a circle, a spline or a point and the line under the panel says what will be noted; click and type. **Esc** ends the command. A new 3D sketch has to be finished once before notes can be pinned to it. The list names the item, for example "3D sketch 2, arc A1", and a click on the row selects the sketch. The marker shows while the sketch is drawn and hides with it (with Isolate, or when the step is suppressed). Clicking a sketch curve in the model view, outside the editor, does not pin a note. A new item drawn after one was deleted can take its code, and a Lost note on that code then holds it again. An older version of PartCraft shows a note on a 3D sketch as Lost.
 
 ## Notes on a feature, a body, a parameter or the whole part
 

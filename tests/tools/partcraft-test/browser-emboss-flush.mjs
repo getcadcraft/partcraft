@@ -81,9 +81,11 @@ try {
   ok(!(await bad()).length && iv2 && Math.abs(+iv2 - v1) > 1 && rel(+iv2 + await vol(), 16000, 1e-9), `LAB 2: pocket and fill rebuilt (inlay ${iv2} mm3, was ${v1.toFixed(3)})`);
   await shot('mw414-3-lab2');
   // 3. 3MF out, read back
-  const bytes = await download('3mf');
+  const [dl3] = await Promise.all([page.waitForEvent('download', { timeout: 90000 }), (async () => { await page.evaluate(() => document.querySelector('[data-cmd="export-3mf"]').click()); await page.waitForSelector('dialog [data-print-objects]'); ok((await page.textContent('dialog [data-print-objects]')).includes('Emboss1 inlay was put into Plate because it sits in it.'), 'the inlay is grouped with the plate'); await page.click('dialog button[data-key="export"]'); })()]);
+  const bytes = fs.readFileSync(await dl3.path());
   const back = await page.evaluate(async (arr) => { const M = await import('/assets/apps/partcraft/dev/meshimport.js'); const r = await M.read3mf(new Uint8Array(arr)); let v = 0; const P = r.positions, I = r.indices; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; v += (P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c])) / 6; } return { objects: r.objects, vol: v }; }, [...bytes]);
   const xml = Buffer.from(bytes).toString('latin1');   // a stored zip: the model text is in the clear
+
   ok(back.objects === 2 && (xml.match(/<base /g) || []).length === 2, `3MF: two pieces, two colors (${(xml.match(/displaycolor="[0-9A-F]+"/g) || []).join(' ')})`);
   ok(rel(back.vol, 16000, 1e-4), `the two pieces together are ${back.vol.toFixed(3)} mm3 (plate 16000): no gap, no overlap`);
   const st1 = await h.statusText();

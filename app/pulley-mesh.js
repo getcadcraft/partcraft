@@ -4,7 +4,7 @@
  * plane's point). One turned section for the wheel with its groove, discs for the thrust collars and the hub, then the bore (or the bearing pocket
  * from the top with its stop lip) and the set screw cut out. Sizes are checked before (pulley.js pulleyProblem).
  */
-import { pulleyGeometry, toothGroove, driveFacts, matePulley } from './pulley.js';
+import { pulleyGeometry, toothGroove, driveFacts, matePulley, pulleyTurnOf } from './pulley.js';
 import { splineStar } from './gear-math.js';   // 0.16 MW.1116: one star for gears and pulleys
 
 /** The groove's +u side from the middle of its floor out to the rim, as [u, v] points (T: toothGroove's numbers); arcs follow `res` per full turn. */
@@ -144,14 +144,15 @@ function pulleyOne(f, { M, T, res, E, poly, up, circle, union, screws }) {
     cutters.push(cyl(g.lipHoleR, g.height + 2 * E, -E));
   } else {
     const h = g.height + 2 * E, bR = g.bR;
+    const turn = pulleyTurnOf(f), turned = (m) => (turn ? T(m.rotate([0, 0, turn])) : m);   // 0.16 MW.1219: the hole and the set screw turn together; the wheel does not
     if (f.shaft === 'round') cutters.push(cyl(bR, h, -E));
-    else if (f.shaft === 'spline') cutters.push(up(poly([splineStar({ bore: f.bore, boreClear: f.clearance, splines: f.splines, splineRoot: f.splineRoot }).map((q) => [q[0], q[1]])]), h, -E));   // 0.16 MW.1116
-    else if (f.shaft === 'hex') cutters.push(up(poly([Array.from({ length: 6 }, (_, k) => [bR * Math.cos(Math.PI / 6 + k * Math.PI / 3), bR * Math.sin(Math.PI / 6 + k * Math.PI / 3)])]), h, -E));
+    else if (f.shaft === 'spline') cutters.push(up(poly([splineStar({ bore: f.bore, boreClear: f.clearance, splines: f.splines, splineRoot: f.splineRoot, boreTurn: turn }).map((q) => [q[0], q[1]])]), h, -E));   // 0.16 MW.1116
+    else if (f.shaft === 'hex') cutters.push(turned(up(poly([Array.from({ length: 6 }, (_, k) => [bR * Math.cos(Math.PI / 6 + k * Math.PI / 3), bR * Math.sin(Math.PI / 6 + k * Math.PI / 3)])]), h, -E)));
     else {
       const half = T(M.CrossSection.square([2 * bR + 2, 2 * bR + 2], true).translate([-f.bore / 2 + f.flat - (bR + 1), 0]));   // the flat, on the +x side
-      cutters.push(up(T(poly([circle(bR)]).intersect(half)), h, -E));
+      cutters.push(turned(up(T(poly([circle(bR)]).intersect(half)), h, -E)));
     }
-    if (f.setScrew !== 'none') cutters.push(T(T(T(poly([circle(g.setD / 2)]).extrude(f.hubOd / 2 + 1)).rotate([0, 90, 0])).translate([0, 0, g.zTop + f.setH])));
+    if (f.setScrew !== 'none') cutters.push(T(turned(T(T(poly([circle(g.setD / 2)]).extrude(f.hubOd / 2 + 1)).rotate([0, 90, 0]))).translate([0, 0, g.zTop + f.setH])));
   }
   return T(union(list).subtract(union(cutters)));
 }

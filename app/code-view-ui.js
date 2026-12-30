@@ -94,7 +94,7 @@ export function mountCodeView(ctx) {
   /** The text into the part: one undo step, or nothing when it cannot be read. */
   function apply() {
     clearTimeout(timer); timer = 0;
-    if (!open || !dirty() || ed.textarea.readOnly || stale) return false;
+    if (!open || !dirty() || ed.textarea.readOnly || stale || ST.mode === 'assembly') return false;
     const text = ed.getText(), live = ST.part;
     let merged, problem = null, back = (n) => n, baking = null;
     try {
@@ -103,7 +103,7 @@ export function mountCodeView(ctx) {
       const full = withLoops(text, gen.canon);   // the letters' outline data is not shown: put back what still fits
       back = full.back;
       const after = scriptToPart(full.text, { readFile: gen.readFile, ids: idHints(text, live, P.FEATURE_LABELS) }).part;
-      for (const { rec } of staleTexts(after)) { const hit = bakedLoops.get(textStamp(rec)); if (hit) rec.loops = hit; }   // words or font changed: the letters are made again
+      for (const { rec } of staleTexts(after)) { const hit = bakedLoops.get(textStamp(rec)); if (hit) { rec.loops = hit.loops; if (hit.glyphs && rec.path) rec.glyphs = hit.glyphs; } }   // words or font changed: the letters are made again
       if (staleTexts(after).length) baking = after;
       merged = mergeText(live, before, after);
       takeNotes(text, partToScript(after, { comment: false }).text, merged);
@@ -111,7 +111,7 @@ export function mountCodeView(ctx) {
     } catch (e) { problem = e; }
     if (!problem && baking) {   // the font may have to be fetched: make the letters, then apply again
       say(t('codeview.waiting'));
-      bakeStale(baking, TF).then(() => { for (const f of baking.features) for (const r of f.sketch?.texts || []) if (r.loops?.length) bakedLoops.set(textStamp(r), r.loops); if (open && dirty()) apply(); }, (e) => {
+      bakeStale(baking, TF).then(() => { for (const f of baking.features) for (const r of f.sketch?.texts || []) if (r.loops?.length) bakedLoops.set(textStamp(r), { loops: r.loops, glyphs: r.glyphs }); if (open && dirty()) apply(); }, (e) => {
         ed.setDiagnostics([{ line: 1, col: 1, length: 1, message: e.message }]); say(e.message, true);
       });
       return false;

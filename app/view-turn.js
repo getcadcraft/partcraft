@@ -14,19 +14,25 @@
  *   qFromVector, qMul, qRotate, qSnap   quaternions [x, y, z, w]
  *   holdShift(P, c0, c1)   0.14 MW.467 (turn about the selection): the camera moved from c0 to c1 = {pos, right, up} turning about its
  *                          own target; the world vector to move it by so that the point P stays where it was on screen
+ *   levelKey(ev)           0.16 MW.1249: the keys of LEVEL_KEY are down (free turning: the view stays level while they are)
  *   snapAngle(a, stepDeg)  a (radians) to the nearest multiple of the step; step 0 = as it is
  */
 
-export const SETS = ['partcraft', 'right', 'middle', 'both', 'click', 'own'];
+export const SETS = ['partcraft', 'right', 'middle', 'both', 'click', 'own', 'touchpad'];   // MW.1778: 'touchpad'
 export const ACTIONS = ['orbit', 'pan', 'zoom', 'none'];
 export const STEPS = [0, 5, 10, 15, 30, 45, 90];
 export const ROLL_STEPS = [5, 10, 15, 30, 45, 90];   // MW.664: Alt+Left / Alt+Right
 export const SPEED_MIN = 0.25, SPEED_MAX = 4;
 
+/** 0.16 MW.1249: held while turning freely, the view stays level. Shift + Alt: no set of mouse buttons uses Alt. */
+export const LEVEL_KEY = Object.freeze({ shift: true, alt: true });
+export const levelKey = (ev) => !!ev && !!ev.shiftKey === LEVEL_KEY.shift && !!ev.altKey === LEVEL_KEY.alt && !ev.ctrlKey && !ev.metaKey;
+
 export const VIEW_DEFAULTS = Object.freeze({
   turnStyle: 'upright', turnSpeed: 1, panSpeed: 1, zoomSpeed: 1,
   mouseSet: 'partcraft', ownButtons: Object.freeze({ left: 'orbit', middle: 'pan', right: 'pan' }),
-  touchTwo: 'pan', turnStep: 15, rollStep: 15, aboutSel: false,
+  touchTwo: 'pan', turnStep: 15, rollStep: 15, aboutSel: false, fineStep: 1,
+  autoPad: false,   // MW.1778: use the Touchpad set while a touchpad is in use (mouseSet itself is never changed)
 });
 
 export function cleanView(v, base = VIEW_DEFAULTS) {
@@ -45,10 +51,13 @@ export function cleanView(v, base = VIEW_DEFAULTS) {
     turnStep: STEPS.includes(o.turnStep) ? o.turnStep : base.turnStep,
     rollStep: ROLL_STEPS.includes(o.rollStep) ? o.rollStep : base.rollStep,
     aboutSel: typeof o.aboutSel === 'boolean' ? o.aboutSel : base.aboutSel,   // 0.14 MW.467: turn about the middle of the selection
+    fineStep: typeof o.fineStep === 'number' && o.fineStep >= 0.1 && o.fineStep <= 5 ? o.fineStep : base.fineStep,   // MW.1692: the Alt + Shift + arrow turn
+    autoPad: typeof o.autoPad === 'boolean' ? o.autoPad : base.autoPad,
   };
 }
 
-// the ready sets: every set but 'partcraft' (today's: the style's buttons, else the Left / Middle choice) and 'own'
+// the ready sets: every set but 'partcraft' (today's: the style's buttons, else the Left / Middle choice), 'own' and
+// 'touchpad' (MW.1778: the buttons of the PartCraft set; two-finger scroll turns, Shift + scroll pans, pinch zooms: map.pad)
 const READY = {
   right: { orbit3d: { left: 'none', middle: 'pan', right: 'orbit' } },
   middle: { orbit3d: { left: 'none', middle: 'orbit', right: 'pan' }, shiftPan: 'middle' },
@@ -60,7 +69,7 @@ export function mouseMap(prefs, profileOrbit3d = null, orbitButton = 'left') {
   const set = SETS.includes(prefs?.mouseSet) ? prefs.mouseSet : 'partcraft';
   let m;
   if (set === 'own') m = { orbit3d: prefs.ownButtons };
-  else if (set !== 'partcraft') m = READY[set];
+  else if (READY[set]) m = READY[set];
   else if (profileOrbit3d) m = { orbit3d: profileOrbit3d };
   else if (orbitButton === 'middle') m = { orbit3d: { left: 'none', middle: 'orbit', right: 'pan' }, shiftPan: 'middle' };
   else m = { orbit3d: { left: 'orbit', middle: 'pan', right: 'pan' } };
@@ -70,6 +79,7 @@ export function mouseMap(prefs, profileOrbit3d = null, orbitButton = 'left') {
     chords: { ...(m.chords || {}) },
     middleClick: m.middleClick || 'none',
     shiftPan: m.shiftPan || null,
+    pad: set === 'touchpad',
   };
 }
 
@@ -90,8 +100,42 @@ export function describe(map) {
   const key = { orbit: 'turn', pan: 'pan', zoom: 'zoom' };
   for (const b of ['left', 'middle', 'right']) { const k = key[map.orbit3d[b]]; if (k) out[k].push(b); }
   if (map.shiftPan) out.pan.push('shift+' + map.shiftPan);
+  if (map.pad) { out.turn.push('swipe'); out.pan.push('shift+swipe'); out.zoom = ['pinch']; }
   for (const [c, a] of Object.entries(map.chords)) if (key[a]) out[key[a]].push(c);
   return out;
+}
+
+// ---------------------------------------------------------------- touchpad or mouse in use (MW.1778)
+/** PAD_COUNT touchpad-like wheel events within PAD_WITHIN ms switch to the Touchpad set; a large step that comes within
+ *  SWIPE_GAP ms of touchpad movement is that swipe speeding up, not a mouse wheel. */
+export const PAD_COUNT = 3, PAD_WITHIN = 2000, SWIPE_GAP = 150, MOUSE_STEP = 50;
+export const padStart = () => ({ on: false, want: false, times: [], padAt: -Infinity });
+/** A wheel event that is clearly a mouse wheel: lines or pages, or one large whole step straight up or down. */
+export function mouseWheelLike(e) {
+  if (e.deltaMode !== 0) return true;
+  return e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= MOUSE_STEP;
+}
+/**
+ * The switch rule. ev is { type: 'wheel', t (ms), down (a button or finger is down), pad (the scrolling detection takes it
+ * for a touchpad), deltaX, deltaY, deltaMode } | { type: 'middle', t, down (another button is down) } | { type: 'up', t, down }.
+ * → the next state, plus mouse: true when the event was a mouse's. state.on = use the Touchpad set; it changes only while
+ * nothing is down (what was seen during a drag takes effect when the button is up).
+ */
+export function padStep(state, ev) {
+  let { want, times, padAt } = state, mouse = false;
+  if (ev.type === 'middle') mouse = true;
+  else if (ev.type === 'wheel' && (ev.deltaX || ev.deltaY)) {
+    if (mouseWheelLike(ev)) {
+      if (ev.deltaMode === 0 && ev.t - padAt < SWIPE_GAP) padAt = ev.t;
+      else mouse = true;
+    } else if (ev.pad) {
+      padAt = ev.t;
+      times = [...times.filter((x) => ev.t - x <= PAD_WITHIN), ev.t].slice(-PAD_COUNT);
+      if (times.length >= PAD_COUNT) want = true;
+    }
+  }
+  if (mouse) { want = false; times = []; padAt = -Infinity; }
+  return { on: ev.down ? state.on : want, want, times, padAt, mouse };
 }
 
 // ---------------------------------------------------------------- turning maths (64-bit)

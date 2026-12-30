@@ -187,7 +187,8 @@ function engagedRuns(lp, engaged, ext) {
   return runs;
 }
 
-export function adaptivePasses(loops, { R, w, leave = 0, helixR = null, h = null, maxCells = 300000 } = {}) {
+/** `entry` (optional) = { c, r }: a hole already drilled there, radius r: the cutter goes down in it and it counts as cleared. */
+export function adaptivePasses(loops, { R, w, leave = 0, helixR = null, h = null, maxCells = 300000, entry = null } = {}) {
   if (!(R > 0) || !(w > 0) || !(w < R)) throw new Error('adaptive: R > 0 and 0 < w < R.');   // i18n-ignore: a programming error
   const ras = rasterOf(loops, R, h || R / 12, maxCells), { cols, rows, inside, wall } = ras, cell = ras.h;
   const reach = R + leave, margin = 0.5 * cell;
@@ -195,11 +196,11 @@ export function adaptivePasses(loops, { R, w, leave = 0, helixR = null, h = null
   let best = -1;
   for (let i = 0; i < cols * rows; i++) { if (inside[i] && wall[i] >= reach + margin) { allowed[i] = 1; if (best < 0 || wall[i] > wall[best]) best = i; } }
   if (best < 0) throw new Error(t('cam.adaptive.err.fit'));
-  const c = ras.at(best % cols, Math.floor(best / cols));
-  const er = Math.min(helixR ?? R / 2, Math.max(0, wall[best] - reach - margin));
+  const c = entry ? entry.c.slice() : ras.at(best % cols, Math.floor(best / cols));
+  const er = entry ? 0 : Math.min(helixR ?? R / 2, Math.max(0, wall[best] - reach - margin));
   // cleared: what the tool sweeps; the helix entry first
   const cleared = new Uint8Array(cols * rows);
-  sweep(cleared, ras, [c, c], R + er, false);
+  sweep(cleared, ras, [c, c], entry ? entry.r : R + er, false);
   // reachable material: inside cells within R of an allowed cell (the rest the tool can never touch)
   const dAllowed = edt(allowed, cols, rows);
   const reachable = new Uint8Array(cols * rows);
@@ -327,4 +328,119 @@ export function engagementCheck(loops, { R, entry, passes, closed = null, links 
   let uncut = 0;
   for (let i = 0; i < cols * rows; i++) if (mat[i] && dA[i] * cell <= R - 1.5 * cell) uncut++;
   return { angle, width: R * (1 - Math.cos(Math.min(180, angle) * Math.PI / 180)), meanAngle: nA ? sumA / nA : 0, uncut: uncut * cell * cell, gouge, at, pathLen, inCut };
+}
+
+/**
+ * 0.16 MW.1804: the same even-load passes on a raster the caller gives, for one level of a 3D roughing.
+ *   ras = { cols, rows, cell, x0, y0, allowed, cleared }   point (i, j) is at (x0 + i·cell, y0 + j·cell); allowed = where the
+ *     tool CENTRE may be (already offset for the tool and the stock to leave: nothing is offset by R again); cleared = where
+ *     there is nothing to cut. A boundary of the stock is open: the tool comes and goes there at full width.
+ *   regionPasses(ras, { R, w, helixR }) → { regions: [{ passes, closed, down, entry: { c, r } | null, box }], tight, leftover }
+ * The allowed points are split into connected regions, each with its own passes. entry is null when the tool can go down in
+ * the open (a place with nothing within its radius); else the roomiest place, with the radius a helix has there (0: none).
+ * tight lists the regions too narrow to work in this way (fewer than two cells of room): { box, mask } for the caller.
+ * down[i]: the straight move to pass i crosses only allowed points and stays R − w from the material left before that pass.
+ * leftover = mm² within reach left uncut.
+ */
+export function regionPasses({ cols, rows, cell, x0, y0, allowed, cleared }, { R, w, helixR = R / 2 }) {
+  if (!(R > 0) || !(w > 0) || !(w < R)) throw new Error('adaptive: R > 0 and 0 < w < R.');   // i18n-ignore: a programming error
+  const n = cols * rows, seen = new Uint8Array(n), out = { regions: [], tight: [], leftover: 0 };
+  const rk = Math.ceil(R / cell), pad = rk + 3;
+  for (let s = 0; s < n; s++) {
+    if (seen[s] || !allowed[s]) continue;
+    // one connected region of allowed points and its box
+    const cells = [s];
+    seen[s] = 1;
+    let ax = cols, ay = rows, bx = 0, by = 0;
+    for (let q = 0; q < cells.length; q++) {
+      const k = cells[q], i = k % cols, j = (k - i) / cols;
+      if (i < ax) ax = i; if (i > bx) bx = i; if (j < ay) ay = j; if (j > by) by = j;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj, m = b * cols + a;
+        if (a >= 0 && b >= 0 && a < cols && b < rows && !seen[m] && allowed[m]) { seen[m] = 1; cells.push(m); }
+      }
+    }
+    // the region's own raster: its box, the tool's radius round it and a border
+    const cx0 = ax - pad, cy0 = ay - pad, W = bx - ax + 1 + 2 * pad, H = by - ay + 1 + 2 * pad, N = W * H;
+    const mine = new Uint8Array(N), done = new Uint8Array(N);
+    for (const k of cells) { const i = k % cols, j = (k - i) / cols; mine[(j - cy0) * W + (i - cx0)] = 1; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = x + cx0, j = y + cy0;
+      done[y * W + x] = i < 0 || j < 0 || i >= cols || j >= rows || cleared[j * cols + i] ? 1 : 0;
+    }
+    // reachable material: within the tool's radius of a point of this region
+    const dMine = edt(mine, W, H), reach = new Uint8Array(N);
+    let todo = 0;
+    for (let k = 0; k < N; k++) { if (!done[k] && dMine[k] * cell <= R - 0.5 * cell) { reach[k] = 1; todo++; } }
+    if (!todo) continue;
+    const not = new Uint8Array(N);
+    for (let k = 0; k < N; k++) not[k] = mine[k] ? 0 : 1;
+    const room = edt(not, W, H);
+    let best = -1;
+    for (let k = 0; k < N; k++) if (mine[k] && (best < 0 || room[k] > room[best])) best = k;
+    const box = [cx0, cy0, W, H];
+    if (room[best] < 2) { out.tight.push({ box, mask: mine, area: todo * cell * cell }); continue; }
+    const local = { h: cell, cols: W, rows: H, x0: x0 + cx0 * cell, y0: y0 + cy0 * cell };
+    const at = (k) => [local.x0 + (k % W) * cell, local.y0 + Math.floor(k / W) * cell];
+    const mat = new Uint8Array(N);
+    const matNow = () => { let left = 0; for (let k = 0; k < N; k++) { mat[k] = reach[k] && !done[k] ? 1 : 0; left += mat[k]; } return left; };
+    matNow();
+    let dM = edt(mat, W, H), open = -1;
+    for (let k = 0; k < N && open < 0; k++) if (mine[k] && dM[k] * cell > R + cell) open = k;
+    let entry = null, pos;
+    if (open < 0) {
+      // nowhere in the open: down by a helix (or a ramp) where there is most room
+      const er = Math.max(0, Math.min(helixR, (room[best] - 1.5) * cell));
+      entry = { c: at(best), r: er };
+      sweep(done, local, [entry.c, entry.c], R + er, false);
+      pos = [entry.c[0] + er, entry.c[1]];
+    } else pos = at(open);
+    const made = [], F = new Float64Array(N);
+    let last = Infinity, still = 0;
+    for (let iter = 0; iter < 5000; iter++) {
+      const left = matNow();
+      if (!left) break;
+      if (left >= last) { if (++still > 3) break; } else still = 0;
+      last = left;
+      dM = edt(mat, W, H);
+      for (let k = 0; k < N; k++) F[k] = mine[k] ? (R - w) - dM[k] * cell : 1;
+      for (let x = 0; x < W; x++) { F[x] = 1 + Math.abs(F[x]); F[(H - 1) * W + x] = 1 + Math.abs(F[(H - 1) * W + x]); }
+      const nearAt = (p) => { const x = Math.round((p[0] - local.x0) / cell), y = Math.round((p[1] - local.y0) / cell); return x >= 0 && y >= 0 && x < W && y < H && dM[y * W + x] * cell <= R - w + 1.5 * cell; };
+      let cut = 0;
+      const round = [];
+      for (let lp of contours(F, W, H).map((l) => l.map(([x, y]) => [local.x0 + x * cell, local.y0 + y * cell]))) {
+        let engaged = 0;
+        for (const p of lp) if (nearAt(p)) engaged++;
+        if (engaged < Math.max(2, 0.02 * lp.length)) continue;
+        lp = simplify(lp, cell / 4);
+        if (lp.length < 2) continue;
+        // material (F > 0 side) on the right: climb milling
+        const a = lp[0], b = lp[1], nx = b[1] - a[1], ny = -(b[0] - a[0]), nl = Math.hypot(nx, ny) || 1;
+        const xi = Math.round(((a[0] + b[0]) / 2 + nx / nl * cell - local.x0) / cell), yi = Math.round(((a[1] + b[1]) / 2 + ny / nl * cell - local.y0) / cell);
+        if (xi >= 0 && yi >= 0 && xi < W && yi < H && F[yi * W + xi] <= 0) lp = lp.reverse();
+        for (const run of engagedRuns(lp, nearAt, 2)) round.push(run);
+        cut++;
+      }
+      if (!cut) break;
+      // nearest next within a round; each closed loop starts at its point nearest the tool
+      while (round.length) {
+        let bi = 0, bj = 0, bd = Infinity;
+        round.forEach((q, i) => { (q.closed ? q.pts : [q.pts[0]]).forEach((p, j) => { const d = Math.hypot(p[0] - pos[0], p[1] - pos[1]); if (d < bd) { bd = d; bi = i; bj = j; } }); });
+        const q = round.splice(bi, 1)[0];
+        const pts = q.closed ? [...q.pts.slice(bj), ...q.pts.slice(0, bj)] : q.pts;
+        const to = pts[0], steps = Math.max(1, Math.ceil(Math.hypot(to[0] - pos[0], to[1] - pos[1]) / (cell / 2)));
+        let down = true;
+        for (let k = 1; k <= steps && down; k++) {
+          const x = Math.round((pos[0] + (to[0] - pos[0]) * k / steps - local.x0) / cell), y = Math.round((pos[1] + (to[1] - pos[1]) * k / steps - local.y0) / cell);
+          if (!(x >= 0 && y >= 0 && x < W && y < H) || !mine[y * W + x] || dM[y * W + x] * cell < R - w) down = false;
+        }
+        made.push({ pts, closed: q.closed, down });
+        sweep(done, local, pts, R, q.closed);
+        pos = q.closed ? pts[0] : pts[pts.length - 1];
+      }
+    }
+    out.leftover += matNow() * cell * cell;
+    out.regions.push({ passes: made.map((q) => q.pts), closed: made.map((q) => q.closed), down: made.map((q) => q.down), entry, box });
+  }
+  return out;
 }

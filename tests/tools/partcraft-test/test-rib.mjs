@@ -102,6 +102,50 @@ async function curveWallTests({ ok, section }) {
       const rm = await xb(mix.part);
       ok(allOk(rm) && rm.stats.volume > 76000 + 500 * 4 && rm.stats.volume < 76000 + 1900 * 4, `a line then a spline, end to end: one rib (${rm.stats.volume}) ${why(rm)}`);
     }
+    section('rib: draft angle (Exact Solids, 0.16)');
+    {
+      // 60 x 60 L (10 thick), 40 deep = 44000; line (10, 50)-(50, 10): the triangle of 800, its corner H = 20 sqrt 2 below the line.
+      // Thickness te at the line: volume te H² + (2/3) tan a H³
+      const H = 20 * Math.SQRT2, tan = (a) => Math.tan(a * Math.PI / 180), want = (te, a) => 44000 + te * H * H + (2 / 3) * tan(a) * H ** 3;
+      const small = (draw, rib = {}) => {
+        const part = P.newPart('L');
+        const s1 = sketchOn(part, front, (sk) => { const pts = [[0, 0], [60, 0], [60, 10], [10, 10], [10, 60], [0, 60]]; let prev = null, first = null; for (let i = 0; i + 1 < pts.length; i++) { prev = S.addLine(sk, prev ? prev.p2 : pts[i], pts[i + 1]); first ||= prev; } S.addLine(sk, prev.p2, first.p1); });
+        P.addFeature(part, 'extrude', { sketch: s1.id, depth: 40 });
+        const pl = P.addFeature(part, 'plane', { mode: 'offset', planes: [front], d: 20 });
+        const s2 = sketchOn(part, { kind: 'ref', feature: pl.id }, draw);
+        return { part, rb: P.addFeature(part, 'rib', { sketch: s2.id, t: 4, ...rib }) };
+      };
+      const ln = (sk) => S.addLine(sk, [10, 50], [50, 10]);
+      let { part, rb } = small(ln);
+      let r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, want(4, 0), 1e-9), `no draft: ${want(4, 0)} (${r.stats.volume}) ${why(r)}`);
+      rb.draft = 3;
+      r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, want(4, 3), 1e-7), `3°, thickness at the edge: ${want(4, 3).toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      rb.draftAt = 'root';
+      r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, want(4 - 2 * H * tan(3), 3), 1e-6), `3°, thickness at the root: ${want(4 - 2 * H * tan(3), 3).toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      rb.draft = 10;
+      r = await xb(part);
+      ok(!allOk(r) && /largest angle that works here is 4\.04°/.test(why(r)), `10° at the root is refused with the largest angle: "${why(r)}"`);
+      rb.draft = 4.04;
+      r = await xb(part);
+      ok(allOk(r), `the angle named does build ${why(r)}`);
+      delete rb.draftAt; rb.draft = 3; rb.side = 'front';
+      r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, want(4, 3), 1e-7), `front: the same volume, about the front rib's middle (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      const arc = small((sk) => S.addArc(sk, [60, 60], [12, 40], [40, 12]), { draft: 3 });
+      const a0 = await xb(small((sk) => S.addArc(sk, [60, 60], [12, 40], [40, 12])).part);
+      r = await xb(arc.part);
+      ok(allOk(r) && allOk(a0) && r.stats.volume > a0.stats.volume + 1, `an arc rib takes the draft (${a0.stats.volume.toFixed(2)} → ${r.stats.volume.toFixed(2)}) ${why(r)} ${why(a0)}`);
+      const sp = small((sk) => S.addSpline(sk, [[10, 50], [22, 22], [50, 10]]), { draft: 3 });
+      r = await xb(sp.part);
+      delete sp.rb.draft;
+      const s0 = await xb(sp.part);
+      ok(allOk(r) && allOk(s0) && r.stats.volume > s0.stats.volume + 1, `a spline rib takes the draft (${s0.stats.volume.toFixed(2)} → ${r.stats.volume.toFixed(2)}) ${why(r)}`);
+      const bent = await xb(small((sk) => { const a = S.addLine(sk, [10, 50], [30, 40]); S.addLine(sk, a.p2, [50, 10]); }, { draft: 3 }).part);
+      ok(allOk(bent), `a bent chain takes the draft ${why(bent)}`);
+    }
     section('rib: refusals on curves');
     {
       const r = await xb(bracket((sk) => S.addSpline(sk, [[10, 60], [60, 25], [40, 12], [30, 50], [60, 40]])).part);
@@ -144,11 +188,85 @@ async function curveWallTests({ ok, section }) {
       const loop = await xb(tray((sk) => S.addSpline(sk, [[10, 30], [60, 45], [50, 15], [40, 45], [90, 30]])).part);
       ok(!allOk(loop) && /crosses itself/.test(why(loop)), `a self-crossing spline: "${why(loop)}"`);
     }
+    section('web: draft angle (Exact Solids, MW.1478)');
+    {
+      // the open box 60 x 40 x 20 shelled 2 (11712), inside 56 x 36 x 18; webs sketched on the rim plane, thickness 2
+      const box = (draw, web = {}, z = 20) => {
+        const part = P.newPart('Box');
+        const s1 = sketchOn(part, front, (sk) => S.addRect(sk, [0, 0], [60, 40]));
+        const ex = P.addFeature(part, 'extrude', { sketch: s1.id, depth: 20 });
+        P.addFeature(part, 'shell', { faces: [{ name: ex.id + '.end', at: [30, 20, 20] }], t: 2 });
+        const pl = P.addFeature(part, 'plane', { mode: 'offset', planes: [front], d: z });
+        const ws = sketchOn(part, { kind: 'ref', feature: pl.id }, draw);
+        return { part, wb: P.addFeature(part, 'web', { sketch: ws.id, t: 2, side: 'mid', join: true, ...web }) };
+      };
+      const tan = (a) => Math.tan(a * Math.PI / 180), H = 18, B = 11712;
+      const w = (a, root) => (s) => 2 + 2 * (s - (root ? H : 0)) * tan(a);
+      const A = (a, root) => simpson(w(a, root), 0, H), A2 = (a, root) => simpson((s) => w(a, root)(s) ** 2, 0, H);
+      const one = (sk) => S.addLine(sk, [10, 20], [50, 20]);
+      const two = (sk) => { one(sk); S.addLine(sk, [30, 10], [30, 30]); };
+      let { part, wb } = box(one);
+      let r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, B + 56 * H * 2, 1e-7), `no draft: ${B + 56 * H * 2} (${r.stats.volume}) ${why(r)}`);
+      wb.draft = 2;
+      r = await xb(part);
+      ok(allOk(r) && rel(r.stats.volume, B + 56 * A(2), 1e-7), `one wall, 2° at the free edge: ${(B + 56 * A(2)).toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      const x = box(two, { draft: 2 });
+      r = await xb(x.part);
+      const cross = B + (56 + 36) * A(2) - A2(2);
+      ok(allOk(r) && rel(r.stats.volume, cross, 1e-6) && r.bodies.length === 1, `two crossing walls: one body, ${cross.toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      x.wb.draftAt = 'root';
+      r = await xb(x.part);
+      const atRoot = B + (56 + 36) * A(2, true) - A2(2, true);
+      ok(allOk(r) && rel(r.stats.volume, atRoot, 1e-6), `crossing, 2° at the root: ${atRoot.toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      x.wb.draft = 20;
+      r = await xb(x.part);
+      const max = Math.floor(Math.atan((2 - 0.02) / (2 * H)) * 180 / Math.PI * 100) / 100;
+      ok(!allOk(r) && why(r).includes(`largest angle that works here is ${max}°`), `20° at the root is refused with ${max}°: "${why(r)}"`);
+      x.wb.draft = max;
+      r = await xb(x.part);
+      ok(allOk(r), `the angle named does build ${why(r)}`);
+      const low = box(one, { draft: 2 }, 2);
+      r = await xb(low.part);
+      ok(allOk(r) && rel(r.stats.volume, B + 56 * A(2), 1e-7), `sketch on the floor: still thin at the open top (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      const corner = box((sk) => { const a = S.addLine(sk, [10, 10], [30, 10]); S.addLine(sk, a.p2, [30, 30]); }, { draft: 2 });
+      r = await xb(corner.part);
+      ok(allOk(r) && rel(r.stats.volume, B + (28 + 28) * A(2), 1e-6), `a corner keeps its miter: ${(B + 56 * A(2)).toFixed(4)} (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+      const tee = await xb(box((sk) => { one(sk); S.addLine(sk, [30, 20], [30, 30]); }, { draft: 2 }).part);
+      ok(allOk(tee) && tee.bodies.length === 1, `a T joint builds as one body (${tee.stats.volume.toFixed(2)}) ${why(tee)}`);
+      const ring = await xb(box((sk) => S.addCircle(sk, [30, 20], 8), { draft: 2 }).part);
+      ok(allOk(ring) && rel(ring.stats.volume, B + 2 * Math.PI * 8 * A(2), 1e-6), `a circle: ${(B + 2 * Math.PI * 8 * A(2)).toFixed(4)} (${ring.stats.volume.toFixed(4)}) ${why(ring)}`);
+      for (const [name, draw] of [['arc', (sk) => S.addArc(sk, [30, -5], [45, 15], [15, 15])], ['spline', (sk) => S.addSpline(sk, [[10, 15], [22, 24], [38, 16], [50, 25]])], ['ellipse', (sk) => S.addEllipse(sk, [30, 20], [42, 20], 8)]]) {
+        const q = box(draw, { draft: 2 });
+        r = await xb(q.part);
+        delete q.wb.draft;
+        const r0 = await xb(q.part);
+        const gain = (r.stats.volume - B) / (r0.stats.volume - B), want = A(2) / (2 * H);
+        ok(allOk(r) && allOk(r0) && rel(gain, want, 0.03), `${name}: takes the draft, walls ${gain.toFixed(4)} times as much (about ${want.toFixed(4)}) ${why(r)} ${why(r0)}`);
+      }
+      for (const side of ['left', 'right']) {
+        const q = await xb(box((sk) => S.addLine(sk, [13, 17], [47, 17]), { draft: 2, side }).part);   // a line at y 20 does not build one-sided, draft or not
+        ok(allOk(q) && rel(q.stats.volume, B + 56 * A(2), 1e-6), `thickness to the ${side}: both faces still lean (${q.stats.volume.toFixed(4)}) ${why(q)}`);
+      }
+      const nb = await xb(box(one, { draft: 2, join: false }).part);
+      ok(allOk(nb) && nb.bodies.length === 2 && rel(nb.bodies[1].volume, 56 * A(2), 1e-6), `not joined: its own body ${why(nb)}`);
+      // the file
+      const f = box(two), plain = P.toJSON(f.part), v = P.fileVersion(f.part);
+      ok(!/"draft/.test(plain) && v < 203, `no draft: nothing new in the file (version ${v})`);
+      f.wb.draft = 2; f.wb.draftAt = 'root';
+      const back = P.readPart(P.toJSON(f.part)).features.find((q) => q.type === 'web');
+      ok(back.draft === 2 && back.draftAt === 'root' && P.fileVersion(f.part) === 203, 'draft round-trips and needs file version 203');
+      const bad = (mut) => { const j = JSON.parse(P.toJSON(f.part)); mut(j.features.find((q) => q.type === 'web')); try { P.readPart(JSON.stringify(j)); return ''; } catch (e) { return e.message; } };
+      ok([0, -1, 31, '3'].every((val) => /its draft is bad/.test(bad((q) => { q.draft = val; }))) && /its draft is bad/.test(bad((q) => { q.draftAt = 'middle'; })), 'a damaged draft or draftAt is refused');
+      delete f.wb.draft; delete f.wb.draftAt;
+      ok(P.toJSON(f.part) === plain, 'draft taken off: the file is byte for byte what it was');
+    }
   } finally { for (const r of held) freeBuild(K, r); clearCheckpoints(); }
 }
 
 export async function runRibTests({ ok, section, oc }) {
-  await curveWallTests({ ok, section });   // 0.15 MW.714
+  if (!process.env.RIB_OCC_ONLY) await curveWallTests({ ok, section });   // 0.15 MW.714 (RIB_OCC_ONLY=1: the developer kernel's checks alone)
+  if (process.env.RIB_CURVES_ONLY || process.argv.includes('--curves')) return;   // --curves: the Exact Solids curve checks alone
   const S = await import(DEV + 'sketch.js');
   const P = await import(DEV + 'part.js');
   const B = await import(DEV + 'brep.js');
@@ -208,6 +326,45 @@ export async function runRibTests({ ok, section, oc }) {
     ({ part } = bracket((sk) => { S.addLine(sk, [20, 50], [50, 20]); S.addLine(sk, [60, 60], [70, 70]); }, { flip: false }));
     r = B.regenerateBrep(part, oc);
     ok(!allOk(r) && /one open chain of lines/.test(why(r)), 'two separate lines are refused');
+  }
+
+  section('rib: draft angle (OpenCascade, 0.16)');
+  {
+    const H = 25 * Math.SQRT2, tan3 = Math.tan(3 * Math.PI / 180);   // the line x + y = 70 is this far from the corner (10, 10); the triangle is 1250
+    const { part, rb } = bracket(line([10, 60], [60, 10]), { draft: 3 });
+    let r = B.regenerateBrep(part, oc);
+    ok(allOk(r) && rel(r.stats.volume, 76000 + 4 * H * H + (2 / 3) * tan3 * H ** 3, 1e-7), `3° at the edge (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+    rb.draftAt = 'root'; rb.draft = 2;
+    r = B.regenerateBrep(part, oc);
+    const tan2 = Math.tan(2 * Math.PI / 180);
+    ok(allOk(r) && rel(r.stats.volume, 76000 + (4 - 2 * H * tan2) * H * H + (2 / 3) * tan2 * H ** 3, 1e-7), `2° at the root (${r.stats.volume.toFixed(4)}) ${why(r)}`);
+    rb.draft = 10;
+    r = B.regenerateBrep(part, oc);
+    ok(!allOk(r) && /largest angle that works/.test(why(r)), `10° at the root is refused: "${why(r)}"`);
+  }
+
+  section('rib: draft angle, the file (0.16)');
+  {
+    const { part, rb } = bracket(line([10, 60], [60, 10]));
+    const plain = P.toJSON(part);
+    ok(!/"draft/.test(plain) && P.fileVersion(part) === 3, 'no draft: nothing new in the file, version 3');
+    rb.draft = 3; rb.draftAt = 'root';
+    const back = P.readPart(P.toJSON(part)).features.find((f) => f.type === 'rib');
+    ok(back.draft === 3 && back.draftAt === 'root' && P.fileVersion(part) === 195, 'draft round-trips and needs file version 195');
+    const bad = (mut) => { const j = JSON.parse(P.toJSON(part)); mut(j.features.find((f) => f.type === 'rib')); try { P.readPart(JSON.stringify(j)); return ''; } catch (e) { return e.message; } };
+    ok([0, -1, 31, '3'].every((v) => /its draft is bad/.test(bad((f) => { f.draft = v; }))) && /its draft is bad/.test(bad((f) => { f.draftAt = 'middle'; })), 'a draft of 0, -1, 31 or text, and a bad draftAt, are refused');
+    delete rb.draft; delete rb.draftAt;
+    ok(P.toJSON(part) === plain, 'draft taken off: the file is byte for byte what it was');
+  }
+
+  section('rib: kept as a body of its own (developer kernel, MW.1602)');
+  {
+    const { part, rb } = bracket(line([10, 60], [60, 10]), { join: false });
+    const r = B.regenerateBrep(part, oc);
+    ok(allOk(r) && r.bodies.length === 2 && near(r.bodies[0].volume, 76000, 1e-6) && near(r.bodies[1].volume, 5000, 1e-6), `join off: the bracket unchanged and a second body of 5000 (${r.bodies.map((b) => b.volume)}; ${why(r)})`);
+    ok(P.fileVersion(part) >= 229 && P.readPart(P.toJSON(part)).features.at(-1).join === false, 'join off reads back, its own file version');
+    delete rb.join;
+    ok(P.fileVersion(part) === 3 && !/"join"/.test(P.toJSON(part)), 'a plain rib writes what it wrote: version 3, no join field');
   }
 
   section('rib: the file');

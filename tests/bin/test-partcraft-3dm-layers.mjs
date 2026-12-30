@@ -137,7 +137,7 @@ await section('the list on screen', async () => {
     let panel = null;
     const S = new Session(N, { onChange: () => panel?.refresh() });
     panel = mountSurfacesPanel(box, { t: I.t, session: S, view: {}, setView() {}, base: () => 'sampler', print: (text) => said.push(text),
-      save: (name, data) => saved.push({ name, data }), threedmOut: async (objects, layers) => write3dm({ objects, layers }) });
+      save: (name, data) => saved.push({ name, data }), threedmOut: async (objects, userText, layers) => write3dm({ objects, userText, layers }) });
     S.importDoc(convert().doc);
     const all = (e, out = []) => { if (e?.nodeType === 1) { out.push(e); for (const k of e.kids) all(k, out); } return out; };
     const button = (key, value) => all(box).find((e) => e.dataset[key] === value);
@@ -458,7 +458,7 @@ await section('the repair keeps the tags', () => {
 await section('saved from the panel', async () => {
   ws.renderPanel(host, {});
   const out = N.to3dm.to3dm(convert().doc);
-  const m = read3dm(await globalThis.ccTestPanel.threedmOut(out.objects, out.layers));
+  const m = read3dm(await globalThis.ccTestPanel.threedmOut(out.objects, out.userText, out.layers));
   ok(m.layers.map((l) => l.name).join() === 'Red,Hidden,Child' && m.layers[1].visible === false, 'PartCraft\'s .3dm… writes the layers', m.layers.map((l) => l.name));
 });
 

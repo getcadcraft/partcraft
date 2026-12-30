@@ -12,8 +12,11 @@ import * as P from './part.js';
 import * as A from './assembly.js';
 import { reportFromLists } from './open-report.js';
 import { el } from './ui-util.js';
+import { busy as card } from './app-busy.js';   // 0.16: Stop while the file opens
+import { orStopped } from './open-stop.js';
+import { carded, isStopped } from './open-read.js';
 import { t, has } from './i18n.js';
-import { readScBytes, buildAll, planAssembly, planOnePart, partFromBody, importBodies, summary, bodyColor } from './sc-part.js';
+import { buildAll, planAssembly, planOnePart, partFromBody, importBodies, summary, bodyColor } from './sc-part.js';
 import { buildBody } from './sc/build.js';
 import { MAX_FILE } from './sc/read.js';
 
@@ -156,7 +159,7 @@ export async function openScFile(ctx, file) {
     const why = err && err.code ? say({ key: err.code, vars: err.vars }) : String(err && err.message ? err.message : err);
     status(t('ccsc.ui.cannot', { name: file.name, why }), true);
     await ST.refuseOpen?.(file);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
-    await ask({ title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
+    await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: why, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   };
   const base = file.name.replace(/\.(sc|solidcraft)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 100);
   const t0 = performance.now();
@@ -166,8 +169,9 @@ export async function openScFile(ctx, file) {
     await ready;
     if (!ST.M) throw new Error(t('ccsc.err.no_kernel'));
     if (file.size > MAX_FILE) throw Object.assign(new Error(), { code: 'ccsc.err.too_big', vars: { mb: Math.round(MAX_FILE / 1048576) } });
-    design = await readScBytes(file.bytes ? await file.bytes() : new Uint8Array(await file.arrayBuffer()));   // a host file (host.js) or a File
-  } catch (err) { ui.busy.hidden = true; await refuse(err); return; }
+    ui.busy.hidden = true;
+    design = (await carded(t, file, 'sc')).out.doc;   // 0.16: read off the page; Stop ends the read
+  } catch (err) { ui.busy.hidden = true; if (isStopped(err)) { status(t('app.open.stopped', { name: file.name }), true); return; } await refuse(err); return; }
   const readS = (performance.now() - t0) / 1000;
   const name = design.name || base;
   if (!design.bodies.length) { ui.busy.hidden = true; await openUnsolved(ctx, file, design, name, busy); return; }
@@ -177,15 +181,18 @@ export async function openScFile(ctx, file) {
   const back = () => { ST.view.setInstances([]); ST.view.clearInstances(); ST.view.instMode = false; rebuild(); renderAll(); ST.view.view('iso'); };
   const workers = pool(), pic = preview(ST);
   let results;
-  await busy(t('ccsc.ui.working', { done: 0, n: design.bodies.length }));
+  ui.busy.hidden = true;
   try {
     ST.view.setPlanesVisible(false);
-    results = await buildAll(design, {
-      run: workers.run, lanes: workers.lanes,
-      onBody: (i, r, done) => { pic.add(i, design.bodies[i], r); ui.busy.hidden = false; ui.busyText.textContent = t('ccsc.ui.working', { done, n: design.bodies.length }); pic.soon(); },
+    results = await card({ title: t('app.open.h', { name: file.name }), delayMs: (file.size || 0) < 1048576 ? 1500 : 300 }, async (job) => {
+      job.stage(t('ccsc.ui.working', { done: 0, n: design.bodies.length }));
+      return orStopped(job, buildAll(design, {
+        run: workers.run, lanes: workers.lanes,
+        onBody: (i, r, done) => { if (job.signal.aborted) return; pic.add(i, design.bodies[i], r); job.stage(t('ccsc.ui.working', { done, n: design.bodies.length })); pic.soon(); },
+      }));
     });
     await pic.finish();
-  } catch (err) { workers.close(); ui.busy.hidden = true; back(); await refuse(err); return; }
+  } catch (err) { workers.close(); ui.busy.hidden = true; await pic.finish(); back(); if (isStopped(err)) { status(t('app.open.stopped', { name: file.name }), true); return; } await refuse(err); return; }
   workers.close();
   const times = { read: readS, compute: results.reduce((a, r) => a + (r?.ms || 0), 0) / 1000, draw: pic.spent / 1000, first: ((pic.firstAt ?? performance.now()) - t0) / 1000, all: (performance.now() - t0) / 1000, workers: (await workers.ready) ? workers.lanes : 0 };
   ui.busy.hidden = true;
@@ -266,5 +273,5 @@ async function openUnsolved(ctx, file, design, name, busy) {
     await openText(A.toJSON(asm), name);
     ST.asmDirty = true;
     status(t('ccsc.ui.opened_imports', { n: asm.instances.length, k: skipped }), true);
-  } catch (err) { ui.busy.hidden = true; await ask({ title: t('app.file.cannot_open', { name: file.name }), text: String(err.message || err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); }
+  } catch (err) { ui.busy.hidden = true; await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: String(err.message || err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); }
 }

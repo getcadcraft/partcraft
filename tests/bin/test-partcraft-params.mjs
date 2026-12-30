@@ -561,7 +561,7 @@ const cli = (...args) => { const r = spawnSync(process.execPath, [CLI, ...args],
     const { SCRIPT_GUIDES } = await import(path.join(REPO, 'public_html/assets/apps/partcraft/dev/script-ref-tools.js'));
     let g = cli('guides');
     ok(g.code === 0 && SCRIPT_GUIDES.every((x) => g.out.split('\n').some((l) => l.startsWith(x.name + ' ') && l.endsWith(x.title))), 'guides lists every guide with its title');
-    ok(SCRIPT_GUIDES.every((x) => { const o = cli('guides', x.name); if (o.code !== 0 || !o.out.includes(x.title) || !o.out.includes(x.text) || !o.out.includes(x.script)) return false; fs.writeFileSync(path.join(TMP, 'guide.craft'), o.out); return cli('run', 'guide.craft').code === 0; }), 'guides <name> prints the text and the example, and the output saved as a script runs');
+    ok(SCRIPT_GUIDES.every((x) => { const o = cli('guides', x.name); if (o.code !== 0 || !o.out.includes(x.title) || !o.out.includes(x.text) || !o.out.includes(x.script)) return false; const f = 'guide.' + (x.language === 'ts' ? 'ts' : 'craft'); fs.writeFileSync(path.join(TMP, f), o.out); return cli('run', f).code === 0; }), 'guides <name> prints the text and the example, and the output saved as a script runs');
     g = cli('guides', 'nope');
     ok(g.code === 2 && SCRIPT_GUIDES.every((x) => g.err.includes(x.name)), 'an unknown guide exits 2 and names the guides');
     ok(cli('guides', '--json').json?.guides.length === SCRIPT_GUIDES.length && cli('guides', 'patterns', '--json').json?.guide.script === SCRIPT_GUIDES.find((x) => x.name === 'patterns').script && cli('guides', 'a', 'b').code === 2 && /partcraft guides/.test(cli('--help').out), 'guides --json, two names refused, --help names the command');

@@ -8,13 +8,22 @@
  * Cancel = terminate the worker (the ops run to the end otherwise). Progress: ctx.progress(0…1).
  */
 import { addOps } from './worker-ops.js';
-import { solveStudy, onMesh, sampleField, refineMesh } from './fea.js';
+import { solveStudy, solveStudyCases, onMesh, sampleField, refineMesh } from './fea.js';
 import { outcomes } from './topopt.js';
+import { elemCentre } from './voxel.js';
+
+/** MW.1800 (job.elements): per element its centre (part space), edge length and von Mises stress, for work that needs the inside. */
+function voxelElements(r) {
+  const n = r.model.elems.length, centre = new Float32Array(3 * n), size = new Float32Array(n).fill(r.grid.h);
+  for (let m = 0; m < n; m++) centre.set(elemCentre(r.grid, r.model.elems[m]), 3 * m);
+  return { centre, size, vm: Float32Array.from(r.vmElem) };
+}
 
 export function simSolve(job, ctx = { progress() {}, transfer() {} }) {
   let last = 0;
   const prog = (f) => { const now = Date.now(); if (now - last > 150) { last = now; ctx.progress(Math.max(0, Math.min(1, f))); } };
-  const r = solveStudy(job, prog);
+  const many = !!job.loadSets && job.kind === 'static';   // MW.1799: several load cases on one grid
+  const rs = many ? solveStudyCases(job, prog) : [solveStudy(job, prog)], r = rs[0];
   const s = r.summary;
   const pm = refineMesh(job.mesh, job.h);
   const plotMesh = { positions: pm.positions, indices: pm.indices, triFace: pm.triFace };
@@ -30,9 +39,16 @@ export function simSolve(job, ctx = { progress() {}, transfer() {} }) {
     });
     return { kind: 'modal', summary: s, freqs: r.freqs, shapes, plotMesh, ms: r.ms };
   }
-  const v = onMesh(r.model, r, r.u, pm);
+  const results = rs.map((x) => staticResult(job, ctx, x, pm, plotMesh));
+  return many ? { kind: 'static', caseResults: results } : results[0];
+}
+function staticResult(job, ctx, r, pm, plotMesh) {
+  const s = r.summary, v = onMesh(r.model, r, r.u, pm);
   ctx.transfer(v.vm.buffer, v.disp.buffer, v.u.buffer);
+  const inside = job.elements ? voxelElements(r) : null;   // MW.1800
+  if (inside) ctx.transfer(inside.centre.buffer, inside.size.buffer, inside.vm.buffer);
   return {
+    ...(inside ? { elements: inside } : {}),
     kind: 'static', summary: s, iterations: r.iterations, residual: r.residual, material: r.material, ms: r.ms,
     maxVm: r.maxVm, maxVmElem: r.maxVmElem, maxDisp: r.maxDisp, minSafety: r.minSafety, reaction: r.reaction, groupReactions: r.groupReactions, loadTotal: r.loadTotal,
     vertex: v, plotMesh,

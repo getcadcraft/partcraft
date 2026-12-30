@@ -17,6 +17,7 @@ const m = await partModules();
 const imp = (f) => import(pathToFileURL(DEV + f).href);
 const I18N = await imp('i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
+const P0 = await imp('part.js');
 const FE = await imp('feature-edit.js'), DT = await imp('drawing-tools.js'), BL = await imp('drawing-body-list.js'), D = await imp('drawing.js'), DDM = await imp('drawing-dims.js'), DI = await imp('drawing-items.js');
 const { checkSchema } = await import(pathToFileURL(path.join(ROOT, 'lib/pyhost/schema.js')).href);
 let pass = 0, fail = 0;
@@ -208,6 +209,22 @@ section('FX.1027: drawing_export');
   const B = fresh({ allowed: () => false, files: async () => [] });
   B.s.part.drawing = { section: null, detail: null, notes: [], rings: true };
   await B.fails('drawing_export', { format: 'pdf' }, /Export permission/, 'no export permission');
+}
+
+section('MW.1605: the welding symbol standard through the tools');
+{
+  const T = fresh();
+  await fiveBodies(T);
+  await T.call('drawing_sheet_set', { weld_standard: 'iso' }).catch(() => {});
+  if (!T.s.part.drawing) { T.s.part.drawing = P0.readDrawing({ notes: [] }); }
+  const r = await T.call('drawing_sheet_set', { weld_standard: 'iso' });
+  ok(r.weldStandard === 'iso' && T.s.part.weldStandard === 'iso', 'drawing_sheet_set sets the standard of the design', r);
+  await T.call('drawing_item_add', { kind: 'weld', view: 'front', arrow: { type: 'fillet', size: '5', count: '3', length: '20', pitch: '30' }, dash: 'above' });
+  const d = await T.call('drawing_describe');
+  const sym = d.symbols.find((q) => q.kind === 'weld');
+  ok(d.weldStandard === 'iso' && sym.arrow.pitch === '30' && sym.arrow.count === '3' && sym.dash === 'above', 'drawing_describe gives the standard and the sides', sym);
+  await T.call('drawing_sheet_set', { weld_standard: 'none' });
+  ok(T.s.part.weldStandard === undefined, 'none takes it off');
 }
 
 section('FX.1026: the file reader still takes assembly balloons');

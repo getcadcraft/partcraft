@@ -1653,7 +1653,7 @@ section('MW.468 Keep placing: the state of a run');
   }
   {
     const keys = Object.keys(PP.PARAM_FIELDS.hardware);
-    ok(['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'wall', 'reach', 'length'].every((k) => keys.includes(k)) && PP.PARAM_FIELDS.hardware.rows.max === 6, 'every size can be a parameter');
+    ok(['holeD', 'spacing', 'boardT', 'clearance', 'holeEdge', 'seam', 'rows', 'thick', 'wall', 'reach', 'length'].every((k) => keys.includes(k)) && PP.PARAM_FIELDS.hardware.rows.max === 12, 'every size can be a parameter');
     const o = put(); o.part.params = { vars: [{ name: 'pitch', expr: '20' }], links: [{ target: o.f.id + '.spacing', expr: 'pitch' }] };
     PP.applyPartParams(o.part); const r20 = build(o.part), a = ends(r20.mesh, 7);
     ok(o.f.spacing === 20 && near(a[0].y - a[2].y, 20, 1e-3), 'a parameter drives the spacing: 20');
@@ -2060,6 +2060,578 @@ section('MW.885 slots: perforated board, tongues, cup, label holder, grip notch'
   refused('openbox', { ...cup, boxFlat: 90 }, /flat back can be at most/, 'a flat wider than the cup');
   refused('openbox', { ...cup, wall: 40 }, /wall is too thick/, 'walls that meet in a cup');
   { const o = P.readPart(P.toJSON(u.part)); ok(o.features[0].boxShape === 'round' && o.features[0].boxD === 70, 'cup saves and reopens'); }
+}
+
+section('MW.1459: end brackets for a cable chain');
+{
+  const C = await import(DEV + 'cable-parts.js');
+  const tri = (mesh, q) => { const map = new Map(), vp = [], tv = []; for (let i = 0; i < mesh.indices.length; i += 3) if (q.v.has(mesh.indices[i])) for (let k = 0; k < 3; k++) { const v = mesh.indices[i + k]; if (!map.has(v)) { map.set(v, vp.length / 3); const p = vpos(mesh, v); vp.push(p[0], -p[2], p[1]); } tv.push(map.get(v)); }
+    return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(vp), triVerts: new Uint32Array(tv) })); };
+  // the parts stand on the Top plane (world y up): back into the feature's own frame, x along, y across, z up
+  const own = (mesh) => comps(mesh).map((q) => ({ v: q.v, lo: [q.lo[0], -q.hi[2], q.lo[1]], hi: [q.hi[0], -q.lo[2], q.hi[1]] }));
+  const on = (props = {}) => mk('cablechain', { ends: 'both', ...C.CHAIN_END_DEFAULTS, ...props });
+  const E3 = C.endFacts(on().f, H.SCREWS), E4 = C.endFacts(on({ endScrew: 'M4', width: 25, wall: 2.4 }).f, H.SCREWS);
+  ok(E3.dk === 6 && near(E3.depth, 1.3, 1e-9) && E3.hole === 3.4 && near(E3.across, 8, 1e-9) && near(E3.L, 6.9 + 12 + 1.2 + 1, 1e-9) && near(E3.along, E3.L - 6.9 - 1 - 6, 1e-9), `M3 on the starting chain: L ${E3.L}, ${E3.across} across, ${E3.along} along`);
+  ok(E4.dk === 8 && near(E4.depth, 1.75, 1e-9) && E4.hole === 4.5 && near(E4.across, 16, 1e-9) && near(E4.along, 9.2, 1e-9), `M4, 25 wide: ${E4.across} across, ${E4.along} along`);
+  ok(C.endFacts(mk('cablechain').f, H.SCREWS) === null, 'no brackets: no facts');
+  const plain = mk('cablechain'), rp = build(plain.part), none = mk('cablechain', { ends: 'none' }), rn = build(none.part);
+  ok(plain.f.ends === undefined && rp.stats.volume === rn.stats.volume && comps(rn.mesh).length === 12 && P.fileVersion(plain.part) < P.VERSION, `ends none is the chain as before: ${rn.stats.volume}`);
+  for (const [ends, n] of [['both', 2], ['fixed', 1], ['moving', 1]]) {
+    for (const cover of [false, true]) {
+      const { part, f } = on({ ends, endCover: cover }); const r = build(part), c = own(r.mesh), F = C.chainFacts(f, H.SCREWS);
+      ok(okAll(r) && c.length === 12 + n * (cover ? 2 : 1), `${ends}${cover ? ' with covers' : ''}: ${c.length} solids ${[...r.results.values()].map((x) => x.message || x.status).join()}`);
+      const shells = c.map((q) => tri(r.mesh, q));
+      ok(shells.every((s) => s.status() === 'NoError' && s.volume() > 0), 'every shell is closed');
+      const all = [Math.min(...c.map((q) => q.lo[0])), Math.max(...c.map((q) => q.hi[0]))];
+      ok(near(all[1] - all[0], F.length, 0.02) , `overall length ${(all[1] - all[0]).toFixed(3)} = facts ${F.length.toFixed(3)}`);
+    }
+  }
+  { // the gap between a bracket and its link is the link-to-link clearance, and nothing overlaps (also with the covers seated in their rails)
+    const { part, f } = on({ endCover: true }); const r = build(part), F = C.chainFacts(f, H.SCREWS), E = C.endFacts(f, H.SCREWS);
+    const c = own(r.mesh), up = c.filter((q) => q.lo[1] > -20).sort((a, b) => a.lo[0] - b.lo[0]), lids = c.filter((q) => q.hi[1] < -10).sort((a, b) => a.lo[0] - b.lo[0]);
+    ok(up.length === 14 && lids.length === 2, `14 in line, 2 covers beside: ${up.length} + ${lids.length}`);
+    const s = up.map((q) => tri(r.mesh, q)), link = s[5].minGap(s[6], 2), a = s[0].minGap(s[1], 2), b = s[13].minGap(s[12], 2);
+    ok(near(link, f.clearance, 0.005) && near(a, link, 0.005) && near(b, link, 0.005), `joint gaps: link ${link.toFixed(4)}, fixed ${a.toFixed(4)}, moving ${b.toFixed(4)}`);
+    ok(near(lids[0].hi[1] - lids[0].lo[1], E.coverW, 1e-3) && near(E.railGap - E.coverW, 2 * f.clearance, 1e-9) && near(lids[0].hi[2] - lids[0].lo[2], f.coverT, 1e-3), `cover ${E.coverW} wide, rails ${E.railGap}`);
+    for (const [lid, br] of [[lids[0], s[0]], [lids[1], s[13]]]) {
+      const l = tri(r.mesh, lid), bb = l.boundingBox(), seated = l.translate([0, -(bb.min[1] + bb.max[1]) / 2, E.z0 + f.clearance - bb.min[2]]);
+      const at = seated.intersect(br).volume(), lifted = seated.translate([0, 0, 1.2]).intersect(br).volume();
+      ok(at < 1e-6 && seated.minGap(br, 2) > f.clearance - 0.01 && lifted > 1, `cover slid in: no overlap, gap ${seated.minGap(br, 2).toFixed(3)}; lifted it meets the ledges (${lifted.toFixed(1)} mm3)`);
+    }
+    // the screw holes: a probe of the screw and its countersunk head finds nothing in the way
+    const x0 = -(f.links * F.pitch) / 2;
+    for (const [dir, x, br] of [[-1, x0, s[0]], [1, x0 + f.links * F.pitch, s[13]]]) {
+      let free = true, held = true;
+      for (const u of [E.u1, E.u2]) for (const y of [-E.yh, E.yh]) {
+        const cone = M.Manifold.cylinder(E.depth, E.hole / 2 - 0.02, E.dk / 2 - 0.02, 64).translate([x + dir * u, y, f.wall - E.depth]);
+        const shank = M.Manifold.cylinder(f.wall + 1, E.hole / 2 - 0.02, E.hole / 2 - 0.02, 64).translate([x + dir * u, y, -0.5]);
+        const rim = M.Manifold.cylinder(0.05, E.dk / 2, E.dk / 2, 64).translate([x + dir * u, y, f.wall - E.depth]);
+        const solid = br;
+        if (solid.intersect(cone).volume() > 1e-4 || solid.intersect(shank).volume() > 1e-4) free = false;
+        if (!(solid.intersect(rim).volume() > 0.1)) held = false;
+      }
+      ok(free && held, `${dir < 0 ? 'fixed' : 'moving'} bracket: four countersunk ${E.screw} holes`);
+    }
+  }
+  refused('cablechain', { ends: 'both', ...C.CHAIN_END_DEFAULTS, endScrew: 'M4' }, /Cable space width of at least 18\.2 mm/, 'M4 heads on a 15 mm chain');
+  refused('cablechain', { ends: 'both', ...C.CHAIN_END_DEFAULTS, endScrew: 'M4', width: 25 }, /Link wall of at least 2\.05 mm/, 'M4 countersink in a 1.6 floor');
+  refused('cablechain', { ends: 'both', ...C.CHAIN_END_DEFAULTS, endCover: true, coverT: 1 }, /Cover thickness of at least 1\.2 mm/, 'thin cover');
+  refused('cablechain', { ends: 'fixed', ...C.CHAIN_END_DEFAULTS, endLen: 15 }, /Bracket length of at least 21\.1 mm/, 'short bracket');
+  refused('cablechain', { ends: 'both', ...C.CHAIN_END_DEFAULTS, endScrew: 'M5' }, /M3 or M4/, 'a screw outside the list');
+  { const a = on({ endCover: true, endLen: 30, coverT: 2 }), back = P.readPart(P.toJSON(a.part)).features[0];
+    ok(back.ends === 'both' && back.endLen === 30 && back.endCover === true && back.coverT === 2 && back.endScrew === 'M3' && P.fileVersion(a.part) === P.VERSION && near(build(a.part).stats.volume, build(P.readPart(P.toJSON(a.part))).stats.volume, 1e-6), 'save and reopen, file version ' + P.fileVersion(a.part));
+    ok(!/"ends"|"coverT"|"endScrew"/.test(P.toJSON(mk('cablechain').part)), 'a chain without brackets writes none of the fields'); }
+}
+
+// ---------------------------------------------------------------- 0.16: the lock tongue on board pegs
+{
+  section('Lock tongue on board pegs');
+  const W = await import(DEV + 'wallmount.js');
+  const plate = (w, h, d) => { const part = P.newPart('Plate'); const sk = sketchOn(part, { kind: 'base', name: 'front' }, (s) => S.addRect(s, [0, 0], [w, h])); const ex = P.addFeature(part, 'extrude', { sketch: sk.id, depth: d }); return { part, back: { kind: 'face', feature: ex.id, face: 'start' } }; };
+  const put = (props = {}, at = [-30, 45], size = [60, 80, 4]) => { const p = plate(...size); const f = P.addFeature(p.part, 'hardware', { kind: 'boardpegs', plane: p.back, at, ...props }); const r = build(p.part); return { ...p, f, r, x: r.results.get(f.id) }; };
+  const L = W.LOCK_DEFAULTS, lock = (props = {}, at, size) => put({ ...L, ...props }, at, size);
+  const err = (o, re, why) => ok(o.x.status === 'error' && re.test(o.x.message), `${why}: ${o.x.message}`);
+  const k = W.lockGeometry({ ...put().f, ...L });
+  ok(near(k.length, 6.55, 1e-9) && near(k.peak, 5.95, 1e-9) && near(k.w, 2, 1e-9) && near(k.top, Math.sqrt((3.175 - 0.0875) ** 2 - 1), 1e-9), `sizes: length ${k.length}, peak ${k.peak}, top ${k.top}, width ${k.w}`);
+  ok(near(k.engage, 0.6 + k.top - 3.175, 1e-9) && k.engage > 0.3 && k.hang > 0, `the catch passes the edge by ${k.engage.toFixed(3)}, ${k.hang.toFixed(3)} hanging`);
+  ok(near(k.strain, 100 * 1.5 * 1.6 * 0.6 / 6.55 ** 2, 1e-9) && near(W.lockGeometry({ ...put().f, ...L, lockT: 0.8 }).strain, k.strain / 2, 1e-9), `strain ${k.strain.toFixed(3)} %, half at half the thickness`);
+  ok(k.at.length === 2 && near(k.at[0][0], -12.7, 1e-9) && near(k.at[1][0], 12.7, 1e-9) && k.at.every((p) => near(p[1], 25.4, 1e-9)), 'two tongues one spacing up');
+  for (const n of [1, 2, 6]) ok(W.lockGeometry({ ...put().f, ...L, columns: n }).at.length === n, `${n} columns: ${n} tongues`);
+  const plain = put(), off = put({ lock: false }), on = lock();
+  ok(plain.x.status === 'ok' && on.x.status === 'ok' && comps(on.r.mesh).length === 1 && comps(plain.r.mesh).length === 1, `one shell with and without: ${on.x.message || ''}`);
+  ok(off.r.stats.volume === plain.r.stats.volume && off.r.mesh.positions.length === plain.r.mesh.positions.length && off.r.mesh.positions.every((v, i) => v === plain.r.mesh.positions[i]), 'unticked: the same solid');
+  ok(!/"(lock|lockCatch|lockT)":/.test(P.toJSON(plain.part)) && P.fileVersion(plain.part) < P.VERSION, 'no lock fields written without the tick');
+  const zs = Array.from({ length: on.r.mesh.positions.length / 3 }, (_, i) => vpos(on.r.mesh, i)).filter((p) => p[2] < -4.5);
+  const far = Math.max(...zs.filter((p) => p[1] > 70).map((p) => -p[2])), high = Math.max(...zs.filter((p) => p[1] > 70).map((p) => p[1]));
+  ok(near(far, 6.55, 1e-3) && near(high, 45 + 25.4 + k.top + 0.6, 1e-3), `tongue tip ${far} from the face, catch top at v ${high}`);
+  ok(near(W.pegGeometry(on.f).tip, 0.35, 1e-12) && near(W.pegGeometry(plain.f).tip, 4, 1e-12), 'with the lock the tips rise the fit only; the typed tip stays');
+  const g = W.pegGeometry(on.f), want = W.wallmountVolume(on.f, H.SCREWS), added = on.r.stats.volume - 60 * 80 * 4;
+  ok(near(added / want, 1, 0.01), `volume ${added.toFixed(2)} vs closed form ${want.toFixed(2)} (tip ${g.tip})`);
+  err(lock({ lockCatch: 5 }), /do not pass the hole.*largest catch here is 4\.33 mm/, 'catch 5');
+  err(lock({ lockCatch: 0.3 }), /must be at least 0\.\d+ mm/, 'catch under the fit');
+  err(lock({ lockT: 0.6 }), /least we print is 0\.8 mm/, 'thin');
+  err(lock({ lockT: 3, allow: 5 }), /strains the tongue 6\.29 %, over the allowed 5 %.*or a tongue [\d.]+ mm thick or less|strains the tongue 6\.29 %.*Use a tongue/, 'thick tongue over the allowed strain');
+  err(lock({ lockCatch: 3, allow: 2 }), /strains the tongue .* over the allowed 2 %/, 'catch 3 with 2 % allowed');
+  { const bad = lock({ lockT: 3, allow: 5 }), v = W.lockGeometry(bad.f); ok(lock({ lockT: Math.floor(v.maxT * 100) / 100, allow: 5 }).x.status === 'ok', `the named thickness ${v.maxT.toFixed(3)} works`); }
+  { const v = W.lockGeometry({ ...on.f, allow: 3 }); ok(v.maxCatch > v.minCatch && lock({ allow: 3, lockCatch: Math.floor(v.maxCatch * 100) / 100 }).x.status === 'ok', `the named catch ${v.maxCatch.toFixed(3)} works`); }
+  err(lock({}, [-30, 45], [60, 60, 4]), /needs 28\.32 mm of face above/, 'face too short above');
+  ok(put({}, [-30, 45], [60, 60, 4]).x.status === 'ok', 'the same face without the lock builds');
+  const back = P.readPart(P.toJSON(on.part)), h = back.features.at(-1);
+  ok(h.lock === true && h.lockCatch === 0.6 && h.lockT === 1.6 && h.allow === 0 && near(build(back).stats.volume, on.r.stats.volume, 1e-6) && P.fileVersion(on.part) === 199, `save and reopen, file version ${P.fileVersion(on.part)}`);
+  ok(H.hardwareFields('boardpegs').includes('lockCatch') && W.wallmountShows(on.f, 'lockT') && !W.wallmountShows(plain.f, 'lockT') && !W.wallmountShows({ ...on.f, pegStyle: 'wire' }, 'lockT'), 'fields listed only when ticked, round holes only');
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1389: slot back and wall pegs
+{
+  const W = await import(DEV + 'wallmount.js');
+  section('MW.1389 slot back and wall peg');
+  const put = (props = {}, size = [100, 80, 6]) => {
+    const part = P.newPart('S'); const sk = sketchOn(part, { kind: 'base', name: 'front' }, (s) => S.addRect(s, [-size[0] / 2, -size[1] / 2], [size[0] / 2, size[1] / 2]));
+    const ex = P.addFeature(part, 'extrude', { sketch: sk.id, depth: size[2] });
+    const V0 = build(part).stats.volume;
+    const f = P.addFeature(part, 'hardware', { kind: 'slotback', plane: { kind: 'face', feature: ex.id, face: 'end' }, columns: 3, rows: 2, ...props });
+    const r = build(part); return { part, V0, f, r, x: r.results.get(f.id) };
+  };
+  const err = (o, re, why) => ok(o.x.status === 'error' && re.test(o.x.message) && near(o.r.stats.volume, o.V0, 1e-6), `${why}: refused, nothing cut: ${o.x.message}`);
+  const o = put();
+  ok(o.f.op === 'cut' && o.f.spacing === 25 && o.x.status === 'ok', 'six slots build: ' + (o.x.message || 'ok'));
+  const g = W.slotGeometry(o.f), want = W.wallmountVolume(o.f, H.SCREWS), got = o.V0 - o.r.stats.volume;
+  ok(g.at.length === 6 && near(g.entry, o.f.headD + o.f.clearance, 1e-9) && near(g.slot, o.f.neckD + o.f.clearance, 1e-9) && near(g.at[1][0] - g.at[0][0], 25, 1e-9) && near(g.at[3][1] - g.at[0][1], 25, 1e-9), `entry ${g.entry}, slot ${g.slot}, 25 apart`);
+  ok(near(got, want, want * 0.01), `volume removed ${got.toFixed(1)} against ${want.toFixed(1)}`);
+  err(put({ columns: 5 }), /runs off the face/i, 'too wide');
+  err(put({ rows: 4 }), /runs off the face/i, 'too high');
+  err(put({}, [100, 80, 5]), /wall is too thin/i, 'a 5 mm plate');
+  err(put({ spacing: 10 }), /run into each other: a spacing of at least/, 'spacing 10');
+  err(put({ neckD: 9.5 }), /neck is too wide/i, 'neck 9.5');
+  err(put({ travel: 5 }), /too short/i, 'travel 5');
+  err(put({ columns: 13 }), /from 1 to 12/, '13 columns');
+  err(put({ op: 'add' }), /does not take that operation/i, 'added');
+  const j = P.toJSON(o.part), back = P.readPart(j), h = back.features.at(-1);
+  ok(h.kind === 'slotback' && h.columns === 3 && h.rows === 2 && h.headD === 10 && h.travel === 10 && near(build(back).stats.volume, o.r.stats.volume, 1e-6), 'slot back round trip, file version ' + P.fileVersion(o.part));
+  h.spacing = 30; const r30 = build(back); ok(okAll(r30) && near(W.slotGeometry(h).at[1][0] - W.slotGeometry(h).at[0][0], 30, 1e-9) && near(r30.stats.volume, o.r.stats.volume, 1e-3), 'spacing 30 rebuilds');
+
+  const peg = (props = {}) => { const part = P.newPart('P'); const f = P.addFeature(part, 'hardware', { kind: 'wallpeg', ...props }); const r = build(part); return { part, f, r, x: r.results.get(f.id) }; };
+  const one = peg(); ok(one.f.op === 'new' && one.x.status === 'ok' && comps(one.r.mesh).length === 1, 'one peg as a new body: ' + (one.x.message || 'ok'));
+  const bar = peg({ count: 3, strip: true }), pg = W.wallPegGeometry(bar.f, H.SCREWS);
+  const cs = comps(bar.r.mesh);
+  ok(bar.x.status === 'ok' && cs.length === 1 && near(cs[0].hi[0] - cs[0].lo[0], 2 * 25 + bar.f.baseD, 0.05) && near(cs[0].hi[1] - cs[0].lo[1], pg.height, 1e-3), `3 on a bar: one piece ${(cs[0].hi[0] - cs[0].lo[0]).toFixed(2)} long, ${pg.height} high`);
+  ok(near(pg.head, g.entry - o.f.clearance, 1e-9) && near(pg.neck, g.slot - o.f.clearance, 1e-9) && near(pg.neckL, o.f.lip + o.f.clearance, 1e-9) && near(pg.headH, o.f.pocket - o.f.clearance, 1e-9), `head ${pg.head} = entry less fit, neck ${pg.neck} = slot less fit`);
+  // the head's and neck's diameters measured on the mesh: the widest distance from the middle peg's axis at each level
+  const radiusAt = (y) => { let m = 0; for (let v = 0; v < bar.r.mesh.positions.length / 3; v++) { const p = vpos(bar.r.mesh, v); const d = Math.hypot(p[0], p[2]); if (Math.abs(p[1] - y) < 1e-3 && d < 12) m = Math.max(m, d); } return m; };
+  ok(near(2 * radiusAt(pg.height), 10, 0.01), `measured head ${(2 * radiusAt(pg.height)).toFixed(3)}`);
+  const wantP = W.wallmountVolume(bar.f, H.SCREWS), oneW = W.wallmountVolume(one.f, H.SCREWS);
+  ok(near(bar.r.stats.volume, wantP, wantP * 0.01) && near(one.r.stats.volume, oneW, oneW * 0.01), `volumes ${bar.r.stats.volume.toFixed(1)} / ${wantP.toFixed(1)}, ${one.r.stats.volume.toFixed(1)} / ${oneW.toFixed(1)}`);
+  ok(comps(peg({ count: 3 }).r.mesh).length === 3, 'without the bar, three separate pegs');
+  const bad = (props, re, why) => { const q = peg(props); ok(q.x.status === 'error' && re.test(q.x.message), `${why}: ${q.x.message}`); };
+  bad({ count: 2, spacing: 12 }, /run into each other/, 'bases overlap');
+  bad({ neckD: 4.5 }, /too thin round the M3/, 'neck round the screw');
+  bad({ headD: 7, neckD: 5.2 }, /./, 'small head');
+  bad({ pocket: 1.5 }, /head is too low/, 'low head');
+  bad({ count: 13 }, /from 1 to 12/, '13 pegs');
+  bad({ op: 'cut' }, /operation/, 'cut peg');
+  const b2 = P.readPart(P.toJSON(bar.part)), h2 = b2.features.at(-1);
+  ok(h2.strip === true && h2.count === 3 && near(build(b2).stats.volume, bar.r.stats.volume, 1e-6), 'wall peg round trip');
+  h2.spacing = 30; const c2 = comps(build(b2).mesh); ok(c2.length === 1 && near(c2[0].hi[0] - c2[0].lo[0], 60 + h2.baseD, 0.05), 'bar rebuilds at 30');
+  const tamper = (j2, key, v, re) => { const d = JSON.parse(typeof j2 === 'string' ? j2 : JSON.stringify(j2)); d.features.at(-1)[key] = v; let m = ''; try { P.readPart(JSON.stringify(d)); } catch (e) { m = e.message; } ok(re.test(m), `tampered ${key}: ${m}`); };
+  tamper(P.toJSON(bar.part), 'strip', 3, /./); tamper(P.toJSON(bar.part), 'count', 99, /./); tamper(j, 'rows', 99, /./);
+  // the Code view: its text for both kinds reads back to the same sizes
+  { const Sc = await import(DEV + 'script.js'), p2 = P.newPart('C'); P.addFeature(p2, 'hardware', { kind: 'slotback', columns: 3, rows: 2 }); P.addFeature(p2, 'hardware', { kind: 'wallpeg', count: 3, strip: true });
+    const q = Sc.scriptToPart(Sc.partToScript(p2).text), [s1, w1] = (q.part || q).features;
+    ok(s1.kind === 'slotback' && s1.columns === 3 && s1.rows === 2 && s1.spacing === 25 && w1.kind === 'wallpeg' && w1.count === 3 && w1.strip === true && w1.headD === 10, 'Code view text round trip'); }
+  // added onto a face: three pegs on a bar join the plate; off the face is refused
+  const onPlate = (props) => { const part = P.newPart('A'); const sk = sketchOn(part, { kind: 'base', name: 'front' }, (z) => S.addRect(z, [-40, -20], [40, 20])); const ex = P.addFeature(part, 'extrude', { sketch: sk.id, depth: 4 });
+    const f = P.addFeature(part, 'hardware', { kind: 'wallpeg', op: 'add', count: 3, strip: true, plane: { kind: 'face', feature: ex.id, face: 'end' }, ...props }); const r = build(part); return { r, x: r.results.get(f.id) }; };
+  const a1 = onPlate({}); ok(a1.x.status === 'ok' && comps(a1.r.mesh).length === 1, 'pegs added to a plate, one piece: ' + (a1.x.message || 'ok'));
+  const a2 = onPlate({ count: 5 }); ok(a2.x.status === 'error' && /run off the face/.test(a2.x.message), `five do not fit: ${a2.x.message}`);
+}
+
+section('MW.1552 six-sided magnet pocket');
+{
+  const MS = await import(DEV + 'magnet-shape.js');
+  const block = (props = {}) => {   // 40 x 40 x 10
+    const part = P.newPart('Block'); const sk = S.newSketch(); S.addRect(sk, [-20, -20], [20, 20]);
+    const s = P.addFeature(part, 'sketch', { plane: { kind: 'base', name: 'top' }, sketch: sk });
+    const ex = P.addFeature(part, 'extrude', { sketch: s.id, op: 'add', end: 'blind', depth: 10 });
+    const f = P.addFeature(part, 'hardware', { kind: 'magnetpocket', plane: { kind: 'face', feature: ex.id, face: 'end' }, magnetD: 6, magnetH: 2, clearance: 0.1, wellH: 0, ...props });
+    const r = build(part);
+    return { part, ex, f, r, x: r.results.get(f.id), cut: 16000 - r.stats.volume };
+  };
+  /** The pocket's floor corners (part's build frame: y is up): the vertices 2 mm below the top, away from the block's sides. */
+  const floor = (r) => { const out = new Map(), Pp = r.mesh.positions; for (let i = 0; i < Pp.length; i += 3) if (Math.abs(Pp[i + 1] - 8) < 1e-3) out.set(Pp[i].toFixed(4) + ',' + Pp[i + 2].toFixed(4), [Pp[i], Pp[i + 2]]); return [...out.values()]; };
+  const A = block({ pocketShape: 'hex' });
+  const want = 0.8660254 * 6.1 ** 2 * 2;
+  ok(okAll(A.r) && closed(A.r.mesh) && Math.abs(A.cut / want - 1) < 0.005, `removed ${A.cut.toFixed(4)} = 0.8660 x 6.1^2 x 2 = ${want.toFixed(4)}`);
+  const v = floor(A.r), rad = v.map(([x, y]) => Math.hypot(x, y));
+  ok(v.length === 6 && rad.every((q) => near(q, 6.1 / Math.sqrt(3), 1e-4)), `six corners at ${(6.1 / Math.sqrt(3)).toFixed(4)}: ${v.length}`);
+  const flats = (pts) => { const a = pts.map(([x, y]) => Math.atan2(y, x)).sort((p, q) => p - q); return a.map((q, i) => { const n = a[(i + 1) % a.length] + (i === a.length - 1 ? 2 * Math.PI : 0); return rad[0] * Math.cos((n - q) / 2) * 2; }); };
+  ok(flats(v).every((w) => near(w, 6.1, 0.01)), 'across flats 6.1 within 0.01');
+  ok(v.filter(([, y]) => Math.abs(y) < 1e-3).length === 2, 'turn 0: two corners on the first direction, so two flats run along it');
+  const T30 = block({ pocketShape: 'hex', pocketTurn: 30 }), w = floor(T30.r);
+  ok(w.filter(([x]) => Math.abs(x) < 1e-3).length === 2 && near(T30.cut, A.cut, 1e-3), 'turn 30 turns it');
+  const R = block(), R0 = block({ pocketShape: 'round' });
+  ok(R.f.pocketShape === undefined && !/pocketShape|pocketTurn/.test(P.toJSON(R.part)) && near(R.cut, R0.cut, 1e-9) && R.r.mesh.indices.length === R0.r.mesh.indices.length && P.fileVersion(R.part) < 218, 'round writes nothing new and builds the same');
+  const old = JSON.parse(P.toJSON(R.part)); const reread = build(P.readPart(JSON.stringify(old)));
+  ok(near(reread.stats.volume, R.r.stats.volume, 1e-9), 'an older file opens round, same volume');
+  const cov = block({ pocketShape: 'hex', cover: 0.8 });
+  ok(okAll(cov.r) && closed(cov.r.mesh) && comps(cov.r.mesh).length === 2 && Math.abs(cov.cut / H.magnetFacts(cov.f).volume - 1) < 0.005, 'covered: a closed six-sided cavity');
+  const well = block({ pocketShape: 'hex', wellH: 0.6 });
+  ok(okAll(well.r) && near(well.cut, H.magnetFacts(well.f).volume, 0.02) && near(well.x.info.pocket.under, 10 - 2.6, 1e-4), `with the round well: ${well.cut.toFixed(3)} vs ${H.magnetFacts(well.f).volume.toFixed(3)}`);
+  const big = block({ pocketShape: 'hex', wellD: 6.5, wellH: 0.6 }).x;
+  ok(big.status === 'error' && /inside the hexagon.*6\.1 mm/.test(big.message), 'a well wider than the flats is refused: ' + big.message);
+  // wall warnings at the corners: a corner points at the edge, the flat does not
+  const near1 = block({ pocketShape: 'hex', at: [20 - 4.6, 0] }).x.info.pocket;
+  ok(near1.state === 'thin' && near(near1.beside, 4.6 - 6.1 / Math.sqrt(3), 1e-3), `corner near the side: ${near1.beside.toFixed(4)} left, thin`);
+  ok(block({ at: [20 - 4.6, 0] }).x.info.pocket.state === 'ok', 'a round pocket there is fine');
+  const flat = block({ pocketShape: 'hex', pocketTurn: 30, at: [20 - 4.6, 0] }).x.info.pocket;
+  ok(flat.state === 'ok' && near(flat.beside, 4.6 - 3.05, 1e-3), `turned 30 a flat faces the side: ${flat.beside.toFixed(4)}`);
+  const stepTurn = block({ pocketShape: 'hex', angle: 30, at: [20 - 4.6, 0] }).x.info.pocket;
+  ok(near(stepTurn.beside, 4.6 - 3.05, 1e-3), "the step's own turn counts too");
+  const tilt = block({ pocketShape: 'hex', pocketTurn: 17, at: [20 - 5, 0] }).x.info.pocket;
+  ok(near(tilt.beside, 5 - 6.1 / Math.sqrt(3) * Math.cos(17 * Math.PI / 180), 1e-3), `turned 17: the nearest corner counts, ${tilt.beside.toFixed(4)}`);
+  const C4 = block({ pocketShape: 'hex', corners: true, cornerU: 4.6, cornerV: 4.6 });
+  ok(okAll(C4.r) && near(C4.cut, 4 * want, 4 * want * 0.005) && C4.x.info.pocket.state === 'thin' && C4.x.info.pocket.ring.sides === 6 && near(C4.x.info.pocket.ring.r, 6.1 / Math.sqrt(3), 1e-9), `four corners: four hexagons, thin at the corners (${C4.x.info.pocket.beside.toFixed(3)}), six-sided ring`);
+  ok(block({ corners: true, cornerU: 4.6, cornerV: 4.6 }).x.info.pocket.state === 'ok', 'round four corners there is fine');
+  ok(/break an edge/.test(block({ pocketShape: 'hex', corners: true, cornerU: 3.3, cornerV: 3.3 }).x.message || ''), 'four corners refused at the corner radius');
+  ok(P.fileVersion(A.part) >= 218, 'a hexagon raises the file version');
+  const back = P.readPart(P.toJSON(T30.part)).features.at(-1);
+  ok(back.pocketShape === 'hex' && back.pocketTurn === 30 && near(build(P.readPart(P.toJSON(T30.part))).stats.volume, T30.r.stats.volume, 1e-9), 'save and reopen keeps shape and turn');
+  for (const [k, val] of [['pocketShape', 'star'], ['pocketTurn', 'x']]) { const o = JSON.parse(P.toJSON(T30.part)); o.features.at(-1)[k] = val; let e = null; try { P.readPart(JSON.stringify(o)); } catch (x) { e = x.message; } ok(!!e, `bad ${k} refused: ${e}`); }
+  ok(MS.hexOutline(6.1, 0).length === 6 && near(MS.pocketArea(6.1, 'hex'), 0.8660254037844386 * 37.21, 1e-9), 'the shared outline');
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1576: board pegs with a grid of places
+{
+  section('MW.1576 grid of places');
+  const W = await import(DEV + 'wallmount.js'), SC = await import(DEV + 'script.js');
+  const plate = (w, h, d) => { const part = P.newPart('Plate'); const sk = sketchOn(part, { kind: 'base', name: 'front' }, (s) => S.addRect(s, [0, 0], [w, h])); const ex = P.addFeature(part, 'extrude', { sketch: sk.id, depth: d }); return { part, back: { kind: 'face', feature: ex.id, face: 'start' } }; };
+  const put = (props = {}, at = [-60, 100], size = [120, 130, 4]) => { const p = plate(...size); const V0 = build(p.part).stats.volume; const f = P.addFeature(p.part, 'hardware', { kind: 'boardpegs', plane: p.back, at, ...props }); const r = build(p.part); const x = r.results.get(f.id); return { ...p, V0, f, r, x, add: x.status === 'ok' ? r.stats.volume - V0 : NaN }; };
+  const g = (props) => W.placesOf({ columns: 4, lower: true, ...props });
+  ok(g({}).places === 'hhhhpppp' && g({}).rows === 2 && g({ lower: false }).places === 'hhhh' && g({ rows: 1 }).places === 'hhhhpppp', 'the old shape: hooks over pegs; the base rows of 1 counts for nothing without places');
+  ok(g({ places: 'h--hpppp', rows: 2 }).places === 'h--hpppp' && g({ places: 'h--hpppp', rows: 2, columns: 6 }).places === 'h--hhhpppppp' && g({ places: 'h--hpppp', rows: 2, columns: 3 }).places === 'h--ppp', 'columns 4 to 6 to 3 keeps the choices of the columns that stay');
+  ok(W.tidyPlaces('h--hpppp', 3, 4) === 'h--hpppppppp' && W.tidyPlaces('h--hpppp', 1, 4) === 'h--h' && W.tidyPlaces('hx', 1, 2) === 'hh', 'tidyPlaces: a new row is pegs, rows cut, a wrong letter');
+  ok(g({ places: 'h--h', rows: 9 }).rows === 4 && g({ places: 'h--h', rows: 9 }).places.length === 16 && g({ places: 'zz', rows: 2, columns: 2 }).places.length === 4, 'wrong numbers and letters are tidied');
+  const pg = W.pegGeometry({ ...W.WALLMOUNT_DEFAULTS.boardpegs, columns: 4, places: 'h---pppp', rows: 2 });
+  ok(pg.hooks.length === 1 && near(pg.hooks[0][0], 1.5 * 25.4, 1e-9) && pg.pegs.length === 4 && pg.upper.length === 1 && pg.lowerAt.length === 4, 'column 1 (left seen from the front) is at +u');
+
+  // volumes against the mesh, both styles
+  for (const style of ['pegs', 'slots']) {
+    const extra = style === 'slots' ? { pegStyle: 'slots', ...W.TONGUE_DEFAULTS } : {};
+    const old = put({ ...extra, columns: 3 }, [-60, 100], [160, 130, 4]), same = put({ ...extra, columns: 3, rows: 2, places: 'hhhppp' }, [-60, 100], [160, 130, 4]);
+    ok(near(old.add, same.add, 1e-6), style + ': the written old grid builds the same volume ' + old.add);
+    const o = put({ ...extra, columns: 4, rows: 3, places: 'h--hhpp-pppp', spacing: 30, ...(style === 'slots' ? { spacingUp: 40 } : {}) }, [-70, 110], [160, 130, 4]);
+    ok(o.x.status === 'ok' && near(o.add, W.wallmountVolume(o.f, H.SCREWS), o.add * 0.006), `${style}: three rows, mesh ${o.add.toFixed(2)} against the formula ${W.wallmountVolume(o.f, H.SCREWS).toFixed(2)} (${o.x.message || ''})`);
+    const none = put({ ...extra, columns: 2, rows: 2, places: '--pp' });
+    ok(none.x.status === 'error' && /At least one hook/.test(none.x.message), style + ': no hook refused: ' + none.x.message);
+  }
+  // the clash rule: tip + the bent end's half diameter against the row spacing
+  const thick = { columns: 2, rows: 2, boardT: 10, spacing: 16, tipH: 12, places: 'hhhp' };
+  const bad = put(thick), peg = put({ ...thick, places: 'hhpp' }), gap = put({ ...thick, places: '-hhp' });
+  ok(bad.x.status === 'error' && /column 1, rows 1 and 2, would meet/.test(bad.x.message), 'a hook under a hook: ' + bad.x.message);
+  ok(peg.x.status === 'ok' && gap.x.status === 'ok', 'pegs under, or nothing above, are fine');
+  const gg = W.pegGeometry({ ...W.WALLMOUNT_DEFAULTS.boardpegs, ...thick }), reach = gg.tip + gg.d / 2 * Math.cos(gg.turn) + gg.d / 2;
+  ok(put({ ...thick, spacing: reach + 0.05 }).x.status === 'ok' && put({ ...thick, spacing: reach - 0.05 }).x.status === 'error', 'the limit is the bent end against the peg above: ' + reach.toFixed(3));
+  const sl = put({ pegStyle: 'slots', ...W.TONGUE_DEFAULTS, columns: 1, rows: 2, spacingUp: 11, turnL: 8, places: 'hh' });
+  ok(sl.x.status === 'error' && /would meet/.test(sl.x.message), 'tongues too: ' + sl.x.message);
+  // rows that run off the face are refused
+  const off = put({ columns: 2, rows: 4, places: 'hhpppppp' }, [-60, 60]);
+  ok(off.x.status === 'error' && /row 4/.test(off.x.message), 'a row off the face: ' + off.x.message);
+  // lock tongues: the top row's hooks, and a lower hook only under an empty place
+  const lk = { ...W.LOCK_DEFAULTS, columns: 3, rows: 3, places: 'h-hhhppph' };
+  const k = W.lockGeometry({ ...W.WALLMOUNT_DEFAULTS.boardpegs, ...lk });
+  ok(k.at.length === 3, 'lock tongues: two on top, one on the lower hook under an empty place: ' + k.at.length);
+  const locked = put(lk);
+  ok(locked.x.status === 'ok' && near(locked.add, W.wallmountVolume(locked.f, H.SCREWS), locked.add * 0.006), 'lock volume against mesh: ' + (locked.x.message || locked.add.toFixed(2)));
+  // reader and version
+  const a = put({ columns: 4, rows: 2, places: 'h--hpppp' });
+  const back = P.readPart(P.toJSON(a.part)).features.at(-1);
+  ok(back.places === 'h--hpppp' && back.rows === 2 && P.fileVersion(a.part) === 222 && near(build(P.readPart(P.toJSON(a.part))).stats.volume, a.r.stats.volume, 1e-9), 'save and reopen, version 222');
+  const old = put({ columns: 4 });
+  ok(P.fileVersion(old.part) === 59 && !/"places"/.test(P.toJSON(old.part)), 'an untouched part keeps its version');
+  const j = JSON.parse(P.toJSON(a.part)); Object.assign(j.features.at(-1), { places: 'hq', rows: 7 });
+  const t2 = P.readPart(JSON.stringify(j)).features.at(-1);
+  ok(t2.places.length === 4 * t2.rows && /^[hp-]+$/.test(t2.places), 'wrong letters and length in a file are tidied: ' + t2.places);
+  const script = SC.partToScript(a.part).text, again = SC.scriptToPart(script.replace('rows 2', 'rows 3'));
+  ok(/places h--hpppp/.test(script) && (again.part || again).features.at(-1).places === 'h--hpppppppp', 'script keys rows and places: ' + (again.part || again).features.at(-1).places);
+}
+
+// ---------------------------------------------------------------- 0.16 MW.1591: the slot peg
+{
+  const SP = await import(DEV + 'slotpeg.js'), W = await import(DEV + 'wallmount.js'), BP = await import(DEV + 'boardpanel.js'), Sc = await import(DEV + 'script.js');
+  section('MW.1591 slot peg');
+  const peg = (props = {}) => { const part = P.newPart('SP'); const f = P.addFeature(part, 'hardware', { kind: 'slotpeg', ...props }); const r = build(part); return { part, f, r, x: r.results.get(f.id) }; };
+  /** The built piece as a solid in its own axes: X through the board, Y along the slot, Z across (lying on the top plane: world x, -z, y). */
+  const solid = (mesh) => {
+    const v = new Float32Array(mesh.positions.length);
+    for (let i = 0; i < v.length; i += 3) { v[i] = mesh.positions[i]; v[i + 1] = -mesh.positions[i + 2]; v[i + 2] = mesh.positions[i + 1]; }
+    return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: v, triVerts: new Uint32Array(mesh.indices) }));
+  };
+  const inBox = (m, x0, x1, y0 = -40, y1 = 40) => m.intersect(M.Manifold.cube([x1 - x0, y1 - y0, 40]).translate([x0, y0, -10]));
+  const d = peg(), k = SP.slotPegGeometry(d.f);
+  ok(d.f.op === 'new' && d.f.legs === 2 && d.f.front === 'peg' && d.f.slotW === 5 && d.f.slotH === 15 && d.f.allow === 2.5 && d.x.status === 'ok', 'defaults build: ' + (d.x.message || 'ok'));
+  const sd = solid(d.r.mesh);
+  ok(comps(d.r.mesh).length === 1 && closed(d.r.mesh) && d.r.stats.genus === 0 && near(d.r.stats.bbox.min[1], 0, 1e-3), 'one closed piece lying on the plane');
+  ok(d.r.mesh.triFace.every((t) => t >= 0) && d.r.faces.some((q) => q.type === 'cylinder') && d.r.faces.every((q) => q.type === 'plane' || q.type === 'cylinder'), `every triangle on a declared plane or cylinder, ${d.r.faces.length} faces`);
+  { const bb = inBox(sd, d.f.flangeT + 1, d.f.flangeT + 4).boundingBox();
+    ok(near(bb.max[1] - bb.min[1], 15 - 0.4, 1e-3) && near(bb.max[2] - bb.min[2], 5 - 0.4, 1e-3), `body in the slot ${(bb.max[2] - bb.min[2]).toFixed(3)} x ${(bb.max[1] - bb.min[1]).toFixed(3)} = slot less fit`); }
+  { const bb = inBox(sd, k.catchAt - 0.01, k.catchAt + 2).boundingBox();
+    ok(bb.max[1] - 7.5 > d.f.clearance && bb.min[1] + 7.5 < -d.f.clearance && near(bb.max[1], 7.5 - 0.2 + 0.8, 1e-3), `catches stand ${(bb.max[1] - 7.5).toFixed(3)} and ${(-7.5 - bb.min[1]).toFixed(3)} past the slot (fit 0.4)`); }
+  ok(near(k.strain, 100 * 1.5 * 1.2 * k.deflect / 100, 1e-9) && k.strain < 2.5 && k.deflect > k.catches, `bend ${k.deflect.toFixed(3)}, strain ${k.strain.toFixed(2)} % under 2.5`);
+  ok(near(d.r.stats.volume, d.x.info.slotpeg.volume, 0.01), 'volume read-out ' + d.x.info.slotpeg.volume.toFixed(1));
+  { const hole = M.CrossSection.union([M.CrossSection.circle(2.5, 64).translate([5, 0]), M.CrossSection.circle(2.5, 64).translate([-5, 0]), M.CrossSection.square([10, 5], true)]);
+    const board = (dx = 0, dy = 0) => M.Manifold.cube([d.f.boardT, 40, 30]).translate([d.f.flangeT, -20, -15]).subtract(hole.extrude(10).rotate([90, 0, 90]).translate([-2, 0, 0]).translate([0, 0, k.rb])).translate([dx, dy, 0]);
+    // the hole is cut along x through the board, its middle at the body's middle (z = half the body's width)
+    ok(sd.intersect(board()).volume() < 1e-3, 'in the slot: no overlap with the board');
+    ok(sd.intersect(board(-1.5)).volume() > 0.5, 'pulled out by 1.5: the catches meet the board');
+    ok(sd.intersect(board(0, 1)).volume() > 0.5 && sd.intersect(board(0, -1)).volume() > 0.5, 'lifted or pushed down by 1: the body meets the slot'); }
+  { // the real Slot board of the family, made with the same sizes
+    const bpart = P.newPart('B'); const bf = P.addFeature(bpart, 'hardware', { kind: 'boardpanel', boardHoles: 'slot', ...W.SLOT_BOARD_DEFAULTS, boardT: 5 }); const br = build(bpart);
+    ok(br.results.get(bf.id).status === 'ok', 'the Slot board builds');
+    const plan = BP.boardPlan(bf, { holeOf: () => null, screws: H.SCREWS }, BP.boardSides(64)), [hx, hy] = plan.holes[0];
+    const board = solid(br.mesh);   // board axes: x, y in the plane, z through it
+    // peg: X through -> board z, Y along the slot -> board y, Z across -> board -x
+    const placed = sd.translate([-d.f.flangeT, 0, -k.rb]).rotate([0, -90, 0]).translate([hx, hy, 0]);
+    const vol = placed.intersect(board).volume();
+    ok(vol < 1e-3, `placed in a slot of the Slot board: overlap ${vol.toFixed(5)} mm³`);
+    ok(placed.translate([0, 0, -1.5]).intersect(board).volume() > 0.5, 'and held against pulling out'); }
+  for (const [p, why] of [[{ legs: 1 }, 'one leg'], [{ front: 'hook' }, 'hook'], [{ front: 'none' }, 'plain plug'], [{ flatSide: false }, 'flange all round'], [{ slotH: 5, slotW: 5, legT: 0.8 }, null]]) {
+    if (!why) continue;
+    const q = peg(p);
+    ok(q.x.status === 'ok' && comps(q.r.mesh).length === 1 && closed(q.r.mesh) && q.r.mesh.triFace.every((t) => t >= 0), `${why}: one closed piece, all faces named ${q.x.message || ''}`);
+  }
+  { const o = peg({ legs: 1 }), ko = SP.slotPegGeometry(o.f), bb = inBox(solid(o.r.mesh), ko.catchAt - 0.01, ko.catchAt + 2).boundingBox();
+    ok(near(bb.min[1], -(ko.hs + 0.8), 1e-3) && inBox(solid(o.r.mesh), ko.catchAt + 5, ko.catchAt + 6, -20, -3).volume() < 1e-6 && inBox(d.r && solid(d.r.mesh), ko.catchAt + 5, ko.catchAt + 6, -20, -3).volume() > 1, 'one leg: a short fixed lip on the other end, no second leg'); }
+  const bad = (props, re, why) => { const q = peg(props); ok(q.x.status === 'error' && re.test(q.x.message), `${why}: ${q.x.message}`); };
+  bad({ legT: 3, legL: 5 }, /strain a leg [\d.]+ %, over the allowed 2.5 %.*long/, 'thick short leg');
+  bad({ legL: 8.5 }, /strain a leg .*at most [\d.]+ mm thick/, 'short leg names a thickness');
+  ok(peg({ legL: Math.ceil(SP.slotPegGeometry(peg({ legL: 8.5 }).f).minL * 100) / 100 }).x.status === 'ok', 'the named length works');
+  bad({ catchH: 0.5 }, /not more than the fit/, 'catch under the fit');
+  bad({ legT: 0.6 }, /too thin to print/, 'thin leg');
+  bad({ boardT: 40 }, /outside what this peg spans/, 'thick board');
+  bad({ boardT: 0.5 }, /outside what this peg spans/, 'thin board');
+  bad({ margin: 0.3 }, /does not cover/, 'small flange');
+  bad({ slotH: 4 }, /at least the slot width/, 'slot upright');
+  bad({ catchH: 2.5 }, /too high|strain/, 'tall catch');
+  bad({ legL: 2 }, /too short for the catch/, 'no leg');
+  bad({ clearance: 0 }, /more than 0/, 'no fit');
+  bad({ op: 'cut' }, /operation/, 'cut');
+  ok(peg({ allow: 0, legT: 3, legL: 8 }).x.status === 'ok', 'no allowed strain typed: nothing checks it');
+  const back = P.readPart(P.toJSON(peg({ legs: 1, front: 'hook' }).part)), h = back.features.at(-1);
+  ok(h.kind === 'slotpeg' && h.legs === 1 && h.front === 'hook' && h.legL === 10 && build(back).results.get(h.id).status === 'ok' && P.fileVersion(back) === P.fileVersion(peg().part) && P.fileVersion(back) === P.fileVersion((() => { const q = P.newPart('w'); P.addFeature(q, 'hardware', { kind: 'wallpeg' }); return q; })()), 'save and reopen, the file version of a wall peg: ' + P.fileVersion(back));
+  const tamper = (key, v) => { const j = JSON.parse(JSON.stringify(P.toJSON(d.part))); const j2 = typeof P.toJSON(d.part) === 'string' ? JSON.parse(P.toJSON(d.part)) : j; j2.features.at(-1)[key] = v; let m = ''; try { P.readPart(JSON.stringify(j2)); } catch (e) { m = e.message; } ok(m !== '', `tampered ${key}: ${m}`); };
+  tamper('legs', 3); tamper('front', 'x'); tamper('flatSide', 1); tamper('legT', 'a');
+  { const c = P.newPart('C'); P.addFeature(c, 'hardware', { kind: 'slotpeg', legs: 1, front: 'hook', reach: 15, legL: 12, flatSide: false });
+    const q = Sc.scriptToPart(Sc.partToScript(c).text), s1 = (q.part || q).features[0];
+    ok(s1.kind === 'slotpeg' && s1.legs === 1 && s1.front === 'hook' && s1.reach === 15 && s1.legL === 12 && s1.flatSide === false, 'Code view text round trip'); }
+  // added to a face: the face is the flange
+  const onPlate = (size, props = {}) => { const part = P.newPart('A'); const sk = sketchOn(part, { kind: 'base', name: 'front' }, (z) => S.addRect(z, [-size, -size], [size, size])); const ex = P.addFeature(part, 'extrude', { sketch: sk.id, depth: 4 });
+    const f = P.addFeature(part, 'hardware', { kind: 'slotpeg', op: 'add', front: 'none', plane: { kind: 'face', feature: ex.id, face: 'end' }, ...props }); const r = build(part); return { r, x: r.results.get(f.id) }; };
+  const a1 = onPlate(15); ok(a1.x.status === 'ok' && comps(a1.r.mesh).length === 1 && closed(a1.r.mesh) && a1.r.mesh.triFace.every((t) => t >= 0), 'added to a plate: one piece ' + (a1.x.message || ''));
+  const a2 = onPlate(5); ok(a2.x.status === 'error' && /too small under the body/.test(a2.x.message), `face too small: ${a2.x.message}`);
+  const a3 = onPlate(15, { front: 'peg' }); ok(a3.x.status === 'error' && /inside the part/.test(a3.x.message), `front on an added one: ${a3.x.message}`);
+  ok(H.hardwareFields('slotpeg').includes('legL') && W.wallmountShows(d.f, 'pegD') && !W.wallmountShows(d.f, 'reach') && H.HARDWARE_KINDS.includes('slotpeg'), 'kind listed, only the chosen front\'s fields shown');
+}
+
+section('MW.1596 drawer box: box, drawer, rails, fronts, pulls');
+{
+  const D = await import(DEV + 'drawerbox.js'), DM = await import(DEV + 'drawerbox-mesh.js'), Sc = await import(DEV + 'script.js');
+  const run = (props = {}) => { const part = P.newPart('D'); const f = P.addFeature(part, 'hardware', { kind: 'drawerbox', ...props }); const r = build(part); return { part, f, r, x: r.results.get(f.id) }; };
+  // down-facing area steeper than 45 degrees above the plane, in the part's frame (up = +y)
+  const over = (mesh) => { let n = 0; const I = mesh.indices; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => vpos(mesh, I[i + k])); const u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
+    const nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0], L = Math.hypot(nx, ny, nz); if (L > 1e-4 && ny / L < -0.7075 && Math.min(a[1], b[1], c[1]) > 0.01) n++; } return n; };
+  const good = (q, why, shells = 2) => ok(q.x.status === 'ok' && comps(q.r.mesh).length === shells && closed(q.r.mesh) && q.r.mesh.triFace.every((t) => t >= 0) && q.r.faces.every((z) => z.type === 'plane' || z.type === 'cylinder'),
+    `${why}: ${shells} closed, every triangle on a declared plane or cylinder ${q.x.message || ''}`);
+  const d = run();
+  ok(d.f.rails === 'under' && d.f.railW === 4 && d.f.clearance === 0.2 && d.f.op === 'new' && d.f.pull === 'knob' && d.f.dbShow === 'both', 'defaults');
+  good(d, 'defaults side by side');
+  ok(over(d.r.mesh) === 0, 'print positions: nothing steeper than 45 degrees');
+  ok(d.x.info.drawerbox.overlap < 1e-9, 'box and drawer do not overlap');
+  const inBox = run({ dbShow: 'box' }), inDr = run({ dbShow: 'drawer' });
+  good(inBox, 'box only', 1); good(inDr, 'drawer only', 1);
+  ok(near(inBox.r.stats.volume + inDr.r.stats.volume, d.r.stats.volume, 0.5) && near(comps(inBox.r.mesh)[0].hi[1], 90, 1e-3), 'the box lies on its back (90 high as printed), volumes add up');
+  // the clearance measured on a rail flank: the plane of rail 0 and of groove 0 are 0.2 apart, along the flank's normal
+  for (const rails of ['under', 'sides']) {
+    const q = run({ rails, dbShow: 'inplace' }); good(q, `${rails}: in place`);
+    ok(q.x.info.drawerbox.overlap < 1e-9, `${rails}: no overlap in place`);
+    const face = (name) => q.r.faces.find((z) => z.name && z.name.endsWith(name));
+    for (const i of [0, 1]) for (const side of [0, 1]) {
+      const a = face(`box:rail:${i}:${side}`), b = face(`drawer:groove:${i}:${side}`);
+      const gap = a && b ? Math.abs(a.n[0] * (b.o[0] - a.o[0]) + a.n[1] * (b.o[1] - a.o[1]) + a.n[2] * (b.o[2] - a.o[2])) : -1;
+      ok(near(gap, 0.2, 1e-4) && Math.abs(Math.abs(a.n[rails === 'under' ? 1 : 0]) - Math.SQRT1_2) < 1e-6, `${rails}: rail ${i} flank ${side} leans 45 degrees, ${gap.toFixed(4)} mm from its groove`);
+    }
+    // the two rails' bumps share planes (same base, same ramps across), so their faces carry either rail's number
+    const n = (re) => q.r.faces.filter((z) => re.test(z.name)).length;
+    ok(n(/box:stop:/) >= 8 && n(/drawer:notch:\d:closed:/) >= 4 && n(/drawer:notch:\d:out:/) >= 4, `${rails}: two bumps and both notches (${n(/box:stop:/)}, ${n(/:closed:/)}, ${n(/:out:/)} faces)`);
+  }
+  // the drawer pulled out to the second notch still does not overlap the box; halfway it does, by the stop's catch only
+  {
+    const T = (x) => x;
+    for (const rails of ['under', 'sides']) {
+      const f = { ...d.f, rails, dbShow: 'inplace' }, s = DM.drawerSolid(f, { M, T, res: 64 }), tr = s.info.travel;
+      const hit = (k) => s.parts.box.intersect(s.parts.drawer.translate([0, -k, 0])).volume();
+      ok(tr > 40 && hit(tr) < 1e-6 && hit(tr / 2) > 1e-3 && hit(tr / 2) < 2, `${rails}: pulled ${tr.toFixed(2)} it clicks again; halfway the bumps ride with ${hit(tr / 2).toFixed(3)} mm3 to give`);
+      const n = DM.drawerSolid({ ...f, drStop: false }, { M, T, res: 64 });
+      ok(n.info.travel === null && n.parts.box.intersect(n.parts.drawer.translate([0, -30, 0])).volume() < 1e-6, `${rails}: without the stop it slides freely`);
+    }
+  }
+  for (const w of [2, 10]) { const q = run(w === 10 ? { railW: 10, drFloor: 7, length: 100 } : { railW: 2 }); good(q, `rail ${w} mm wide`); ok(over(q.r.mesh) === 0, `rail ${w}: support-free`); }
+  for (const w of [1.5, 11]) refused('drawerbox', { railW: w }, /rail must be 2 to 10 mm wide/, `rail ${w}`);
+  for (const [props, why] of [[{ frontStyle: 'bevel' }, 'bevelled'], [{ frontStyle: 'frame' }, 'framed'], [{ pull: 'none' }, 'no pull'], [{ pull: 'bar' }, 'grip bar'], [{ pull: 'bow' }, 'bow'], [{ pull: 'cup', frontT: 6 }, 'cup'], [{ pull: 'notch' }, 'notch'], [{ frontStyle: 'frame', pull: 'cup', frontT: 7 }, 'framed cup'], [{ overlap: 0 }, 'inset front'], [{ radius: 0 }, 'square corners'], [{ rails: 'sides', frontStyle: 'frame', pull: 'bow' }, 'sides framed bow']]) {
+    const q = run(props); good(q, why); ok(over(q.r.mesh) === 0 && q.x.info.drawerbox.overlap < 1e-9, `${why}: support-free, no overlap`);
+    const p = run({ ...props, dbShow: 'inplace' }); ok(p.x.info.drawerbox.overlap < 1e-9, `${why}: in place without overlap`);
+  }
+  {
+    const fr = run({ frontStyle: 'frame', frameD: 1.2, pull: 'none' }), face = (q, n) => q.r.faces.find((z) => z.name.endsWith(n));
+    ok(near(Math.abs(face(fr, 'drawer:field').o[2] - face(fr, 'drawer:face').o[2]) + Math.abs(face(fr, 'drawer:field').o[1] - face(fr, 'drawer:face').o[1]), 1.2, 1e-6), 'the framed field is sunk 1.2');
+    const g = D.drawerGeometry(run().f);
+    ok(near(2 * g.front.x, 80, 1e-9) && near(g.front.z1, 45, 1e-9) && near(g.front.z0, 2.2, 1e-9), 'overlap 2 covers the 2 mm walls and top: front 80 wide, up to 45, level with the drawer underneath');
+    const gi = D.drawerGeometry(run({ overlap: 0 }).f); ok(near(2 * gi.front.x, 75.6, 1e-9) && near(gi.front.z1, 42.8, 1e-9), 'overlap 0: the front fits inside the 76 x 41 opening with the clearance');
+  }
+  refused('drawerbox', { pull: 'cup' }, /finger cup 4 mm deep needs a front at least 5\.2 mm thick; it is 3 mm/, 'cup on a thin front');
+  refused('drawerbox', { drFloor: 2 }, /needs a drawer floor of at least/, 'floor too thin for a groove');
+  refused('drawerbox', { rails: 'sides', drWall: 2 }, /needs drawer walls of at least/, 'wall too thin for a groove');
+  refused('drawerbox', { railW: 10, drFloor: 8, length: 24, pull: 'none' }, /does not fit beside the other rail/, 'rail too wide beside the other');
+  refused('drawerbox', { rails: 'sides', railW: 10, drWall: 8, height: 16, pull: 'none' }, /needs a drawer at least/, 'rail too tall for the drawer');
+  refused('drawerbox', { width: 10 }, /too short for the stop|drawer would be too small/, 'too short for the stop');
+  refused('drawerbox', { pull: 'bar', pullLen: 75 }, /would sag while it prints/, 'a long grip bar');
+  refused('drawerbox', { pull: 'bow', pullLen: 30, pullClear: 14 }, /can stand out by at most/, 'a bow too deep');
+  refused('drawerbox', { pull: 'knob', knobD: 60 }, /pull is .* wide|does not fit on the front/, 'a knob too big');
+  refused('drawerbox', { clearance: 0 }, /would join/, 'no clearance');
+  refused('drawerbox', { radius: 20 }, /would cut through the box wall/, 'a corner radius through the wall');
+  refused('drawerbox', { frontStyle: 'frame', frameD: 2.5 }, /sunk field can be at most/, 'a field too deep');
+  refused('drawerbox', { frontStyle: 'bevel', bevelW: 3 }, /bevel can be at most/, 'a bevel too big');
+  refused('drawerbox', { pull: 'notch', notchD: 45 }, /notch can be at most .* deep/, 'a notch too deep');
+  {
+    const q = run({ rails: 'sides', frontStyle: 'frame', pull: 'bow', drStop: false, clearance: 0.3 }), back = P.readPart(P.toJSON(q.part)).features[0];
+    ok(back.kind === 'drawerbox' && back.rails === 'sides' && back.frontStyle === 'frame' && back.pull === 'bow' && back.drStop === false && back.clearance === 0.3 && P.fileVersion(q.part) === 228, 'save and reopen keeps the fields; file version ' + P.fileVersion(q.part));
+    const made = Sc.scriptToPart(Sc.partToScript(q.part).text), sp = made.part ?? made, s1 = sp.features.find((z) => z.type === 'hardware');
+    ok(s1 && s1.kind === 'drawerbox' && s1.rails === 'sides' && s1.pull === 'bow' && s1.drStop === false, 'Code view text round trip');
+  }
+  ok(H.HARDWARE_KINDS.includes('drawerbox') && H.hardwareFields('drawerbox').includes('railW') && D.drawerShows(d.f, 'knobD') && !D.drawerShows(d.f, 'cupW') && !D.drawerShows(d.f, 'frameW'), 'kind listed, only the chosen front\'s and pull\'s numbers shown');
+}
+
+section('MW.1627 adapter: a hollow piece from one outline to another, with collars');
+{
+  const A = await import(DEV + 'adapter.js'), Sc = await import(DEV + 'script.js');
+  const run = (props = {}) => { const part = P.newPart('A'); const f = P.addFeature(part, 'hardware', { kind: 'adapter', ...props }); const r = build(part); return { part, f, r, x: r.results.get(f.id) }; };
+  const closed = (mesh) => { const m = new Map(), I = mesh.indices; for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) { const a = I[i + k], b = I[i + (k + 1) % 3], key = a < b ? a + ',' + b : b + ',' + a; m.set(key, (m.get(key) || 0) + (a < b ? 1 : 1000)); } return [...m.values()].every((v) => v === 1001); };
+  const good = (q, why) => ok(q.x.status === 'ok' && comps(q.r.mesh).length === 1 && closed(q.r.mesh) && q.r.mesh.triFace.every((t) => t >= -1), `${why}: one closed body (${q.x.status} ${q.x.message || ''})`);
+  const gon = (d, n = 64) => n / 2 * (d / 2) ** 2 * Math.sin(2 * Math.PI / n);
+  // coaxial cone with collars, inside sizes 32 and 50, wall 2 (radial growth of a 64-gon: wall / cos(pi/64))
+  {
+    const q = run({ adA: 'circle', adADia: 32, adB: 'circle', adBDia: 50 }); good(q, 'cone');
+    const g = 2 / Math.cos(Math.PI / 64), k = 64 / 2 * Math.sin(2 * Math.PI / 64);
+    const slope = Math.hypot(1, (25 - 16) * Math.cos(Math.PI / 64) / 50), frustum = (r0, r1, h) => k * h / 3 * (r0 * r0 + r0 * r1 + r1 * r1);
+    const hand = frustum(16 + g * slope, 25 + g * slope, 50) - frustum(16, 25, 50) + (gon(32 + 2 * g) - gon(32)) * 10 + (gon(50 + 2 * g) - gon(50)) * 10;
+    ok(Math.abs(q.x.info.adapter.volume - hand) / hand < 0.01, `cone volume ${q.x.info.adapter.volume} against the hand sum ${hand}`);
+    ok(q.r.mesh.volume === undefined || Math.abs(q.r.mesh.volume - hand) / hand < 0.01, 'the built solid agrees');
+  }
+  // a rectangular frustum, no collars, outside sizes: against the prismoidal rule
+  {
+    const q = run({ adA: 'rect', adALen: 40, adAWid: 30, adB: 'rect', adBLen: 60, adBWid: 20, adACol: 0, adBCol: 0, adSizes: 'outside' }); good(q, 'rect frustum');
+    const S = A.adapterBuild(q.f, 64).shape, area = (ring) => { let a = 0; ring.forEach((p, i) => { const s = ring[(i + 1) % ring.length]; a += p[0] * s[1] - s[0] * p[1]; }); return Math.abs(a) / 2; };
+    const prism = (lv) => { const [p, m] = lv, mid = p.map((v, i) => [(v[0] + m[i][0]) / 2, (v[1] + m[i][1]) / 2]); return (area(p) + 4 * area(mid) + area(m)) * 50 / 6; };
+    const hand = prism(S.typed.slice(0, 2)) - prism(S.other.slice(-2));
+    ok(S.n === 4 && Math.abs(q.x.info.adapter.volume - hand) < 1e-6 * hand, `rect to rect: 4 corners, volume ${q.x.info.adapter.volume} = ${hand}`);
+  }
+  // every pair of shapes, turned and offset: one closed body, wall never thinner than typed
+  for (const a of A.ADAPTER_SHAPES) for (const b of A.ADAPTER_SHAPES) {
+    const q = run({ adA: a, adB: b, adADia: 40, adALen: 40, adAWid: 36, adARad: 6, adBDia: 46, adBLen: 56, adBWid: 30, adOffX: 8, adOffY: -5, adTurn: 25 });
+    good(q, `${a} to ${b}`);
+    ok(q.x.info.adapter.thinnest >= 2 - 2e-6, `${a} to ${b}: thinnest ${q.x.info.adapter.thinnest}`);
+    const shells = (() => { const s = A.adapterBuild(q.f, 64), up = new Map(), top = (i) => { while (up.has(i)) i = up.get(i); return i; }; for (let i = 0; i < s.indices.length; i += 3) for (const j of [1, 2]) { const u = top(s.indices[i]), v = top(s.indices[i + j]); if (u !== v) up.set(u, v); } return new Set(s.indices.map(top)).size; })();
+    ok(shells === 1, `${a} to ${b}: one body`);
+  }
+  {
+    const q = run({ adOffX: 15, adTurn: 30 }); good(q, 'offset 15, turned 30');
+  }
+  refused('adapter', { adOffX: 500 }, /would lean 84° from upright/, 'offset 500');
+  refused('adapter', { wall: 21 }, /more than half of the smallest size/, 'wall too thick');
+  refused('adapter', { height: 0 }, /With no height both ends must be the same shape/, 'no height, different shapes');
+  refused('adapter', { adA: 'polygon', adASides: 2 }, /needs a whole number of sides from 3/, 'two sides');
+  refused('adapter', { adB: 'rounded', adBRad: 20 }, /corner radius can be at most 15/, 'radius');
+  refused('adapter', { height: 0, adB: 'circle', adBDia: 40, adACol: 0, adBCol: 0 }, /nothing to make/, 'nothing');
+  {
+    const q = run({ adB: 'polygon', adBSides: 5, adOffX: 3, adTurn: 10, adSizes: 'outside', adACol: 6 }), back = P.readPart(P.toJSON(q.part)).features[0];
+    ok(back.kind === 'adapter' && back.adB === 'polygon' && back.adBSides === 5 && back.adOffX === 3 && back.adTurn === 10 && back.adSizes === 'outside' && back.adACol === 6 && P.fileVersion(q.part) === 235, 'save and reopen keeps the fields; file version ' + P.fileVersion(q.part));
+    const made = Sc.scriptToPart(Sc.partToScript(q.part).text), sp = made.part ?? made, s1 = sp.features.find((z) => z.type === 'hardware');
+    ok(s1 && s1.kind === 'adapter' && s1.adB === 'polygon' && s1.adOffX === 3, 'Code view text round trip');
+    const other = P.newPart('o'); P.addFeature(other, 'hardware', { kind: 'standoff' }); ok(P.fileVersion(other) < 235, 'the new file version only when an adapter is used');
+  }
+  {
+    const SE = await import(DEV + 'step-exact.js');
+    const cone = run({ adA: 'circle', adADia: 32, adB: 'circle', adBDia: 50 }), c = SE.stepExact(cone.r, 'a', { segments: 64 }).counts;
+    ok(c.cone === 2 && c.cylinder === 4 && c.plane === 2 && c.faceted === 0, `STEP of the coaxial cone: true cones and cylinders (${c.faces} faces)`);
+    const flat = run({ adA: 'rect', adB: 'rect' }), r = SE.stepExact(flat.r, 'a', { segments: 64 }).counts;
+    ok(r.faceted === 0 && r.plane === r.faces, `STEP of two unturned rectangles: flat faces only (${r.faces})`);
+  }
+  ok(H.HARDWARE_KINDS.includes('adapter') && A.adapterShows({ adA: 'circle' }, 'adADia') && !A.adapterShows({ adA: 'circle' }, 'adALen'), 'kind listed, only the chosen shape\'s numbers shown');
+}
+
+section('MW.1629: cable channel along a path');
+{
+  const C = await import(DEV + 'cable-parts.js'), CP = await import(DEV + 'cable-path.js'), CM = await import(DEV + 'cable-parts-mesh.js');
+  const area = (l) => Math.abs(l.reduce((a, q, i) => { const n = l[(i + 1) % l.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0) / 2);
+  const solidOf = (mesh, q) => { const map = new Map(), vp = [], tv = []; for (let i = 0; i < mesh.indices.length; i += 3) if (q.v.has(mesh.indices[i])) for (let k = 0; k < 3; k++) { const v = mesh.indices[i + k]; if (!map.has(v)) { map.set(v, map.size); vp.push(...vpos(mesh, v)); } tv.push(map.get(v)); } return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(vp), triVerts: new Uint32Array(tv) })); };
+  const closed = (mesh) => { const n = new Map(); for (let i = 0; i < mesh.indices.length; i += 3) for (let k = 0; k < 3; k++) { const a = mesh.indices[i + k], b = mesh.indices[i + (k + 1) % 3]; n.set(a + ',' + b, (n.get(a + ',' + b) || 0) + 1); } return [...n].every(([key, c]) => { const [a, b] = key.split(','); return c === 1 && n.get(b + ',' + a) === 1; }); };
+  const rows = (over = {}) => { const r = CP.PATH_DEFAULT.map((x) => ({ ...x })); Object.assign(r[1], over); return r; };
+  const made = (props) => { const x = mk('cablechannel', { fitting: 'path', path: rows(), ...props }); const r = build(x.part); return { ...x, r, c: r.mesh ? comps(r.mesh).sort((a, b) => b.vol - a.vol) : [], msg: r.results.get(x.f.id).message || r.results.get(x.f.id).warning || '' }; };
+  const L = 160 + 30 * Math.PI;
+  {
+    const P = CP.pathOf(rows());
+    ok(near(P.total, L, 1e-9) && near(P.end.p[0], 180, 1e-9) && near(P.end.p[1], 100, 1e-9) && near(P.end.p[2], 0, 1e-9) && near(P.end.T[0], 1, 1e-12) && CP.pathPlanar(P), `S path: ${P.total.toFixed(4)} mm, ends at ${P.end.p.map((v) => v.toFixed(3))}, in one plane`);
+    ok(near(CP.pathOf(rows({ dir: 90 })).end.p[1], P.end.p[1], 1e-9), 'roll angle 90 is the same as right');
+    const two = CP.pathOf(rows({ dir: 'up', angle: 45 }));
+    ok(!CP.pathPlanar(two) && two.end.p[2] > 1, 'left then up leaves one plane');
+    ok(CP.pathPlanar(CP.pathOf([{ len: 50, angle: 90, radius: 30, dir: 'up' }, { len: 20, angle: 0, radius: 30, dir: 'left' }])), 'up only is in one (upright) plane');
+  }
+  {
+    const { r, f, c, msg } = made({});
+    ok(okAll(r) && c.length === 2 && closed(r.mesh), 'S shape builds: channel and lid, both closed: ' + c.length + ' ' + msg);
+    ok(r.bodies?.length === 2 && r.bodies[0].id === f.id && r.bodies[1].id === f.id + ':2' && r.faceBody?.includes(f.id) && r.faceBody.includes(f.id + ':2') && !r.faceBody.includes(null) && r.mesh.triFace.every((x) => x >= 0), 'two bodies, each with its faces');
+    const BD = await import(DEV + 'bodies.js'), { part } = mk('cablechannel', { fitting: 'path', path: rows() });
+    const hid = build(part); part.bodyInfo = { 'f1:2': { hidden: true } }; part.exportVisibleOnly = true;
+    const kept = BD.exportBodies(part, hid).mesh;
+    ok(comps(hid.mesh).length === 2 && comps(kept).length === 1 && closed(kept), 'the lid hidden and left out: one closed solid is exported');
+    delete part.bodyInfo; delete part.exportVisibleOnly;
+    ok(BD.bodyLabel(part, 'f1') === 'Hardware1 channel' && BD.bodyLabel(part, 'f1:2') === 'Hardware1 lid', 'bodies are named: ' + BD.bodyLabel(part, part.features[0].id) + ', ' + BD.bodyLabel(part, part.features[0].id + ':2'));
+    // the section as drawn: the outline less its two grooves, which stop short of the ends
+    const p = C.channelPlan(f), A = area(CM.channelOutline(f, p)) - 2 * f.hook * (2 * f.hook + 2 * f.clearance), V1 = c[0].vol;
+    ok(near(V1 / (A * L), 1, 0.01), `channel volume ${V1.toFixed(1)} vs section ${A.toFixed(2)} x length ${L.toFixed(2)} = ${(A * L).toFixed(1)}`);
+    const ch = c[0], lid = c[1];
+    ok(near(ch.lo[1], 0, 1e-4) && near(lid.lo[1], 0, 1e-4) && lid.lo[2] > ch.hi[2] + 1, `lid lies flat beside the channel: z ${lid.lo[2].toFixed(2)} past ${ch.hi[2].toFixed(2)}`);
+    ok(near(ch.hi[0] - ch.lo[0], 186, 1e-3) && near(lid.hi[0] - lid.lo[0], 180, 1e-3), 'tongue past the channel end; the lid is as long as the path');
+  }
+  {
+    const { r, c, f } = made({ baseStyle: 'flat', lid: false });
+    const A = area(CM.channelOutline(f, C.channelPlan(f)));
+    ok(okAll(r) && c.length === 1 && near(c[0].vol / (A * L), 1, 0.005), `no lid, flat floor: one solid, volume within 0.5 % (tongue and socket): ${(c[0].vol / (A * L)).toFixed(5)}`);
+  }
+  for (const [why, props] of [['on the channel', { pathLid: 'on' }], ['two planes', { path: rows({ dir: 'up', angle: 45 }) }], ['roll 30', { path: rows({ dir: 30 }) }]]) {
+    const { r, c, f, msg } = made(props);
+    const both = c.length === 2 ? [solidOf(r.mesh, c[0]), solidOf(r.mesh, c[1])] : null;
+    const over = both ? both[0].intersect(both[1]).volume() : NaN;
+    ok(okAll(r) && c.length === 2 && closed(r.mesh) && over < 0.01 && r.results.get(f.id).info?.channelPath?.seated !== false, `${why}: lid seated, two closed solids, overlap ${over.toExponential(2)} mm3 ${msg}`);
+    if (why === 'on the channel') ok(both[1].translate([0, 1, 0]).intersect(both[0]).volume() > 1, 'lifted 1 mm the beads meet the walls');
+  }
+  {
+    const refusedPath = (path, re, why) => { const x = made({ path }); ok(x.r.results.get(x.f.id).status === 'error' && re.test(x.msg), `${why}: ${x.msg}`); };
+    refusedPath(rows({ radius: 2 }), /Row 2.*least radius here is 13\.9 mm/, 'radius 2 sideways');
+    refusedPath(rows({ radius: 16, dir: 'up' }), /least radius here is 19\.1 mm/, 'radius 16 upward');
+    refusedPath(rows({ radius: 0 }), /needs a radius/, 'radius 0 with an angle');
+    refusedPath([{ len: 100, angle: 270, radius: 20, dir: 'left' }, { len: 100, angle: 0, radius: 20, dir: 'left' }], /runs into itself/, 'a loop that crosses its own start');
+    refusedPath(Array.from({ length: 41 }, () => ({ len: 5, angle: 0, radius: 30, dir: 'left' })), /at most 40 rows/, '41 rows');
+    refusedPath([{ len: 0, angle: 0, radius: 0, dir: 'left' }], /no length/, 'an empty path');
+    const u = made({ path: [{ len: 60, angle: 180, radius: 14, dir: 'left' }, { len: 60, angle: 0, radius: 14, dir: 'left' }] });
+    ok(okAll(u.r) && u.c.length === 2, 'a tight U turn (radius 14) does not count as a crossing: ' + u.msg);
+  }
+  {
+    const { r, c, f, msg } = made({ path: [{ len: 600, angle: 90, radius: 30, dir: 'left' }, { len: 0, angle: 0, radius: 30, dir: 'left' }, { len: 10, angle: 0, radius: 30, dir: 'left' }] });
+    const cut = CP.pathPieces(f, C.channelPlan(f));
+    ok(okAll(r) && cut.list.length === 4 && c.length === 8 && !cut.big && c.every((q) => q.hi[0] - q.lo[0] <= 250 && q.hi[2] - q.lo[2] <= 250), `600 mm first leg: ${cut.list.length} pieces, ${c.length} solids, each within the bed ${msg}`);
+    ok(cut.socket && !cut.tongue && cut.list.slice(0, -1).every((x) => x.tongue) && !cut.list.at(-1).tongue, 'joints at the cuts; the 10 mm last leg gets no tongue');
+    ok(r.bodies?.length === 8, 'eight bodies: ' + r.bodies?.length);
+  }
+  {
+    const x = made({ path: [{ len: 3, angle: 90, radius: 30, dir: 'left' }, { len: 60, angle: 0, radius: 30, dir: 'left' }] });
+    const cut = CP.pathPieces(x.f, C.channelPlan(x.f));
+    ok(okAll(x.r) && !cut.socket && cut.tongue && cut.list[0].holes.length === 1, 'a 3 mm first leg: no socket, no hole there');
+  }
+  {
+    const part = P.newPart('H'); P.addFeature(part, 'hardware', { kind: 'standoff', at: [-80, -80] });
+    const f = P.addFeature(part, 'hardware', { kind: 'cablechannel', fitting: 'path', path: rows(), op: 'add', pathLid: 'on' }); const r = build(part);
+    ok(okAll(r) && comps(r.mesh).length === 3, 'onto a part that has a body: channel and seated lid stay apart from each other: ' + comps(r.mesh).length + ' ' + (r.results.get(f.id).message || ''));
+  }
+  {
+    const { part } = mk('cablechannel', { fitting: 'path', path: rows({ dir: 30 }), pathLid: 'on' });
+    ok(P.fileVersion(part) === 236, 'a path channel raises the file version: ' + P.fileVersion(part));
+    const back = P.readPart(P.toJSON(part)).features[0];
+    ok(back.fitting === 'path' && back.pathLid === 'on' && JSON.stringify(back.path) === JSON.stringify(rows({ dir: 30 })), 'save and reopen keeps the rows and the lid position');
+    ok(P.fileVersion(mk('cablechannel').part) === 63 && !('path' in P.readPart(P.toJSON(mk('cablechannel').part)).features[0]), 'a straight channel is as before: version 63, no path');
+    for (const bad of [null, [], [{ len: -1, angle: 0, radius: 1, dir: 'left' }], [{ len: 1, angle: 0, radius: 1, dir: 'sideways' }]]) {
+      const j = JSON.parse(P.toJSON(part)); j.features[0].path = bad; let e = null; try { P.readPart(JSON.stringify(j)); } catch (x) { e = x.message; }
+      ok(e, `tampered path ${JSON.stringify(bad)} refused: ${e}`);
+    }
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

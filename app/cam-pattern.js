@@ -106,7 +106,8 @@ export function placeSections(paths, places, order) {
     const first = !seen.has(ph.op.id);
     seen.add(ph.op.id);
     const moves = pl.x || pl.y ? ph.moves.map((m) => shiftMove(m, pl.x, pl.y)) : ph.moves;
-    return { ...ph, moves, place: { n: pl.n, of, x: pl.x, y: pl.y }, ...(first ? {} : { copy: true, warnings: [], info: {}, fixes: undefined }) };
+    const breaks = ph.breaks && (pl.x || pl.y) ? ph.breaks.map((q) => ({ ...q, a: [q.a[0] + pl.x, q.a[1] + pl.y, q.a[2]], b: [q.b[0] + pl.x, q.b[1] + pl.y, q.b[2]] })) : ph.breaks;   // MW.1783
+    return { ...ph, moves, ...(breaks ? { breaks } : {}), place: { n: pl.n, of, x: pl.x, y: pl.y }, ...(first ? {} : { copy: true, warnings: [], info: {}, fixes: undefined }) };
   };
   const out = [];
   if (order === 'place') {

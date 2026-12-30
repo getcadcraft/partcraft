@@ -127,5 +127,63 @@ save('gc-open-box.stl', openBox);
   ok(!('allTris' in JSON.parse(JSON.stringify(sl))), 'the full set is not part of the plain fault');
 }
 
+// 12. (0.16 MW.1374) surfaces: the gaps between their free edges, on made surfaces and made meshes / edge chains
+{
+  const N = await import(DEV + 'nurbs/index.js'), J = await import(DEV + 'geom-join.js');
+  const plane = (a, b, c, d) => ({ degU: 1, degV: 1, knotsU: [0, 0, 1, 1], knotsV: [0, 0, 1, 1], cvs: [[a, d], [b, c]], w: null });
+  const flat = (x0, x1) => plane([x0, 0, 0], [x1, 0, 0], [x1, 50, 0], [x0, 50, 0]);
+  const docOf = (list) => { let d = N.doc.newDoc(); for (const x of list) d = N.doc.add(d, 'surface', x).doc; return d; };
+  const run = (d) => G.checkSurfaces(J.surfaceEntries(N, d));
+  const close = (a, b, e) => Math.abs(a - b) <= e;
+
+  let d = docOf([flat(0, 30), flat(30.2, 60)]), r = run(d), g = r.gaps[0];
+  ok(r.gaps.length === 1 && g.kind === 'gap' && close(g.widest, 0.2, 1e-3) && close(g.mean, 0.2, 1e-3) && close(g.length, 50, 0.1), 'two patches 0.2 apart: one gap, widest ' + g?.widest.toFixed(3) + ' mean ' + g?.mean.toFixed(3) + ' length ' + g?.length.toFixed(1));
+  ok(r.free.length === 6 && !r.closes, 'the other six edges are free');
+  let j = J.joinSurfaces(N, d, r.gaps, { dist: 0.2003, all: r.gaps, links: r.links });
+  ok(j.ok && j.merged === 1 && j.doc.items.length === 1 && run(j.doc).gaps.length === 0, 'Join: no gap left and one surface');
+  ok(d.items.length === 2, 'the set given is not changed');
+  const wide = J.joinSurfaces(N, docOf([flat(0, 30), flat(31, 60)]), r.gaps, { dist: 1 });
+  ok(!wide.ok && wide.why === 'limit' && wide.limit < 1, 'a join over the limit is refused (' + wide.limit?.toFixed(3) + ')');
+
+  r = run(docOf([flat(0, 30), flat(30, 60)]));
+  ok(r.gaps.length === 0 && r.joined === 1, 'touching patches: no gap, counted as joined');
+  r = run(docOf([flat(0, 30), plane([30, 0, 0], [60, 0, 0], [60, 50, 0], [30.5, 50, 0])]));
+  ok(r.gaps.length === 1 && close(r.gaps[0].widest, 0.5, 0.01) && close(r.gaps[0].mean, 0.25, 0.01), 'wedge 0 to 0.5: widest ' + r.widest.toFixed(3) + ' mean ' + r.gaps[0]?.mean.toFixed(3));
+  r = run(docOf([flat(0, 30), flat(100, 130)]));
+  ok(r.gaps.length === 0 && r.free.length === 8 && !r.closes, 'a patch far from the rest: free edges, no gap');
+  r = run(docOf([flat(0, 30), plane([29.8, 0, 0], [60, 0, 0], [60, 50, 0], [29.8, 50, 0])]));
+  ok(r.gaps.length === 1 && r.gaps[0].kind === 'alongside' && close(r.gaps[0].widest, 0.2, 0.01), 'a patch past the edge of another: alongside, overlap ' + r.gaps[0]?.widest.toFixed(3));
+
+  // six patches of a box, each edge 0.1 from its neighbour
+  const a = 0.1 * Math.SQRT1_2, L = 40 - a;
+  const box6 = [plane([a, a, 0], [L, a, 0], [L, L, 0], [a, L, 0]), plane([a, a, 40], [L, a, 40], [L, L, 40], [a, L, 40]), plane([a, 0, a], [L, 0, a], [L, 0, L], [a, 0, L]),
+    plane([a, 40, a], [L, 40, a], [L, 40, L], [a, 40, L]), plane([0, a, a], [0, L, a], [0, L, L], [0, a, L]), plane([40, a, a], [40, L, a], [40, L, L], [40, a, L])];
+  d = docOf(box6); r = run(d);
+  ok(r.gaps.length === 12 && !r.free.length && close(r.widest, 0.1, 2e-3) && r.closes, 'box of six patches with 0.1 gaps: 12 gaps, would close (' + r.gaps.length + ', ' + r.widest.toFixed(3) + ')');
+  j = J.joinSurfaces(N, d, r.gaps, { dist: r.widest * 1.001, all: r.gaps, links: r.links });
+  const after = j.ok && run(j.doc);
+  ok(j.ok && j.solids === 1 && N.solid.solids(j.doc).length === 1 && !after.gaps.length && !after.free.length && after.closes, 'Join all: one solid, no gap, closes');
+  r = run(docOf(box6.slice(0, 5)));
+  ok(!r.closes && r.free.length === 4, 'the box with a side left out: four free edges');
+
+  // a surface that crosses itself (a ruled loft along a figure of eight)
+  const eight = [[0, 0], [20, 20], [20, 0], [0, 20]], knots = [0, 0, 1 / 3, 2 / 3, 1, 1];
+  r = run(docOf([{ degU: 1, degV: 1, knotsU: knots, knotsV: [0, 0, 1, 1], cvs: eight.map(([x, y]) => [[x, y, 0], [x, y, 10]]), w: null }]));
+  ok(r.surfaces[0].faults.some((f) => f.kind === 'selfcross' && f.count > 0 && f.tris.length), 'a surface through itself: listed as crossing');
+
+  // a tube not quite closed: two sides of one rim, far apart along it, near in space
+  const n = 40, R = 10, span = 2 * Math.PI - 0.02, ring = [];
+  for (let i = 0; i <= n; i++) ring.push([R * Math.cos(span * i / n), R * Math.sin(span * i / n)]);
+  const tube = { degU: 1, degV: 1, knotsU: [0, ...ring.map((_, i) => i / n), 1], knotsV: [0, 0, 1, 1], cvs: ring.map(([x, y]) => [[x, y, 0], [x, y, 30]]), w: null };
+  r = run(docOf([tube]));
+  ok(r.gaps.length === 1 && r.gaps[0].a === r.gaps[0].b && close(r.gaps[0].widest, 0.2, 0.01), 'a tube not quite closed: one gap of the surface with itself, ' + r.widest.toFixed(3));
+
+  // made edge chains without a mesh to read them from: two rims 0.3 apart
+  const sq = (x0) => ({ id: 's' + x0, name: 's' + x0, positions: new Float64Array([x0, 0, 0, x0 + 20, 0, 0, x0 + 20, 20, 0, x0, 20, 0]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) });
+  r = G.checkSurfaces([sq(0), sq(20.3)]);
+  ok(r.gaps.length === 1 && close(r.gaps[0].widest, 0.3, 1e-3) && close(r.gaps[0].length, 20, 0.1), 'from the mesh rims alone: one gap of 0.3');
+  ok(G.checkSurfaces([sq(0), sq(20.3)], { search: 0.1 }).gaps.length === 0, 'a search distance under the gap: two free edges instead');
+}
+
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

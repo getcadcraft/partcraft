@@ -5,14 +5,18 @@
  *   - each picture as a textured quad in the 3D view: behind the part's edges, never picked, never snapped to, never in the solid, a
  *     drawing or an export (it is its own group in the scene, and only in the Design workspace with a part shown);
  *   - while a sketch is open on the picture's plane, the same picture drawn under the sketch canvas with the sketch's own transform;
- *   - the "Reference pictures" panel (Views menu, command search): add from a file or paste, show / hide, lock, opacity, width, turn,
+ *   - the "Reference pictures" panel (Views menu, command search): add from a file or paste, show / hide, lock, opacity, brightness, contrast, width, turn,
  *     flip, move (two clicks), scale (two clicks and the real distance), straighten (four corners and the real size), place on, delete;
- *   - every change is one step of PartCraft's own undo.
+ *   - every change is one step of PartCraft's own undo;
+ *   - 0.16 MW.1498: the picture chosen in the panel (its name), in an open sketch on its plane with the Select tool, is dragged to move it,
+ *     has four corner grips (width, proportions kept, about the opposite corner) and one grip above its top edge (turn about its middle);
+ *     the mouse wheel during a drag steps the place, the width or the angle (drag-wheel.js). One undo step per drag.
  *
  *   mountRefPics(ctx) -> { toggle(), open, sync(), underlay(g, toScreen), group, pics() }
  *   ctx = { ST, ui, THREE, hist, status, ask, el, run, renderProps(), planeFrame(ref), frameFor(n, o), planeNames, currentFrame(), editor, updateTools(), focusStage() }
  */
 import * as R from './refpic.js';
+import { dragStep, heading, alongDrag, takeNotch } from './drag-wheel.js';   // 0.16 MW.1498
 import { picsOf, setPics, takeDropped } from './refpic-file.js';
 import { t } from './i18n.js';
 import { readBitmap, FILE_ACCEPT } from './picture-kind.js';   // 0.14 MW.546
@@ -108,6 +112,37 @@ export function mountRefPics(ctx) {
     return e.img.complete && e.img.naturalWidth ? e.img : null;
   }
 
+  /** The picture as it is shown: itself, or a canvas with its brightness and contrast, made again only when a value changes. The stored
+   *  `data` is never written. -> what the texture and the sketch's underlay draw. */
+  function shownOf(p, img) {
+    const e = images.get(p.img), key = R.adjustKey(p);
+    if (!key) { if (e) e.cv = null; return img; }
+    if (e.cv && e.key === key) return e.cv;
+    const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height);
+    R.adjustPixels(d.data, p);
+    g.putImageData(d, 0, 0);
+    e.cv = cv; e.key = key;
+    return cv;
+  }
+  /** While a slider is dragged: the picture with the slider's value, not yet in the part (the release makes the undo step). */
+  let preview = null, previewAsked = false;
+  const toned = (p) => (preview && preview.id === p.id ? { ...p, brightness: preview.brightness, contrast: preview.contrast } : p);
+  function showPreview(next) {
+    preview = next;
+    if (previewAsked) return;
+    previewAsked = true;
+    requestAnimationFrame(() => { previewAsked = false; if (!preview) return; draw(pics()); if (ST.mode === 'sketch') ctx.editor.draw(); });
+  }
+  function paint(m, src) {
+    if (m.mesh.material.map?.image === src) return;
+    m.mesh.material.map?.dispose();
+    const tex = new THREE.Texture(src); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+    m.mesh.material.map = tex; m.mesh.material.needsUpdate = true;
+  }
+
   // ---- the 3D view ----
   const dispose = (m) => { m.mesh.material.map?.dispose(); m.mesh.material.dispose(); m.mesh.geometry.dispose(); group.remove(m.mesh); };
   /** The picture lies in the plane of the open sketch: the sketch canvas draws it then, the 3D view does not. */
@@ -135,10 +170,7 @@ export function mountRefPics(ctx) {
         meshes.set(p.id, m);
       }
       const img = imageOf(p);
-      if (img && !m.mesh.material.map) {
-        const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
-        m.mesh.material.map = tex; m.mesh.material.needsUpdate = true;
-      }
+      if (img) paint(m, shownOf(toned(p), img));
       const a = m.mesh.geometry.attributes.position;
       R.corners(p).forEach((q, i) => a.setXYZ(i, q[0], q[1], q[2]));
       a.needsUpdate = true;
@@ -159,14 +191,130 @@ export function mountRefPics(ctx) {
       if (p.hidden || !inSketchPlane(p, fr)) continue;
       const img = imageOf(p);
       if (!img) continue;
-      const [tl, tr, , bl] = R.corners(p).map((w) => { const d = sub(w, fr.o); return toScreen([dot(d, fr.x), dot(d, fr.y)]); });
+      const shownPic = moving?.id === p.id ? moving.pic : p;   // MW.1498: while it is dragged
+      const [tl, tr, , bl] = R.corners(shownPic).map((w) => { const d = sub(w, fr.o); return toScreen([dot(d, fr.x), dot(d, fr.y)]); });
       g.save();
       g.globalAlpha = p.opacity;
       g.transform((tr[0] - tl[0]) / p.iw, (tr[1] - tl[1]) / p.iw, (bl[0] - tl[0]) / p.ih, (bl[1] - tl[1]) / p.ih, tl[0], tl[1]);
-      g.drawImage(img, 0, 0, p.iw, p.ih);
+      g.drawImage(shownOf(toned(p), img), 0, 0, p.iw, p.ih);
       g.restore();
+      if (p.id === chosen && canDrag(p)) drawGrips(g, gripsOf(shownPic, toScreen));
     }
   }
+
+  // ---- 0.16 MW.1498: the chosen picture dragged, resized and turned in the sketch ----
+  let chosen = null, moving = null, drag = null, swallowUp = false;
+  const GRIP = 9, TURN_OUT = 26;   // px
+  const canDrag = (p) => !!p && open && !picking && shown() && !p.locked && !p.hidden && ST.mode === 'sketch' && ctx.editor.tool === 'select' && inSketchPlane(p, ctx.currentFrame());
+  /** The picture's corners and grips on the sketch canvas (px). `turn` sits above the edge that is shown on top. */
+  function gripsOf(p, toScreen) {
+    const fr = ctx.currentFrame();
+    const quad = R.corners(p).map((w) => { const d = sub(w, fr.o); return toScreen([dot(d, fr.x), dot(d, fr.y)]); });
+    const mid = [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
+    const [a, b] = p.flipV ? [quad[2], quad[3]] : [quad[0], quad[1]], top = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const l = Math.hypot(top[0] - mid[0], top[1] - mid[1]) || 1;
+    return { quad, mid, top, turn: [top[0] + (top[0] - mid[0]) / l * TURN_OUT, top[1] + (top[1] - mid[1]) / l * TURN_OUT] };
+  }
+  function drawGrips(g, gr) {
+    g.save();
+    g.strokeStyle = '#1a9fb5'; g.fillStyle = '#ffffff'; g.lineWidth = 1.5;
+    g.beginPath(); gr.quad.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.moveTo(...gr.top); g.lineTo(...gr.turn); g.stroke();
+    for (const [x, y] of gr.quad) { g.fillRect(x - 4, y - 4, 8, 8); g.strokeRect(x - 4, y - 4, 8, 8); }
+    g.beginPath(); g.arc(gr.turn[0], gr.turn[1], 5, 0, 2 * Math.PI); g.fill(); g.stroke();
+    g.restore();
+  }
+  const inQuad = (q, [x, y]) => {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], z = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      if (z && sign && Math.sign(z) !== sign) return false;
+      if (z) sign = Math.sign(z);
+    }
+    return true;
+  };
+  const skLocal = (e) => { const r = ui.sk.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  /** The pointer on the picture's plane, in the plane's own x, y. */
+  const atPlane = (e, plane) => { const w = rayOnPlane(e, plane); return w ? onPlane(plane, w) : null; };
+  /** The picture as the drag stands: the pointer's part plus the wheel's part. */
+  function dragged(d) {
+    const s = d.start, q = d.now;
+    if (d.kind === 'move') return { ...s, cx: s.cx + q[0] - d.from[0] + d.wheel[0], cy: s.cy + q[1] - d.from[1] + d.wheel[1] };
+    if (d.kind === 'size') {
+      const c = [d.corner[0] - d.anchor[0], d.corner[1] - d.anchor[1]], l2 = c[0] * c[0] + c[1] * c[1];
+      // the pointer's move along the diagonal, so a press beside the corner does not jump the width
+      const k = 1 + ((q[0] - d.from[0]) * c[0] + (q[1] - d.from[1]) * c[1]) / l2;
+      const width = Math.max(Math.min(s.width, 0.1), round(s.width * k + d.wheelW)), r = width / s.width;
+      return { ...R.setWidth(s, width), cx: d.anchor[0] + (s.cx - d.anchor[0]) * r, cy: d.anchor[1] + (s.cy - d.anchor[1]) * r };
+    }
+    const ang = (v) => Math.atan2(v[1] - s.cy, v[0] - s.cx);
+    let turned = (ang(q) - ang(d.from)) * 180 / Math.PI;
+    turned = ((turned + 540) % 360) - 180;
+    return R.turnBy(s, round(turned + d.wheelA));
+  }
+  function sayDrag(d) {
+    const p = moving.pic;
+    say(d.kind === 'move' ? t('refpic.drag.place', { x: shownMm(p.cx), y: shownMm(p.cy) }) : d.kind === 'size' ? t('refpic.drag.width', { w: shownMm(p.width), h: shownMm(R.heightOf(p)) }) : t('refpic.drag.angle', { a: shownMm(p.angle) }));
+  }
+  function step(d) {
+    const p = dragged(d);
+    moving = { id: d.id, pic: p };
+    d.changed = Math.abs(p.cx - d.start.cx) + Math.abs(p.cy - d.start.cy) + Math.abs(p.width - d.start.width) + Math.abs(p.angle - d.start.angle) > 1e-9;
+    ctx.editor.draw();
+    sayDrag(d);
+  }
+  function endDrag(keep) {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    const p = moving?.pic;
+    moving = null;
+    if (keep && d.changed && find(d.id)) {
+      const label = t(d.kind === 'move' ? 'refpic.undo.move' : d.kind === 'size' ? 'refpic.undo.width' : 'refpic.undo.turn');
+      change(d.id, () => p, label);
+      moving = { id: d.id, pic: p }; sayDrag(d); moving = null;
+    }
+    ctx.editor.draw();
+  }
+  stage.addEventListener('pointerdown', (e) => {
+    swallowUp = false;
+    if (drag || e.button !== 0 || e.target !== ui.sk || e.shiftKey || e.ctrlKey || e.metaKey) return;
+    const p = find(chosen);
+    if (!canDrag(p)) return;
+    const xy = skLocal(e), gr = gripsOf(p, (q) => ctx.editor.toScreen(q));
+    const near = (q) => Math.hypot(q[0] - xy[0], q[1] - xy[1]) <= (e.pointerType === 'touch' ? 2 * GRIP : GRIP);
+    const corner = gr.quad.findIndex(near);
+    const kind = near(gr.turn) ? 'turn' : corner >= 0 ? 'size' : ctx.editor.hitAt(...xy) ? null : inQuad(gr.quad, xy) ? 'move' : null;   // a sketch item over the picture keeps its own drag
+    const from = kind && atPlane(e, p.plane);
+    if (!from) return;
+    e.stopPropagation(); e.preventDefault();
+    drag = { id: p.id, kind, start: p, from, now: from, wheel: [0, 0], wheelW: 0, wheelA: 0, held: { acc: 0 }, pointerId: e.pointerId, changed: false };
+    if (kind === 'size') { const c = R.corners(p).map((w) => onPlane(p.plane, w)); drag.corner = c[corner]; drag.anchor = c[(corner + 2) % 4]; }
+    ui.sk.setPointerCapture?.(e.pointerId);
+  }, true);
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    e.stopPropagation();
+    const q = atPlane(e, drag.start.plane);
+    if (q) { drag.now = q; step(drag); }
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, (e) => {
+    if (drag && e.pointerId === drag.pointerId) { e.stopPropagation(); endDrag(type === 'pointerup'); } else if (swallowUp) { e.stopPropagation(); swallowUp = false; }
+  }, true);
+  window.addEventListener('wheel', (e) => {
+    const d = drag;
+    if (!d) return;
+    const n = takeNotch(d.held, e);
+    if (!n) return;
+    const keys = { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, size = Math.max(d.start.width, Math.abs(d.start.cx), Math.abs(d.start.cy));
+    if (d.kind === 'move') {
+      const by = [d.now[0] - d.from[0], d.now[1] - d.from[1]];
+      d.wheel = alongDrag(d.wheel, heading([0, 0], by, 1e-3), n, dragStep({ size, ...keys }));
+    } else if (d.kind === 'size') {
+      const s = dragStep({ size: d.start.width, ...keys }), next = round(dragged(d).width + n * s);
+      if (next > 0) d.wheelW = round(d.wheelW + n * s);
+    } else d.wheelA = round(d.wheelA + n * dragStep({ kind: 'angle', ...keys }));
+    step(d);
+  }, { capture: true, passive: false });
 
   // ---- where a new picture goes ----
   const planeFeatures = () => ST.part.features.filter((f) => f.type === 'plane' && ST.regen?.refGeom?.get(f.id));
@@ -222,7 +370,7 @@ export function mountRefPics(ctx) {
   function rayOnPlane(e, plane) {
     const r = ST.view.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
-    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, ST.view.camera);
+    const ray = new THREE.Raycaster(); if (ST.view.setRay) ST.view.setRay(ray, ndc); else ray.setFromCamera(ndc, ST.view.camera);
     const n = new THREE.Vector3(...plane.n);
     const k = ray.ray.direction.dot(n);
     if (Math.abs(k) < 1e-6) return null;
@@ -346,16 +494,28 @@ export function mountRefPics(ctx) {
     const range = el('input', { type: 'range', min: '5', max: '100', value: String(Math.round(p.opacity * 100)), 'data-refpic': 'opacity', 'aria-label': t('refpic.opacity') });
     range.addEventListener('input', () => { const m = meshes.get(p.id); if (m) { m.mesh.material.opacity = Number(range.value) / 100; ST.view.render(); } });
     range.addEventListener('change', () => change(p.id, (q) => R.setOpacity(q, Number(range.value) / 100), t('refpic.undo.opacity')));
+    // brightness and contrast: the view only. Shown at once while dragged; one undo step when the slider is let go
+    const toneSlider = (key, set, label, undoLabel) => {
+      const value = el('output', { className: 'pc-refpic-value', 'data-refpic-value': key }, String(p[key] || 0));
+      const s = el('input', { type: 'range', min: '-100', max: '100', step: '1', value: String(p[key] || 0), disabled: off, 'data-refpic': key, 'aria-label': label });
+      s.addEventListener('input', () => { value.textContent = s.value; showPreview(set(toned(find(p.id) || p), Number(s.value))); });
+      s.addEventListener('change', () => { preview = null; change(p.id, (q) => set(q, Number(s.value)), undoLabel); if (ST.mode === 'sketch') ctx.editor.draw(); });
+      return el('label', { className: 'pc-refpic-line' }, el('span', {}, label), s, value);
+    };
     const where = el('select', { className: 'pc-select', disabled: off, 'data-refpic': 'place', 'aria-label': t('refpic.place_on') }, ...places(false).map(([k, label]) => el('option', { value: k }, label)));
     where.addEventListener('change', () => { if (where.value) replace(p.id, where.value); where.value = ''; });
     return el('div', { className: 'pc-refpic-row', 'data-refpic-row': p.id },
-      el('div', { className: 'pc-refpic-line' }, el('strong', { className: 'pc-refpic-name' }, name(p)),
+      el('div', { className: 'pc-refpic-line' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm pc-refpic-name', 'data-refpic': 'choose', 'aria-pressed': String(chosen === p.id), title: t('refpic.choose.title'),   // MW.1498
+        onclick: () => { chosen = chosen === p.id ? null : p.id; render(); if (ST.mode === 'sketch') { ctx.editor.draw(); if (chosen) say(t('refpic.chosen', { name: name(p) })); } } }, name(p)),
         btn('delete', '×', () => remove(p.id), { disabled: off, className: 'pc-btn btn-line btn-danger btn-xs-cc pc-btn-sm is-danger', 'aria-label': t('refpic.delete', { name: name(p) }), title: t('refpic.delete', { name: name(p) }) })),
       el('p', { className: 'pc-note' }, t('refpic.meta', { w: shownMm(p.width), h: shownMm(R.heightOf(p)), px: p.iw + ' × ' + p.ih })),
       el('div', { className: 'pc-refpic-line' },
         btn('hide', t(p.hidden ? 'refpic.show' : 'refpic.hide'), () => change(p.id, (q) => ({ ...q, hidden: !q.hidden }), t('refpic.undo.show')), { 'aria-pressed': String(p.hidden) }),
         btn('lock', t(p.locked ? 'refpic.unlock' : 'refpic.lock'), () => change(p.id, (q) => ({ ...q, locked: !q.locked }), t('refpic.undo.lock')), { 'aria-pressed': String(p.locked) })),
       el('label', { className: 'pc-refpic-line' }, el('span', {}, t('refpic.opacity')), range),
+      toneSlider('brightness', R.setBrightness, t('refpic.brightness'), t('refpic.undo.brightness')),
+      toneSlider('contrast', R.setContrast, t('refpic.contrast'), t('refpic.undo.contrast')),
+      el('div', { className: 'pc-refpic-line' }, btn('tone-reset', t('refpic.tone_reset'), () => { change(p.id, R.resetTone, t('refpic.undo.tone')); if (ST.mode === 'sketch') ctx.editor.draw(); }, { disabled: off || !R.adjustKey(p), title: t('refpic.tone_reset.title') })),
       el('div', { className: 'pc-refpic-line' },
         num('width', t('refpic.width'), p.width, (v) => change(p.id, (q) => R.setWidth(q, lengthMm(v)), t('refpic.undo.width'))),
         num('angle', t('refpic.angle'), p.angle, (v) => change(p.id, (q) => R.turnBy({ ...q, angle: 0 }, Number(String(v).replace(',', '.'))), t('refpic.undo.turn')))),
@@ -411,6 +571,7 @@ export function mountRefPics(ctx) {
   function toggle(on = !open) {
     open = on && true;
     if (!open && picking) endPicking(null);
+    if (!open) { endDrag(false); chosen = null; if (ST.mode === 'sketch') ctx.editor.draw(); }   // MW.1498
     if (open && ST.ws.id !== 'design') { open = false; say(t('refpic.err.design'), true); }
     render();
     ctx.updateTools();
@@ -420,6 +581,7 @@ export function mountRefPics(ctx) {
   const typing = (e) => { const x = e.target; return !!x && (x.tagName === 'INPUT' && x.type !== 'file' && x.type !== 'range' || x.tagName === 'TEXTAREA' || x.isContentEditable); };
   window.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
+    if (drag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endDrag(false); swallowUp = true; say(t('refpic.cancelled')); return; }   // MW.1498
     if (picking && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endPicking(null); say(t('refpic.cancelled')); return; }
     // Ctrl+V: let the browser's paste event happen (the app's own Paste would stop it); no picture there = the app's Paste as always
     if (open && shown() && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && !typing(e)) e.stopImmediatePropagation();

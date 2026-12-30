@@ -91,6 +91,16 @@ p = params();           % all of them, as a struct: p.width, p.height
 
 In Lua and Python they are `cs.param('width')` and `cs.params()`. Scripts only read parameters: change them on the {{ui:Parameters}} tab. Under the script's tab, a line lists the parameters it reads with `param('…')`, and marks any the part does not have; the {{ui:Parameters}} tab lists the script under each one. A name built while the script runs, such as `param(name)`, is not listed.
 
+## Save the part as STEP (in the lab)
+
+`save('name.step')` (or `.stp`) writes the open part as a STEP file, as {{ui:Export}} does, and the file downloads. Options go in a struct: `schema` (`'ap242'`, the usual, `'ap214'` or `'ap203'`), `faceted` (flat faces) and `bodiesAsProducts` (each body as its own product, see [A product for each body](topic:export-files#a-product-for-each-body-in-the-lab)):
+
+```
+save('name.step', struct('schema', 'ap214', 'bodiesAsProducts', true));
+```
+
+In Lua it is `cs.save('name.step', cs.struct({ bodiesAsProducts = true }))`; in TypeScript `save('name.step', { bodiesAsProducts: true })`; in Python `cs.save('name.step', {'bodiesAsProducts': True})`. `save('name.step', model)` writes a model of the script's own as flat facets. A part that cannot be written says why in the words the Export menu uses.
+
 ## Scripts are saved in the part
 
 Every script in the tabs is kept in the part, so {{ui:Save}} in the File group saves them with it and changes to them can be undone. Opening a part **never runs its scripts**: the console says how many it carries, and they run only when you press Run. A part from someone else can hold any script: read it before you run it. Scripts run in the background on this computer with no network access and cannot touch the page.

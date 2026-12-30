@@ -1,9 +1,9 @@
 ---
 title: Threads on shafts and bores, drawn or modeled
-summary: Put a metric, trapezoidal, Unified inch (UNC, UNF), Whitworth, G, R, Rc and NPT pipe, Acme, square, buttress or round thread on any round face, a shaft or a bore, with one start or several. Keep it cosmetic for drawings, or model the real helical thread for 3D printing, with a clearance so printed parts fit.
+summary: Put a metric, trapezoidal, Unified inch (UNC, UNF), Whitworth, G, R, Rc, Rp and NPT pipe, Acme, square, buttress or round thread on any round face, a shaft or a bore, with one start or several. Keep it cosmetic for drawings, or model the real helical thread for 3D printing, with a clearance so printed parts fit.
 section: tasks
 order: 62
-keywords: thread, threads, your own sizes, custom thread size, thread size list, pcthreads, modelled thread, modeled thread, helical, helix, screw, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, inch thread, imperial, Unified, UNC, UNF, Whitworth, BSW, pipe thread, G thread, BSPP, ISO 228, G 1/2, G 1/4, taper pipe thread, tapered thread, R 1/2, Rc 1/2, NPT, BSPT, ISO 7-1, 1/4-20, 3D printing, print, clearance, fit, left hand, tapped, square thread, buttress thread, round thread, multi-start, starts, lead, groove width, vise screw, jar lid, bottle cap
+keywords: thread, threads, your own sizes, custom thread size, thread size list, pcthreads, modelled thread, modeled thread, helical, helix, screw, bolt, nut, shaft, bore, external thread, internal thread, cosmetic thread, find threads, make plain, thread note, recognize threads, threads in a STEP file, metric thread, trapezoidal, acme, lead screw, Tr16x4, M10, inch thread, imperial, Unified, UNC, UNF, Whitworth, BSW, pipe thread, G thread, BSPP, ISO 228, G 1/2, G 1/4, taper pipe thread, tapered thread, R 1/2, Rc 1/2, Rp 1/2, parallel inside pipe thread, NPT, BSPT, ISO 7-1, 1/4-20, 3D printing, print, clearance, fit, left hand, tapped, square thread, buttress thread, round thread, multi-start, starts, lead, groove width, vise screw, jar lid, bottle cap
 ---
 
 {{ui:Thread}} puts a thread on round faces: the outside of a shaft (an external thread) or the inside of a bore (an internal thread). PartCraft tells which from the face.
@@ -49,6 +49,7 @@ Unified, Whitworth and Acme are in the lab build. Choose the family under **Form
 | Whitworth (BSW) | 55°, rounded crests and roots | 1/8 to 4 in | British machinery (BS 84) | 1/2 BSW |
 | G pipe thread | 55°, rounded crests and roots, parallel | G 1/16 to G 6 | Pipe fittings, pneumatic ports, gauge bosses (ISO 228-1) | G 1/2 A on a shaft, G 1/2 in a bore |
 | R and Rc pipe threads | 55°, rounded crests and roots, taper 1:16 | 1/16 to 6 | Pipe joints sealed on the thread (ISO 7-1) | R 1/2 on a shaft, Rc 1/2 in a bore |
+| Rp pipe thread | 55°, rounded crests and roots, parallel, bore only | Rp 1/16 to Rp 6 | Inside threads of pipe joints that seal against a taper male thread (ISO 7-1) | Rp 1/2 |
 | NPT pipe thread | 60°, taper 1:16 | 1/16 to 6 | American pipe joints (ASME B1.20.1) | 1/2-14 NPT |
 | Acme | 29°, depth half the pitch, flat crests | 1/4 to 5 in | Inch lead screws (ASME B1.5) | 1-5 ACME - 2G |
 | Photographic filter | 60°, the same basic shape as metric, fine pitch | 25 to 105 mm | Lens filters, step rings, hoods and adapters | M52×0.75 |
@@ -83,6 +84,16 @@ This family is in the lab build. It holds the parallel pipe threads of ISO 228-1
 3. Set **Form** to **G pipe thread (parallel, 55°)** and leave **Size** at **Fit to the face**. The panel reads "G 1/2 A, thread 25.4 long".
 4. Tick **Modeled**. The end now carries a real thread with rounded crests, 14 turns in its inch of length, and the panel reads "Minor diameter: 18.631 mm".
 
+### Rp: the parallel inside pipe thread
+
+This is in the lab build. **Rp** is the parallel thread of ISO 7-1 for a bore. A taper male thread (R) screws into it. It has the same shape and diameters as a G bore of the same size: Rp 1/2 has a major diameter of 20.955 mm, a minor diameter of 18.631 mm and 14 threads to the inch.
+
+- Rp goes in a bore only. On a shaft: "Rp is the thread of a hole: for a shaft choose R or G." It does not go on a cone.
+- It does not taper and has no gauge length. The callout is "Rp 1/2", with no class.
+- The Thread panel shows the **Minor diameter** to bore to. A **Tapped** hole with the **Rp** family is bored at that diameter.
+- {{ui:Find threads}} names a bore of this shape **G**, because the two shapes are the same. Change **Form** to Rp yourself if that is what it is.
+- A part that uses Rp needs the lab build, or a later release, to open.
+
 ### Taper pipe threads: R, Rc and NPT
 
 This is in the lab build. These threads narrow or widen by 1 mm of diameter for every 16 mm of length, so a joint tightens as it is screwed in. **R** is the shaft and **Rc** the hole of ISO 7-1 (55°); **NPT** (60°) is used for both.
@@ -104,6 +115,21 @@ This is in the lab build. These threads narrow or widen by 1 mm of diameter for 
 2. Click the round face, then {{ui:More}} › {{ui:Thread}}.
 3. Set **Form** to **NPT pipe thread (taper, 60°)** and leave **Size** at **Fit to the face**. The panel reads "1/2-14 NPT, thread 14 long", and where the thread starts, a major diameter of 20.716 mm and a minor diameter of 17.813 mm.
 4. Tick **Modeled**. The end now carries a tapered thread: from the free end, its diameter grows by 1 mm in every 16 mm.
+
+### A thread on a cone
+
+{{ui:Thread}} also takes a conical face: the wall of a simple hole with a **Taper angle**, or a turned or tapered shaft.
+
+- The crests and the roots lean with the face, so the thread is as deep at one end as at the other. The pitch is measured along the axis.
+- The thread starts at the open end of the face (**Start at the other end** turns that round). **Fit to the face** chooses the size by the diameter at that start.
+- A tapped hole has its own **Taper angle** (0 is a straight hole). The tap drill hole and the thread lean together, and the thread callout says the taper once. See [Holes](topic:holes#a-taper-on-a-hole).
+- The cone may lean from 0.5° to 15° a side. Outside that, use a straight thread.
+- A pipe thread (R, Rc, NPT) has its own taper of 1 in 16 on the diameter. It goes on a cone of that taper, within a tenth of a degree, and follows the face: it is not tapered twice.
+- A cone whose thin end is too small for the thread's depth is refused.
+- With Exact Solids on, a cone is taken too. A modeled thread is rebuilt on the mesh kernel, as on a straight face.
+- A part with a thread on a cone, or a tapered tapped hole, does not open in earlier versions of PartCraft.
+
+Not built: a relief groove on a cone, and a taper in the thread's callout for a thread on a tapered face.
 
 ### Photographic filter threads
 
@@ -194,6 +220,16 @@ The starting values are PartCraft's own proportions from the pitch. They are not
 
 The groove is cut whether the thread is drawn or modeled, and with Exact Solids on. A groove wider than the face, a groove wider than the shaft (or not wider than the bore), and a groove that leaves less than one pitch of thread are refused in words, and the part before the thread still builds. A part with a relief groove needs this PartCraft or a newer one to open.
 
+## Chamfer the ends
+
+A chamfer at the end of a thread lets a nut or a screw start without catching. In the Thread panel, **End chamfer** offers **None**, **Start**, **Far end** and **Both**. The start is where the thread begins; the far end is the other end of its run, and choosing it never moves the start. Tick **Start at the other end** to swap the two ends.
+
+On a shaft the chamfer is a cone that narrows toward the end; in a bore it widens the mouth. **Size** is how deep the cone cuts at the very end, measured across the radius. **Angle** is measured from the thread's axis, from 15° to 75°. A size of 2 at 30° is 2 mm deep at the end and about 3.46 mm long. Left empty, the size is the thread depth plus a tenth of the pitch and the angle is 45°. These are PartCraft's own starting values, not a standard's.
+
+The chamfer is cut whether the thread is drawn or modeled, and with Exact Solids on, where its faces are true cones. The drawing's thread note does not mention it: dimension the chamfer on the drawing if it has to be made to size.
+
+The following are refused in words, and the part before the thread still builds: a far end chamfer on a thread that stops short of the end of the face, or one with a relief groove; a start chamfer where the thread starts against material; a chamfer on a cone or a taper pipe thread; and a size that does not fit the face or the thread's length. A far end that meets a shoulder or the bottom of a bore gets its chamfer there too, as a V-shaped run-out. A part with an end chamfer needs this PartCraft or a newer one to open.
+
 ## Modeled threads for 3D printing
 
 A modeled thread follows the standard basic profile: ISO 68-1 for metric threads (flat crests and roots, 60° flanks), ISO 2901 for trapezoidal ones (30° flanks), and the shape of its own family for an inch thread. The **Clearance** moves the whole profile in (a shaft) or out (a bore) so printed parts screw together:
@@ -224,6 +260,25 @@ Fine pitches print poorly: M3 and smaller, or a pitch under 0.5 mm, is close to 
 A modeled thread is part of the solid: STL, 3MF and STEP exports carry it, and Measure measures it. It makes the part heavier to rebuild: an M10 thread 20 long is about 150,000 triangles.
 
 For a ready-made nut, screw or bolt with a real thread, tick **Modeled thread (for printing)** in {{ui:Standard part}} instead of building one: see [Standard parts](topic:standard-parts).
+
+## Find threads in an opened file
+
+A STEP or mesh file from another program often has its threads modeled as real grooves. They make the part heavy, and a drawing of it shows no thread note. **Find threads** reads them. It is in the lab build.
+
+Open the file, then choose {{ui:Views}}, {{ui:Find threads}} (in the ribbon: **Evaluate**, then **Measure**), or search for it by name. When an opened file has modeled threads, the status line also offers **Find threads…**; To switch that line off, untick {{ui:Say when an opened file has modeled threads}} in {{ui:Settings}}; Find threads still works from the menu. A body of more than 1.5 million triangles is searched only when you choose Find threads.
+
+Each row says where the thread is (outside or inside), its name when a size in the lists fits, major and minor diameter, pitch, length, hand, starts and how sure the reading is, with the reason. Click a row to paint and zoom to the thread. Knurls, ring grooves and coil springs are not listed as threads. The heading has a count of shapes left out; it does not take in every ring groove or knurl. **Save as CSV** writes the list.
+
+Tick rows and choose {{ui:Make plain with a thread note}}. For each thread the history gets two steps, and one Undo takes both back:
+
+- **Make plain** fills an outside thread to a plain cylinder (or cone) of the named size's major diameter, or the measured one when no size fits. Inside, it leaves a plain hole of the tap drill size, or of the measured minor diameter.
+- An ordinary cosmetic **Thread** on that face, so a drawing shows the thread and its callout, and [Cut cosmetic threads in the file](topic:threads#cut-cosmetic-threads-in-the-exported-file-only) can cut it for real again.
+
+The opened body is not changed: suppress or delete the steps to get the grooves back. A chamfer or run-out beyond the thread's length stays; a run-out inside it becomes plain. A thread with no listed size gets a size of its own, kept in the part; a tapered thread with no listed size gets no note.
+
+To try it on a part of your own: put an M8 Thread on an 8 mm shaft with {{ui:Modeled (real thread geometry, for 3D printing)}} ticked, export it with {{ui:STEP AP242 (exact solid)}}, and open that file. Find threads lists one outside thread, M8x1.25, right hand, one start. Tick it, choose {{ui:Make plain with a thread note}}, and the shaft turns plain with a cosmetic M8x1.25 thread on it.
+
+Limits: with fewer than six mesh points to a turn no size is named. A thread of less than about one turn is not found. With Exact Solids on, a body read as triangles is built by the default kernel only.
 
 ## Cut cosmetic threads in the exported file only
 
@@ -257,7 +312,7 @@ Sizes of your own are for the forms with a size list; square, buttress and round
 
 ## Tapped holes
 
-A **Tapped** hole takes ISO metric, UNC, UNF, Whitworth, G, Rc and NPT pipe or Acme sizes under **Thread family**. It has a **Modeled** switch too, with the same **Clearance**. A tapped hole's thread is right hand; for a left-hand one, drill a plain hole and put a Thread on it. See [Drill holes and counterbores at sketch points](topic:holes).
+A **Tapped** hole takes ISO metric, UNC, UNF, Whitworth, G, Rc, Rp and NPT pipe or Acme sizes under **Thread family**. It has a **Modeled** switch too, with the same **Clearance**. A tapped hole's thread is right hand; for a left-hand one, drill a plain hole and put a Thread on it. See [Drill holes and counterbores at sketch points](topic:holes).
 
 ## When a thread does not build
 
@@ -266,5 +321,5 @@ A **Tapped** hole takes ISO metric, UNC, UNF, Whitworth, G, Rc and NPT pipe or A
 - "A face this thread was on is gone (…). Pick it again." An earlier change removed the face. Click {{ui:Pick faces}} and click the face again.
 
 :::note
-Parallel G and taper R, Rc and NPT pipe threads are built; dryseal (NPTF) threads are not. Other tapered threads, thread run-outs, chamfered thread starts and relief groove sizes by standard are not built yet; a plain relief groove with sizes you set is. The exact kernel does not build threads yet: with Exact Solids on, a part with a modeled thread is rebuilt on the mesh kernel, and PartCraft says so.
+Parallel G and Rp and taper R, Rc and NPT pipe threads are built; dryseal (NPTF) threads are not. Threads on a cone are described above; thread run-outs and relief groove sizes by standard are not built yet; a plain relief groove with sizes you set is, and so are chamfers at the thread's ends. The exact kernel does not build threads yet: with Exact Solids on, a part with a modeled thread is rebuilt on the mesh kernel, and PartCraft says so.
 :::

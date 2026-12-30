@@ -9,7 +9,7 @@
  *   EXAMPLES()                        three generic example machines (round numbers of our own, no maker's data)
  *   exportMachines(list, name) · readMachines(src)          the library file (format partcraft-machine-library, version 1)
  *   savedMachines() · saveMachine(def, oldName) · removeMachine(name)      my machines in browser storage
- *   applyMachineDef(machine, def)     sets post, spindle, rapid, tool change and rotary axes of a setup.machine; remembers def by value
+ *   applyMachineDef(machine, def)     sets post, spindle, rapid, tool change, rotary axes, acceleration and corner tolerance of a setup.machine; remembers def by value
  *   changedFromMachine(machine)       → the setup fields typed over the machine's values ('post', 'maxRpm', 'rapid', 'toolChange', 'kin', 'rotaryIn')
  *   workOriginAt(def, machine)        → [x, y, z] where the work origin sits in the machine (an axis not typed is null: the stock centred on the table in X and Y, the program's highest point at the top of Z)
  *
@@ -57,6 +57,10 @@ export function readMachineDef(j) {
   if (!POSTS_OK.includes(post)) throw new Error(t('mfg.mach.err.post'));
   const pockets = num(j.pockets ?? 0, 0, 999, t('mfg.mach.pockets'));
   if (!Number.isInteger(pockets)) throw new Error(t('mfg.mach.err.range', { what: t('mfg.mach.pockets') }));
+  // 0.16 MW.1757: how hard the machine speeds up, and how far it may round a corner; written only when given
+  const extra = {};
+  if (j.accel !== undefined && j.accel !== null) extra.accel = num(j.accel, 1, 100000, t('mfg.mach.accel'));
+  if (j.cornerTol !== undefined && j.cornerTol !== null) extra.cornerTol = num(j.cornerTol, 0.001, 10, t('mfg.mach.corner_tol'));
   return {
     name, kind: j.kind ?? d.kind,
     travel: tr.map((v, i) => num(v, 0.1, 100000, t('mfg.mach.travel_axis', { axis: 'XYZ'[i] }))),
@@ -65,7 +69,7 @@ export function readMachineDef(j) {
     feedMax: num(j.feedMax ?? d.feedMax, 1, 200000, t('mfg.mach.feed')),
     toolChange: num(j.toolChange ?? d.toolChange, 0, 3600, t('mfg.mach.tool_change')),
     pockets, kin, rotaryIn: j.rotaryIn === 'head' ? 'head' : 'table',
-    rotary: { a: lim('a'), b: lim('b'), c: lim('c') }, post, note: clean(j.note, 300),
+    rotary: { a: lim('a'), b: lim('b'), c: lim('c') }, post, note: clean(j.note, 300), ...extra,
   };
 }
 /** Three generic machines of our own, with round numbers. */
@@ -125,14 +129,14 @@ export function removeMachine(name, storage = store()) {
   return put(list, storage);
 }
 
-const FILLED = ['post', 'maxRpm', 'rapid', 'toolChange', 'kin', 'rotaryIn'];
-const fromDef = (def) => ({ post: def.post, maxRpm: def.rpmMax, rapid: def.rapid, toolChange: def.toolChange, kin: def.kin, rotaryIn: def.rotaryIn });
+const FILLED = ['post', 'maxRpm', 'rapid', 'toolChange', 'kin', 'rotaryIn', 'accel', 'cornerTol'];
+const fromDef = (def) => ({ post: def.post, maxRpm: def.rpmMax, rapid: def.rapid, toolChange: def.toolChange, kin: def.kin, rotaryIn: def.rotaryIn, accel: def.accel, cornerTol: def.cornerTol });
 /** Choose a machine for a setup.machine (null or no def: "No machine": the values stay as they are, the check goes). */
 export function applyMachineDef(machine, def) {
   if (!def) { delete machine.def; delete machine.at; return machine; }
   const d = readMachineDef(def), v = fromDef(d);
   machine.preset = ''; machine.def = d; delete machine.at;
-  for (const k of FILLED) machine[k] = v[k];
+  for (const k of FILLED) { if (v[k] === undefined) delete machine[k]; else machine[k] = v[k]; }
   if (d.kin === 'none') machine.tcp = false;
   return machine;
 }

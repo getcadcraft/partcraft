@@ -12,8 +12,9 @@
  */
 import * as V from './vec.js';
 import * as MF from './meshfaces.js';
-import { gearProblem, gearDims, outline, outlineInfo, ringOutline, rackOutline, twistOf, gearReadout, DEG, faceDims, faceProblem, faceProfile, faceZ, faceReadout, boreLoop, boreHole,
+import { gearProblem, gearDims, outline, outlineInfo, ringOutline, rackOutline, twistOf, gearReadout, DEG, faceDims, faceProblem, faceProfile, faceZ, faceReadout, boreLoop, boreHole, boreTurnOf,
   bevelDims, bevelOutline, ratchetOutline, ratchetReadout, crownAsFace, wormDims, wormOutline, wheelDims, pairPlan, kindReadout, undercutLimit } from './gear-math.js';   // 0.14 MW.356
+import { hypoidBuild, hypoidMatrix, wheelMesh, pinionMesh, wheelRim } from './gear-hypoid.js';   // 0.16 MW.1516
 import { t } from './i18n.js';
 
 /**
@@ -112,10 +113,11 @@ export function installGearMesh(FEATURES, lib) {
     let m;
     // the bore's named faces: the flat(s) of a D hole first (a flat wins over the cylinder it chords), then the round part
     const boreSurfs = (ax) => {
-      const bh = boreHole(f);
+      const bh = boreHole(f), turn = boreTurnOf(f) * DEG;
+      const fx = turn ? V.add(V.mul(ex, Math.cos(turn)), V.mul(ey, Math.sin(turn))) : ex;   // 0.16 MW.1219: where the flat faces
       if (bh.xf !== null) {
-        surfs.push(MF.plane(`${f.id}.boreflat`, V.mul(ex, -1), V.add(ax, V.mul(ex, bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
-        if (bh.shape === 'dd') surfs.push(MF.plane(`${f.id}.boreflat2`, ex, V.add(ax, V.mul(ex, -bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
+        surfs.push(MF.plane(`${f.id}.boreflat`, V.mul(fx, -1), V.add(ax, V.mul(fx, bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
+        if (bh.shape === 'dd') surfs.push(MF.plane(`${f.id}.boreflat2`, fx, V.add(ax, V.mul(fx, -bh.xf)))); // i18n-ignore: mesh face-group identifier, not shown
       }
       if (bh.shape === 'spline') { surfs.push(MF.other(`${f.id}.bore`)); return; } // i18n-ignore: mesh face-group identifier, not shown; 0.16 MW.1116: a star has no one cylinder
       surfs.push(MF.cylinder(`${f.id}.bore`, ax, up, bh.r)); // i18n-ignore: mesh face-group identifier, not shown
@@ -233,8 +235,63 @@ export function installGearMesh(FEATURES, lib) {
     return { tools: [{ m: tagged, op, surfs, oid, faceHint: surfs.length }], info: { readout }, ...(warns.length ? { warning: warns.join(' ') } : {}), place: place1 };
   };
 
+  // 0.16 MW.1516: a hypoid pair. Both bodies are meshes built straight from the tooth grids (gear-hypoid.js). The wheel lies on the plane, its
+  // axis the plane's normal; the pinion stands where the offset puts it. `member` can make either one alone, on the plane.
+  const hypoid = (f, ctx) => {
+    const prob = gearProblem(f);
+    if (prob) fail(t(prob[0], prob[1] || {}));
+    let op = f.op;
+    if (op === 'new') { if (ctx.hasBody()) fail(t('kernel.mesh.new_body')); op = 'add'; }
+    const b = hypoidBuild(f), d = b.d, frame = resolvePlane(f.plane, ctx), M = ctx.M, T = ctx.T;
+    const cut = op === 'cut', dirSign = (cut ? -1 : 1) * (f.reverse ? -1 : 1);
+    const member = f.member || 'both';
+    const rim = wheelRim(d), ang = (f.angle || 0) * DEG;
+    const Hw = rim.zBack - (d.Ro * Math.cos(d.delta2) - d.mn * d.Ro / d.R2 * Math.sin(d.delta2));   // the wheel's height above its back
+    const H = member === 'pinion' ? d.zb - d.za : Hw;
+    const ex = V.add(V.mul(frame.x, Math.cos(ang)), V.mul(frame.y, Math.sin(ang))), ey = V.add(V.mul(frame.x, -Math.sin(ang)), V.mul(frame.y, Math.cos(ang))), n = frame.n;
+    const O = V.toWorld(frame, f.at[0], f.at[1]), up = V.mul(n, dirSign);
+    const place = (m) => T(T(T(m.rotate([0, 0, f.angle || 0])).translate([f.at[0], f.at[1], dirSign < 0 ? -H : 0])).transform(V.frameMatrix(frame)));
+    const world = (p) => V.add(V.add(O, V.mul(n, dirSign < 0 ? -H : 0)), V.add(V.add(V.mul(ex, p[0]), V.mul(ey, p[1])), V.mul(n, p[2])));
+    const vec = (p) => V.add(V.add(V.mul(ex, p[0]), V.mul(ey, p[1])), V.mul(n, p[2]));
+    const tools = [], warns = [];
+    const body = (mesh, mat, id, bore, len) => {
+      // the named surfaces: flanks, tip and root, the two ends (planes where they are flat), the outer wall and the bore
+      const at = (p) => (mat ? [0, 1, 2].map((i) => mat[i] * p[0] + mat[4 + i] * p[1] + mat[8 + i] * p[2] + mat[12 + i]) : p);
+      const dir = (p) => (mat ? [0, 1, 2].map((i) => mat[i] * p[0] + mat[4 + i] * p[1] + mat[8 + i] * p[2]) : p);
+      const axis = V.norm(vec(dir([0, 0, 1])));
+      const names = ['flank', 'tip', 'root', 'start', 'end', 'outer', 'front', 'bore'];
+      const surfs = names.map((x) => {
+        if (x === 'start') return MF.plane(`${id}.start`, V.mul(axis, -1), world(at([0, 0, 0]))); // i18n-ignore: mesh face-group identifier, not shown
+        if (x === 'bore') return bore > 0 ? MF.cylinder(`${id}.bore`, world(at([0, 0, 0])), axis, bore / 2) : MF.other(`${id}.bore`); // i18n-ignore: mesh face-group identifier, not shown
+        if (x === 'end' && len) return MF.plane(`${id}.end`, axis, world(at([0, 0, len]))); // i18n-ignore: mesh face-group identifier, not shown
+        return MF.other(`${id}.${x}`); // i18n-ignore: mesh face-group identifier, not shown
+      });
+      let m;
+      try {
+        // placed vertex by vertex (a rigid move), so the maker's triangle tags stay in step
+        const oid = M.Manifold.reserveIDs(1);
+        const P = new Float32Array(mesh.pos.length);
+        for (let i = 0; i < P.length; i += 3) {
+          const q = world(at([mesh.pos[i], mesh.pos[i + 1], mesh.pos[i + 2]]));
+          P[i] = q[0]; P[i + 1] = q[1]; P[i + 2] = q[2];
+        }
+        const faceID = Uint32Array.from(mesh.tags, (x) => names.indexOf(x));
+        m = T(new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: P, triVerts: mesh.tri, faceID, runIndex: new Uint32Array([0, mesh.tri.length]), runOriginalID: new Uint32Array([oid]) })));
+        if (m.status() !== 'NoError' || m.isEmpty()) fail(t('gear.err.not_solid'));
+        tools.push({ m, op, surfs, oid, faceHint: surfs.length });
+      } catch (e) { fail(t('gear.err.not_solid')); }
+    };
+    if (member !== 'pinion') body(wheelMesh(b), null, f.id, d.bore2, 0);
+    if (member !== 'wheel') body(pinionMesh(b), member === 'both' ? hypoidMatrix(d) : null, member === 'both' ? `${f.id}.b` : f.id, d.bore, d.zb - d.za);
+    if (!ctx.candidates.has(f.id)) ctx.candidates.set(f.id, [{ ref: { face: 'start' }, frame: V.frameFor(V.mul(up, -1), world([0, 0, 0])) }]);
+    if (b.flank.undercut) warns.push(t('gear.warn.hyp_undercut'));
+    const info = { readout: { kind: 'hypoid', ratio: d.ratio }, ...(member === 'both' ? { pair: { centre: d.E, ratio: d.ratio } } : {}) };
+    return { tools, info, ...(warns.length ? { warning: warns.join(' ') } : {}), place };
+  };
+
   // the feature: the one body, and with Pair the second, at the working centre distance (or shaft angle) and turned so a tooth sits in a space
   FEATURES.gear = (f, ctx) => {
+    if (f.kind === 'hypoid') { const { place, ...out } = hypoid(f, ctx); return out; }
     const plan = pairPlan(f);
     const main = one(plan ? { ...f, backlash: (f.backlash || 0) / 2 } : f, ctx, null);   // the typed backlash is the pair's: half each
     const { place, ...out } = main;

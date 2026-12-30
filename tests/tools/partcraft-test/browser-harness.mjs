@@ -42,7 +42,7 @@ export const quietInit = (ctx) => ctx.addInitScript(() => {
   } catch { /* no storage */ }
 });
 
-export async function startHarness({ state = DEFAULT_STATE, out = path.join(REPO, 'tmp/shots/partcraft'), width = 1440, height = 900, exact = process.env.PC_EXACT !== '0' } = {}) {
+export async function startHarness({ state = DEFAULT_STATE, out = path.join(REPO, 'tmp/shots/partcraft'), width = 1440, height = 900, exact = process.env.PC_EXACT !== '0', args = [], init = null } = {}) {
   fs.mkdirSync(out, { recursive: true });
   fs.mkdirSync(path.dirname(state), { recursive: true });
   const F = await import('./fixtures.mjs');
@@ -51,29 +51,34 @@ export async function startHarness({ state = DEFAULT_STATE, out = path.join(REPO
   // on the workstation (tools/gpu-remote/run.sh --lab): its Chrome and a signed-in /lab cookie from the runner
   const remote = process.env.CC_GPU_REMOTE === '1' ? await import('../gpu-remote/browser.mjs') : null;
   let browser;
-  if (remote) browser = await remote.launch();
+  // a lab-only server (its public name is another machine) is named by ip=<address> or CC_LAB_IP
+  const labIp = process.argv.find((a) => a.startsWith('ip='))?.slice(3) || process.env.CC_LAB_IP;
+  if (remote) browser = await remote.launch(labIp ? { args: ['--host-resolver-rules=MAP getcadcraft.com ' + labIp, '--ignore-certificate-errors'] } : {});
   else {
   const { chromium } = await import('playwright-core');
   const cacheDir = path.join(process.env.HOME || '/root', '.cache/ms-playwright');
   const build = fs.readdirSync(cacheDir).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => parseInt(b.split('-')[1]) - parseInt(a.split('-')[1]))[0];
   const exe = ['chrome-linux64/chrome', 'chrome-linux/chrome'].map((s) => path.join(cacheDir, build, s)).find((p) => fs.existsSync(p));
-  browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--host-resolver-rules=MAP getcadcraft.com 127.0.0.1', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--host-resolver-rules=MAP getcadcraft.com 127.0.0.1', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...args] });
   }
-  const ctx = await browser.newContext({ viewport: { width, height }, acceptDownloads: true, ...(fs.existsSync(state) ? { storageState: state } : {}) });
-  if (remote) await ctx.addCookies(remote.labCookie());
+  const ctx = await browser.newContext({ viewport: { width, height }, acceptDownloads: true, ignoreHTTPSErrors: !!(remote && labIp), ...(fs.existsSync(state) ? { storageState: state } : {}) });
+  if (remote) { const own = remote.labCookie(); await ctx.addCookies([...own, { ...own[0], name: 'cc_lang', value: 'en', httpOnly: false }]); }   // English: the checks read English labels, whatever language the lab account was left in
   await quietInit(ctx);
   if (exact) await exactInit(ctx);
   else await ctx.addInitScript(() => { try { localStorage.removeItem('partcraft.exactKernel'); } catch { /* no storage */ } });
   // 0.7 WS.14: PC_WORKSPACE=docked|toolbox runs the checks with that layout on (Settings › Global › Layout); unset = classic
   const layout = process.env.PC_WORKSPACE || 'standard';
   await ctx.addInitScript((v) => { try { if (v === 'standard') localStorage.removeItem('cc-workspace'); else localStorage.setItem('cc-workspace', v); } catch { /* no storage */ } }, layout);
+  if (init) await init(ctx);   // a test's own settings, in place before the first load
   const page = await ctx.newPage();
+  const slow = Number(process.env.PC_NAV_MS) || 0;   // a loaded server: give the page's load longer than 30 s
+  if (slow) page.setDefaultNavigationTimeout(slow);
   const problems = [];
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 429/.test(m.text())) problems.push('console: ' + m.text()); });   // the site's rate limit answering 429 is not the app's error
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
   const pc = (fn, a) => page.evaluate(fn, a);
   async function open(url = '/lab/partcraft') {
-    await page.goto(BASE + url, { waitUntil: 'load' });
+    await page.goto(BASE + url, { waitUntil: 'load', ...(process.env.PC_NAV_MS ? { timeout: Number(process.env.PC_NAV_MS) } : {}) });   // a busy server can take longer than Playwright's 30 s
     if (/\/(admin\/)?login\b/.test(new URL(page.url()).pathname)) {
       const admin = JSON.parse(execFileSync('sudo', ['-u', 'www-data', 'php', path.join(HERE, 'admin.php'), 'up'], { encoding: 'utf8' }));
       await page.fill('input[name="email"]', admin.email);
@@ -82,7 +87,7 @@ export async function startHarness({ state = DEFAULT_STATE, out = path.join(REPO
       await ctx.storageState({ path: state });
       await page.goto(BASE + url, { waitUntil: 'load' });
     }
-    await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: slow || 30000 });
     if (exact) await page.evaluate(() => window.partcraft.exactReady());
     else await page.evaluate(() => window.partcraft.built());
   }

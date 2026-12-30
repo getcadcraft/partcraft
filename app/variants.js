@@ -36,6 +36,7 @@ import * as CR from './config-rules.js';   // 0.14 MW.145
 import * as PR from './params.js';
 import * as PP from './params-part.js';
 import { stepFaceted, zipStored } from './export.js';
+import { facePref, faceNames, nameByPlace } from './step-face-names.js';   // MW.1378
 import { inStepUnit } from './step-unit.js';   // MW.1740
 import { partIfc } from './ifc-export.js';
 import { exportInSchema, noteLines } from './ifc/export-schema.js';
@@ -180,7 +181,7 @@ export function failedFeatures(part, regen) {
 }
 
 export async function buildPack(part, opts = {}) {
-  const { names = null, formats = PACK_FORMATS, build, step = null, item = true, now = new Date(), progress = null, ifcSchema = 'IFC4' } = opts;   // ifcSchema (0.11 IFC43.2): 'IFC4' | 'IFC4X3_ADD2'
+  const { names = null, formats = PACK_FORMATS, build, step = null, item = true, now = new Date(), progress = null, ifcSchema = 'IFC4', onTried = null } = opts;   // onTried(row, { ok, feature, message }) MW.1760: each row that was built   // ifcSchema (0.11 IFC43.2): 'IFC4' | 'IFC4X3_ADD2'
   if (typeof build !== 'function') throw new Error('buildPack needs opts.build');   // i18n-ignore: a programming error
   const want = new Set(formats.filter((f) => PACK_FORMATS.includes(f)));
   const out = { files: [], manifest: null, notes: [], problems: [], variants: [] };
@@ -199,22 +200,26 @@ export async function buildPack(part, opts = {}) {
       const reason = ap.refused.join(' ');
       leftOut.push({ id: v.id, name: v.name, values: { ...v.row.values }, reason });
       out.problems.push({ name: v.name, error: t('rules.pack.left_out', { why: reason }) });
+      onTried?.(v.row, { ok: false, feature: '', message: reason });
       continue;
     }
-    if (ap.errors.length) { out.problems.push({ name: v.name, error: ap.errors.join('; ') }); continue; }
+    if (ap.errors.length) { out.problems.push({ name: v.name, error: ap.errors.join('; ') }); onTried?.(v.row, { ok: false, feature: '', message: ap.errors.join('; ') }); continue; }
     let regen;
-    try { regen = await build(ap.part); } catch (e) { out.problems.push({ name: v.name, error: e.message }); continue; }
+    try { regen = await build(ap.part); } catch (e) { out.problems.push({ name: v.name, error: e.message }); onTried?.(v.row, { ok: false, feature: '', message: e.message }); continue; }
     const failing = failedFeatures(ap.part, regen);
-    if (failing.length) { out.problems.push({ name: v.name, error: failing.map((f) => `${f.name}: ${f.message}`).join('; ') }); continue; }
+    if (failing.length) { out.problems.push({ name: v.name, error: failing.map((f) => `${f.name}: ${f.message}`).join('; ') }); onTried?.(v.row, { ok: false, feature: failing[0].name, message: failing[0].message }); continue; }
     if (regen?.mesh && regen.faceBody) regen = exportRegen(ap.part, regen);   // MW.248: reference bodies stay out of the files
-    if (!regen?.mesh || !regen.mesh.indices.length) { out.problems.push({ name: v.name, error: t('variants.err.no_solid') }); continue; }
+    if (!regen?.mesh || !regen.mesh.indices.length) { out.problems.push({ name: v.name, error: t('variants.err.no_solid') }); onTried?.(v.row, { ok: false, feature: '', message: t('variants.err.no_solid') }); continue; }
+    onTried?.(v.row, { ok: true, feature: '', message: '' });
     const stem = uniq(fileStem(v.name), stems);
     const files = {}, add = (kind, ext, data) => { files[kind] = `${stem}.${ext}`; out.files.push({ name: files[kind], data }); };
     const title = `${part.name}: ${v.name}`;
     try {
       if (want.has('step')) {
         let text = step ? await step(ap.part, regen) : null;
-        if (!text) { text = stepFaceted(regen.mesh, part.name, { date: now }).text; faceted = true; }
+        const labels = facePref.get().names ? faceNames(ap.part, regen).labels : null;   // MW.1378
+        if (!text) { text = stepFaceted(regen.mesh, part.name, { date: now, faceNames: labels }).text; faceted = true; }
+        else if (labels) text = nameByPlace(text, regen, labels).text;
         add('step', 'step', inStepUnit(text, ap.part));   // MW.1740
       }
       if (want.has('ifc')) {

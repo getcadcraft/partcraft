@@ -8,7 +8,9 @@ keywords: step, stp, shapes and combines, csg, block, cylinder, cone, sphere, to
 
 PartCraft opens STEP files (`.step` or `.stp`, AP203, AP214 and AP242) as **solid bodies** you can sketch on, cut, drill and combine with your own features. The body has no history of its own: you cannot change the dimensions it was made with, only add to it or cut from it.
 
-This version builds every part with the mesh kernel, so a STEP file is **read as triangles**: flat faces stay flat, and curved faces (cylinders, cones, spheres, tori, B-spline surfaces) become many small flat ones. Its volume comes within a fraction of a percent of the exact one. Keeping curved faces exactly needs an exact kernel, which is not in this version.
+This version builds every part with the mesh kernel, so a STEP file is **read as triangles**: flat faces stay flat, and curved faces (cylinders, cones, spheres, tori, B-spline surfaces) become many small flat ones. Its volume comes within a fraction of a percent of the exact one. To keep curved faces true, choose {{ui:With exact surfaces}} in the Open box: the faces come into the Surfaces workspace on their true surfaces (see [Open IGES or STEP with exact surfaces](topic:open-other-cad-files)). With the {{ui:Exact Solids}} add-on on, that is the main button for a STEP file. An assembly's parts come in where the file places them, a part used twice twice.
+
+**With {{ui:Exact Solids}} on, the body itself can be exact.** Open the file as a part (not {{ui:With exact surfaces}}): where every face is a flat face, cylinder, cone, sphere or torus with straight, circular or elliptical edges, PartCraft keeps the exact faces with the body and builds it from them, so holes stay round and later steps stay exact. A file with any other kind of face, a body that was healed, and a reference body come in as triangles. A part saved with exact faces still opens in an older PartCraft, as triangles.
 
 ## Open a STEP file
 
@@ -19,9 +21,26 @@ This version builds every part with the mesh kernel, so a STEP file is **read as
 
 An **Imported1** feature appears in the history, and the status bar says, for example, "plate.step is a solid body: 57995.937 mm³, 6 flat faces to sketch on."
 
+**A plate, made editable (in the lab).** A flat plate from a STEP file can be turned back into a sketch, an Extrude, Holes and patterns with {{ui:Mesh to solid}} in the Surfaces workspace: see [A plate with holes, made editable](topic:open-meshes#a-plate-with-holes-made-editable-016-in-the-lab).
+
+## See-through bodies, part number and revision (in the lab)
+
+A solid the file gives as see-through comes in with that transparency on its body (on the whole part when there is one body). A product id that differs from the product's name fills the part's **Part number** field, and the version's id fills **Revision**; the fields are made if the part has none. Nothing is filled from another program's file whose product id is its name. Opened as **An assembly**, each part gets its own number, revision and transparency. A file written with [A product for each body](topic:export-files#a-product-for-each-body-in-the-lab) comes back as one part with the bodies named, or as one part for each body.
+
+## Names of faces (0.16, in the lab)
+
+When a STEP file names its faces, PartCraft keeps the names. Hover a face to see its name; click it and the right panel shows **Name in the file**. Where the file was written as flat facets (PartCraft's faceted STEP, say), the facets that share one name come in as one face. Where several faces of an exact file share one name, the panel says how many and **Select all** picks them together. Names are kept for one part opened as one body; an assembly opened as an assembly does not keep them.
+
 ## An assembly STEP
 
-An assembly comes in as **one body** with every part where the file places it ("3 parts placed in the file come in where they stand"). A part used twice comes in twice. The names of the parts and the assembly tree are not kept. To keep names, use [Open many STEP files at once](topic:open-many-step-files): it can name parts by the product, by the solid's own name or by the file.
+A file is an assembly when it holds more than one product with a shape, or places one product more than once. {{ui:Open}} (or one such file dropped on the 3D view) then shows **Open as** in its window, with the tree of the file under it: the assembly names, the part names, and "× 3" for a part placed three times (at most 200 lines, then "and n more"), with the count of parts and placements.
+
+- **One part** (chosen the first time): everything comes in as **one body** with every part where the file places it ("3 parts placed in the file come in where they stand"). A part used twice comes in twice. The names of the parts and the tree of the file are not kept.
+- **An assembly**: {{ui:Open the assembly}} makes a new assembly project, named after the top product (or the file). It has one part for each different product, named as the file names it, and one placed copy for every place the file uses it, the same as [Open many STEP files at once](topic:open-many-step-files) makes from that file. A sub-assembly of the file is a sub-assembly in the assembly tree. **Part names** chosen in Open many applies here too. A part whose solids have one color keeps it. The project is not a file yet: use {{ui:Save}} to keep it.
+
+Your choice is remembered. A part of an assembly that does not close is listed in the window and left out, and the rest opens. Colors are read too: a part keeps its color and the colors on its single faces (for a STEP file opened as one part as well), and a copy the file colors on its own gets that color. When an add-on reads the STEP file, only **One part** can be chosen.
+
+A STEP file PartCraft wrote from an assembly **As an assembly** opens with the same part names, copy names, sub-assemblies, places and colors: see [An assembly as STEP](topic:export-files#an-assembly-as-step).
 
 ## Set which way is up
 
@@ -54,9 +73,9 @@ The triangles are stored **inside** the `.partcraft.json` file, so the part file
 
 ## Colors of the file (0.14, in the lab)
 
-When the file gives colors to its solids, shells or faces (including colors named in the file, such as red or cyan, and colors given to a placed copy in an assembly), PartCraft reads them. The Open box says how many bodies had colors. The part comes in with those colors; a face that has its own color keeps it over its solid's color. An assembly still comes in as one body, with the colors on its faces. Where a file gives no color, the part shows in the usual gray. A transparency in the file is read but not shown.
+When the file gives colors to its solids, shells or faces (including colors named in the file, such as red or cyan, and colors given to a placed copy in an assembly), PartCraft reads them. The Open box says how many bodies had colors. The part comes in with those colors; a face that has its own color keeps it over its solid's color. An assembly still comes in as one body, with the colors on its faces. Where a file gives no color, the part shows in the usual gray. A transparency in the file is shown on its body (in the lab).
 
-In the Part panel, {{ui:Show the file's colors}} switches them off and on: off uses the part's own finish. It rebuilds the part, and Undo takes it back. {{ui:Export}} to 3MF, GLB and OBJ writes the colors, one piece for each color.
+In the Part panel, {{ui:Show the file's colors}} switches them off and on: off uses the part's own finish. It rebuilds the part, and Undo takes it back. {{ui:Export}} to 3MF, GLB and OBJ writes the colors, one piece for each color. The colors are also kept when the part is saved as STEP again (AP242 or AP214): see [Export files](topic:export-files).
 
 ## Material of the file (0.15, in the lab)
 
@@ -80,7 +99,7 @@ An AP242 file can carry the designer's datums, geometric tolerances and toleranc
 
 The status line says how many of each were placed and what was not read, and the [Open report](topic:open-report) keeps those lines. The symbols are listed in the **Annotations** folder of the tree; the drawn callouts are listed under **From the file**, with one button to hide them and one to draw them also for items that already have a symbol. Everything is saved with the part. See [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part) to edit them or send them to a drawing.
 
-Limits: the body must close to be opened at all. An assembly's tolerances are placed only for the first copy of a part. A body brought in as a reference body gets none. For STEP, tolerances are read when a file is opened as a body with PartCraft's own STEP reader, not when a converter reads the file for it (Inventor and Creo parts have their own reading of toleranced dimensions: [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)), and not from {{ui:Open many STEP files}}. Writing STEP does not write them back.
+Limits: the body must close to be opened at all. An assembly's tolerances are placed only for the first copy of a part. A body brought in as a reference body gets none. For STEP, tolerances are read when a file is opened as a body with PartCraft's own STEP reader, not when a converter reads the file for it (Inventor and Creo parts have their own reading of toleranced dimensions: [Datum flags and tolerance frames on the part](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)), and not from {{ui:Open many STEP files}}. Exporting the part as STEP AP242 writes them back as data: see [In an exported STEP file](topic:tolerances-on-the-part#in-an-exported-step-file-016-in-the-lab).
 
 ## A solid given as shapes and combines (0.16, in the lab)
 
@@ -102,8 +121,9 @@ To write a part back this way, see **Solid as** in [Export for printing, STEP an
 
 - Curved faces are drawn and measured as flat facets, as in every part this version builds. PartCraft keeps the file's own flat faces, cylinders, cones, spheres and tori with the body, so {{ui:Export}} › {{ui:STEP AP242 (exact solid)}} writes them back as true surfaces, holes as holes, together with the features you add. Faces the file gives as splines, sweeps or surfaces of revolution stay facets in the export. A part saved before 0.9.1 has no kept surfaces: open the STEP file again to get them.
 - {{ui:Export}} › {{ui:DXF of the sketch or flat face}} with a flat face picked writes a round hole of the file as a true circle.
-- {{ui:Open}} does not keep the file's product names or assembly structure; {{ui:Open many STEP}} does keep product names and where each part sits: [Open many STEP files at once](topic:open-many-step-files).
+- {{ui:Open}} as **One part** does not keep the file's assembly tree, and keeps product names only as the body names of a file written with a product for each body. **An assembly** does: see [An assembly STEP](topic:import-step#an-assembly-step). For many files at once use [Open many STEP files at once](topic:open-many-step-files).
 - A STEP file also opens **With exact surfaces**: the import box has a button that puts its faces on their true surfaces, with their trims, into the Surfaces workspace. See [Open IGES or STEP with exact surfaces](topic:open-other-cad-files).
+- A STEP file's loose curves (no solid) can go into a sketch as exact lines, arcs, circles and splines: in an open sketch choose {{ui:More}} › {{ui:SVG, PDF, EPS or STEP curves}} (see [SVG drawings, STEP curves, airfoils and formula curves](topic:sketch-from)).
 - Besides STEP, PartCraft opens STL, OBJ and 3MF meshes ([Open an STL, OBJ or 3MF](topic:open-meshes)) and `.3dm` files ([Open a .3dm model](topic:open-3dm-files)) as solid bodies. FreeCAD `.FCStd` files open as a new part ([Open a FreeCAD file](topic:open-fcstd-files)), and `.sc` and `.solidcraft` designs from their saved solids ([Open a .sc design file](topic:open-sc-files)). `.sldprt` and `.sldasm` files open too ([Open .sldprt and .sldasm files](topic:open-solidworks-files)). IGES and several other programs' own files open as solid bodies through the conversion engine: [Open IGES, Inventor, Fusion, CATIA and other CAD files](topic:open-other-cad-files).
 - A part with a STEP solid imported by a build that had the exact kernel keeps the STEP text; this version skips that feature ("not built"). Open the STEP file again to bring it in as triangles.
 

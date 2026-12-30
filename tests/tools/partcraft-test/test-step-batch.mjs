@@ -21,6 +21,7 @@ const P = await import(DEV + 'part.js');
 const K = await import(DEV + 'kernel.js');
 const V = await import(DEV + 'vec.js');
 const { twoSolids, namedAssembly } = await import('./step-names-fixture.mjs');
+const { deepAssembly, pegThrice, openPlate } = await import('./step-asm-fixture.mjs');
 const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
 const facts = JSON.parse(fs.readFileSync(path.join(FIX, 'facts.json'), 'utf8'));
@@ -208,5 +209,52 @@ section('MW.722: each file keeps its own material');
   ok(ms.join(',') === 'Steel,Aluminum 6061,-' && A.readAssembly, 'and the parts list of the project has them: ' + ms.join(','));
 }
 
+
+section('MW.1170: is the file an assembly');
+{
+  ok(!B.isAssembly(read('plate.step')), 'one solid is not an assembly');
+  ok(!B.isAssembly(new TextEncoder().encode('not a step file')), 'junk is not an assembly');
+  const o = B.outlineOf(read('assembly.step'));
+  ok(o.assembly && o.parts === 2 && o.placements === 3 && o.top === 'Pegboard', 'two products: ' + JSON.stringify([o.parts, o.placements, o.top]));
+  const three = B.outlineOf(pegThrice());
+  ok(three.assembly && three.parts === 1 && three.placements === 3 && three.lines.some((x) => x.name === 'Peg' && x.count === 3), 'one product placed three times: Peg x 3');
+  const d = B.outlineOf(deepAssembly({ plate: "Pl\\X2\\00E4\\X0\\te ''A''" }));
+  ok(d.parts === 2 && d.placements === 6 && d.lines.map((x) => x.depth + ':' + x.name + ':' + x.count).join() === "0:Pegboard:1,1:Frame:2,2:Left:1,3:Pl\u00e4te 'A':1,3:Peg:2", 'sub-assembly two deep, quoted non-ASCII name: ' + d.lines.map((x) => x.depth + ':' + x.name + ':' + x.count));
+}
+
+section('MW.1170: the tree kept as sub-assemblies');
+{
+  const open = (bytes) => B.openMany([{ name: 'x.step', bytes: () => bytes }], { name: 'Pegboard', tree: true });
+  const d = await open(deepAssembly());
+  const asm = A.readAssembly(A.toJSON(d.asm));   // passes what Save then Open does, sub-assemblies included
+  ok(d.counts.parts === 2 && asm.instances.length === 6 && asm.subs.length === 4, 'two parts, six placed, four sub-assemblies (' + (asm.subs || []).map((g) => g.name) + ')');
+  const g = (n) => asm.subs.find((x) => x.name === n);
+  ok(g('Left<1>').parent === g('Frame<1>').id && g('Left<2>').parent === g('Frame<2>').id && g('Frame<1>').parent === null, 'Frame > Left, twice');
+  ok(asm.instances.every((i) => i.sub && /^Left<[12]> \/ (Plate|Peg)/.test(i.name)), 'instances named by their sub-assembly: ' + asm.instances.map((i) => i.name));
+  const xs = asm.instances.filter((i) => i.sub === g('Left<2>').id).map((i) => Math.round(i.place[12]));
+  ok(xs.sort((a, b) => a - b).join() === '300,325,375', 'the second Frame stands 300 mm along x: ' + xs);
+  const flat = await B.openMany([{ name: 'x.step', bytes: () => deepAssembly() }]);
+  ok(!flat.asm.subs && flat.asm.instances.length === 6, 'Open many stays flat');
+  const t = await open(pegThrice());
+  ok(t.counts.parts === 1 && t.asm.instances.length === 3 && !t.asm.subs, 'placed copies share one part');
+  const bad = await open(openPlate());
+  ok(bad.results[0].status !== 'failed' && bad.asm.instances.length >= 2, 'a plate with a face gone: the rest opens');
+}
+
+section('MW.1170: a part that does not close is left out; colors');
+{
+  const src = fs.readFileSync(path.join(FIX, 'assembly.step'), 'latin1');
+  const holed = new TextEncoder().encode(src.replace(/(#42 = CLOSED_SHELL\('',\()#\d+,#\d+,#\d+,/, '$1'));
+  const r = B.readFileEntry(holed, 'x.step', { asAssembly: true });
+  ok(r.parts.map((p) => p.name).join() === 'Peg' && r.result.warnings.some((w) => w.key === 'step.open.as.left_out' && w.vars.name === 'Plate'), 'left out and listed: ' + JSON.stringify(r.result.warnings));
+  ok(B.readFileEntry(holed, 'x.step').parts.length === 2, 'Open many keeps it, with its warning, as before');
+}
+
+section('MW.1549: product and formation ids');
+{
+  const scan = B.scanProducts(new TextEncoder().encode("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=PRODUCT('P-9','Lid','',());\n#2=PRODUCT_DEFINITION_FORMATION('F','',#1);\nENDSEC;\n"));
+  ok(JSON.stringify(B.productIds(scan.top, new Uint8Array())) === '{"number":"P-9","revision":"F"}', 'an id that differs from the name is the number, the formation id the revision');
+  ok(JSON.stringify(B.productIds({ id: 'Lid', name: 'Lid', revision: '1' }, new Uint8Array())) === '{"number":"","revision":""}', 'nothing from another program\'s file whose id equals its name');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

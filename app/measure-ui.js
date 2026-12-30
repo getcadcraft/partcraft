@@ -8,21 +8,28 @@
  *   ctx = { view, THREE, el, status(msg, keep), exact, stage, useExact(), targets() → [{ id, name, pid, part, build, matrix,
  *           density }], blocked() → '' | why, units() → drawing-units.js units or null, setUnits(u) (kept in the file, MW.256),
  *           both() / setBoth(v): the second unit system beside every length (a viewer setting, on until switched off, MW.736),
- *           selected() → what the height label is for, or null, keeper() → params-measure-ui.js (Make parameter) or null }
+ *           selected() → what the height label is for, or null, keeper() → params-measure-ui.js (Make parameter) or null,
+ *           quick() / setQuick(v): Quick measure, selectedEdges() → [{ build, matrix, index }] of the view's selection (MW.1574) }
  * Clicks: a vertex, edge midpoint or circle centre within 10 px snaps (screen space); else an edge within 6 px (exact
  * kernel); else a spot on the face under the pointer (MW.736: with that face's own facts; two spots also give the distance
  * between their faces); with Section view on, an arc of the cut outline within 8 px; Shift+click takes the whole body. Two picks give the minimum distance with
  * its closest points drawn, ΔXYZ, angle, gaps. A third click starts again, except that edges add up (MW.653: total length
  * of two or more; a click on a picked edge drops it). Esc clears, Esc again closes.
+ * 0.16 MW.1252: two round things with parallel axes show a large figure with a choice Main distance (nearest, center,
+ * farthest); the line in the view is that one, and Make parameter keeps it. ctx also: main() / setMain(v).
+ * Points against a body is a choice of this card (measure-points-ui.js; the math is measure-points.js).
  * A kept motion path (ctx.curves(), 0.14 MW.262) within 6 px is picked too: its length, and the distance from it to the other pick;
  * the two ends of an open one snap like vertices.
  * 0.15: the label of the height over the plate: outside Measure, a selected edge or body (ctx.selected() → { data, matrix,
  * what (measure.js boundsOf) } or null) says how far its lowest point is above or below the plate. plate() redraws it (after
  * a render and after the Properties panel). It takes no pointer events.
+ * 0.16 MW.1574: Quick measure: the length beside each selected edge (the Measure tool's picked edges while it is open), and a
+ * total by the last one. plate() places them too; their text can be selected, and the wheel over one still zooms.
  * Slice (0.14 MW.279, slice-ui.js): outlines and area of the part cut by a plane at a height. ctx also: download, fileBase.
  * Mass properties also says whether it stands (stability.js, 0.14 MW.204): "Pick a face" takes the next click as the face it rests on.
  */
 import * as ME from './measure.js';
+import { dragStep, roundStep, takeNotch } from './drag-wheel.js';   // 0.16 MW.1498
 import { sectionArcs, acrossOf } from './measure-section.js';   // 0.15 MW.736
 import { stability } from './stability.js';   // 0.14 MW.204
 import * as DU from './drawing-units.js';   // 0.14 MW.256
@@ -32,6 +39,7 @@ import { exportBodies } from './bodies.js';
 import { bodyRows, hasBodyMaterials } from './body-material.js';   // 0.15 MW.798
 import { referenceImports } from './refimport.js';   // 0.14 MW.248
 import { createSlice } from './slice-ui.js';   // 0.14 MW.279
+import { createPoints } from './measure-points-ui.js';   // 0.16 MW.1252
 
 // 0.14 MW.204: the side the part rests on: the direction that points at the floor. PartCraft's world is Y up, so the bottom is -Y.
 const RESTS = [['-y', [0, -1, 0]], ['+y', [0, 1, 0]], ['-x', [-1, 0, 0]], ['+x', [1, 0, 0]], ['-z', [0, 0, -1]], ['+z', [0, 0, 1]]];
@@ -44,6 +52,7 @@ export function createMeasure(ctx) {
   const cands = new WeakMap();
   const st = { active: false, picks: [], pair: null, mass: null, busy: false, density: null, seq: 0, hover: null, rest: '-y', restFace: null, picking: false };
   let card = null;
+  let main = ME.MAINS.includes(ctx.main?.()) ? ctx.main() : 'nearest';   // 0.16 MW.1252
   // 0.14 MW.279: Slice at a height, a choice of this card (a part, not an assembly)
   const sliceTarget = () => { const ts = ctx.targets(); return ts.length === 1 && !ts[0].id ? ts[0] : null; };
   const slice = createSlice({
@@ -51,6 +60,15 @@ export function createMeasure(ctx) {
     mesh: () => { const tg = sliceTarget(); return tg && !counted(tg).none ? counted(tg).mesh : null; },
     changed: () => marks(),
   });
+  // 0.16 MW.1252: Points against a body, a choice of this card (measure-points-ui.js)
+  const points = createPoints({
+    el, THREE, status: ctx.status, units: () => units(), targets: ctx.targets, sketches: () => ctx.sketches?.() || [], download: ctx.download, fileBase: ctx.fileBase,
+    project: (p) => projector(null)(p),
+    exact: (tg, faces, list) => (ctx.useExact() && tg.build.exact ? ctx.exact.call('measurePoints', { part: tg.part, matrix: tg.matrix, faces, points: list }) : null),
+    changed: () => { if (st.pointing) render(); }, marksChanged: () => { if (st.pointing) marks(); },
+  });
+  function startPoints() { st.seq++; st.pointing = true; st.slicing = false; st.picking = false; st.busy = false; st.picks = []; st.pair = null; st.mass = null; st.hover = null; view.setHover(null); ctx.status(t('measure.points.pick_points'), true); points.refresh(); render(); marks(); card.querySelector('[data-points-x]')?.focus(); }
+  function endPoints() { st.pointing = false; st.hover = null; ctx.status(t('ui.measure.start'), true); render(); marks(); card.querySelector('[data-measure-points]')?.focus(); }
   function startSlice() { st.seq++; st.slicing = true; st.picking = false; st.busy = false; st.picks = []; st.pair = null; st.mass = null; st.hover = null; view.setHover(null); slice.reset(); ctx.status(''); render(); marks(); card.querySelector('[data-slice-height]')?.focus(); }
   function endSlice() { st.slicing = false; view.setHover(null); ctx.status(t('ui.measure.start'), true); render(); marks(); }
   /** The clicked flat face as a plane through one of its own corners. */
@@ -181,12 +199,63 @@ export function createMeasure(ctx) {
   }
 
   // ---------------------------------------------------------------- the overlay: picked points, closest points and their line
+  // ---------------------------------------------------------------- 0.16 MW.1498: the line from the first point to the pointer
+  const rubberOn = () => st.active && !st.mass && !st.slicing && !st.pointing && !st.picking && st.picks.length === 1 && ME.isPointPick(st.picks[0]);
+  const rubber = () => (rubberOn() && st.rubber?.pick === st.picks[0] ? st.rubber : null);
+  const firstPoint = () => toWorld(st.picks[0].matrix, st.picks[0].local);
+  /** Where the pointer is in space, for a line that starts at `from`: the edge or face under it, else the plane through `from` that faces the view. */
+  function pointerPoint(h, x, y, from) {
+    const ray = view.ray(x, y).ray;
+    if (h?.kind === 'edge' && h.a && h.b) { const on = new THREE.Vector3(); ray.distanceSqToSegment(new THREE.Vector3(...h.a), new THREE.Vector3(...h.b), null, on); return on.toArray(); }
+    if (h?.kind === 'face' && (h.worldPoint || h.point)) return [...(h.worldPoint || h.point)];
+    const n = view.camera.getWorldDirection(new THREE.Vector3()), d = ray.direction.dot(n);
+    if (Math.abs(d) < 1e-9) return null;
+    return ray.origin.clone().addScaledVector(ray.direction, new THREE.Vector3(...from).sub(ray.origin).dot(n) / d).toArray();
+  }
+  function moveRubber(x, y, h, pk) {
+    if (!rubberOn()) return;
+    const r = rubber();
+    if (r?.held && Math.hypot(x - r.xy[0], y - r.xy[1]) <= 4) return;   // the end stays where the wheel put it
+    const from = firstPoint();
+    const end = pk && ME.isPointPick(pk) ? toWorld(pk.matrix, pk.local) : pointerPoint(h, x, y, from);
+    st.rubber = end ? { pick: st.picks[0], from, end, xy: [x, y], held: false, wheel: r?.wheel || { acc: 0 } } : null;
+  }
+  const rubberLength = (r) => Math.hypot(r.end[0] - r.from[0], r.end[1] - r.from[1], r.end[2] - r.from[2]);
+  let rubberTag = null;
+  function labelRubber() {
+    const r = rubber(), at = r ? projector(null)(r.end) : null;
+    if (!at) { rubberTag?.remove(); rubberTag = null; return; }
+    if (!rubberTag) { rubberTag = el('div', { className: 'pc-plate-tag', role: 'status', 'data-measure-rubber': '' }); ctx.stage.append(rubberTag); }
+    const words = ME.lengthWords(rubberLength(r), units());
+    if (rubberTag.textContent !== words) rubberTag.textContent = words;
+    rubberTag.dataset.measureRubber = String(Number(rubberLength(r).toFixed(6)));
+    const box = ctx.stage.getBoundingClientRect();
+    rubberTag.style.left = Math.max(4, Math.min(box.width - rubberTag.offsetWidth - 4, at[0] - box.left + 14)) + 'px';
+    rubberTag.style.top = Math.max(4, Math.min(box.height - rubberTag.offsetHeight - 4, at[1] - box.top + 14)) + 'px';
+  }
+  // The wheel while the line is drawn: not the zoom. Each notch takes the length to the next round multiple of the step.
+  window.addEventListener('wheel', (e) => {
+    if (!rubberOn() || e.target !== view.canvas) return;
+    if (!rubber()) { const h = view.pickAt(e.clientX, e.clientY); moveRubber(e.clientX, e.clientY, h, resolve(h, e.clientX, e.clientY, false)); }
+    const r = rubber();
+    if (!r) return;
+    const n = takeNotch(r.wheel, e), len = rubberLength(r);
+    if (!n || len < 1e-9) return;
+    const step = dragStep({ kind: 'length', size: Math.max(view.size || 0, len), shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+    const to = roundStep(len, n, step, step);
+    Object.assign(r, { end: r.from.map((v, i) => v + (r.end[i] - v) * to / len), xy: [e.clientX, e.clientY], held: true });
+    marks();
+  }, { capture: true, passive: false });
+  /** The end of the line as a pick of its own: a free point in space. */
+  const freePick = (r) => ({ kind: 'point', free: true, target: r.pick.target, matrix: IDENT, local: [...r.end] });
+
   function marks() {
     const g = new THREE.Group();
     g.renderOrder = 10;
     const pts = [], col = [];
     const c = new THREE.Color(ctx.tokens?.().pick || '#d9822b'), c2 = new THREE.Color('#1a9fb5');
     if (st.slicing) slice.marks(g, c);   // 0.14 MW.279
+    if (st.pointing) points.marks(g, c);   // MW.1252
     const at = (p) => { pts.push(...p); col.push(c.r, c.g, c.b); };
     for (const pk of st.picks) at(toWorld(pk.matrix, pk.local));
     // 0.15 MW.736: a picked (or pointed at) arc of the cut is drawn, with its centre and the line to the point across
@@ -200,7 +269,14 @@ export function createMeasure(ctx) {
     for (const pk of st.picks) if (pk.kind === 'arc') arcMark(pk, c, true);
     if (st.hover?.kind === 'arc') arcMark(st.hover, c2, false);
     if (st.hover) { pts.push(...toWorld(st.hover.matrix, st.hover.local)); col.push(c2.r, c2.g, c2.b); }
-    if (st.pair?.p1) { at(st.pair.p1); at(st.pair.p2); }
+    const line = ME.mainOf(st.pair, main) || (st.pair?.p1 ? st.pair : null);   // 0.16 MW.1252
+    const rb = rubber();   // MW.1498
+    if (rb) {
+      const l = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...rb.from, ...rb.end], 3)), new THREE.LineBasicMaterial({ color: c2, depthTest: false }));
+      l.renderOrder = 11; g.add(l);
+      pts.push(...rb.end); col.push(c2.r, c2.g, c2.b);
+    }
+    if (line) { at(line.p1); at(line.p2); }
     if (pts.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -208,15 +284,16 @@ export function createMeasure(ctx) {
       const m = new THREE.Points(geo, new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, vertexColors: true, depthTest: false }));
       m.renderOrder = 11; g.add(m);
     }
-    if (st.pair?.p1) {
+    if (line) {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute([...st.pair.p1, ...st.pair.p2], 3));
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([...line.p1, ...line.p2], 3));
       const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: c, depthTest: false }));
       l.renderOrder = 11; g.add(l);
     }
     if (st.mass && !st.busy) stabilityMarks(g);
     view.setOverlay('measure', g.children.length ? g : null);
     view.render();
+    labelRubber();
   }
 
   // ---------------------------------------------------------------- stability (0.14 MW.204)
@@ -314,6 +391,7 @@ export function createMeasure(ctx) {
   const pickLabel = (pk) => {
     const t = pk.target, where = ctx.targets().length > 1 || t.id ? ' on ' + t.name : '';
     if (pk.curve) return ME.kindLabel(pk.space ? 'spacecurve' : pk.kind) + ' ' + t.name;   // 0.14 MW.262
+    if (pk.free) return ME.kindLabel('point');   // MW.1498
     if (pk.kind === 'arc') return ME.kindLabel(pk.kind) + where;
     if (pk.spot) return ME.kindLabel('spot') + where;
     return ME.kindLabel(pk.kind) + where;
@@ -365,13 +443,30 @@ export function createMeasure(ctx) {
   async function makeOffer(seq) {
     st.offer = null; st.keeping = false;
     if (!st.picks.length) return;
+    if (st.picks.some((p) => p.free)) { st.offer = { list: [], why: 'spot' }; return; }   // MW.1498: a free point names nothing on the part
     const keeper = ctx.keeper?.();
     if (!keeper) { st.offer = { list: [], why: 'assembly' }; return; }
     let offer;
-    try { offer = await keeper.offers(st.picks); } catch { offer = { list: [], why: 'unnamed' }; }
+    try { offer = await keeper.offers(st.picks, main); } catch { offer = { list: [], why: 'unnamed' }; }
     if (seq === st.seq) st.offer = offer;
   }
-  const offerWords = (o) => t('measured.offer', { kind: ctx.keeper().kindWords(o.kind), value: o.kind === 'angle' ? f(o.value) + '°' : ME.lengthWords(o.value, units()) });
+  const offerWords = (o) => t('measured.offer', { kind: o.main ? t('measured.kind.main.' + o.main) : ctx.keeper().kindWords(o.kind), value: o.kind === 'angle' ? f(o.value) + '°' : ME.lengthWords(o.value, units()) });
+  /** 0.16 MW.1252: the large figure of two round things, and which of the three it is. */
+  function mainBlock() {
+    const m = st.mass || st.busy ? null : ME.mainOf(st.pair, main);
+    if (!m) return null;
+    const sel = el('select', { className: 'pc-select', 'aria-label': t('ui.measure.main'), 'data-measure-main': '' }, ...ME.MAINS.map((k) => el('option', { value: k }, t('ui.measure.main.' + k))));   // i18n-keys: ui.measure.main.nearest ui.measure.main.centre ui.measure.main.farthest
+    sel.value = main;
+    sel.addEventListener('change', async () => {
+      main = sel.value; ctx.setMain?.(main); st.sent = false;
+      const seq = ++st.seq;
+      await makeOffer(seq);
+      if (seq !== st.seq) return;
+      render(); marks(); card.querySelector('[data-measure-main]')?.focus();
+    });
+    return el('div', { className: 'pc-measure-main' }, el('strong', { className: 'pc-measure-figure', 'data-measure-figure': '', 'aria-live': 'polite' }, ME.lengthWords(m.distance, units())),
+      el('label', { className: 'pc-measure-mat' }, el('span', {}, t('ui.measure.main')), sel));
+  }
   function keepBlock() {
     const o = st.offer;
     if (!o || st.mass || st.busy || !st.picks.length) return null;
@@ -428,7 +523,7 @@ export function createMeasure(ctx) {
     const reference = shown.reduce((n, x) => n + counted(x).reference, 0);
     if (!targets.length) { ctx.status(reference ? t('refbody.mass.none') : t('ui.measure.no_solid'), true); st.mass = null; render(); return; }
     const seq = ++st.seq;
-    st.slicing = false; st.busy = true; st.picks = []; st.pair = null; render();
+    st.slicing = false; st.pointing = false; st.busy = true; st.picks = []; st.pair = null; render();
     try {
       const props = new Map();
       for (const t of targets) { const k = t.pid || 'part'; if (!props.has(k)) props.set(k, await propsOf(t)); if (seq !== st.seq) return; }
@@ -449,6 +544,12 @@ export function createMeasure(ctx) {
     const box = el('input', { type: 'checkbox', checked: both, 'data-measure-both': '' });
     box.addEventListener('change', () => { both = box.checked; ctx.setBoth?.(both); render(); card.querySelector('[data-measure-both]')?.focus(); });
     return el('label', { className: 'pc-section-check' }, box, el('span', {}, t('ui.measure.both')));
+  }
+  /** 0.16 MW.1574 */
+  function quickControl() {
+    const box = el('input', { type: 'checkbox', checked: !!ctx.quick?.(), 'data-measure-quick': '' });
+    box.addEventListener('change', () => ctx.setQuick?.(box.checked));
+    return el('label', { className: 'pc-section-check' }, box, el('span', {}, t('ui.measure.quick')));
   }
   /** MW.256: the unit Measure answers in, and the fraction's step. */
   function unitControls() {
@@ -499,16 +600,29 @@ export function createMeasure(ctx) {
     if (st.slicing) {   // 0.14 MW.279
       card.replaceChildren(el('div', { className: 'pc-measure-head' }, el('strong', {}, t('slice.title')),
         el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-close': '', title: t('ui.measure.close.title'), onclick: stop }, t('ui.measure.close'))),
-      slice.node(), ...(ctx.setUnits ? unitControls() : []), bothControl(),
+      slice.node(), ...(ctx.setUnits ? unitControls() : []), bothControl(), quickControl(),
       el('div', { className: 'pc-actions' }, el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-slice-back': '', onclick: endSlice }, t('slice.back'))));
       return;
     }
+    if (st.pointing) {   // MW.1252
+      const focus = card.contains(document.activeElement) ? [...document.activeElement.attributes].map((a) => a.name).find((n) => n.startsWith('data-points-') || n === 'data-measure-both' || n === 'data-measure-quick' || n === 'data-measure-units') : null;
+      card.className = 'pc-measure pc-pts';
+      card.replaceChildren(el('div', { className: 'pc-measure-head' }, el('strong', {}, t('measure.points.title')),
+        el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-close': '', title: t('ui.measure.close.title'), onclick: stop }, t('ui.measure.close'))),
+      ...points.node(), ...(ctx.setUnits ? unitControls() : []), bothControl(), quickControl(),
+      el('div', { className: 'pc-actions' }, ...points.actions(), el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-points-back': '', onclick: endPoints }, t('measure.points.back'))));
+      if (focus) card.querySelector('[' + focus + ']')?.focus();
+      return;
+    }
+    card.className = 'pc-measure';
     const r = rows();
     if (!st.mass) st.picking = false;
     const dl = el('dl', { className: 'pc-dl pc-measure-dl' });
     for (const [k, v, exact] of r) dl.append(el('dt', {}, k), el('dd', exact ? { title: exact, 'data-measure-exact': exact } : {}, String(v)));
     const kids = [el('div', { className: 'pc-measure-head' }, el('strong', {}, st.mass ? t('ui.measure.mass') : t('ui.measure.title')),
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-close': '', title: t('ui.measure.close.title'), onclick: stop }, t('ui.measure.close')))];
+    const figure = mainBlock();   // 0.16 MW.1252
+    if (figure) kids.push(figure);
     if (st.busy) kids.push(el('p', { className: 'pc-note' }, t('ui.measure.working')));
     else if (!r.length) kids.push(el('p', { className: 'pc-note' }, t('ui.measure.empty')));
     else kids.push(dl);
@@ -518,7 +632,7 @@ export function createMeasure(ctx) {
     if (st.mass?.own && !st.busy) kids.push(el('p', { className: 'pc-note', 'data-mass-own': String(st.mass.own) }, t('bodymat.measure', { n: st.mass.own })));
     if (st.mass && !st.busy) kids.push(...stabilityBlock());
     if (ctx.setUnits) kids.push(...unitControls());
-    kids.push(bothControl());
+    kids.push(bothControl(), quickControl());
     if (st.mass?.missing.length) kids.push(el('p', { className: 'pc-note' }, t('ui.measure.no_mass', { n: st.mass.missing.length, names: st.mass.missing.join(', ') })));
     const tg = ctx.targets();
     if (tg.length && tg.every((t) => !t.id) && tg[0].density) {
@@ -536,7 +650,8 @@ export function createMeasure(ctx) {
       ctx.send ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-send': '', disabled: !r.length || st.busy, title: t('ui.measure.send.title'), onclick: send }, t(st.sent ? 'ui.measure.sent' : 'ui.measure.send')) : null,
       el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-mass': '', onclick: mass }, t('ui.measure.mass')),
       sliceTarget() ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-slice': '', onclick: startSlice }, t('slice.button')) : null,
-      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-clear': '', disabled: !r.length, onclick: clear }, t('ui.measure.clear'))));
+      el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-clear': '', disabled: !r.length, onclick: clear }, t('ui.measure.clear')),
+      ctx.targets().length ? el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc pc-btn-sm', 'data-measure-points': '', onclick: startPoints }, t('measure.points.button')) : null));
     card.replaceChildren(...kids);
   }
   /** 0.15 MW.604: the readout goes with the next question to the assistant (and measure_last): the values and what they were taken between. */
@@ -551,7 +666,7 @@ export function createMeasure(ctx) {
     try { await navigator.clipboard.writeText(text); ctx.status(t('ui.measure.copied')); } catch { ctx.status(t('ui.measure.copy_refused')); }
   }
 
-  function clear() { st.offer = null; st.keeping = false; st.sent = false; st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
+  function clear() { st.pointing = false; points.reset(); st.offer = null; st.keeping = false; st.sent = false; st.seq++; st.slicing = false; st.picking = false; st.picks = []; st.pair = null; st.mass = null; st.busy = false; render(); marks(); }
   function start() {
     const why = ctx.blocked();
     if (why) { ctx.status(why); return; }
@@ -559,12 +674,14 @@ export function createMeasure(ctx) {
     ctx.status(t('ui.measure.start'), true);
     ctx.changed?.();
   }
-  function stop() { st.slicing = false; st.rest = '-y'; st.restFace = null; st.picking = false; st.active = false; st.seq++; st.picks = []; st.pair = null; st.mass = null; st.hover = null; view.setOverlay('measure', null); ctx.status(''); view.render(); render(); ctx.changed?.(); }
+  function stop() { st.pointing = false; points.reset(); st.slicing = false; st.rest = '-y'; st.restFace = null; st.picking = false; st.active = false; st.seq++; st.picks = []; st.pair = null; st.mass = null; st.hover = null; view.setOverlay('measure', null); ctx.status(''); view.render(); render(); ctx.changed?.(); }
 
   function pick(h, ev) {
     if (st.slicing) { if (slice.picking) sliceFace(h); return; }
+    if (st.pointing) { points.pick(ev ? resolve(h, ev.clientX, ev.clientY, false) : null, h, ev?.clientX, ev?.clientY); return; }   // MW.1252
     if (st.picking && st.mass) { pickRest(h); return; }
-    const pk = ev ? resolve(h, ev.clientX, ev.clientY, ev.shiftKey) : null;
+    const r = ev ? rubber() : null;   // MW.1498: a click takes the end the wheel set, or the end of the line over empty space
+    const pk = r?.held ? freePick(r) : (ev ? resolve(h, ev.clientX, ev.clientY, ev.shiftKey) : null) || (r ? freePick(r) : null);
     if (!pk) { ctx.status(t('ui.measure.nothing')); return; }
     st.mass = null; st.sent = false; st.offer = null; st.keeping = false;
     // MW.653: while only edges are picked, another edge joins them (a picked one leaves); anything else starts again as before
@@ -585,6 +702,7 @@ export function createMeasure(ctx) {
     const h = view.pickAt(e.clientX, e.clientY);
     const pk = resolve(h, e.clientX, e.clientY, e.shiftKey);
     st.hover = pk && ME.isPointPick(pk) ? pk : null;
+    moveRubber(e.clientX, e.clientY, h, pk);   // MW.1498
     if (pk && pk.kind === 'edge' && !pk.target.id) view.setHover({ kind: 'edges', edges: [pk.index] }); else if (pk && pk.spot && !pk.target.id) view.setHover({ tris: h.tris }); else view.setHover(null);
     marks();
   });
@@ -592,14 +710,18 @@ export function createMeasure(ctx) {
   function keydown(e) {
     if (!st.active) return false;
     if (e.key === 'Escape' && st.slicing) { if (slice.picking) { view.setHover(null); slice.stopPicking(); } else endSlice(); return true; }
+    if (e.key === 'Escape' && st.pointing) { endPoints(); return true; }
     if (e.key === 'Escape' && st.picking) { st.picking = false; view.setHover(null); ctx.status(''); render(); return true; }
     if (e.key === 'Escape') { if (st.picks.length || st.mass) clear(); else stop(); return true; }
+    const r = e.key === 'Enter' && !e.target?.closest?.('button, input, select, textarea, a, [role="menu"], dialog') ? rubber() : null;
+    if (r) { pick(view.pickAt(r.xy[0], r.xy[1]), { clientX: r.xy[0], clientY: r.xy[1], shiftKey: false }); return true; }   // MW.1498
     return false;
   }
 
   // ---------------------------------------------------------------- 0.15: the height over the plate of what is selected
   let tag = null, tagBox = null;   // tagBox: { key, box }: the selection's bounds, worked out once per selection, not per frame
   function plate() {
+    labelRubber();   // MW.1498: it follows a turned or re-rendered view
     const s = st.active ? null : ctx.selected?.();
     let box = null;
     if (s) {
@@ -610,7 +732,7 @@ export function createMeasure(ctx) {
     const words = box ? ME.plateWords(box.min[1], fileUnits()) : '';
     // at the lowest height, under the middle of the selection
     const at = words ? projector(null)([(box.min[0] + box.max[0]) / 2, box.min[1], (box.min[2] + box.max[2]) / 2]) : null;
-    if (!at) { tag?.remove(); tag = null; return; }
+    if (!at) { tag?.remove(); tag = null; quick(); return; }
     if (!tag) { tag = el('div', { className: 'pc-plate-tag', role: 'status', 'data-plate-height': '' }); ctx.stage.append(tag); }
     if (tag.textContent !== words) tag.textContent = words;
     tag.dataset.plateHeight = box.min[1] > 0 ? 'above' : 'below';
@@ -618,12 +740,114 @@ export function createMeasure(ctx) {
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     tag.style.left = clamp(at[0] - r.left - half, 4, Math.max(4, r.width - 2 * half - 4)) + 'px';
     tag.style.top = clamp(at[1] - r.top + 8, 4, Math.max(4, r.height - tag.offsetHeight - 4)) + 'px';
+    quick();
+  }
+
+  // ---------------------------------------------------------------- 0.16 MW.1574: Quick measure
+  let quickTags = [], quickKept = null;   // quickKept: { key, list, words }: worked out once per selection, not per frame
+  const dropQuick = () => { for (const q of quickTags) q.remove(); quickTags = []; };
+  /** The edges that have labels: the Measure tool's picked edges while it is open, else the view's selection. */
+  function quickEdges() {
+    if (st.active) return st.slicing || st.pointing ? [] : st.picks.filter(isEdge).map((pk) => ({ build: pk.target.build, matrix: pk.matrix, index: pk.index }));
+    return ctx.selectedEdges?.() || [];
+  }
+  const middles = new WeakMap();   // mesh → { key, at }: the part's middle, once per part and place, not per edge
+  function middleOf(mesh, M) {
+    let c = middles.get(mesh);
+    if (c?.key !== String(M)) {
+      const b = ME.boundsOf(mesh, {}, M);
+      middles.set(mesh, (c = { key: String(M), at: b ? [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2) : null }));
+    }
+    return c.at;
+  }
+  /** The edge's middle and, one step along it, a second point (for the direction on the screen); world coordinates. */
+  function anchorOf(q, inf) {
+    const M = q.matrix || IDENT, e = q.build.edges[q.index], S = q.build.mesh.edgeSegs, E = q.build.mesh.segEdge;
+    let best = null;
+    for (let k = 0; k < E.length; k++) {
+      if (E[k] !== q.index) continue;
+      const a = [S[k * 6], S[k * 6 + 1], S[k * 6 + 2]], d = [S[k * 6 + 3] - a[0], S[k * 6 + 4] - a[1], S[k * 6 + 5] - a[2]];
+      const l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      const u = l2 > 0 ? Math.max(0, Math.min(1, ((e.at[0] - a[0]) * d[0] + (e.at[1] - a[1]) * d[1] + (e.at[2] - a[2]) * d[2]) / l2)) : 0;
+      const far = Math.hypot(a[0] + u * d[0] - e.at[0], a[1] + u * d[1] - e.at[1], a[2] + u * d[2] - e.at[2]);
+      if (!best || far < best.far) best = { far, d };
+    }
+    const at = toWorld(M, e.at), d = best?.d || [e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]];
+    // a round edge's label goes out from its centre; any other's away from the middle of the part
+    const from = inf.centre || middleOf(q.build.mesh, M) || at;
+    return { at, along: toWorld(M, [e.at[0] + d[0], e.at[1] + d[1], e.at[2] + d[2]]), from };
+  }
+  function quickWork() {
+    const list = ctx.quick?.() ? quickEdges() : [];
+    if (!list.length) return (quickKept = null);
+    const units = fileUnits();
+    const key = JSON.stringify([units, list.map((q) => [q.index, String(q.matrix || '')])]);
+    if (quickKept && quickKept.key === key && quickKept.builds.every((b, i) => b === list[i].build)) return quickKept;
+    const found = [];
+    for (const q of list) {
+      if (!q.build?.edges?.[q.index]) continue;
+      try { const inf = ME.info(q.build, { kind: 'edge', index: q.index, matrix: q.matrix || IDENT }); found.push({ inf, ...anchorOf(q, inf) }); } catch { /* gone */ }
+    }
+    if (!found.length) return (quickKept = null);
+    const w = ME.quickWords(found.map((x) => x.inf), units);
+    const text = (o) => [o.length, o.round?.diameter || o.round?.radius].filter(Boolean).join(' · ');
+    const labels = found.length === 1 ? [{ ...found[0], text: text(w) }] : w.each.map((o, i) => ({ ...found[i], text: text(o) }));
+    if (found.length > 1) labels.push({ ...found[found.length - 1], text: w.total, total: true });
+    return (quickKept = { key, builds: list.map((q) => q.build), labels });
+  }
+  function quickTag() {
+    const q = el('div', { className: 'pc-plate-tag pc-quick-tag', 'data-quick-measure': '' });
+    q.addEventListener('wheel', (e) => { e.preventDefault(); view.canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
+    ctx.stage.append(q);
+    return q;
+  }
+  function quick() {
+    const work = quickWork();
+    if (!work) { dropQuick(); return; }
+    while (quickTags.length > work.labels.length) quickTags.pop().remove();
+    while (quickTags.length < work.labels.length) quickTags.push(quickTag());
+    const r = ctx.stage.getBoundingClientRect(), pr = projector(null);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const taken = [], top = view.canvas.getBoundingClientRect().top - r.top + 4;   // never under the part tabs
+    const keepOff = (n) => { if (n && !n.hidden) { const b = n.getBoundingClientRect(); if (b.width) taken.push([b.left - r.left, b.top - r.top, b.width, b.height]); } };
+    keepOff(tag); keepOff(card);   // never on the plate height label, nor under the Measure card
+    work.labels.forEach((l, i) => {
+      const node = quickTags[i];
+      const a = pr(l.at), b = pr(l.along), o = pr(l.from) || a;
+      node.hidden = !a;
+      if (!a) return;
+      if (node.textContent !== l.text) node.textContent = l.text;
+      node.toggleAttribute('data-quick-total', !!l.total);
+      // out from the edge, square to it on the screen, far enough that the box does not lie on it
+      let nx = b ? a[1] - b[1] : 0, ny = b ? b[0] - a[0] : -1;
+      const n = Math.hypot(nx, ny);
+      if (n > 1e-6) { nx /= n; ny /= n; } else { nx = 0; ny = -1; }
+      if (nx * (a[0] - o[0]) + ny * (a[1] - o[1]) < 0) { nx = -nx; ny = -ny; }
+      const w = node.offsetWidth, h = node.offsetHeight, gap = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 7;
+      const x = clamp(a[0] - r.left + nx * gap - w / 2, 4, Math.max(4, r.width - w - 4));
+      const y0 = a[1] - r.top + ny * gap - h / 2, step = h + 3;
+      let y = y0;
+      for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
+        y = clamp(y0 + k * step, top, Math.max(top, r.height - h - 4));
+        if (!taken.some((t) => x < t[0] + t[2] && t[0] < x + w && y < t[1] + t[3] && t[1] < y + h)) break;
+      }
+      taken.push([x, y, w, h]);
+      node.style.left = x + 'px';
+      node.style.top = y + 'px';
+    });
+  }
+  /** The setting was switched (the card, the Views menu, the command search or a key): show it at once, everywhere. */
+  function quickChanged() {
+    const box = card?.querySelector('[data-measure-quick]');
+    if (box) box.checked = !!ctx.quick?.();
+    quickKept = null;
+    plate();
   }
 
   return {
-    get active() { return st.active; }, state: st, slice, plate,
+    get active() { return st.active; }, state: st, slice, plate, points, quickChanged,
     start, stop, toggle: () => (st.active ? stop() : start()), pick, keydown, mass, clear, rows,
     remass: () => { if (st.active && st.mass) mass(); },   // MW.248: a body was marked or unmarked as a reference body
-    refresh: () => { if (st.active) { const ts = ctx.targets(); const cs = ctx.curves?.() || []; const had = st.picks.length; st.picks = st.picks.filter((pk) => (pk.curve ? cs.some((c) => c.id === pk.curve && String(c.pts) === String(pk.pts)) : ts.some((t) => t.build === pk.target.build && t.matrix === pk.target.matrix))); if (st.picks.length !== had) { st.offer = null; st.keeping = false; } if (st.picks.length < 2) st.pair = null; if (st.slicing && !sliceTarget()) st.slicing = false; render(); marks(); } },
+    refresh: () => { if (st.active) { const ts = ctx.targets(); const cs = ctx.curves?.() || []; const had = st.picks.length; st.picks = st.picks.filter((pk) => (pk.curve ? cs.some((c) => c.id === pk.curve && String(c.pts) === String(pk.pts)) : ts.some((t) => t.build === pk.target.build && t.matrix === pk.target.matrix))); if (st.picks.length !== had) { st.offer = null; st.keeping = false; } if (st.picks.length < 2) st.pair = null; if (st.slicing && !sliceTarget()) st.slicing = false; if (st.pointing) points.refresh(); render(); marks(); } },
   };
 }

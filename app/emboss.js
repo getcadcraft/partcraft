@@ -7,6 +7,7 @@
  *            normal), method: 'project' | 'wrap', angle (° round the axis from the reference direction; wrap only), shift (mm along the face's
  *            axis or slant from the middle of the face; wrap only), centre (the pattern's box centre goes to the placement point, else the
  *            sketch origin) }
+ *   trim (MW.1405, cylinders and cones): the pattern is cut off at the edges of the face instead of being refused (faceRegion)
  *   spot ([x, y, z], free-form faces only, MW.944): the picked point the pattern is laid from
  * project: on a flat face the pattern is projected along the sketch's normal onto the face and raised or cut by `depth` along the face's normal.
  * wrap: on a cylinder or a cone the sketch's x runs along the arc and y along the axis (cylinder) or the slant (cone), lengths kept: the
@@ -21,7 +22,7 @@ export const EMBOSS_METHODS = ['project', 'wrap'];
 export const EMBOSS_WAYS = ['tube', 'ring'];   // 0.14 MW.364: on a torus, the direction whose lengths are kept: round the tube or along the ring
 export const EMBOSS_LABELS = { get emboss() { return t('model.feature.emboss'); } };
 export const EMBOSS_BASE = { emboss: 'Emboss' };
-export const EMBOSS_DEFAULTS = { emboss: () => ({ sketch: null, faces: [], mode: 'raised', fillColor: '#d93025', depth: 1, method: 'project', angle: 0, shift: 0, centre: true, mirrored: false, way: 'tube', chain: false }) };   // 0.14 MW.364: mirrored, torus way, tangent chain
+export const EMBOSS_DEFAULTS = { emboss: () => ({ sketch: null, faces: [], mode: 'raised', fillColor: '#d93025', depth: 1, method: 'project', angle: 0, shift: 0, centre: true, mirrored: false, way: 'tube', chain: false, trim: false }) };   // 0.14 MW.364: mirrored, torus way, tangent chain
 const label = (key) => ({ get label() { return t('emboss.field.' + key); } });
 registerParamField('emboss', 'depth', { ...label('depth'), kind: 'length', min: 1e-4, max: 1e3 });
 registerParamField('emboss', 'angle', { ...label('angle'), kind: 'angle', min: -3600, max: 3600, when: (f) => f.method === 'wrap' });
@@ -36,6 +37,7 @@ export function embossProblem(f) {
   if (f.way !== undefined && !EMBOSS_WAYS.includes(f.way)) return 'emboss.err.way';
   if (f.mirrored !== undefined && typeof f.mirrored !== 'boolean') return 'emboss.err.flag';
   if (f.chain !== undefined && typeof f.chain !== 'boolean') return 'emboss.err.flag';
+  if (f.trim !== undefined && typeof f.trim !== 'boolean') return 'emboss.err.flag';
   if (!fin(f.depth, 1e-4, 1e3)) return 'emboss.err.depth';
   if (!fin(f.angle ?? 0, -3600, 3600)) return 'emboss.err.angle';
   if (!fin(f.shift ?? 0, -1e5, 1e5)) return 'emboss.err.shift';
@@ -50,7 +52,7 @@ export function readEmboss(f, g, c) {
     need(r.at === undefined || (Array.isArray(r.at) && r.at.length === 3 && r.at.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e9)), 'model.file.bad.a_face_position');
     return { name: r.name, ...(r.at ? { at: [...r.at] } : {}) };
   });
-  Object.assign(g, { mode: f.mode, ...(f.fillColor !== undefined ? { fillColor: f.fillColor.toLowerCase() } : {}), depth: f.depth, method: f.method, angle: f.angle ?? 0, shift: f.shift ?? 0, centre: f.centre !== false, mirrored: f.mirrored === true, way: f.way ?? 'tube', chain: f.chain === true });
+  Object.assign(g, { mode: f.mode, ...(f.fillColor !== undefined ? { fillColor: f.fillColor.toLowerCase() } : {}), depth: f.depth, method: f.method, angle: f.angle ?? 0, shift: f.shift ?? 0, centre: f.centre !== false, mirrored: f.mirrored === true, way: f.way ?? 'tube', chain: f.chain === true, trim: f.trim === true });
   need(f.spot === undefined || (Array.isArray(f.spot) && f.spot.length === 3 && f.spot.every((x) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e9)), 'model.file.bad.a_face_position');
   if (f.spot !== undefined) g.spot = [...f.spot];   // MW.944: the picked point a free-form face's pattern is laid from
   need(embossProblem(g) === null, 'emboss.file.bad.size');
@@ -137,6 +139,46 @@ export function placeOf(face, p) {
   const angle = Math.atan2(dot(rad, Y0), dot(rad, X0)) * 180 / Math.PI;
   const s = face.type === 'cone' ? h * Math.sqrt(1 + face.k * face.k) : h;
   return { angle, s };
+}
+
+/**
+ * MW.1405: a round face's own outline in the pattern's unrolled coordinates (x along the arc, y along the axis or the slant, from the placement point),
+ * as polygons to intersect the pattern with (NonZero). Cylinder: rectangles; cone: ring sectors round the apex.
+ *   o: { cone, r (cylinder), sn (sin of the half angle), lo, hi (the face's surface-line range: axial, or from the apex), s0, sigma, th0,
+ *        arc ({ start, span } in radians for a face that is only part of a turn, else null), uLo, uHi (the pattern's x range, cylinders),
+ *        over (mm past every edge), lowMore, highMore (mm more past the low and the high end) }
+ */
+export function faceRegion(o) {
+  const TAU = 2 * Math.PI, over = o.over || 0, lo = o.lo - over - (o.lowMore || 0), hi = o.hi + over + (o.highMore || 0);
+  const out = [];
+  if (!o.cone) {
+    const r = o.r, y0 = lo - o.s0, y1 = hi - o.s0;
+    const rect = (a, b) => { const x0 = Math.max(a, o.uLo - 1), x1 = Math.min(b, o.uHi + 1); if (x1 > x0) out.push([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); };
+    if (!o.arc) rect(o.uLo - 1, o.uHi + 1);
+    else {
+      const base = r * (o.sigma > 0 ? o.arc.start - o.th0 : -(o.arc.start + o.arc.span - o.th0)), wide = o.arc.span * r, per = TAU * r;
+      const k0 = Math.round(((o.uLo + o.uHi) / 2 - base) / per);
+      for (let k = k0 - 2; k <= k0 + 2; k++) rect(base + k * per - over, base + k * per + wide + over);
+    }
+    return out;
+  }
+  const rIn = Math.max(1e-9, lo), rOut = hi;
+  const sector = (a, b) => {
+    const x0 = Math.max(a, -Math.PI + 1e-7), x1 = Math.min(b, Math.PI - 1e-7);
+    if (!(x1 > x0 + 1e-9) || !(rOut > rIn)) return;
+    const n = Math.max(2, Math.ceil((x1 - x0) * 1200)), ring = (rho, i) => { const ph = x0 + (x1 - x0) * i / n; return [rho * Math.sin(ph), rho * Math.cos(ph) - o.s0]; };
+    const poly = [];
+    for (let i = 0; i <= n; i++) poly.push(ring(rOut, i));
+    for (let i = n; i >= 0; i--) poly.push(ring(rIn, i));
+    out.push(poly);
+  };
+  if (!o.arc) sector(-Math.PI, Math.PI);
+  else {
+    const per = TAU * o.sn, turn = o.sigma > 0 ? o.arc.start - o.th0 : -(o.arc.start + o.arc.span - o.th0);
+    const base = o.sn * (((turn % TAU) + TAU) % TAU), wide = o.arc.span * o.sn, d = over / Math.max(1e-3, o.s0);
+    for (let k = Math.floor((-Math.PI - base - wide) / per); k <= Math.ceil((Math.PI - base) / per); k++) sector(base + k * per - d, base + k * per + wide + d);
+  }
+  return out;
 }
 
 /** The largest empty stretch of angle in a set of angles (radians): { gap, start (the angle at the far end of the gap) }; gap near 2π when there is one angle. */

@@ -104,6 +104,28 @@ const recs = p4.paths.filter((p) => p.fixture);
 ok(p4.paths.length === 4 && recs.length === 1 && recs[0].fixture.list.length === 1, 'four places, one record, one clamp');
 const far = gen(study('stock-top-min', [{ ...clamp, x: 127, y: 97 }], { pattern }));
 ok(far.paths.find((p) => p.fixture).fixture.status === 'hit', 'a clamp at the fourth place is found');
+
+console.log('== moves kept above the clamps (0.16 MW.1753)');
+{
+  const tall = { ...clamp, id: 'c9', name: 'Tall', x: 45, y: 0, z: 20, l: 8, w: 30, h: 40, boltH: 0 };   // beside the part, to 60 above the table
+  const two = (more) => {
+    const st = study('stock-top-min', [tall], more);
+    st.ops.push(C.newOp('face', { id: 'face2', tool: 'em6', name: 'Again' }));
+    return C.readStudy(JSON.parse(JSON.stringify(st)));
+  };
+  const off = two(), on = two({ clampClear: true });
+  ok(!('clampClear' in off.setup) && !('clampMargin' in off.setup) && on.setup.clampMargin === 5, 'written only when used; the margin is 5 unless typed');
+  const top = F.obstacles(on.setup.fixtures, gen(on).model.origin)[0].max[2];
+  const zs = (pr) => pr.paths.flatMap((p) => p.moves).filter((m) => m.k === 'rapid').map((m) => m.p[2]);
+  const po = gen(on), pf = gen(off);
+  // a rapid that goes sideways is above the floor
+  let low = 0, sideways = 0;
+  for (const s of CP.segments(po.paths)) if (s.k === 'rapid' && Math.hypot(s.a[0] - s.b[0], s.a[1] - s.b[1]) > 1e-9) { sideways++; if (Math.min(s.a[2], s.b[2]) < top + 5 - 1e-9) low++; }
+  ok(sideways > 0 && low === 0 && Math.max(...zs(po)) >= top + 5 - 1e-9 && Math.max(...zs(pf)) < top, `every sideways rapid is at ${top + 5} or higher (${sideways} of them, ${low} low); without the switch they are lower`);
+  near(CP.clampFloor(on, po.model), top + 5, 1e-9, 'the height the panel shows');
+  ok(CP.clampFloor(study('stock-top-min', null, { clampClear: true }), po.model) === undefined && JSON.stringify(gen(study('stock-top-min', null, { clampClear: true })).paths[0].moves) === JSON.stringify(gen(study('stock-top-min', null)).paths[0].moves), 'no fixtures: nothing changes');
+  ok(CP.clampFloor(study('stock-top-min', [tall], { clampClear: true, sides: { about: 'x', split: 10, overlap: 1, pins: [], pinDepth: 6 } }), po.model) === undefined, 'a two-sided setup is left alone');
+}
 // not looked at: never clear
 const tu = study('stock-top-min', [clamp]); tu.ops.push({ ...C.newOp('turnface', { id: 'tf', tool: 'em6' }) });
 ok(F.fixtureRefusal(tu, C.OP_GROUPS) === 'turn', 'turning is refused');

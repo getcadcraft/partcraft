@@ -153,5 +153,26 @@ console.log('\n== MW.1025: several points at once');
   ok(ids().join() === [a, b, c, d].join(), 'one Undo brings them back');
 }
 
+console.log('\n== 0.16 MW.1512: a part too large for a whole copy keeps points that name its large pieces');
+{
+  const crypto = await import('node:crypto');
+  const q = P.readPart(plain);
+  const big = crypto.randomBytes(3000000).toString('base64');   // does not pack under the limit
+  const mesh = { id: 'f9', type: 'x', mesh: { v: big } };
+  q.features.push(mesh);
+  const pt = await R.makePoint(q, 'Large');
+  ok(pt.split === 1 && pt.refs.length === 1 && pt.z.length < 20000, 'the point is small and names the mesh', [pt.split, pt.z.length]);
+  ok(R.addTo(q, pt).ok, 'it is kept');
+  ok((await R.textOf(R.readData(q).list[0])).includes(big), 'and comes back whole');
+  await R.syncPieces(q);
+  ok(!q.pointBlobs, 'while the part has the mesh it is not written twice');
+  q.features.pop();
+  await R.syncPieces(q);
+  ok(Object.keys(q.pointBlobs || {}).length === 1, 'taken away from the part, it is kept for the point');
+  ok((await R.textOf(R.readData(q).list[0])).includes(big), 'and the point still comes back');
+  R.remove(q, pt.id); await R.syncPieces(q);
+  ok(!q.pointBlobs, 'with the point gone, so is the piece');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

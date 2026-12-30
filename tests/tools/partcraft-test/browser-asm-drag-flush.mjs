@@ -4,7 +4,7 @@
  * browser-asm-drag-flush.mjs — 0.15 on the lab page: "Drag onto a face" for a part that is already placed (asm-place-ui.js).
  * A plate (fixed) and a block beside it: the block is picked up, drawn see-through, lies flat on the plate and snaps to its center;
  * F turns it the other way up; release is one undo step with a planar joint (Mod+Z puts it back); it then slides on the plate;
- * Esc and a release off every face leave it where it was; a part held to the fixed part is refused with a message; Rigid.
+ * Esc and a release off every face leave it where it was; a part held to the fixed part is picked up with a note (MW.1756); Rigid.
  *   tools/gpu-remote/run.sh --session <name> --lab -- tools/partcraft-test/browser-asm-drag-flush.mjs
  */
 import fs from 'node:fs';
@@ -99,11 +99,13 @@ try {
   const s = await world(block.id);
   ok(Math.hypot(s[12] - w[12], s[14] - w[14]) > 5 && near(s[13], 10, 1e-6), 'dragging it now slides it along the face: ' + JSON.stringify([s[12], s[13], s[14]]));
 
-  console.log('\n== held to the fixed part: not moved');
+  console.log('\n== held to the fixed part: picked up with a note (MW.1756)');
   await select(block.id);
   await page.click('[data-flush-open]');
   await page.waitForTimeout(200);
-  ok(!(await page.$('[data-asm-place]')) && await said(/held to the fixed first part by a joint/), 'refused, and the status line says why');
+  ok(!!(await page.$('[data-asm-place] [data-asm-held-note]')), 'the card opens and says that a joint holds it');
+  await page.click('[data-place-close]');
+  await page.waitForTimeout(200);
   ok((await world(block.id)).every((v, k) => near(v, s[k], 1e-9)) && (await asm()).joints.length === 1, 'nothing changed');
   await shot('flush-3-held');
 

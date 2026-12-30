@@ -15,6 +15,24 @@ import { sameSolid } from './asm-geo-key.js';   // 0.15 MW.881
 import { createLinkHost, linkStore } from './asm-links-host.js';
 import { isAssemblyText } from './asm-sub-ui.js';
 
+/**
+ * The Links list, for an assembly and for the linked bodies of a part (part-links-ui.js): rows = [{ file, state, detail, note, buttons }],
+ * `changed` = how many of them changed, `actions` = the buttons under the list, `data` = the block's data attributes.
+ */
+export function drawLinks(el, { data, title, note, changed, rows, none, actions }) {
+  const name = (file) => file.split(/[\\/]/).pop();
+  return el('div', { className: 'pc-block', dataset: data },
+    el('h4', {}, title),
+    el('p', { className: 'pc-note' }, note),
+    changed ? el('p', { dataset: { linksChanged: String(changed) } }, t(changed === 1 ? 'mw359.notice_one' : 'mw359.notice_many', { n: changed })) : null,
+    rows.length ? el('ul', { className: 'pc-list' }, ...rows.map((r) => el('li', { dataset: { linkRow: r.file, linkState: r.state } },
+      el('div', { className: 'pc-block' },
+        el('p', {}, el('strong', {}, name(r.file)), ' — ', el('span', { className: r.state === 'changed' || r.state === 'missing' ? 'is-bad' : '', dataset: { linkStateText: '' } }, t('mw359.state_' + r.state)), ' · ', r.detail),
+        r.note ? el('p', { className: 'pc-note' }, r.note) : null,
+        el('div', { className: 'pc-actions' }, ...r.buttons))))) : el('p', { className: 'pc-note' }, none),
+    el('div', { className: 'pc-actions' }, ...actions.filter(Boolean)));
+}
+
 export function createPartLinks(ctx) {
   const { ST, ask, status, btn, msg, commitAsm, instById, buildPart, asmBuilt, renderAll, highlightAsm, placeBeside, el } = ctx;
   const seen = new Map();    // file → what the last look at it said (L.stateOf)
@@ -170,26 +188,18 @@ export function createPartLinks(ctx) {
       btn(t('mw359.break'), () => breakAll(r.file), 'pc-btn btn-line btn-xs-cc', { dataset: { linkBreak: r.file } }),
       btn(t('mw359.show'), () => show(r.file), 'pc-btn btn-line btn-xs-cc', { dataset: { linkShow: r.file } }),
     ].filter(Boolean);
-    return el('li', { dataset: { linkRow: r.file, linkState: r.state } },
-      el('div', { className: 'pc-block' },
-        el('p', {}, el('strong', {}, nameOf(r.file)), ' — ', el('span', { className: r.state === 'changed' || r.state === 'missing' ? 'is-bad' : '', dataset: { linkStateText: '' } }, stateText(r.state)), ' · ', t('mw359.copies', { n: r.copies })),
-        r.edited ? el('p', { className: 'pc-note' }, t('mw359.edited_note')) : null,
-        el('div', { className: 'pc-actions' }, ...buttons)));
+    return { file: r.file, state: r.state, detail: t('mw359.copies', { n: r.copies }), note: r.edited ? t('mw359.edited_note') : null, buttons };
   }
 
   function rootNodes() {
     if (!ST.asm) return [];
     const rows = L.listLinks(ST.asm, seen);
     const changed = rows.filter((r) => r.state === 'changed').length;
-    return [el('div', { className: 'pc-block', dataset: { partLinks: String(rows.length) } },
-      el('h4', {}, t('mw359.title')),
-      el('p', { className: 'pc-note' }, t('mw359.note')),
-      changed ? el('p', { dataset: { linksChanged: String(changed) } }, t(changed === 1 ? 'mw359.notice_one' : 'mw359.notice_many', { n: changed })) : null,
-      rows.length ? el('ul', { className: 'pc-list' }, ...rows.map(row)) : el('p', { className: 'pc-note' }, t('mw359.none')),
-      el('div', { className: 'pc-actions' },
+    return [drawLinks(el, { data: { partLinks: String(rows.length) }, title: t('mw359.title'), note: t('mw359.note'),
+      changed, rows: rows.map(row), none: t('mw359.none'), actions: [
         btn(t('mw359.insert'), () => insertLinked(), 'pc-btn btn-line btn-xs-cc', { dataset: { linkInsert: '' } }),
         rows.length ? btn(t('mw359.check'), () => check({ ask: true }), 'pc-btn btn-line btn-xs-cc', { dataset: { linkCheck: '' } }) : null,
-        changed > 1 ? btn(t('mw359.update_all'), () => updateAll(), 'pc-btn btn-plot btn-xs-cc', { dataset: { linkUpdateAll: '' } }) : null))];
+        changed > 1 ? btn(t('mw359.update_all'), () => updateAll(), 'pc-btn btn-plot btn-xs-cc', { dataset: { linkUpdateAll: '' } }) : null] })];
   }
   /** On a placed part: its link, or the way to make one. */
   function instNodes(i) {

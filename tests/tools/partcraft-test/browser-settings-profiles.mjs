@@ -13,6 +13,7 @@ import { startHarness, cliArgs, quietInit, BASE } from './browser-harness.mjs';
 const { state, out } = cliArgs();
 const h = await startHarness({ state, out, exact: false });
 const { page, ok, pc } = h;
+page.setDefaultTimeout(90000); page.setDefaultNavigationTimeout(90000);   // a loaded server
 const D = 180 / Math.PI;
 const stored = (p = page) => p.evaluate(() => JSON.parse(localStorage.getItem('partcraft.settings') || '{}'));
 const profs = (p = page) => p.evaluate(() => JSON.parse(localStorage.getItem('partcraft.settings.profiles') || '{"profiles":[]}'));
@@ -49,8 +50,8 @@ async function dragMiddle(p) {
 
 try {
   await pc(() => { localStorage.removeItem('partcraft.settings'); localStorage.removeItem('partcraft.settings.profiles'); });
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.partcraft && window.partcraft.regen);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 90000 });
 
   // 1 — Laptop: the other orbit button and two sketch helpers off; Desk: the starting values
   await openSettings(); await prof(page);
@@ -103,8 +104,9 @@ try {
   const ctx2 = await h.browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: state });
   await quietInit(ctx2);
   const p2 = await ctx2.newPage();
-  await p2.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle' });
-  await p2.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 30000 });
+  p2.setDefaultTimeout(90000); p2.setDefaultNavigationTimeout(90000);
+  await p2.goto(BASE + '/lab/partcraft', { waitUntil: 'load' });
+  await p2.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 90000 });
   ok(!(await stored(p2)).orbit && (await profs(p2)).profiles.length === 0, 'the second window starts with empty settings');
   await openSettings(p2); await prof(p2);
   await p2.setInputFiles('[data-pc-prof-file]', file);
@@ -146,7 +148,7 @@ try {
   ok((await rows(p2)).map((r) => r.name).sort().join() === 'Laptop,Travel', 'Delete');
   await h.shot('profiles-5-list');
   await closeSettings(p2);
-  await p2.reload({ waitUntil: 'networkidle' });
+  await p2.reload({ waitUntil: 'load' });
   await p2.waitForFunction(() => window.partcraft && window.partcraft.regen);
   await openSettings(p2); await prof(p2);
   ok((await rows(p2)).map((r) => r.name).sort().join() === 'Laptop,Travel', 'the list survives a reload');

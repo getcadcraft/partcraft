@@ -6,6 +6,7 @@
  * PartCraft models with Y up. The Up axis setting ('auto', 'y', 'z') says which way the files stand:
  *   auto  each format as it always was (UP_TABLE.usual): STL and 3MF Z up, OBJ, PLY, VRML, AMF and GLB Y up
  *   y / z every format that may be changed follows it (UP_TABLE.fixed = false); GLB (glTF rule: Y up) and 3MF (3MF rule: Z up) never do
+ *   USD (MW.1695): auto writes .usdz Y up (viewers on phones) and .usda / .usdc Z up; y or z forces all three
  *
  *   turnToZ(x, y, z) → [x, -z, y]           a turn of +90° about X (never a mirror: the volume keeps its sign)
  *   turnToY(x, y, z) → [x, z, -y]           its inverse
@@ -23,6 +24,7 @@ export const UP_SETTINGS = ['auto', 'y', 'z'];
 export const UP_TABLE = {
   stl: { usual: 'z', fixed: false }, '3mf': { usual: 'z', fixed: true }, obj: { usual: 'y', fixed: false }, ply: { usual: 'y', fixed: false },
   wrl: { usual: 'y', fixed: false }, amf: { usual: 'y', fixed: false }, scad: { usual: 'z', fixed: true }, glb: { usual: 'y', fixed: true },
+  usdz: { usual: 'y', fixed: false }, usda: { usual: 'z', fixed: false }, usdc: { usual: 'z', fixed: false },   // MW.1695
 };
 export const upPref = { get: () => 'auto', set: () => {} };
 export const cleanUp = (v) => (UP_SETTINGS.includes(v) ? v : 'auto');

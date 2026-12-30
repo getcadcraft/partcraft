@@ -28,6 +28,8 @@ Choose {{ui:Open many STEP}} in the {{ui:Import}} menu of the File group, or dro
 
 You get one assembly project. Each file becomes a part, or the parts of an assembly. A result list says, for every file, whether it opened, opened with warnings, or failed and why.
 
+To keep the exported STEP files in a project folder, choose the folder in Documents, make its project file, and use {{ui:Add files to the project…}}: the files are copied in, none is replaced, and the project file names them. See [The project file](topic:documents-walkthrough#the-project-file).
+
 ## What arrives
 
 | In your old program | In PartCraft |

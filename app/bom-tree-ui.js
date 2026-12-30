@@ -12,6 +12,7 @@
  * numberCell(row): the Part number of a sub-assembly listed as one item (0.15).
  */
 import { t } from './i18n.js';
+import { treeKey } from './tree-keys.js';   // 0.16 MW.1542
 import { listTree, leftOutText, setPartOut, setSubMark, setSubNumber, planMoveSub, moveSub, sameSubs, planMove, movePart, isLinked, addEmptySub, removeEmptySub, emptyById, setHidden } from './bom-marks.js';
 
 export function createBomTreeUi(ctx, st) {
@@ -194,7 +195,7 @@ export function createBomTreeUi(ctx, st) {
       const off = allHidden(r);   // MW.765
       if (off) markIcons.push(el('i', { className: 'bi bi-eye-slash', role: 'img', title: t('mw765.hidden'), 'aria-label': t('mw765.hidden'), dataset: { bomHidden: '' } }));
       if (r.one) markIcons.push(el('i', { className: 'bi bi-box-seam', role: 'img', title: t('mw373.mark.one'), 'aria-label': t('mw373.mark.one'), dataset: { bomMark: 'one' } }));
-      const go = el('button', { type: 'button', className: 'pc-node', 'aria-current': lit === r ? 'true' : 'false', title: t('mw373.pick', { name: r.name }), dataset: { bomRow: r.item, bomKind: r.kind },
+      const go = el('button', { type: 'button', role: 'treeitem', className: 'pc-node', 'aria-expanded': hasKids.has(r.key) ? String(open) : null, 'aria-current': lit === r ? 'true' : 'false', title: t('mw373.pick', { name: r.name }), dataset: { bomRow: r.item, bomKind: r.kind },
         onclick: () => { if (r.empty) { ctx.status(t('mw765.empty_hint', { name: r.name }), true); return; } const id = r.kind === 'sub' ? r.gids[0] : r.insts[0]; if (id) ctx.select(r.kind === 'sub' ? 'sub' : 'inst', id); } },
       el('span', { className: 'pc-node-name' }, name), ...markIcons, el('span', { className: 'pc-node-flag' }, r.empty ? t('mw765.empty') : '× ' + r.qty + (r.massTotal === null ? '' : ' · ' + t('ui.asm.mass', { mass: f3(r.massTotal) }))));
       const line = el('li', { role: 'none', className: 'pc-asm-row pc-bom-tree-row' + (lit === r ? ' is-lit' : '') + (off ? ' is-hidden' : ''), style: '--depth:' + r.depth }, twist, go);
@@ -219,6 +220,7 @@ export function createBomTreeUi(ctx, st) {
       li.unshift(top);
     }
     const ul = el('ul', { className: 'pc-tree pc-bom-tree', role: 'tree', 'aria-label': t('mw373.tree.title'), dataset: { bomTreeView: '' } }, ...li, ...leftRows(0, false));
+    ul.addEventListener('keydown', (e) => { if (treeKey(e, ul)) e.stopPropagation(); });   // MW.1542
     if (lit) queueMicrotask(() => ul.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' }));
     return ul;
   }

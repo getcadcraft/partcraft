@@ -37,8 +37,11 @@ export function madeBy(f, before, after, look) {
     out.push({ id: e.id, from: [...from] });
   }
   if (f.type === 'combine') {
-    const to = out.find((x) => x.id === f.target);
-    if (to) to.from = [...new Set([...to.from, ...(f.tools || []).filter((id) => old.has(id))])];
+    // MW.1779: several targets; a join folds the other targets into the first
+    const more = Array.isArray(f.targets) ? f.targets : [];
+    const into = f.op === 'join' ? [f.target] : [f.target, ...more];
+    const used = [...(f.op === 'join' ? more : []), ...(f.tools || [])].filter((id) => old.has(id));
+    for (const to of out.filter((x) => into.includes(x.id))) to.from = [...new Set([...to.from, ...used])];
   }
   // a body swallowed whole by a join leaves no face behind: it went into the changed body whose box it met
   const used = new Set(out.flatMap((x) => x.from));

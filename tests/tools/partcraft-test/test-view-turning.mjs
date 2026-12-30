@@ -124,5 +124,59 @@ ok(V.cleanView({}, { ...V.VIEW_DEFAULTS, aboutSel: true }).aboutSel === true, 'a
   ok(c2.right.every((x, i) => x === c1.right[i]), 'holdShift: the camera direction is the one the controls gave');
 }
 
+// ---- MW.1692: the fine turn step and the held key (fine-turn.js, the same file as ModelCraft's)
+{
+  ok(def.fineStep === 1 && V.cleanView({ fineStep: 0.5 }).fineStep === 0.5 && V.cleanView({ fineStep: 9 }).fineStep === 1 && V.cleanView({ fineStep: 0.05 }).fineStep === 1, 'fine step: 1 by default, 0.1 to 5');
+  const F = await import(new URL('fine-turn.js', D));
+  ok(fs.readFileSync(new URL('fine-turn.js', D), 'utf8') === fs.readFileSync(new URL('../../lib/fine-turn/fine-turn.js', import.meta.url), 'utf8'), 'fine-turn.js is the copy of lib/fine-turn');
+  let now = 0; const timers = [], frames = [], on = {};
+  const win = { performance: { now: () => now }, setTimeout: (f) => timers.push(f), clearTimeout: () => { timers.length = 0; }, requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame: () => { frames.length = 0; },
+    addEventListener: (n, f) => { (on[n] ||= []).push(f); }, document: null };
+  const fire = (n, e = {}) => (on[n] || []).forEach((f) => f({ preventDefault() {}, ...e }));
+  let sum = 0, allow = true;
+  const fine = F.createFineTurn({ win, step: () => 1, turn: (d, a) => { if (!allow) return false; sum += a; return true; } });
+  const key = { code: 'ArrowLeft', key: 'ArrowLeft', altKey: true };
+  const run = (ms) => { for (let i = 0; i < ms / 20; i++) { now += 20; frames.splice(0).forEach((f) => f(now)); } };
+  fine.start('left'); ok(sum === 1 && !fine.held, 'a click is one step');
+  sum = 0; fine.start('left', key); fine.start('left', { ...key, repeat: true }); ok(sum === 1 && fine.held, 'a press is one step; the keyboard repeat adds nothing');
+  now += F.DELAY; timers.splice(0).forEach((f) => f()); run(1700); near(sum, 1 + F.RATE * 1.7, 'held 2 s: one step, then 30 degrees a second after the delay', 1e-9);
+  now += 40; fire('keyup', { code: 'ArrowLeft', key: 'ArrowLeft' }); near(sum, 1 + F.RATE * 1.74, 'the key let go between frames: the rest of the hold is turned', 1e-9); const stopped = sum; run(200); ok(sum === stopped && !fine.held, 'the key let go: no more turning');
+  for (const [name, ev] of [['keyup', { code: 'AltLeft', key: 'Alt' }], ['blur', {}], ['keydown', { altKey: false }]]) {
+    fine.start('left', key); fire(name, ev); ok(!fine.held && !timers.length, `${name} ends the hold`);
+  }
+  allow = false; sum = 0; fine.start('up', { code: 'ArrowUp', altKey: true }); ok(!fine.held && sum === 0, 'a view that may not turn starts no hold');
+}
+
+// ---- MW.1778: the Touchpad set
+m = set('touchpad');
+ok(m.pad === true && set('partcraft').pad === false && set('right').pad === false, 'only the Touchpad set is a pad set');
+ok(JSON.stringify(m.orbit3d) === JSON.stringify(set('partcraft').orbit3d), 'its buttons are the PartCraft set\'s');
+ok(JSON.stringify(V.mouseMap(V.cleanView({ mouseSet: 'touchpad' }), null, 'middle').orbit3d) === '{"left":"none","middle":"orbit","right":"pan"}', 'and follow the Middle button choice');
+ok(mapWords(m, t) === 'Turn: left button, two-finger scroll. Pan: middle button, right button, Shift + two-finger scroll. Zoom: pinch.', 'words, touchpad: ' + mapWords(m, t));
+ok(V.cleanView(null).autoPad === false && V.cleanView({ autoPad: true }).autoPad === true && V.cleanView({ autoPad: 'yes' }).autoPad === false, 'autoPad off at the start, a yes or no');
+ok(V.cleanView({}, V.cleanView({ autoPad: true })).autoPad === true, 'autoPad kept from the base');
+
+// ---- MW.1778: the switch rule (clock passed in)
+const pad = (at, o = {}) => ({ type: 'wheel', t: at, down: false, pad: true, deltaX: 3, deltaY: 1.5, deltaMode: 0, ...o });
+const mouse = (at, o = {}) => ({ type: 'wheel', t: at, down: false, pad: false, deltaX: 0, deltaY: 100, deltaMode: 0, ...o });
+const run = (...evs) => evs.reduce((s, e) => V.padStep(s, e), V.padStart());
+ok(V.mouseWheelLike({ deltaMode: 1, deltaX: 0, deltaY: 3 }) && V.mouseWheelLike({ deltaMode: 0, deltaX: 0, deltaY: -100 }) && V.mouseWheelLike({ deltaMode: 0, deltaX: 0, deltaY: 53 }), 'mouse steps');
+ok(!V.mouseWheelLike({ deltaMode: 0, deltaX: 2, deltaY: 100 }) && !V.mouseWheelLike({ deltaMode: 0, deltaX: 0, deltaY: 4.5 }) && !V.mouseWheelLike({ deltaMode: 0, deltaX: 0, deltaY: 12 }), 'not mouse steps');
+ok(!run(pad(0), pad(10)).on && run(pad(0), pad(10), pad(20)).on, 'the third pad event switches');
+ok(!run(pad(0), pad(1500), pad(2100)).on && run(pad(0), pad(1500), pad(2100), pad(2200)).on, 'three within two seconds');
+ok(!run(pad(0), pad(10, { pad: false, deltaX: 0, deltaY: 12 }), pad(20)).on, 'an event the detection refuses does not count');
+let st = run(pad(0), pad(10), pad(20), mouse(500));
+ok(!st.on && st.mouse, 'a mouse wheel step switches back');
+ok(!run(pad(0), pad(10), pad(20), mouse(500), pad(600), pad(610)).on, 'and the count starts again');
+ok(run(pad(0), pad(10), pad(20), mouse(60), mouse(130), mouse(200)).on, 'a swipe speeding up stays a swipe');
+ok(!run(pad(0), pad(10), pad(20), mouse(60, { deltaMode: 1, deltaY: 3 })).on, 'lines are a mouse at once');
+ok(!run(pad(0), pad(10), pad(20), { type: 'middle', t: 40, down: false }).on, 'the middle button switches back');
+st = run(pad(0, { down: true }), pad(10, { down: true }), pad(20, { down: true }));
+ok(!st.on && st.want, 'nothing switches while a button is down');
+ok(V.padStep(st, { type: 'up', t: 30, down: false }).on, 'it switches when the button is up');
+st = V.padStep(run(pad(0), pad(10), pad(20)), mouse(900, { down: true }));
+ok(st.on && !st.want && !V.padStep(st, { type: 'up', t: 950, down: false }).on, 'switching back waits for the button too');
+ok(run(pad(0), pad(10), pad(20), { type: 'up', t: 30, down: false }, pad(40, { deltaX: 0, deltaY: 0 })).on, 'a release or an empty step changes nothing');
+
 console.log(`test-view-turning: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

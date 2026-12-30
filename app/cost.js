@@ -11,7 +11,7 @@
  *             holeMin (min per hole), mrr: {material id: mm³/min} }, print: { perHour, setup, mm3PerHour, fill (share of the volume printed) } }
  *   DEFAULT_RATES are PLACEHOLDERS (a typical small shop's order of magnitude, not a quote, not a price list): the panel says so and the rates
  *   are the person's to edit; they are saved in part.studies.cost with the process and the quantity (readCost).
- *   holeCount(part) → holes drilled or cut: hole features (× a pattern of them) and circles in cut extrusions' sketches.
+ *   holeCount(part, regen) → holes drilled or cut: hole features (× a pattern of them) and circles in cut extrusions' sketches.
  *   readCost(raw) → a clean { process, qty, rates? } (untrusted file); rowsText(est) → lines for the assistant and the panel.
  */
 import { activeSkips, copyTotal } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
@@ -37,7 +37,7 @@ const merge = (base, over) => {
 };
 
 /** Holes the part has: hole features (a pattern of them counts each copy) and circles in the sketches of cut extrusions. */
-export function holeCount(part) {
+export function holeCount(part, regen) {
   const byId = new Map(part.features.map((f) => [f.id, f]));
   let n = 0;
   const holes = new Map();
@@ -52,7 +52,9 @@ export function holeCount(part) {
   const patterned = new Set();
   for (const f of part.features) {
     if (f.suppressed || (f.type !== 'lpattern' && f.type !== 'cpattern')) continue;
-    for (const id of f.seeds || []) if (holes.has(id)) { n += holes.get(id) * Math.max(0, copyTotal(f) - 1 - activeSkips(f).size); }
+    const b = regen?.results?.get(f.id)?.pattern?.bounds;   // 0.16 MW.1242: only the copies inside the outline are cut
+    const made = b ? Math.max(0, b.inside - activeSkips(f).size) : Math.max(0, copyTotal(f) - 1 - activeSkips(f).size);
+    for (const id of f.seeds || []) if (holes.has(id)) n += holes.get(id) * made;
   }
   for (const v of holes.values()) n += v;
   return n;
@@ -87,7 +89,7 @@ export function estimate(part, regen, opts = {}) {
     const stock = size.map((s) => s + 2 * allow), stockVol = stock[0] * stock[1] * stock[2];
     const stockKg = stockVol * density * 1e-9, removal = stockVol - vol, mrr = c.mrr[matId];
     if (!(mrr > 0)) throw Object.assign(new Error('There is no removal rate for "' + matId + '".'), { code: 'invalid_argument', next: ['Give rates.cnc.mrr for it.'] });
-    const holes = holeCount(part);
+    const holes = holeCount(part, regen);
     const cutMin = removal / mrr * c.finishing, holeMin = holes * c.holeMin, minutes = cutMin + holeMin + c.handling;
     rows.push({ id: 'stock', what: 'Stock', amount: stockKg * price, basis: { box: stock.map(r2), volume_mm3: r2(stockVol), kg: r2(stockKg * 1000) / 1000, perKg: price } });
     rows.push({ id: 'cutting', what: 'Cutting', amount: cutMin / 60 * c.perHour, basis: { removal_mm3: r2(removal), mrr_mm3_min: mrr, finishing: c.finishing, minutes: r2(cutMin) } });

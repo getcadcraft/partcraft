@@ -11,19 +11,22 @@
  *   cap   plate (outline + clearance + wall) + a skirt of one wall outside the rim, clearance from it
  *   both  the cap's plate and skirt + a solid core (the opening less the clearance): the groove between them takes the wall
  *   flat  a plate the size of the rim
+ * A printed seal ring (0.16 MW.1569) is a third loose piece: flat on the plate past the lid, `gap` from it (never nearer than RING_GAP).
  * The two pieces are added to the part as two disjoint tools; the part's volume is the sum. Round shapes are facets (Curves setting).
  */
 import * as V from './vec.js';
-import { cellsOf, hasDividers, separateLids, dividerRects, lidPieces, LEAST_ROW_GAP } from './boxlid-cells.js';   // 0.16 MW.908
+import { cellsOf, hasDividers, separateLids, isDoors, dividerRects, lidPieces, LEAST_ROW_GAP } from './boxlid-cells.js';   // 0.16 MW.908
 import { boxlidProblem, postCentres, postTop, mountCentres, headD, sealRoom } from './boxlid.js';
-import { snapOf, slideOf, slideFacts, slideOverFacts, sealDims, latchFacts, stackOf, STACK_RIM, LATCH_SLIT } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
+import { snapOf, slideOf, slideFacts, slideOverFacts, sealDims, ringEdges, ringRise, latchFacts, stackOf, STACK_RIM, LATCH_SLIT, clickStations } from './boxlid-closures.js';   // 0.15 MW.644, MW.740
 import { SCREWS } from './hardware.js';
 import { screwDims, screwPlug, screwSocket, gripOutline, loopCircle } from './boxlid-screw.js';   // 0.14 MW.462
 import { CAP_STYLES, capSolids } from './boxlid-caps.js';   // 0.15: screw-on and bayonet caps
 import { lidSpots } from './boxlid-lids.js';   // 0.16 MW.1102
-import { capLip, capSkirt, hingeHalves, magnetPockets, labelRecess, latchParts, lidToPrint } from './boxlid-lids-mesh.js';
+import { capLip, capSkirt, hingeHalves, magnetPockets, labelRecess, latchParts, lidToPrint, doorStep, doorRest } from './boxlid-lids-mesh.js';
 import { t } from './i18n.js';
 
+/** The least space between the lid and a printed seal ring, mm (a gap of 0 would fuse them). */
+const RING_GAP = 0.5;
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 const ccw = (p) => (area(p) < 0 ? [...p].reverse() : p);
 
@@ -216,7 +219,11 @@ export function installBoxlidMesh(FEATURES, lib) {
         const spot = spots[pi];
         const bits = [ext(T(flipped(piece.foot).intersect(outer)), T0, 0)];
         if (f.style === 'cap') bits.push(ext(T(capSkirt(kit, f, spot).mirror([0, 1])), f.depth, T0));
-        if (f.style === 'plug') for (const cell of piece.cells) {
+        if (f.style === 'plug' && isDoors(f)) {   // 0.16 MW.1606
+          const step = doorStep(kit, f, spot, opening, wallT);
+          if (step.isEmpty()) fail(t('boxlid.err.clearance'));
+          bits.push(ext(T(step.mirror([0, 1])), D, T0));
+        } else if (f.style === 'plug') for (const cell of piece.cells) {
           const room = T(flipped(cell).intersect(opening)), core = off(room, -c), inside = off(room, -c - wallT);
           if (core.isEmpty()) fail(t('boxlid.err.clearance'));
           bits.push(ext(inside.isEmpty() ? core : T(core.subtract(inside)), D, T0));
@@ -273,8 +280,9 @@ export function installBoxlidMesh(FEATURES, lib) {
       const deep = Math.min(T0 / 2, 1.2), half = 4, R0 = (half * half + deep * deep) / (2 * deep), len = Math.min(14, inW * 0.6);
       const scoop = T(T(T(M.Manifold.cylinder(len, R0, R0, res, true)).rotate([90, 0, 0])).translate([px + 3 + half, 0, T0 + R0 - deep]));
       lid = T(lid.subtract(scoop));
-      if (slide.click) {   // a 45° ridge on each tongue, near the open end
-        const h = slide.bump, x0 = px + 3 + h + c, wide = slide.groove - c;
+      // a 45° ridge on each tongue: near the open end (the closing click), and near the inner end (0.16 MW.1696, a click at each divider)
+      const h = slide.bump, wide = slide.groove - c;
+      for (const x0 of [...(slide.click ? [px + 3 + h + c] : []), ...(slide.clickEach ? [clickStations(f).ridge] : [])]) {
         for (const side of [-1, 1]) {
           const y = side * (inW / 2 + wide / 2);
           const prism = T(T(T(new M.CrossSection([ccw([[-h, -0.05], [h, -0.05], [0, h]])], 'Positive')).extrude(wide, 0, 0, [1, 1], true)).rotate([90, 0, 0]));
@@ -282,6 +290,7 @@ export function installBoxlidMesh(FEATURES, lib) {
         }
       }
     }
+    let gasket = null;   // 0.16 MW.1569: { d (the seal's sizes), base (the outline the ring follows) }
     if (f.seal && (f.style === 'plug' || f.style === 'both')) {   // the groove for the cord, round the plug
       const bb = opening.bounds(), half = Math.min(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]) / 2 - c;
       const sl = sealDims(f, { ring: f.style === 'plug' ? Math.min(wallT, half) : half });
@@ -289,6 +298,7 @@ export function installBoxlidMesh(FEATURES, lib) {
       const core = off(opening, -c), inside = off(opening, -c - sl.cut);
       const band = T(off(core, 0.01).subtract(inside));
       lid = T(lid.subtract(ext(band, sl.width, T0 + (D - sl.width) / 2)));
+      if (sl.kind === 'ring') gasket = { d: sl, base: core };
     }
     // 0.15 MW.740: latches (the hooks on the lid) and the stacking rim; typed sizes only (boxlidProblem refused the rest)
     const latch = f.latch && !opening2 && !rowLid ? latchFacts(f) : null;   // separate lids carry their own (boxlid-lids-mesh.js)
@@ -360,6 +370,20 @@ export function installBoxlidMesh(FEATURES, lib) {
     }
     const lb = latch || rowLid ? (() => { const q = lid.boundingBox(); return { min: q.min, max: q.max }; })() : plateOut.bounds();
     const lidW = lb.max[0] - lb.min[0], lidCx = (lb.max[0] + lb.min[0]) / 2, lidCy = (lb.max[1] + lb.min[1]) / 2;
+    /** 0.16 MW.1569: the printed ring flat at z = 0, past `beside` along x. */
+    const ringBeside = (beside) => {
+      const [a, b] = ringEdges(gasket.d);
+      const ring = T(off(gasket.base, b).subtract(off(gasket.base, a))), rb = ring.bounds(), q = beside.boundingBox();
+      ringAlone = ringMesh(ext(T(ring.translate([-(rb.min[0] + rb.max[0]) / 2, -(rb.min[1] + rb.max[1]) / 2])), ringRise(gasket.d), 0));
+      return ext(T(ring.translate([q.max[0] + Math.max(f.gap, RING_GAP) - rb.min[0], -(rb.min[1] + rb.max[1]) / 2])), ringRise(gasket.d), 0);
+    };
+    /** The ring by itself for Save the ring: centred, flat on the plate, in the model's axes (y up). Plain arrays, kept with the step's result. */
+    let ringAlone = null;
+    const ringMesh = (solid) => {
+      const g = solid.getMesh(), np = g.numProp, positions = new Float32Array((g.vertProperties.length / np) * 3);
+      for (let i = 0; i < positions.length / 3; i++) positions.set([g.vertProperties[i * np], g.vertProperties[i * np + 2], -g.vertProperties[i * np + 1]], i * 3);
+      return { positions, indices: Uint32Array.from(g.triVerts) };
+    };
     const tools = [];
     if (!opening2) {
       const ang = f.angle || 0;
@@ -391,6 +415,8 @@ export function installBoxlidMesh(FEATURES, lib) {
       if (rowLid) {   // 0.16 MW.1102: the lip for cap lids, the hinge clips and latch catches, then the magnet pockets
         const adds = [...lidBox.add];
         if (f.style === 'cap') adds.push(ext(capLip({ M, T, res, n, outer, off }, f), f.depth + 0.01, h - 0.01));
+        const rest = f.style === 'cap' && isDoors(f) ? doorRest({ M, T }, f) : null;   // 0.16 MW.1606
+        if (rest) adds.push(rest);
         if (adds.length) boxM = T(M.Manifold.union([boxM, ...adds]));
         if (lidBox.cut.length) boxM = T(boxM.subtract(T(M.Manifold.union(lidBox.cut))));
       }
@@ -408,8 +434,10 @@ export function installBoxlidMesh(FEATURES, lib) {
         const track = T(M.CrossSection.union([T(off(opening, slide.groove).intersect(rectCs(-L, far, -hw, hw))), rectCs(-L / 2 - 1, 0, -hw, hw)]));
         boxM = T(boxM.subtract(ext(track, slide.channel, slide.sill)));
         boxM = T(boxM.subtract(ext(rectCs(-L / 2 - 1, -L / 2 + w + 0.01, -hw, hw), h - slide.sill + 1, slide.sill)));   // the open end
-        if (slide.click) {   // the dimples the ridges drop into, in the roof of the grooves
-          const bh = slide.bump + c, x0 = -L / 2 + Math.max(w, f.radius) + 3 + slide.bump + c, wide = slide.groove + 0.02;
+        // the dimples the ridges drop into, in the roof of the grooves: the closing click's, then the shut place and each divider's (MW.1696)
+        const bh = slide.bump + c, wide = slide.groove + 0.02;
+        const each = slide.clickEach ? clickStations(f) : null;
+        for (const x0 of [...(slide.click ? [-L / 2 + Math.max(w, f.radius) + 3 + slide.bump + c] : []), ...(each ? [each.shut, ...each.stations.map((q) => q.x)] : [])]) {
           for (const side of [-1, 1]) {
             const y = side * (f.width / 2 - w + slide.groove / 2 - 0.01);
             const prism = T(T(T(new M.CrossSection([ccw([[-bh, 0], [bh, 0], [0, bh]])], 'Positive')).extrude(wide, 0, 0, [1, 1], true)).rotate([90, 0, 0]));
@@ -422,6 +450,7 @@ export function installBoxlidMesh(FEATURES, lib) {
         if (sl.error) fail(t(sl.error[0], sl.error[1] || {}));
         const band = T(off(outer, -(sl.mid - sl.width / 2)).subtract(off(outer, -(sl.mid + sl.width / 2))));
         boxM = T(boxM.subtract(ext(band, sl.depth + 1, h - sl.depth)));
+        if (sl.kind === 'ring') gasket = { d: sl, base: outer };
       }
       if (latch) {   // the catches, 45° above and below, a little into the wall so the two are one solid
         const p = latch.catch, z = h - latch.reach;
@@ -435,14 +464,15 @@ export function installBoxlidMesh(FEATURES, lib) {
       if (boxM.status() !== 'NoError' || boxM.isEmpty()) fail(t('boxlid.err.not_solid'));
       const past = latch && latch.axis === 'x' && latch.sides.includes(1) ? latch.catch : 0;   // the box's own catch counts in the gap
       lid = T(lid.translate([L / 2 + past + f.gap + lidW / 2 - lidCx, -lidCy, 0]));
-      const both = T(M.Manifold.union([boxM, lid]));
+      const both = T(M.Manifold.union(gasket ? [boxM, lid, ringBeside(lid)] : [boxM, lid]));
       const placed = T(T(T(both.rotate([0, 0, ang])).translate([f.at[0], f.at[1], 0])).transform(V.frameMatrix(frame)));
       tools.push({ m: T(placed), op: 'add', surfs: [] });
     } else {
       // on the build plane (the world's top plane), right of the part: x from the part's right side + gap, resting at the part's lowest point
       const top = V.BASE_PLANES.top;
       const px = rimBox.max[0] + f.gap + lidW / 2, pz = (rimBox.min[2] + rimBox.max[2]) / 2;
-      const local = T(lid.translate([-lidCx, -lidCy, 0]));
+      let local = T(lid.translate([-lidCx, -lidCy, 0]));
+      if (gasket) local = T(M.Manifold.union([local, ringBeside(local)]));   // a loose piece of the lid's tool
       const m = T(T(local.transform(V.frameMatrix({ ...top, o: [px, rimBox.min[1], pz] }))));
       tools.push({ m, op: 'add', surfs: [] });
       if (screw) {   // the matching collar inside the rim, fused with the part (axes of the rim face; its z is the face's outward normal)
@@ -451,6 +481,6 @@ export function installBoxlidMesh(FEATURES, lib) {
       }
     }
     ctx.candidates.set(f.id, []);
-    return { tools };
+    return { tools, ...(ringAlone ? { info: { ring: ringAlone } } : {}) };
   };
 }

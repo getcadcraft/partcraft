@@ -19,8 +19,9 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ok   ' + m); } else { fai
 const near = (a, b, r = 1e-9) => typeof a === 'number' && Math.abs(a - b) <= r * Math.max(1, Math.abs(b));
 const problems = [];
 
-const browser = await launch({ webgl: true });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const labIp = process.argv.find((a) => a.startsWith('ip='))?.slice(3) || process.env.CC_LAB_IP;   // a lab-only server, as browser-harness.mjs takes it
+const browser = await launch({ webgl: true, ...(labIp ? { args: ['--host-resolver-rules=MAP getcadcraft.com ' + labIp] } : {}) });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: !!labIp });
 await ctx.addCookies(labCookie());
 await ctx.addInitScript(() => {
   try {
@@ -57,7 +58,7 @@ const undo = async () => { await page.click('.pc-tools [data-cmd="undo"], [data-
 const redo = async () => { await page.click('.pc-tools [data-cmd="redo"], [data-cmd="redo"]'); await settle(); };
 
 try {
-  await page.goto(BASE + '/lab/partcraft', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/lab/partcraft', { waitUntil: labIp ? 'load' : 'networkidle', timeout: 90000 });
   await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 60000 });
   await settle(); await page.waitForTimeout(700);
   await pc(() => document.querySelector('dialog[data-autosave-dialog]')?.close());
@@ -114,7 +115,7 @@ try {
   if (await page.locator('[data-combine-apply]').count()) { await page.click('[data-combine-apply]'); await settle(); }   // 0.16 MW.1152: Combine waits for Apply
   let last = await pc(() => window.partcraft.part.features.at(-1));
   ok(last.type === 'combine' && last.target === 'f4' && JSON.stringify(last.tools) === '["f2"]' && last.keep === true, `Combine: body 2 changes, body 1 is the tool and is kept (${last.target} ← ${last.tools}, keep ${last.keep})`);
-  ok(await pc(() => document.querySelector('[data-props] select[data-target] option[value="f2"]')?.disabled === true), 'the Target list greys the locked body');
+  ok(await pc(() => document.querySelector('[data-props] [data-bodies="targets"] [data-body="f2"] input')?.disabled === true), 'the Target list greys the locked body');
   await page.locator('[data-props] select', { has: page.locator('option[value="intersect"]') }).first().selectOption('cut'); await settle();
   ok(near(await vol('f2'), 100000) && near(await vol('f4'), 48000), `Cut: body 1 stays ${await vol('f2')}, body 2 is ${await vol('f4')} (72000 − 24000)`);
   ok(await pc(() => [...document.querySelectorAll('[data-props] label')].some((l) => /Keep the tool/.test(l.textContent) && l.querySelector('input')?.disabled && l.querySelector('input').checked)), 'Keep the tool bodies is ticked and greyed');

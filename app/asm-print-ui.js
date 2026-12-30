@@ -10,12 +10,15 @@
  *       window, else the assembly's, else the one its own file keeps for Check for 3D printing, else none (the typed bed).
  *   setDownFromFace(asm, entry, worldNormal, worldMatrix) → the face normal in the part's own axes (a 16-number column-major matrix)
  */
-import { t } from './i18n.js';
+import { t, locale } from './i18n.js';
 import * as PU from './part-units.js';   // 0.15 MW.745: lengths in the assembly's unit
 import { zipStored } from './print3d.js';
 import * as PL from './asm-print-plate.js';
+import { exportCopies } from './asm-out.js';
 import { compactMesh } from './export.js';
 import * as LM from './print-lists.js';   // 0.14 MW.369
+import { layAll, wayOf, DRAWN_DOWN } from './print-orient.js';   // 0.16 MW.1437: Lay all down
+import { wayPicker } from './print-lay-words.js';
 
 export const f1 = (v) => String(Math.round(v * 10) / 10);
 export const clamp = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
@@ -35,11 +38,12 @@ export const fillKey = () => fillPart;
 export const setFill = (k) => { fillPart = k || null; };
 
 export function planFor(asm, buildPart, fill = fillPart) {
-  const pr = { ...PL.PRINT_DEFAULTS(), ...(asm.print || {}) }, entries = PL.printParts(asm, { buildPart }).filter((e) => e.mesh && e.mesh.indices?.length);
+  const pr = { ...PL.PRINT_DEFAULTS(), ...(asm.print || {}) }, entries = PL.printParts(asm, { buildPart, extras: true }).filter((e) => e.mesh && e.mesh.indices?.length);
   const rows = entries.map((e) => {
-    const cfg = pr.parts?.[e.key] || {}, sug = PL.suggestDown(e.mesh), down = cfg.down || sug.down, turns = cfg.turns || 0;
+    const cfg = pr.parts?.[e.key] || {}, sug = PL.suggestDown(e.mesh), own = cfg.down || asm.parts[e.key]?.part?.print?.down || null /* 0.16: the part's Lay it down */, down = own || sug.down, turns = cfg.turns || 0;
     const mesh = PL.orientMesh(e.mesh, PL.downRot(down, turns)), box = PL.boxOf(mesh);
-    return { e, key: e.key, name: e.name, count: e.count, skip: !!cfg.skip, picked: !!cfg.down, down, turns, reason: cfg.down ? t('mw62.reason.picked') : sug.reason, mesh, box };
+    return { e, key: e.key, name: e.name, count: e.count, placed: e.placed, extra: e.extra, skip: !!cfg.skip, picked: !!cfg.down, down, turns, reason: cfg.down && cfg.auto ? t('mw1437.reason.laid') : own ? t('mw62.reason.picked') : sug.reason, mesh, box,
+      hand: cfg.down ? !cfg.auto : !!own /* chosen by a person, not by Lay all down */ };
   });
   const fillRow = fill ? rows.find((r) => r.key === fill) : null;   // MW.1113
   const placed = fillRow ? [fillRow] : rows.filter((r) => !r.skip), copies = pr.copies === 'one' ? 1 : null;
@@ -107,13 +111,15 @@ let kept = null;
 
 export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   const { el } = ctx, asm = () => ctx.asm;
-  if (!PL.printParts(asm(), { buildPart }).length) { ctx.status(t('mw62.none')); return null; }
+  const shown = () => exportCopies(asm());   // MW.1479: the plan and the files hold the copies of the chosen saved view; settings are kept in the assembly
+  if (!PL.printParts(shown(), { buildPart, extras: true }).length) { ctx.status(t('mw62.none')); return null; }
   // Layout and format stay as chosen while the window is closed for Pick the face.
   let layout = kept?.layout || 'plates', format = kept?.format || '3mf';
   if (!kept) setFill(null);   // MW.1113: the one-part plate is a window choice, not kept in the file
+  const runs = kept?.runs || new Map();   // MW.1437: the ranked ways of each part, once Lay all down has run
   kept = null;
   const set = (label, fn) => ctx.commitAsm(label, () => { const a = asm(); a.print = { ...PL.PRINT_DEFAULTS(), ...(a.print || {}), parts: { ...(a.print?.parts || {}) } }; fn(a.print); });
-  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip && !c.material && !c.printer) delete p.parts[key]; else p.parts[key] = c; });
+  const setPart = (key, fn) => set(t('mw62.undo'), (p) => { const c = { ...(p.parts[key] || {}) }; fn(c); if (c.turns === 0) delete c.turns; if (!c.down && !c.turns && !c.skip && !c.material && !c.printer && !c.extra) delete p.parts[key]; else p.parts[key] = c; });
   const body = el('div', { className: 'pc-form', dataset: { ppWindow: '1' } });
   const num = (label, attr, value, apply) => {   // made once: the window re-draws the list and the plates, never the field being typed in
     const i = el('input', { type: 'number', className: 'pc-input', value: String(value), step: 'any', inputMode: 'decimal', dataset: { [attr]: '' } });
@@ -126,7 +132,7 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     s.addEventListener('change', () => { apply(s.value); render(); });
     return el('label', { className: 'pc-field' }, el('span', {}, label), s);
   };
-  const start = planFor(asm(), buildPart).print;
+  const start = planFor(shown(), buildPart).print;
   const fills = [];   // the printer column, redrawn when the assembly's printer changes
   const listBox = el('div'), tooBigBox = el('div'), prev = el('div', { className: 'pc-pp-plates', style: 'display:flex;flex-wrap:wrap;gap:8px' }), summary = el('p', { className: 'pc-note', role: 'status', dataset: { ppSummary: '' } });
   const gapField = num(t('mw62.gap'), 'ppGap', start.gap, (v) => set(t('mw62.undo'), (p) => { p.gap = clamp(v, 0, 100, p.gap); }));
@@ -154,6 +160,7 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     if (printerSel.value && !fresh.printer && k.printer?.name.toLowerCase() === printerSel.value.toLowerCase()) { fresh.printer = k.printer; fresh.nozzle = k.nozzle; }
     if (materialSel.value && !fresh.material && k.material?.name.toLowerCase() === materialSel.value.toLowerCase()) fresh.material = k.material;
     if (k.settings) fresh.settings = k.settings;   // MW.788
+    for (const key of ['more', 'extras', 'light', 'study']) if (k[key]) fresh[key] = k[key];   // MW.1640, MW.1359
     set(t('pcc.undo'), (p) => { if (Object.keys(fresh).length) p.choice = fresh; else delete p.choice; if (fresh.printer) p.bed = [fresh.printer.bed[0], fresh.printer.shape === 'round' ? fresh.printer.bed[0] : fresh.printer.bed[1]]; });
     const pr = asm().print;
     body.querySelector('[data-pp-bed-w]').value = String(pr.bed[0]); body.querySelector('[data-pp-bed-d]').value = String(pr.bed[1]);
@@ -165,7 +172,31 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
   const whichSel = el('select', { className: 'pc-select', dataset: { ppFillPart: '' } });
   whichSel.addEventListener('change', () => { setFill(whichSel.value); render(); });
   const whichField = el('label', { className: 'pc-field' }, el('span', {}, t('mw1113.which')), whichSel);
-  body.append(el('p', { className: 'pc-note' }, t('mw62.intro')), listBox,
+  // MW.1437: Lay all down, above the list
+  const handTick = el('input', { type: 'checkbox', dataset: { ppLayHand: '' } });
+  const layBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', dataset: { ppLayAll: '' } }, t('mw1437.lay_all'));
+  const stopBtn = el('button', { type: 'button', className: 'pc-btn btn-line btn-xs-cc', hidden: true, dataset: { ppLayStop: '' } }, t('mw1437.stop'));
+  const progress = el('span', { className: 'pc-note', role: 'status', dataset: { ppLayProgress: '' } });
+  let running = false, stop = false;
+  stopBtn.addEventListener('click', () => { stop = true; });
+  layBtn.addEventListener('click', async () => {
+    if (running) return;
+    running = true; stop = false; layBtn.disabled = true; stopBtn.hidden = false;
+    const all = handTick.checked;
+    try {
+      const items = plan.rows.map((r) => ({ key: r.key, name: r.name, mesh: r.e.mesh, current: r.down, picked: r.hand, angle: asm().parts[r.key]?.part?.print?.supportAngle ?? 45 }));
+      const done = await layAll(items, { all, stopped: () => stop || !body.isConnected, progress: (i, n, name) => { progress.textContent = t('mw1437.progress', { i: i + 1, n, name }); } });
+      if (!body.isConnected) return;
+      if (!done) { progress.textContent = t('mw1437.stopped'); return; }
+      for (const d of done) runs.set(d.key, d);
+      const changes = done.filter((d) => !d.kept && !d.tooLarge).map((d) => ({ key: d.key, down: d.best, auto: true }));
+      if (changes.length) set(t('mw1437.undo'), (p) => PL.setDowns(p, changes));   // one Undo step for every part
+      progress.textContent = t('mw1437.done', { n: changes.length, kept: done.filter((d) => d.kept).length, large: done.filter((d) => d.tooLarge).length });
+      render();
+    } finally { running = false; layBtn.disabled = false; stopBtn.hidden = true; }
+  });
+  const layBar = el('div', { className: 'pc-field' }, el('span', {}, layBtn, ' ', stopBtn), el('label', { className: 'pc-check' }, handTick, t('mw1437.hand')), progress);
+  body.append(el('p', { className: 'pc-note' }, t('mw62.intro')), layBar, listBox,
     el('label', { className: 'pc-field' }, el('span', {}, t('pcc.printer')), printerSel), el('label', { className: 'pc-field' }, el('span', {}, t('pcc.material')), materialSel),
     ...(lists.printers.length ? [] : [el('p', { className: 'pc-note', dataset: { ppNoPrinters: '' } }, t('pcc.empty_lists'))]),
     el('p', { className: 'pc-note' }, t('mw847.bed_note')),
@@ -179,11 +210,15 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     layoutField, formatField, partsNote,
     tooBigBox, prev, weightBox, summary);
   // The list is built once and updated in place: a field that is left (and so fires its change) must not replace the button being pressed.
-  let plan = planFor(asm(), buildPart);
+  let plan = planFor(shown(), buildPart);
   const rowEls = new Map();
   const table = el('table', { className: 'pc-table', dataset: { ppList: '' } },
     el('thead', {}, el('tr', {}, ...['mw62.col.use', 'mw62.col.part', 'mw62.col.count', 'mw62.col.size', 'pcc.printer', 'pcc.col.material', 'mw62.col.how'].map((k) => el('th', {}, PU.words(t(k)))))));
   const tb = el('tbody');
+  let built = '';   // the parts the list was made for: a part with extras only leaves it when they are cleared (MW.1388)
+  const keysOf = () => plan.rows.map((r) => r.key).join();
+  const buildRows = () => {
+  built = keysOf(); rowEls.clear(); fills.length = 0; tb.replaceChildren();
   for (const r0 of plan.rows) {
     const key = r0.key, cur = () => plan.by.get(key);
     const use = el('input', { type: 'checkbox', dataset: { ppSkip: key }, 'aria-label': t('mw62.col.use') });
@@ -201,25 +236,36 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     };
     fillPr(); fills.push(fillPr);
     prSel.addEventListener('change', () => { const p = lists.printers.find((x) => x.name === prSel.value) || asm().print?.parts?.[key]?.printer; setPart(key, (c) => { if (!prSel.value) delete c.printer; else if (p) c.printer = { ...p }; }); render(); });
-    const size = el('td'), why = el('span', { className: 'pc-note', dataset: { ppReason: key } });
-    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, String(r0.count)), size, el('td', {}, prSel), el('td', {}, matSel),
+    // MW.1388: placed copies, and beside them a box for the extras printed on top of them
+    const placedOut = el('span', { dataset: { ppPlaced: key } });
+    const extraBox = el('input', { type: 'number', className: 'pc-input', min: '0', max: String(PL.EXTRA_MAX), step: '1', inputMode: 'numeric', style: 'width:4.5em', dataset: { ppExtra: key }, 'aria-label': t('mw1388.extra_for', { name: r0.name }) });
+    extraBox.addEventListener('change', () => { if (!cur()) return;   // its row already left the list
+      const e = cur().e, n = Math.min(PL.EXTRA_MAX, Math.max(0, Math.floor(Number(extraBox.value) || 0))); if (n !== e.extra) ctx.commitAsm(t('mw1388.undo'), () => PL.setExtra(asm(), e.pids, key, n)); render(); });   // unchanged: no undo step
+    const size = el('td'), why = el('span', { className: 'pc-note', dataset: { ppReason: key } }), lay = el('div', { dataset: { ppWayBox: key } });
+    const tr = el('tr', { dataset: { ppRow: key } }, el('td', {}, use), el('td', {}, r0.name), el('td', {}, placedOut, el('label', { className: 'pc-note', style: 'display:block;white-space:nowrap' }, t('mw1388.extra'), ' ', extraBox)), size, el('td', {}, prSel), el('td', {}, matSel),
       el('td', {}, why, bt(t('mw62.turn'), 'ppTurn', () => { setPart(key, (c) => { c.turns = ((c.turns || 0) + 1) % 4; }); render(); }),
         bt(t('mw62.flip'), 'ppFlip', () => { const d = cur().down; setPart(key, (c) => { c.down = d.map((v) => (v === 0 ? 0 : -v)); }); render(); }),
-        bt(t('mw62.pick'), 'ppPick', () => { pickKey = key; body.closest('dialog')?.querySelector('button[data-key="pick"]')?.click(); })));
-    rowEls.set(key, { tr, use, size, why });
+        bt(t('mw62.pick'), 'ppPick', () => { pickKey = key; body.closest('dialog')?.querySelector('button[data-key="pick"]')?.click(); }), lay));
+    rowEls.set(key, { tr, use, size, why, lay, placedOut, extraBox });
     tb.append(tr);
   }
+  };
+  buildRows();
   table.append(tb); listBox.replaceChildren(table);
   function render() {
-    plan = planFor(asm(), buildPart);
+    plan = planFor(shown(), buildPart);
     const pr = plan.print;
+    if (keysOf() !== built) buildRows();
     whichField.hidden = !fillKey();
     if (fillKey()) whichSel.replaceChildren(...plan.rows.map((r) => opt(r.key, r.name, r.key === fillKey())));
     for (const r of plan.rows) {
       const e = rowEls.get(r.key); if (!e) continue;
       e.use.checked = !r.skip;
+      e.placedOut.textContent = t('mw1388.placed', { n: r.placed });
+      e.extraBox.value = r.extra ? String(r.extra) : '';
       e.size.textContent = f1(r.box.w) + ' × ' + f1(r.box.d) + ' × ' + f1(r.box.h) + (plan.tooBig.includes(r) ? ' ' + t('mw62.too_big_mark') : '');
       e.why.textContent = r.reason + ' ';
+      drawWay(e.lay, r);
       e.tr.dataset.ppDown = r.down.map((v) => v.toFixed(3)).join(','); e.tr.dataset.ppH = String(+r.box.h.toFixed(3));
     }
     const tooBigText = (g) => PU.say(t, 'mw62.too_big', { names: g.rows.map((r) => r.name).join(', '), w: g.bed[0], d: g.bed[1] }, { w: 'len', d: 'len' }) + (g.printer ? ' ' + t('mw847.printer_is', { name: g.printer.name }) : '');
@@ -255,16 +301,28 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
     if (dl) dl.disabled = !plan.copyCount;
   }
   let pickKey = null;
+  /** MW.1437: the way chosen for one part after Lay all down, and the list to choose another. */
+  function drawWay(box, r) {
+    const run = runs.get(r.key);
+    if (!run) { box.replaceChildren(); return; }
+    if (run.tooLarge) { box.replaceChildren(el('p', { className: 'pc-note', dataset: { ppWayLarge: r.key } }, t('mw1437.too_large'))); return; }
+    const num = (v, p = 1) => v.toLocaleString(locale() === 'en-XA' ? 'en' : locale(), { maximumFractionDigits: p });
+    const pick = wayPicker({ el, t, num, ways: run.ways, down: r.down, label: t('mw1437.way_of', { name: r.name }), choose: (down) => { setPart(r.key, (c) => { c.down = [...down]; delete c.auto; }); render(); } });
+    pick.select.dataset.ppWay = r.key;
+    const now = wayOf(run.ways, r.down);
+    box.replaceChildren(pick.select, el('p', { className: 'pc-note', dataset: { ppWayWords: r.key, ppWaySupport: now ? String(Math.round(now.support)) : '' } }, pick.words, r.hand ? el('strong', { dataset: { ppWayHand: r.key } }, ' ' + t('mw1437.by_hand')) : ''));
+  }
   render();
   const answer = ctx.ask({ title: t('mw62.title'), body, wide: true, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['pick', '', 'pc-btn btn-line btn-xs-cc'], ['download', t('mw62.download'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
-  queueMicrotask(() => { const d = body.closest('dialog'); const pk = d?.querySelector('button[data-key="pick"]'); if (pk) pk.hidden = true; const dl = d?.querySelector('button[data-key="download"]'); if (dl) dl.disabled = !planFor(asm(), buildPart).copyCount; });
+  queueMicrotask(() => { const d = body.closest('dialog'); const pk = d?.querySelector('button[data-key="pick"]'); if (pk) pk.hidden = true; const dl = d?.querySelector('button[data-key="download"]'); if (dl) dl.disabled = !planFor(shown(), buildPart).copyCount; });
   const key = await answer;
-  if (key === 'pick' && pickKey) { kept = { layout, format }; return { pick: pickKey }; }
+  if (key === 'pick' && pickKey) { kept = { layout, format, runs }; return { pick: pickKey }; }
   if (key !== 'download') return null;
-  const fin = planFor(asm(), buildPart);
+  const fin = planFor(shown(), buildPart);
   if (!fin.copyCount) { ctx.status(t('mw62.nothing')); return null; }
   const f = filesFor(fin, baseName, format, layout);
   ctx.download(f.data, f.name, f.type);
+  if (layout === 'plates' && ctx.commitAsm && asm().print?.plates !== fin.plates.length) set(t('mw1490.undo.plates'), (p) => { p.plates = fin.plates.length; });   // 0.16 MW.1490: the file list counts them
   const counts = { file: f.name, parts: fin.rows.filter((r) => !r.skip && !fin.tooBig.includes(r)).length, copies: fin.copyCount, plates: fin.plates.length };
   ctx.status((layout === 'parts' ? t('mw215.done.' + (format === 'glb' ? 'glb' : 'mm'), counts) : t('mw62.done', counts)) + fin.tooBigOn.map((g) => ' ' + t('mw62.too_big', { names: g.rows.map((r) => r.name).join(', '), w: g.bed[0], d: g.bed[1] })).join(''));
   return { done: true, file: f.name };
@@ -276,7 +334,12 @@ export async function openPartsForPrinting(ctx, { baseName, buildPart }) {
  */
 export function bodiesZip(bodies, base, format) {
   const parts = bodies.map((b) => {
-    const m = compactMesh(b.mesh), P = m.positions, pos = new Float32Array(P.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    let m = compactMesh(b.mesh);
+    if (b.down) {   // MW.1437: this body turned its own way and set on the bed (Z up, from 0,0,0)
+      const laid = PL.orientMesh(m, PL.downRot(b.down));
+      return { name: b.name, color: b.color, count: 1, size: PL.boxOf(laid), mesh: laid };
+    }
+    const P = m.positions, pos = new Float32Array(P.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < P.length; i += 3) {
       pos[i] = P[i]; pos[i + 1] = -P[i + 2]; pos[i + 2] = P[i + 1];
       for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); }
@@ -292,7 +355,7 @@ export async function openBodiesForPrinting(ctx, { baseName, bodies, left = 0, r
   const s = el('select', { className: 'pc-select', dataset: { ppFormat: '' } }, ...formatOptions('parts').map(([v, l]) => el('option', { value: v }, l)));
   s.addEventListener('change', () => { format = s.value; });
   const body = el('div', { className: 'pc-form', dataset: { ppBodies: String(bodies.length) } },
-    el('p', { className: 'pc-note' }, t('mw215.bodies.intro', { n: bodies.length })),
+    el('p', { className: 'pc-note', dataset: { ppBodiesNote: bodies.some((b) => b.down) ? 'each' : 'place' } }, t(bodies.some((b) => b.down) ? 'mw1437.bodies.intro' : 'mw215.bodies.intro', { n: bodies.length })),
     el('ul', {}, ...bodies.map((b) => el('li', {}, b.name))),
     el('label', { className: 'pc-field' }, el('span', {}, t('mw62.format')), s));
   const key = await ctx.ask({ title: t('mw62.title'), body, buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['download', t('mw62.download'), 'pc-btn btn-plot btn-xs-cc is-primary']] });

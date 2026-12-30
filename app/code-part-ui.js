@@ -4,13 +4,17 @@
  * code-template.js and code-part.js; this file is the fields on the screen.
  *
  *   openPartFromCode(ctx) → Promise<{ part, code } | null>
+ * With templates from add-ons (0.16 MW.1332) the list is always there: the shipped ones, the file's, then a group per add-on; picking one
+ * with no code it reads writes a starting code. A typed code that several read goes to the shipped or the file's own unless one was picked.
+ *
  *       ctx = { el, ask, status, saved?(): [template] (the templates saved in the open file, listed after the shipped ones), editTemplates?(): Promise (the template editor), start?: code, open(part) → Promise (opens the part as a new part) }
  *
  * The code is typed in one line; every field it holds is shown with its meaning and its value, and can be changed there: the code line is
  * written again from the fields. A field that is wrong says which values it allows. Several templates that read the same code are offered as a list.
  */
 import { t } from './i18n.js';
-import { SHIPPED, partFromCode, standardValues } from './code-part.js';
+import { SHIPPED, partFromCode, standardValues, starterCode } from './code-part.js';
+import { addonTemplates } from './addon-code-templates.js';   // 0.16 MW.1332
 import { readCode, writeCode, flatFields, matchCode } from './code-template.js';
 
 const list = (a) => (Array.isArray(a) ? a.slice(0, 24).join(', ') + (a.length > 24 ? ' …' : '') : '');
@@ -40,7 +44,12 @@ export function errorText(e, tpl) {
 }
 
 export async function openPartFromCode(ctx) {
-  const { el } = ctx, templates = [...SHIPPED, ...(ctx.saved ? ctx.saved() : [])];
+  const { el } = ctx, own = [...SHIPPED, ...(ctx.saved ? ctx.saved() : [])], added = addonTemplates();
+  const templates = [...own, ...added.map((x) => x.template)];   // order = tie order: shipped, the file's, add-ons
+  // a template's key in the list: its place among the app's and the file's, or add-on id + name
+  const keys = new Map(own.map((x, i) => [x, 'o:' + i]));
+  for (const x of added) keys.set(x.template, 'a:' + x.addon + ':' + x.template.name);
+  let chosen = '';   // the template picked in the list by the person
   const input = el('input', { type: 'text', className: 'pc-input', value: ctx.start || '', maxLength: 200, spellcheck: false, autocomplete: 'off', placeholder: t('mw454.placeholder'), dataset: { codeInput: '' } });
   const which = el('select', { className: 'pc-select', dataset: { codeTemplate: '' } });
   const whichRow = el('label', { className: 'pc-field' }, el('span', {}, t('mw454.template')), which);
@@ -52,14 +61,21 @@ export async function openPartFromCode(ctx) {
   const refresh = (rows = true) => {
     const code = input.value;
     hits = code.trim() ? matchCode(templates, code) : [];
-    const keep = which.value;
-    which.replaceChildren(...hits.map((h, i) => el('option', { value: String(i) }, h.template.name)));
-    if (hits.length && [...which.options].some((o) => o.value === keep)) which.value = keep;
-    whichRow.hidden = hits.length < 2;
+    const option = (tpl) => el('option', { value: keys.get(tpl) }, tpl.name);
+    if (added.length) {
+      const groups = new Map();
+      for (const x of added) { if (!groups.has(x.addon)) groups.set(x.addon, el('optgroup', { label: x.title, dataset: { codeAddon: x.addon } })); groups.get(x.addon).append(option(x.template)); }
+      which.replaceChildren(el('option', { value: '' }, t('mw1332.pick')), ...own.map(option), ...groups.values());
+    } else which.replaceChildren(...hits.map((h) => option(h.template)));
+    const hit = hits.find((h) => keys.get(h.template) === chosen) || hits[0];
+    which.value = hit ? keys.get(hit.template) : (added.length ? chosen : '');
+    whichRow.hidden = !added.length && hits.length < 2;
     if (rows) fieldsEl.replaceChildren();
     cur = null; sumEl.textContent = '';
     if (!code.trim()) { errEl.textContent = t('mw454.hint'); errEl.dataset.codeError = 'hint'; return; }
     if (!hits.length) {
+      // the code the open part was made with and no template here reads it (its add-on is off, or the file's template was deleted)
+      if (ctx.start && code === ctx.start) { errEl.textContent = t('mw454.err.none'); errEl.dataset.codeError = 'none'; return; }
       // the template whose text reads furthest tells what is wrong
       let best = null;
       for (const tpl of templates) { const r = readCode(tpl, code); if (!r.ok && (!best || (r.error.at ?? -1) > (best.error.at ?? -1))) best = { ...r, tpl }; }
@@ -67,7 +83,7 @@ export async function openPartFromCode(ctx) {
       errEl.dataset.codeError = best ? best.error.code : 'none';
       return;
     }
-    const h = hits[Number(which.value) || 0] || hits[0];
+    const h = hit;
     const check = h.template.target.kind === 'standard' ? standardValues(h.template.target.family, h.values) : { ok: true };
     const defs = flatFields(h.template).filter((f) => f.sets);
     for (const f of rows ? defs : []) {
@@ -90,8 +106,13 @@ export async function openPartFromCode(ctx) {
     cur = h;
     sumEl.textContent = t('mw454.reads', { name: h.template.name, code: code.trim() });
   };
-  input.addEventListener('input', refresh);
-  which.addEventListener('change', refresh);
+  input.addEventListener('input', () => refresh());
+  which.addEventListener('change', () => {
+    chosen = which.value;
+    const tpl = templates.find((x) => keys.get(x) === chosen);
+    if (tpl && !readCode(tpl, input.value).ok) input.value = starterCode(tpl);
+    refresh();
+  });
   const body = el('div', { className: 'pc-form', dataset: { codeWindow: '1' } }, el('p', { className: 'pc-note' }, t('mw454.intro')),
     el('label', { className: 'pc-field' }, el('span', {}, t('mw454.code')), input), whichRow, fieldsEl, errEl, sumEl, el('p', { className: 'pc-muted' }, t('mw454.note')));
   refresh();

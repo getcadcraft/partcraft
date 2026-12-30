@@ -5,7 +5,10 @@
  * scan lines and the clipping that leaves a detail bit only what the main bit could not reach.
  *
  *   loopsOf(sketch) → { loops: [{ id, prims (counter-clockwise, cam-offset prims), area, parent (id | null), depth, box }],
- *                       open (curves in open chains, left out), branched (curves in chains that fork, left out) }
+ *                       open (curves in open chains, not in `loops`), branched (curves in closed chains that fork, left out),
+ *                       chains: [{ id, prims, open: true, box, group (the text's id, for a single-line stroke) }] }   0.16 MW.1777
+ *     `chains` are the open curves (a path per run between ends and forks) and the strokes of single-line texts: they have no area,
+ *     so only Contour, On the line, takes them.
  *     Lines, arcs and circles stay exact (so G-code keeps G2 / G3); splines, ellipses and conics are flattened to FLAT_TOL;
  *     the letters of a sketch text are the straight pieces they already are. Construction geometry is not a shape.
  *     `parent` is the smallest shape around a shape; depth 0 = in no other.
@@ -19,7 +22,7 @@
 import * as O from './cam-offset.js';
 import { pointXY, arcAngles, curveBS, splineCurve, extent } from './sketch.js';
 import * as SP from './sketch-spline.js';
-import { allTextLoops } from './sketch-text.js';
+import { allTextLoops, allTextStrokes } from './sketch-text.js';
 
 export const FLAT_TOL = 0.005;     // mm: how far a flattened spline or ellipse may be from the curve
 export const REST_EPS = 0.005;     // mm: material the main bit left that is thinner than this is not worth a detail pass
@@ -117,6 +120,12 @@ export function loopsOf(sk, tol = FLAT_TOL) {
     closed.push({ id: comp.map((x) => x.id).sort((a, b) => idRank(a) - idRank(b) || (a < b ? -1 : 1))[0], prims });
   }
 
+  const chains = openChains(nodes, segs.filter((s) => gone.has(s)));
+  const polyOf = (pts) => { const prims = []; for (let i = 0; i + 1 < pts.length; i++) if (O.dist(pts[i], pts[i + 1]) > 1e-9) prims.push(O.line(pts[i], pts[i + 1])); return prims; };
+  for (const ts of allTextStrokes(sk)) {   // 0.16 MW.1777
+    const prims = polyOf(ts.line);
+    if (prims.length) chains.push({ id: `${ts.id}.${ts.n}`, prims, group: ts.id });
+  }
   const loops = closed.slice(0, MAX_LOOPS).map((l) => {
     const a = O.loopArea(l.prims);
     return { id: l.id, prims: a < 0 ? O.reverseLoop(l.prims) : l.prims, area: Math.abs(a), parent: null, depth: 0, box: O.boxOfLoops([l.prims]) };
@@ -130,7 +139,35 @@ export function loopsOf(sk, tol = FLAT_TOL) {
       if (O.inside([m.prims], q)) { l.parent = m.id; l.depth = m.depth + 1; break; }
     }
   });
-  return { loops, open, branched };
+  return { loops, open, branched, chains: chains.slice(0, MAX_LOOPS).map((c) => ({ ...c, open: true, box: O.boxOfLoops([c.prims]) })) };
+}
+
+/** 0.16 MW.1777: the curves of open chains as paths: each runs from an end or a fork to the next one. */
+function openChains(nodes, list) {
+  const at = new Map();
+  for (const s of list) for (const n of [s.n0, s.n1]) { if (!at.has(n)) at.set(n, []); at.get(n).push(s); }
+  const used = new Set(), out = [];
+  const walk = (s0, from0) => {
+    const prims = [], ids = [];
+    let s = s0, from = from0;
+    while (s && !used.has(s)) {
+      used.add(s);
+      const fwd = s.n0 === from, to = fwd ? s.n1 : s.n0;
+      prims.push(...(fwd ? s.prims : O.reverseLoop(s.prims))); ids.push(s.id);
+      from = to;
+      const next = at.get(to);
+      s = next.length === 2 ? next.find((q) => !used.has(q)) || null : null;
+    }
+    // each curve starts where the one before it ends
+    for (let k = 1; k < prims.length; k++) {
+      const p = prims[k - 1], q = prims[k];
+      if (p.e !== q.s) prims[k] = q.k === 'L' ? O.line(p.e, q.e) : O.arc(q.c, q.r, q.a0, q.sw, p.e, q.e);
+    }
+    out.push({ id: ids.sort((a, b) => idRank(a) - idRank(b) || (a < b ? -1 : 1))[0], prims });
+  };
+  for (const [n, ss] of at) if (ss.length !== 2) for (const s of ss) if (!used.has(s)) walk(s, n);
+  for (const s of list) if (!used.has(s)) walk(s, s.n0);
+  return out;
 }
 
 /** Prims moved into another plane frame: p' = o + u·x + v·y (u, v unit and square; a mirrored frame turns arcs over). */
@@ -154,7 +191,10 @@ export function sheetOf(sketches) {
   let axes = null;
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (const s of sketches || []) {
-    const { loops } = loopsOf(s.sketch);
+    // 0.16 MW.1777: single-line words count; a stray line beside closed shapes does not, as before (it would grow the stock),
+    // and a drawing of lines only is a job of its own
+    const found = loopsOf(s.sketch), words = found.chains.filter((c) => c.group);
+    const loops = found.loops.length || words.length ? [...found.loops, ...words] : found.chains;
     if (!loops.length) continue;
     const f = s.frame;
     if (!axes) axes = { x: f.x.slice(), y: f.y.slice(), z: f.n.slice() };

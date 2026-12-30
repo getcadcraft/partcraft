@@ -1,0 +1,35 @@
+--- a/source/SMLib/src/SmCone.cpp	2026-11-24 02:06:18.195344894 +0000
++++ b/source/SMLib/src/SmCone.cpp	2026-12-25 23:28:44.504266205 +0000
+@@ -2967,9 +2967,29 @@
+               ConvertUVFromSTEPToNURBS(sThisStepUV,  sThisNurbUV) ; 
+               crOtherCone.ConvertUVFromSTEPToNURBS(sOtherStepUV, sOtherNurbUV) ;
+ 
+-              // skip Points whose NurbUV values are outside of their surface UVDomains
+-              if(   !crUVDomain.ContainsPoint2d     (sThisNurbUV,  SM_EFF_ZERO)
+-                 || !crOtherUVDomain.ContainsPoint2d(sOtherNurbUV, SM_EFF_ZERO))
++              // Modified by CadCraft: the line was dropped when its start point (the bottom of the stretch of axis the two
++              // whole cylinders share) lay outside either given UV domain along v. A face that covers only part of its cylinder's
++              // length (the wall of a hole through a plate, cut by a longer tool) then lost its lines of intersection with a
++              // parallel cylinder, and the Boolean failed. The angle (u) is still tested at the start point; along v the line
++              // is kept when its span reaches into both domains.
++              SmPoint3d      sLineEndPt = sLinePt + (dMax-dMin) * sConeAxis ;
++              SmPoint2d      sThisStepUV2, sOtherStepUV2 ;
++              SmPoint2d      sThisNurbUV2, sOtherNurbUV2 ;
++              SmLocationType eThisLoc2, eOtherLoc2 ;
++              STEPInversion(m_vAnalUVDomain, sLineEndPt, dScaledZero, 
++                            sThisStepUV2, eThisLoc2) ; 
++              crOtherCone.STEPInversion(crOtherCone.m_vAnalUVDomain, sLineEndPt, dScaledZero, 
++                                        sOtherStepUV2, eOtherLoc2) ;
++              ConvertUVFromSTEPToNURBS(sThisStepUV2,  sThisNurbUV2) ; 
++              crOtherCone.ConvertUVFromSTEPToNURBS(sOtherStepUV2, sOtherNurbUV2) ;
++
++              // skip lines whose NurbUV values are outside of their surface UVDomains
++              if(   !crUVDomain.GetUInterval().ContainsValue     (sThisNurbUV.x,  SM_EFF_ZERO)
++                 || !crOtherUVDomain.GetUInterval().ContainsValue(sOtherNurbUV.x, SM_EFF_ZERO)
++                 || smos_Max(sThisNurbUV.y,  sThisNurbUV2.y)  < crUVDomain.GetVMin()      - SM_EFF_ZERO
++                 || smos_Min(sThisNurbUV.y,  sThisNurbUV2.y)  > crUVDomain.GetVMax()      + SM_EFF_ZERO
++                 || smos_Max(sOtherNurbUV.y, sOtherNurbUV2.y) < crOtherUVDomain.GetVMin() - SM_EFF_ZERO
++                 || smos_Min(sOtherNurbUV.y, sOtherNurbUV2.y) > crOtherUVDomain.GetVMax() + SM_EFF_ZERO)
+                  { continue ; }  
+                   
+               // when cones only overlap at a point

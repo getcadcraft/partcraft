@@ -15,6 +15,7 @@
  * and part.components = [{ name, text }] keeps each definition. The steps are ordinary features, so the kernel and an older
  * PartCraft need to know nothing about components. Changing an input builds the steps again from the definition.
  */
+import { replaceSteps } from './history-folders.js';
 import { literal, parse as parseExpr, evaluate } from './expr.js';
 import { frameFor, BASE_PLANES } from './vec.js';
 import { evaluateVars, emptyParams, nameProblem } from './params.js';
@@ -412,6 +413,7 @@ export function setInstance(part, folderId, changes, { lex, read, check }) {
   const pos = new Map(rest.map((f, i) => [f.id, i]));
   const run = [...ids, ...[fo.first, fo.last].filter((id) => pos.has(id) && !gone.has(id))].sort((a, b) => pos.get(a) - pos.get(b));
   fo.first = run[0]; fo.last = run[run.length - 1];
+  replaceSteps(next, part, folderId, old, ids);   // 0.16 MW.1604: the folders around the instance keep holding its steps
   const checked = check(next);
   for (const k of ['features', 'folders', 'params', 'rollback', 'seq']) { if (checked[k] === undefined) delete part[k]; else part[k] = checked[k]; }
   return { ids };

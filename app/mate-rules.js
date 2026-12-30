@@ -17,6 +17,7 @@ import * as V from './vec.js';
 import * as A from './assembly.js';
 import { roundsOf, worldRound, threadsOnLine, seatedOn, faceEnd, CONTACT } from './fastener-stack.js';
 import { SAME } from './mate-defaults.js';
+import { originPoint } from './asm-origin.js';   // MW.1274
 import { t } from './i18n.js';
 
 const partOf = (asm, instId) => asm.parts[asm.instances.find((i) => i.id === instId)?.part]?.part;
@@ -129,6 +130,7 @@ export function ruleFromJoint(asm, builds, world, joint, side) {
   if (joint.ox) rule.ox = joint.ox;   // 0.15 MW.743
   if (joint.oy) rule.oy = joint.oy;
   if (mineEnd.axis) rule.axis = { ...mineEnd.axis }; else if (mineEnd.at) rule.at = [...mineEnd.at];
+  else if (mineEnd.origin) { const p = originPoint(builds.get(asm.instances.find((x) => x.id === mineEnd.inst).part), mineEnd.origin); if (p) rule.at = p.map((v) => +v.toFixed(9)); }   // MW.1274: remembered as a point of the face
   if (th) rule.thread = th.d;
   return rule;
 }

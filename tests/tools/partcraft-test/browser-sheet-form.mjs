@@ -76,7 +76,6 @@ try {
   console.log('url ' + page.url() + ' | ' + await machine(page));
   await page.waitForFunction(() => window.partcraft && window.partcraft.regen, null, { timeout: 60000 });
   await built();
-  if (await page.$('[data-workspace]')) { await page.selectOption('[data-workspace]', 'design'); await page.waitForFunction(() => window.partcraft.workspace === 'design'); }
   await openText(await make([]));
   const plain = await stats();
   await openText(await make([[30, 30], [70, 30]]));
@@ -244,7 +243,7 @@ try {
   await setNum('Depth', 1.5); await setNum('Side lean', 30);
   // Save as a form
   await page.click('[data-props] [data-form-save]');
-  await page.fill('[data-form-name]', 'Vent A');
+  await page.fill('input[data-form-name]', 'Vent A');
   await page.locator('button', { hasText: /^Save as a form$/ }).last().click();
   await page.waitForTimeout(400);
   const optTexts = await page.locator('[data-props] select option').allTextContents();

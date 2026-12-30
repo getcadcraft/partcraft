@@ -11,13 +11,20 @@
  * face, tilted; the faces it propagates to keep theirs); extended extrude  start = the cap on the far side of the
  * direction, end = the cap (or the face it was cut back to) at the far end, side:<curve> as before.
  */
+import { loftWords } from './loft-ring-words.js';   // MW.1662
+import { draftEdgeWords } from './draft-edge-words.js';   // 0.16 MW.1652
+import { pathSegments } from './sketch3d.js';
+import * as CRV from './nurbs/curve.js';   // 0.16 MW.1469
+import { meet, welder, outlineKey } from './shared-faces.js';   // 0.16 MW.1468
 import { sectionMark } from './loft-mark.js';   // MW.920
 import { t } from './i18n.js';
+import { nestLoops } from './loft-openings.js';
 import * as V from './vec.js';
 import { byId, pointXY, insideLoops } from './sketch.js';
 import { refFeature } from './refgeom.js';
 import { bodyLabel, referenceIds } from './bodies.js';   // 0.15 MW.723
 import { spotPosition } from './named-spots.js';   // 0.14 MW.270
+import { markPoint, edgesOfFace } from './snap-marks.js';   // 0.16 MW.1327
 
 /** Regions picked in a sketch (points in sketch coordinates) → [{ outer, holes }] (loop indices), or throws via fail. */
 export function regionsAt(loops, pts, fail) {
@@ -95,7 +102,8 @@ export function installDesign(FEATURES, lib) {
   /** Half way along an edge by length (8-point Gauss–Legendre on 32 pieces, then bisection): { p, t }. */
   const GL8 = [[-0.9602898564975363, 0.1012285362903763], [-0.7966664774136267, 0.2223810344533745], [-0.525532409916329, 0.3137066458778873], [-0.1834346424956498, 0.362683783378362],
     [0.1834346424956498, 0.362683783378362], [0.525532409916329, 0.3137066458778873], [0.7966664774136267, 0.2223810344533745], [0.9602898564975363, 0.1012285362903763]];
-  const edgeMid = (ctx, edge) => () => {
+  /** The point and tangent at a share of an edge's length, or at a length along it (0.17 ORS4.25); flip: from the other end. */
+  const edgeAlong = (ctx, edge) => (share, length = null, flip = false) => {
     const { oc, T, H } = ctx;
     const c = T(new oc.BRepAdaptor_Curve(T(oc.TopoDS.Edge(edge))));
     const d1 = (t) => { const r = c.EvalD1(t); const out = { p: H.xyz(r.Point), v: [r.D1.X(), r.D1.Y(), r.D1.Z()] }; r.Point.delete(); r.D1.delete(); return out; };
@@ -104,12 +112,15 @@ export function installDesign(FEATURES, lib) {
     const cum = [0], ts = [];
     for (let k = 0; k <= 32; k++) ts.push(t0 + (t1 - t0) * k / 32);
     for (let k = 0; k < 32; k++) cum.push(cum[k] + len(ts[k], ts[k + 1]));
-    const half = cum[32] / 2;
-    const k = Math.max(0, cum.findIndex((x) => x >= half) - 1);
+    const total = cum[32];
+    let want = length === null ? share * total : length;
+    if (!(want >= -1e-9 && want <= total + 1e-9)) return { len: total, out: true };
+    if (flip) want = total - want;
+    const k = Math.max(0, Math.min(31, cum.findIndex((x) => x >= want) - 1));
     let lo = ts[k], hi = ts[k + 1];
-    for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (cum[k] + len(ts[k], m) < half) lo = m; else hi = m; }
+    for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (cum[k] + len(ts[k], m) < want) lo = m; else hi = m; }
     const r = d1((lo + hi) / 2);
-    return { p: r.p, t: r.v };
+    return { p: r.p, t: r.v, len: total };
   };
   /** Where an edge crosses a plane { o, n }: sign changes of the distance (400 samples), bisected; in order along the edge. */
   const edgeCross = (ctx, edge) => (pl) => {
@@ -163,14 +174,30 @@ export function installDesign(FEATURES, lib) {
       return V.toWorld(fr, q[0], q[1]);
     }
     if (ref.kind === 'vertex') { const e = edgeRec(ctx, ref.edge); return V.len(V.sub(e.a, ref.p)) <= V.len(V.sub(e.b, ref.p)) ? e.a : e.b; }
+    if (ref.kind === 'mark') { const m = markPoint(ref, markRefs(ctx)); if (m.lost) ctx.marksLost = (ctx.marksLost || 0) + 1; return m.p; }   // 0.16 MW.1327
     return fail(t('model.brep_design.point_ref_bad'));
+  };
+  /** 0.16 MW.1327: what snap-marks.js asks to find a saved mark again in this kernel's tables. */
+  const markRefs = (ctx) => {
+    const faceRow = (f) => { const g = faceGeom(ctx, f); return { name: f.name, type: f.type, at: f.at, n: g.n || f.n, axis: g.axis }; };
+    const lost = (fn) => { try { return fn(); } catch { return null; } };
+    return {
+      face: (r) => lost(() => faceRow(faceRec(ctx, r))),
+      edge: (r) => lost(() => { const e = edgeRec(ctx, r); const ax = e.type === 'circle' ? circleAxis(ctx, e.edge) : null; return { faces: e.faces, type: e.type, a: e.a, b: e.b, at: e.at, len: e.len, ...(ax ? { circ: { c: ax.o, n: ax.d } } : {}) }; }),
+      edgesOfFace: (f) => edgesOfFace(f, ctx.edgeTable()),
+      box: (ids) => {
+        if (!ctx.body) return null;
+        const boxes = ids.map((id) => lib.bodyShape?.(ctx, id)).filter(Boolean).map((s) => ctx.bbox(s));
+        return boxes.length === ids.length && boxes.length ? { min: [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b.min[k]))), max: [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k]))) } : null;
+      },
+    };
   };
   const resolvers = (ctx) => ({
     plane: (r) => planeC(r, ctx),
     dir: (r) => resolveDir(r, ctx),
     point: (r) => pointOf(r, ctx),
     face: (r) => faceGeom(ctx, faceRec(ctx, r)),
-    edge: (r) => { const e = edgeRec(ctx, r); const ax = e.type === 'circle' ? circleAxis(ctx, e.edge) : null; return { type: e.type, a: e.a, b: e.b, axis: ax, near: edgeNear(ctx, e.edge), mid: edgeMid(ctx, e.edge), cross: edgeCross(ctx, e.edge) }; },
+    edge: (r) => { const e = edgeRec(ctx, r); const ax = e.type === 'circle' ? circleAxis(ctx, e.edge) : null; return { type: e.type, a: e.a, b: e.b, axis: ax, near: edgeNear(ctx, e.edge), mid: () => edgeAlong(ctx, e.edge)(0.5), along: edgeAlong(ctx, e.edge), cross: edgeCross(ctx, e.edge) }; },
     // 0.15 MW.723: the center of volume of the body picked, or of every solid that is not a reference body (as Mass properties: GProp)
     mass: (ref) => {
       if (!ctx.body) return null;
@@ -197,6 +224,7 @@ export function installDesign(FEATURES, lib) {
     fail,
   });
   lib.pointOf = pointOf;
+  lib.edgeAt = (ref, ctx) => { const e = edgeRec(ctx, ref); return { type: e.type, a: e.a, b: e.b, at: e.at }; };   // MW.1469
   lib.refResolvers = resolvers;   // brep-bodies.js (move axes, align planes)
 
   // ---------------------------------------------------------------- reference geometry
@@ -216,36 +244,175 @@ export function installDesign(FEATURES, lib) {
   /** Boolean of A with tools keeping face names (same rule as brep.js applyTools). kind 'fuse' | 'cut' | 'common'. */
   function combine(ctx, kind, A, namesA, tools, opts = null) {
     const { oc, T, H } = ctx;
-    const mk = T(kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse() : kind === 'cut' ? new oc.BRepAlgoAPI_Cut() : new oc.BRepAlgoAPI_Common());
-    mk.SetArguments(H.shapeList([A]));
-    mk.SetTools(H.shapeList(tools.map((t) => t.shape)));
-    mk.SetRunParallel(false);
-    if (opts && opts.tol > 0) mk.SetFuzzyValue(opts.tol);   // 0.16 MW.1188: Combine's Tolerance (mm); without it the boolean is built exactly as before
-    try { mk.Build(H.prog()); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); }
-    if (!mk.IsDone() || mk.HasErrors()) fail(t('model.brep_design.boolean_failed'));
+    const build = (glue) => {
+      const mk = T(kind === 'fuse' ? new oc.BRepAlgoAPI_Fuse() : kind === 'cut' ? new oc.BRepAlgoAPI_Cut() : new oc.BRepAlgoAPI_Common());
+      mk.SetArguments(H.shapeList([A]));
+      // MW.1468: a glued boolean takes every solid by itself, so touching tools are glued to each other too
+      mk.SetTools(H.shapeList(glue ? tools.flatMap((x) => H.explore(x.shape, 'SOLID')) : tools.map((x) => x.shape)));
+      mk.SetRunParallel(false);
+      if (opts && opts.tol > 0) mk.SetFuzzyValue(opts.tol);   // 0.16 MW.1188: Combine's Tolerance (mm); without it the boolean is built exactly as before
+      if (glue) mk.SetGlue(oc.BOPAlgo_GlueEnum[glue]);
+      try { mk.Build(H.prog()); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); }
+      if (!mk.IsDone() || mk.HasErrors()) fail(t('model.brep_design.boolean_failed'));
+      return mk;
+    };
+    // 0.16 MW.1468: Shared faces. Gluing is only right when the bodies meet on shared surfaces alone, so that is looked at first,
+    // and a glued result that is not sound is thrown away and worked out in full.
+    let mk = null;
+    if (opts && opts.shared) {
+      const operands = [A, ...tools.map((x) => x.shape)];
+      const plan = gluePlan(ctx, operands, kind, opts);
+      if (plan.glue) {
+        try { const g = build(plan.glue); if (soundGlue(ctx, g.Shape(), kind === 'fuse' ? operands : null)) mk = g; } catch { mk = null; }
+      }
+      if (opts.report) {
+        opts.report.unmatched += plan.unmatched;
+        if (!mk) opts.report.full++; else opts.report.glued++;
+      }
+    }
+    if (!mk) mk = build(null);
     // 0.16 MW.1188: Merge faces of the result: faces of one surface that touch become one (the history follows them, so a face keeps its name)
-    const merge = !!(opts && opts.merge);
+    // MW.1309: 'all' = every surface (the boolean's own simplify); 'flat' = flat faces only, done on the finished result below
+    const level = opts && opts.merge ? (opts.merge === 'flat' ? 'flat' : 'all') : '';
+    const merge = level === 'all';
     if (merge) { try { mk.SimplifyResult(true, true, 1e-9); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); } }
-    const shape = T(mk.Shape());
-    const names = new SMap(H.hash);
+    let shape = T(mk.Shape());
+    let names = new SMap(H.hash);
     const area = new SMap(H.hash);   // merge only: the area of the input face a result face's name came from (the larger part's name wins)
     const areaOf = (face) => { const gp = T(new oc.GProp_GProps()); oc.BRepGProp.SurfaceProperties(face, gp, false, false); return gp.Mass(); };
     const give = (m, name, a) => {
-      if (merge) { const had = area.get(m); if (had !== undefined && had >= a) return; area.set(m, a); }
+      if (level) { const had = area.get(m); if (had !== undefined && had >= a) return; area.set(m, a); }
       names.set(m, name);
     };
     for (const src of [namesA, ...tools.map((t) => t.names)]) {
       for (const [face, name] of src.entries()) {
         if (mk.IsDeleted(face)) continue;
-        const a = merge ? areaOf(face) : 0;
+        // MW.1309: at 'flat' a tool's face keeps the name it has when nothing is merged (the body's map lists it too, without '@<combine>')
+        if (level === 'flat' && src === namesA && tools.some((tl) => tl.names.get(face) !== undefined)) continue;
+        const a = level ? areaOf(face) : 0;
         const mods = H.list(mk.Modified(face));
         if (mods.length) for (const m of mods) give(m, name, a); else give(face, name, a);
       }
     }
     mk.Clear();
+    if (level === 'flat') {
+      try { ({ shape, names } = mergeFlat(ctx, shape, names, area)); } catch (e) { fail(t('model.brep.boolean_failed_why', { why: occtMessage(oc, e) })); }
+    }
     return { shape, names };
   }
   lib.combine = combine;
+  /** 0.16 MW.1468: the faces of every solid of the operands, as shared-faces.js reads them. */
+  function faceRowsOf(ctx, operands, tol) {
+    const { oc, T, H } = ctx;
+    const weld = welder(Math.max(tol, 1e-6)), rows = [], read = new SMap(H.hash);
+    let solid = 0;
+    for (const shape of operands) for (const so of H.explore(shape, 'SOLID')) {
+      solid++;
+      for (const face of H.unique(so, 'FACE')) {
+        const ad = T(new oc.BRepAdaptor_Surface(T(oc.TopoDS.Face(face)), true)), type = ad.GetType();
+        const turned = face.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED || face.Orientation() === 'TopAbs_REVERSED' ? -1 : 1;
+        const edges = [], flat = [];
+        let straight = true;
+        for (const e of H.unique(face, 'EDGE')) {
+          const edge = T(oc.TopoDS.Edge(e));
+          if (oc.BRep_Tool.Degenerated(edge)) continue;
+          let seen = read.get(edge);
+          if (!seen) {
+            const c = T(new oc.BRepAdaptor_Curve(edge)), t0 = c.FirstParameter(), t1 = c.LastParameter();
+            const at = (u) => H.xyz(T(c.Value(u)));
+            seen = { pts: [at(t0), at((t0 + t1) / 2), at(t1)], line: c.GetType() === 'GeomAbs_Line' };
+            read.set(edge, seen);
+          }
+          edges.push(seen.pts); flat.push(seen.pts[0], seen.pts[2]);
+          if (!seen.line) straight = false;
+        }
+        let box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+        if (type === 'GeomAbs_Plane' && straight) for (const p of flat) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], p[k]); box[k + 3] = Math.max(box[k + 3], p[k]); }
+        else { const bb = ctx.bbox(face); box = [...bb.min, ...bb.max]; }
+        let rec = null, out = turned;
+        const frame = (pos) => ({ o: H.xyz(T(pos.Location())), z: H.xyz(T(pos.Direction())), hand: pos.Direct() ? 1 : -1 });
+        if (type === 'GeomAbs_Plane') { const f = frame(T(T(ad.Plane()).Position())); rec = { kind: 'plane', o: f.o, n: f.z.map((x) => x * f.hand) }; }
+        else if (type === 'GeomAbs_Cylinder') { const s = T(ad.Cylinder()), f = frame(T(s.Position())); rec = { kind: 'cylinder', o: f.o, z: f.z, r: s.Radius() }; out *= f.hand; }
+        else if (type === 'GeomAbs_Sphere') { const s = T(ad.Sphere()), f = frame(T(s.Position())); rec = { kind: 'sphere', o: f.o, z: f.z, r: s.Radius() }; out *= f.hand; }
+        else if (type === 'GeomAbs_Torus') { const s = T(ad.Torus()), f = frame(T(s.Position())); rec = { kind: 'torus', o: f.o, z: f.z, R: s.MajorRadius(), r: s.MinorRadius() }; out *= f.hand; }
+        else if (type === 'GeomAbs_Cone') { const s = T(ad.Cone()), f = frame(T(s.Position())); rec = { kind: 'cone', o: H.xyz(T(s.Apex())), z: f.z, a: s.SemiAngle() }; out *= f.hand; }
+        rows.push({ solid, rec, out, box, flat: type === 'GeomAbs_Plane' && straight ? flat : null, key: outlineKey(weld, edges) });
+      }
+    }
+    return rows;
+  }
+  function gluePlan(ctx, operands, kind, opts) {
+    const tol = Math.max(opts.tol || 0, 1e-6), m = meet(faceRowsOf(ctx, operands, tol), tol);
+    const overlap = kind === 'fuse' && m.sameSide > 0;   // faces on one surface facing the same way: the volumes overlap, not touch
+    const unmatched = opts.shared === 'identical' ? m.pairs - m.identical.length : 0;
+    let glue = null;
+    if (m.pairs && !m.cross && !overlap) glue = opts.shared === 'surface' ? 'BOPAlgo_GlueShift' : unmatched ? null : 'BOPAlgo_GlueFull';
+    return { glue, unmatched };
+  }
+  /** A glued result is kept only when it is valid, has no free edge and, for a join, holds exactly the volume that went in. */
+  function soundGlue(ctx, shape, joined) {
+    const { oc, T, H } = ctx;
+    if (!H.explore(shape, 'SOLID').length || !T(new oc.BRepCheck_Analyzer(shape, true, false)).IsValid()) return false;
+    const uses = new SMap(H.hash), edges = [];
+    for (const face of H.explore(shape, 'FACE')) for (const e of H.explore(face, 'EDGE')) {
+      let u = uses.get(e);
+      if (!u) { u = { n: 0, e }; uses.set(e, u); edges.push(u); }
+      u.n++;
+    }
+    if (edges.some((u) => u.n < 2 && !oc.BRep_Tool.Degenerated(T(oc.TopoDS.Edge(u.e))))) return false;
+    if (!joined) return true;
+    const vol = (s) => { const g = T(new oc.GProp_GProps()); oc.BRepGProp.VolumeProperties(s, g, false, false, false); return g.Mass(); };
+    const want = joined.reduce((sum, s) => sum + vol(s), 0);
+    return Math.abs(vol(shape) - want) <= 1e-7 * Math.max(1, want);
+  }
+  /**
+   * MW.1309: unite touching faces that lie in one plane and leave every curved face as it is. Curved faces are kept by keeping their
+   * edges. The unify history is not reachable in this build, so names are carried over by looking: a face left alone is still the
+   * same face, and a merged face is the flat face of the same plane that holds a point of the old one. The larger part's name wins.
+   */
+  function mergeFlat(ctx, shape, names, area) {
+    const { oc, T, H } = ctx;
+    const un = T(new oc.ShapeUpgrade_UnifySameDomain(shape, true, true, false));
+    const adaptor = (face) => T(new oc.BRepAdaptor_Surface(T(oc.TopoDS.Face(face)), true));
+    const isPlane = (face) => adaptor(face).GetType() === 'GeomAbs_Plane';
+    for (const face of H.unique(shape, 'FACE')) if (!isPlane(face)) for (const e of H.unique(face, 'EDGE')) un.KeepShape(e);
+    un.Build();
+    const out = T(un.Shape());
+    const faces = H.unique(out, 'FACE');
+    const planeOf = (face) => {
+      const pln = T(adaptor(face).Plane()), ax = T(pln.Position());
+      return { o: H.xyz(T(ax.Location())), x: H.xyz(T(ax.XDirection())), y: H.xyz(T(ax.YDirection())), n: H.xyz(T(ax.Direction())) };
+    };
+    const flats = faces.filter(isPlane).map((face) => ({ face, p: planeOf(face) }));
+    const vertexAt = (p) => T(T(new oc.BRepBuilderAPI_MakeVertex(H.pnt(p))).Vertex());
+    const gapTo = (v, s) => { const d = T(new oc.BRepExtrema_DistShapeShape()); d.LoadS1(v); d.LoadS2(s); d.Perform(); return d.IsDone() ? d.Value() : Infinity; };
+    /** A point well inside a flat face (away from its edges), or null. */
+    const inside = (face, p) => {
+      const b = oc.BRepTools.UVBounds(T(oc.TopoDS.Face(face))), edges = H.unique(face, 'EDGE');
+      const size = Math.max(b.UMax - b.UMin, b.VMax - b.VMin);
+      for (const n of [3, 9, 27]) for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) {
+        const u = b.UMin + (b.UMax - b.UMin) * i / n, w = b.VMin + (b.VMax - b.VMin) * j / n;
+        const q = [0, 1, 2].map((k) => p.o[k] + u * p.x[k] + w * p.y[k]);
+        const v = vertexAt(q);
+        if (gapTo(v, face) < 1e-7 && edges.every((e) => gapTo(v, e) > 1e-6 * size)) return q;
+      }
+      return null;
+    };
+    const next = new SMap(H.hash), had = new SMap(H.hash);
+    const give = (m, name, a) => { const h = had.get(m); if (h !== undefined && h >= a) return; had.set(m, a); next.set(m, name); };
+    for (const [face, name] of names.entries()) {
+      const a = area.get(face) ?? 0;
+      const same = faces.find((g) => g.IsSame(face));
+      if (same) { give(same, name, a); continue; }
+      if (!isPlane(face)) continue;
+      const p = planeOf(face);
+      const near = flats.filter((g) => Math.abs(Math.abs(V.dot(g.p.n, p.n)) - 1) < 1e-7 && Math.abs(V.dot(V.sub(g.p.o, p.o), p.n)) < 1e-6 * Math.max(1, V.len(p.o)));
+      let hit = near.length === 1 ? near[0] : null;
+      if (!hit && near.length) { const q = inside(face, p); if (q) { const v = vertexAt(q); hit = near.find((g) => gapTo(v, g.face) < 1e-6) || null; } }
+      if (hit) give(hit.face, name, a);
+    }
+    return { shape: out, names: next };
+  }
   const wiresOf = (ctx, face) => {
     const { oc, T, H } = ctx;
     const outer = T(oc.BRepTools.OuterWire(T(oc.TopoDS.Face(face))));
@@ -269,6 +436,27 @@ export function installDesign(FEATURES, lib) {
     const edges = [];
     for (const it of items) {
       if (it.edge) { edges.push(T(oc.TopoDS.Edge(edgeRec(ctx, it.edge).edge))); continue; }
+      const g3 = ctx.part.features.find((x) => x.id === it.sketch);
+      if (g3?.type === 'sketch3d') {   // 0.16 MW.1469: the lines of a 3D sketch
+        const segs = pathSegments(ctx.results.get(g3.id)?.sketch3d || g3.sketch3d, it.entities || null);
+        if (!segs.length) fail(t(K.none, { name: g3.name }));
+        for (const s of segs) {
+          if (!s.curve) { edges.push(T(T(new oc.BRepBuilderAPI_MakeEdge(H.pnt(s.a), H.pnt(s.b))).Edge())); continue; }
+          if (s.arc) {   // MW.1509: a true circle, or a true arc through its own middle point
+            const x = V.norm(V.sub(s.a, s.arc.c));
+            if (s.closed) edges.push(T(new oc.BRepBuilderAPI_MakeEdge(T(new oc.gp_Circ(T(new oc.gp_Ax2(H.pnt(s.arc.c), H.dir(s.arc.n), H.dir(x))), s.arc.r)))).Edge());
+            else {
+              const [lo, hi] = CRV.domain(s.curve), mid = CRV.point(s.curve, (lo + hi) / 2);
+              edges.push(T(new oc.BRepBuilderAPI_MakeEdge(T(T(new oc.GC_MakeArcOfCircle(H.pnt(s.a), H.pnt(mid), H.pnt(s.b))).Value()))).Edge());
+            }
+            continue;
+          }
+          // MW.1492: the spline itself, as OpenCascade's B-spline
+          const bs = lib.splineGeom(oc, T, { deg: s.curve.deg, knots: s.curve.knots, poles: s.curve.cvs }, (q) => q);
+          edges.push(T(new oc.BRepBuilderAPI_MakeEdge(bs).Edge()));
+        }
+        continue;
+      }
       const { f, sk, frame } = sketchOf(ctx, it.sketch);
       const W = (p) => V.toWorld(frame, p[0], p[1]);
       const want = it.entities ? new Set(it.entities) : null;
@@ -347,6 +535,7 @@ export function installDesign(FEATURES, lib) {
   // ---------------------------------------------------------------- sweep
   FEATURES.sweep = (f, ctx) => {
     const { oc, T, H } = ctx;
+    if (f.profileAt === 'start') fail(loftWords('model.sweep.needs_solids'));   // MW.1662
     const { sk, frame } = sketchOf(ctx, f.sketch);
     const pr = profileCurves(sk);
     if (pr.error) fail(t('model.brep_design.sweep_profile_error', { why: pr.error[0].toLowerCase() + pr.error.slice(1) }));
@@ -374,6 +563,7 @@ export function installDesign(FEATURES, lib) {
       else mk.SetMode(false);
       mk.SetTransitionMode(oc.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);   // sharp corners of the path: mitred
       if (f.twist) fail(t('model.twist.oracle'));
+      if (f.taper) fail(t('sweeptaper.err.oracle'));
       if (Math.abs(f.scale - 1) > 1e-12) { const law = T(new oc.Law_Linear()); law.Set(0, 1, 1, f.scale); mk.SetLaw(w, law, false, false); }
       else mk.Add(w, false, false);
       try { mk.Build(H.prog()); } catch (e) { fail(t('model.brep_design.sweep_failed_why', { why: occtMessage(oc, e) })); }
@@ -388,6 +578,9 @@ export function installDesign(FEATURES, lib) {
   FEATURES.loft = (f, ctx) => {
     const { oc, T, H } = ctx;
     if (f.sections.length < 2) fail(t('model.brep_design.loft_two_sections'));
+    // MW.1662: a closed loft and curvature ends are built by Exact Solids only
+    if (f.closed === true || f.startCond?.kind === 'curvature' || f.endCond?.kind === 'curvature') fail(loftWords('model.loft.needs_solids'));
+    if (f.match?.length) fail(t('model.loft.match_solids'));   // MW.1770: matching points are built by Exact Solids only
     // 0.4 P6: guide rails — the loft through the sections and along the rails is a Gordon surface (surface.js gordon, gordon.js):
     // the sections are its profiles, the rails its guides, capped flat at both ends into a solid. Names <id>.gordon:0, .start, .end.
     if (f.rails && f.rails.length) {
@@ -416,6 +609,8 @@ export function installDesign(FEATURES, lib) {
       const crossed = sectionMark(sk, frame, sf, i + 1);   // MW.920
       if (crossed) { try { fail(t('model.loft.section_crosses', crossed.vars)); } catch (e) { e.at = crossed.at; throw e; } }
       if (pr.error) fail(t('model.brep_design.loft_section_error', { name: sf.name, why: pr.error }));
+      // MW.1771: one outline with openings is built by Exact Solids only
+      if (pr.loops.length > 1 && !nestLoops(pr.loops.map((l) => l.poly)).code) fail(t('model.loft.open_exact_only', { name: sf.name, n: pr.loops.length }));
       if (pr.loops.length !== 1) fail(t('model.brep_design.loft_loops', { name: sf.name, n: pr.loops.length }));
       const { faces, edgeOf } = profileFaces(oc, T, H, pr.loops, frame, 0);
       secs.push({ wire: wiresOf(ctx, faces[0]).outer, edgeOf, n: pr.loops[0].segs.length, sketch: sf });
@@ -443,6 +638,8 @@ export function installDesign(FEATURES, lib) {
   FEATURES.draft = (f, ctx) => {
     const { oc, T, H } = ctx;
     if (!ctx.body) fail(t('model.brep_design.no_body_draft'));
+    if (f.all) fail(t('draftall.err.mesh_only'));
+    if (f.kind) fail(draftEdgeWords('draftedge.err.mesh_only'));   // MW.1652
     if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));
     if (!(Math.abs(f.angle) > 0)) fail(t('model.brep_design.draft_angle_zero'));
     const neutral = resolvePlane(f.neutral, ctx);
@@ -553,6 +750,7 @@ export function installDesign(FEATURES, lib) {
       a = -f.depth2;
     }
     if (f.twist) fail(t('model.twist.oracle'));   // 0.14 MW.226: built by the mesh kernel (twist-mesh.js), never dropped here
+    if (f.taperEdges?.length && (f.taper || (f.two && f.taper2))) fail(t('model.taper.edges_exact'));   // the default kernel builds it
     if (f.taper && f.two) fail(t('model.brep_design.taper_two'));
     if (f.taper && f.end === 'mid') fail(t('model.brep_design.taper_mid'));
     if (!(b - a > 0)) fail(t('model.brep.depth_positive'));

@@ -31,6 +31,7 @@ const K = await import(DEV + 'kernel.js');
 const H = await import(DEV + 'helix.js');
 const KB = await import(DEV + 'krn-build.js');
 const V = await import(DEV + 'vec.js');
+const RG = await import(DEV + 'refgeom.js');
 const { default: Module } = await import(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
 
@@ -321,6 +322,166 @@ section('closed and ground ends (MW.195)');
   ok(P.toJSON(P.readPart(text)) === text && JSON.parse(text).version === 28 && P.readPart(text).features[0].closedTurns === 1.5, `closed ends read back, file version ${JSON.parse(text).version}`);
   { const j = JSON.parse(text), c0 = j.features[0], e = c0.endEnd; delete c0.endEnd; c0.endEnd = e; const t2 = JSON.stringify(j); ok(JSON.stringify(JSON.parse(P.toJSON(P.readPart(t2))).features) === JSON.stringify(j.features), 'ends added in another order save back in that order'); }
   for (const [k, v] of [['startEnd', 'hook'], ['closedTurns', 9], ['blendTurns', 0]]) { const j = JSON.parse(text); j.features[0][k] = v; let e = ''; try { P.readPart(JSON.stringify(j)); } catch (err) { e = err.message; } ok(e.length > 0, `a bad ${k} is refused: ${e}`); }
+}
+
+// ======================================================================================
+section('an axis parallel through a point (MW.1246)');
+const others = (p) => JSON.stringify(p.features.filter((f) => f.type !== 'sketch'));
+{
+  const part = P.newPart('Par');
+  const s = sketchOn(part, front, (sk) => S.addRect(sk, [0, 0], [40, 30]));
+  P.addFeature(part, 'extrude', { sketch: s.id, depth: 10 });
+  const pt = P.addFeature(part, 'point', { mode: 'xyz', p: [40, 30, 0] });
+  const ax = P.addFeature(part, 'axis', { mode: 'par', axis: { kind: 'world', axis: 'z' }, points: [{ kind: 'ref', feature: pt.id }] });
+  let r = K.regenerate(part, M), g = r.refGeom.get(ax.id);
+  ok(good(r) && g && g.d.join() === '0,0,1' && g.o.join() === '40,30,0', 'through (40, 30, 0) along Z: ' + msg(r, ax.id));
+  pt.p = [55, 30, 0];
+  r = K.regenerate(part, M);
+  ok(r.refGeom.get(ax.id).o[0] === 55, 'it follows its point');
+  ok(P.dependsOn(ax).includes(pt.id), 'it depends on its point');
+  const text = P.toJSON(part), back = P.readPart(text);
+  ok(others(back) === others(part) && JSON.parse(text).version === P.fileVersion(part) && P.fileVersion(part) >= 164, `saved and read back, file version ${JSON.parse(text).version}`);
+  delete ax.axis;
+  r = K.regenerate(part, M);
+  ok(msg(r, ax.id).includes('Pick the direction'), 'no direction: ' + msg(r, ax.id));
+  const fake = (e) => { try { RG.refFeature({ type: 'axis', mode: 'par', points: [{}], edge: {} }, { edge: () => e, point: () => [1, 2, 3], fail: (m) => { throw new Error(m); } }); return 'built'; } catch (x) { return x.message; } };
+  ok(/no length/.test(fake({ type: 'line', a: [1, 1, 1], b: [1, 1, 1] })), 'an edge of no length: ' + fake({ type: 'line', a: [1, 1, 1], b: [1, 1, 1] }));
+  ok(fake({ type: 'line', a: [0, 0, 0], b: [0, 5, 0] }) === 'built', 'a straight edge gives the direction');
+}
+
+// ======================================================================================
+section('Revolve about a world axis (MW.1246)');
+{
+  const BASE = { front: ['x', 'y'], top: ['x', 'z'], right: ['y', 'z'] };
+  for (const [name, inPlane] of Object.entries(BASE)) {
+    for (const axis of ['x', 'y', 'z']) {
+      const part = P.newPart('W');
+      const sk = sketchOn(part, { kind: 'base', name }, (k) => S.addRect(k, [5, 6], [8, 16]));
+      const rv = P.addFeature(part, 'revolve', { sketch: sk.id, axis: { kind: 'world', axis }, angle: 360 });
+      const r = K.regenerate(part, M);
+      if (inPlane.includes(axis)) {
+        const b = r.stats?.bbox, i = 'xyz'.indexOf(axis);
+        // a 3 x 10 rectangle beside the axis: a ring, its length along the axis 3 or 10 as the plane's axes lie
+        ok(good(r) && r.stats.volume > 0 && [3, 10].some((L) => near(b.max[i] - b.min[i], L, 1e-4)), `${name} plane, World ${axis.toUpperCase()}: a ring, ${r.stats?.volume.toFixed(1)} mm3 ${msg(r, rv.id)}`);
+      } else ok(msg(r, rv.id) === `World ${axis.toUpperCase()} is not in the plane of this sketch. Choose an axis that lies in the sketch plane.`, `${name} plane, World ${axis.toUpperCase()}: ${msg(r, rv.id)}`);
+    }
+  }
+  const build = (plane, rect, axis, extra = {}, before = null) => {
+    const part = P.newPart('W2');
+    if (before) before(part);
+    const pl = typeof plane === 'function' ? plane(part) : plane;
+    const sk = sketchOn(part, pl, (k) => S.addRect(k, rect[0], rect[1]));
+    const rv = P.addFeature(part, 'revolve', { sketch: sk.id, axis: axis ? { kind: 'world', axis } : null, angle: 360, ...extra });
+    return { part, rv, r: K.regenerate(part, M) };
+  };
+  let x = build(front, [[5, 0], [8, 10]], 'y');
+  ok(good(x.r) && rel(x.r.stats.volume, PI * (64 - 25) * 10, 5e-3), `ring about World Y: ${x.r.stats?.volume.toFixed(1)} against ${(PI * 39 * 10).toFixed(1)}`);
+  const slant = (part) => ({ kind: 'ref', feature: P.addFeature(part, 'plane', { mode: 'angle', planes: [front], axis: { kind: 'world', axis: 'x' }, angle: 30 }).id });
+  x = build(slant, [[2, 5], [12, 8]], 'x');
+  ok(good(x.r) && rel(x.r.stats.volume, PI * (64 - 25) * 10, 5e-3), 'a slanted plane through World X: built ' + msg(x.r, x.rv.id));
+  x = build(slant, [[2, 5], [12, 8]], 'y');
+  ok(/World Y is not in the plane/.test(msg(x.r, x.rv.id)), 'the same plane, World Y: ' + msg(x.r, x.rv.id));
+  x = build((part) => ({ kind: 'ref', feature: P.addFeature(part, 'plane', { mode: 'offset', planes: [front], d: 5 }).id }), [[5, 0], [8, 10]], 'y');
+  ok(/does not pass through the origin/.test(msg(x.r, x.rv.id)), 'a plane moved off the origin: ' + msg(x.r, x.rv.id));
+  x = build(front, [[-3, 0], [8, 10]], 'y');
+  ok(/cross/i.test(msg(x.r, x.rv.id)), 'the crossing check still works: ' + msg(x.r, x.rv.id));
+  x = build(front, [[5, 0], [8, 10]], 'y', { thin: { t: 0.5, side: 'mid' } });
+  ok(good(x.r) && x.r.stats.volume > 0 && x.r.stats.volume < PI * 39 * 10, 'a thin revolve takes a world axis: ' + (x.r.stats?.volume || 0).toFixed(1) + msg(x.r, x.rv.id));
+  x = build(front, [[5, 0], [8, 10]], 'y', { op: 'cut' }, (part) => { const s = sketchOn(part, front, (k) => S.addRect(k, [-10, 0], [10, 10])); P.addFeature(part, 'extrude', { sketch: s.id, depth: 20, end: 'mid' }); });
+  ok(good(x.r) && x.r.stats.volume < 20 * 10 * 20 - 100, 'a revolved cut takes a world axis: ' + (x.r.stats?.volume || 0).toFixed(1) + msg(x.r, x.rv.id));
+  const w = build(front, [[5, 0], [8, 10]], 'y'), text = P.toJSON(w.part);
+  const again = P.readPart(text);
+  ok(again.features[1].axis.kind === 'world' && again.features[1].axis.axis === 'y' && P.toJSON(P.readPart(P.toJSON(again))) === P.toJSON(again) && JSON.parse(text).version >= 164, 'saved and read back with the world axis, file version ' + JSON.parse(text).version);
+  const o = P.newPart('Old'); const sk = sketchOn(o, front, (k) => { S.addRect(k, [5, 0], [8, 10]); S.addLine(k, [0, 0], [0, 10], { construction: true }); });
+  P.addFeature(o, 'revolve', { sketch: sk.id, angle: 360 });
+  ok(JSON.parse(P.toJSON(o)).version < 164, 'a revolve about a centerline keeps its old file version');
+}
+
+// ======================================================================================
+section('a helix on a round face (MW.1246)');
+{
+  const part = P.newPart('OnFace');
+  const s = sketchOn(part, front, (sk) => S.addCircle(sk, [0, 0], 15));
+  const ex = P.addFeature(part, 'extrude', { sketch: s.id, depth: 60 });
+  let r = K.regenerate(part, M);
+  const wall = r.faces.find((f) => f.type === 'cylinder'), cap = r.faces.find((f) => f.type === 'plane');
+  const ref = (f) => ({ name: f.name, at: f.at.map((v) => +v.toFixed(6)) });
+  const hx = P.addFeature(part, 'helix', { axis: { kind: 'face', face: ref(wall), end: 0 }, radius: 3, taper: 7, pitch: 4, turns: 5 });
+  r = K.regenerate(part, M);
+  let g = r.refGeom.get(hx.id);
+  const radii = (gg) => gg.pts.map((p) => Math.hypot(p[0], p[1]));
+  ok(good(r) && near(g.dims.radius, 15, 1e-6) && g.dims.taper === 0 && radii(g).every((v) => near(v, 15, 1e-6)), `cylinder: radius ${g?.dims.radius} from the face, the typed 3 and 7 deg not used ${msg(r, hx.id)}`);
+  ok(near(g.start[2], 0, 1e-6) && near(g.end[2], 20, 1e-6) && !g.dims.capped, 'end 0: from z 0 up 5 turns of 4');
+  hx.axis.end = 1;
+  r = K.regenerate(part, M); g = r.refGeom.get(hx.id);
+  ok(good(r) && near(g.start[2], 60, 1e-6) && near(g.end[2], 40, 1e-6) && radii(g).every((v) => near(v, 15, 1e-6)), 'end 1: from z 60 down');
+  hx.axis.end = 0;
+  s.sketch.entities.find((e) => e.type === 'circle').r = 20;
+  r = K.regenerate(part, M); g = r.refGeom.get(hx.id);
+  ok(good(r) && near(g.dims.radius, 20, 1e-6), `the cylinder is 40 across: the helix follows, radius ${g?.dims.radius}`);
+  s.sketch.entities.find((e) => e.type === 'circle').r = 15;
+  hx.turns = 30;
+  r = K.regenerate(part, M); g = r.refGeom.get(hx.id);
+  ok(good(r) && g.dims.capped && near(g.dims.height, 60, 1e-5) && near(g.dims.turns, 15, 1e-5), `30 turns of 4 on a 60 mm face: capped at ${g.dims.height} mm, ${g.dims.turns} turns`);
+  hx.by = 'height'; hx.height = 20;
+  r = K.regenerate(part, M); g = r.refGeom.get(hx.id);
+  ok(!g.dims.capped && near(g.dims.height, 20), 'by height 20: not capped');
+  ok(P.dependsOn(hx).includes(ex.id), 'the helix depends on the feature of the face');
+  const before = r.stats.volume;
+  const cl = P.addFeature(part, 'coil', { helix: hx.id, wire: 2, op: 'cut' });
+  r = K.regenerate(part, M);
+  ok(good(r) && before - r.stats.volume > 0.9 * (PI / 2) * 2 * PI * 15 * 5 && before - r.stats.volume < 1.1 * (PI / 2) * 2 * PI * 15 * 5, `a coil cut on it grooves the wall: ${(before - r.stats.volume).toFixed(1)} removed ${msg(r, cl.id)}`);
+  ok(closed(r.mesh.indices), 'the grooved part is closed');
+  const text = P.toJSON(part);
+  ok(P.toJSON(P.readPart(text)) === text && JSON.parse(text).version >= 164, 'saved and read back, file version ' + JSON.parse(text).version);
+  { const j = JSON.parse(text); j.features.find((f) => f.id === hx.id).axis.face = { name: 'nonsense' }; let e = ''; try { P.readPart(JSON.stringify(j)); } catch (err) { e = err.message; } ok(e.length > 0, 'a bad face reference is refused: ' + e); }
+  // a coil with its own helix on the face
+  P.deleteFeatures(part, [cl.id]);
+  const own = P.addFeature(part, 'coil', { axis: { kind: 'face', face: ref(wall), end: 0 }, pitch: 4, turns: 5, wire: 2, op: 'cut' });
+  r = K.regenerate(part, M);
+  ok(good(r) && near(r.results.get(own.id).info.face.radius, 15, 1e-6), "a coil's own helix lies on a face too " + msg(r, own.id));
+  P.deleteFeatures(part, [own.id]);
+  hx.axis.face = ref(cap);
+  r = K.regenerate(part, M);
+  ok(msg(r, hx.id).startsWith('Pick the wall of a cylinder or a cone.'), 'a flat face: ' + msg(r, hx.id));
+  hx.axis.face = { name: ex.id + '.side:e99' };
+  r = K.regenerate(part, M);
+  ok(msg(r, hx.id).includes('is gone') && msg(r, hx.id).includes(ex.name), 'a face that is gone: ' + msg(r, hx.id));
+}
+{
+  // a cone: 20 radius at y 0, 10 at y 30, turned about World Y
+  const part = P.newPart('Cone');
+  const c = [[0, 0], [20, 0], [10, 30], [0, 30]];
+  const s = sketchOn(part, front, (sk) => c.forEach((p, i) => S.addLine(sk, p, c[(i + 1) % c.length])));
+  P.addFeature(part, 'revolve', { sketch: s.id, axis: { kind: 'world', axis: 'y' }, angle: 360 });
+  let r = K.regenerate(part, M);
+  const wall = r.faces.find((f) => f.type === 'cone');
+  ok(good(r) && !!wall, 'the cone is built ' + [...r.results.values()].map((x) => x.message || '').join(' ') + ' ' + r.faces?.map((f) => f.type));
+  const hx = P.addFeature(part, 'helix', { axis: { kind: 'face', face: { name: wall.name }, end: 0 }, pitch: 5, turns: 4 });
+  const starts = [];
+  for (const end of [0, 1]) {
+    hx.axis.end = end;
+    r = K.regenerate(part, M);
+    starts.push(Math.round(r.refGeom.get(hx.id)?.start[1]));
+    const g = r.refGeom.get(hx.id);
+    const on = g?.pts.every((p) => near(Math.hypot(p[0], p[2]), 20 - p[1] / 3, 1e-4));
+    // which y end 0 is follows the face's own axis direction; four turns of 5 go 20 mm from that end, the taper's sign with it
+    const fromWide = near(g.start[1], 0, 1e-5);
+    ok(good(r) && on && (fromWide ? near(g.end[1], 20, 1e-5) && g.dims.taper < 0 : near(g.start[1], 30, 1e-5) && near(g.end[1], 10, 1e-5) && g.dims.taper > 0) && near(Math.abs(g.dims.taper), Math.atan(1 / 3) * 180 / PI, 1e-4),
+      `cone, end ${end}: every point on the slope, taper ${g?.dims.taper.toFixed(4)} deg, from y ${g?.start[1].toFixed(3)} ${msg(r, hx.id)}`);
+  }
+  ok(starts.sort((a, b) => a - b).join() === '0,30', 'the two ends start at y 0 and y 30: ' + starts);
+  // a pointed cone, from either end
+  const tip = [[0, 0], [20, 0], [0, 30]];
+  s.sketch = S.newSketch(); tip.forEach((p, i) => S.addLine(s.sketch, p, tip[(i + 1) % tip.length]));
+  r = K.regenerate(part, M);
+  hx.axis.face = { name: r.faces.find((f) => f.type === 'cone')?.name || 'x' };
+  for (const end of [0, 1]) {
+    hx.axis.end = end; hx.turns = 6;
+    r = K.regenerate(part, M);
+    const g = r.refGeom.get(hx.id);
+    ok(good(r) && g.pts.every((p) => near(Math.hypot(p[0], p[2]), 20 - p[1] * 2 / 3, 1e-4)), `pointed cone, end ${end}, the whole length: on the slope ${msg(r, hx.id)}`);
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

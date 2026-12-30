@@ -24,7 +24,7 @@ export function sheetSvg(sheet, { title = '' } = {}) {
     '<rect x="0" y="0" width="' + n(W) + '" height="' + n(H) + '" fill="#ffffff"/>'];
   const text = (t, extra = '') => {
     const anchor = t.anchor === 'middle' || t.anchor === 'end' ? t.anchor : 'start';
-    return '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + n(t.size) + '" text-anchor="' + anchor + '"' + (t.bold ? ' font-weight="700"' : '')
+    return '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + n(t.size) + '" text-anchor="' + anchor + '"' + (t.bold ? ' font-weight="700"' : '') + (t.italic ? ' font-style="italic"' : '')
       + (t.rot ? ' transform="rotate(' + n(-t.rot) + ' ' + X(t.x) + ' ' + Y(t.y) + ')"' : '') + (t.color ? ' fill="' + esc(t.color) + '"' : '') + extra + ' xml:space="preserve">' + esc(t.text) + '</text>';
   };
   for (const q of sheet.images || []) {   // under the lines; only the checked JPEG data URL the sheet holds
@@ -44,9 +44,10 @@ export function sheetSvg(sheet, { title = '' } = {}) {
   for (const s of sheet.strokes || []) {
     if (!s.segs?.length) continue;
     let d = '', end = null;   // MW.161: a chained pen (tangent edges) runs on, so its dashes do too
-    for (const g of s.segs) {
+    for (const [i, g] of s.segs.entries()) {
       d += ((s.tangent || s.run) && end && end[2] === g[0] && end[3] === g[1] ? '' : 'M' + X(g[0]) + ' ' + Y(g[1])) + 'L' + X(g[2]) + ' ' + Y(g[3]);
       end = g;
+      if (s.boxes && i % 4 === 3) { d += 'Z'; end = null; }   // MW.1244: each box is a closed path
     }
     out.push('<path stroke-width="' + n(s.width) + '"' + (s.color ? ' stroke="' + esc(s.color) + '"' : '') + (s.dash?.length ? ' stroke-dasharray="' + s.dash.map(n).join(' ') + '"' : '') + ' d="' + d + '"/>');
   }

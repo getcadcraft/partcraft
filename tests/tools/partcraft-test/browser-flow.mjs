@@ -91,6 +91,7 @@ export async function run(h) {
   ok(ref.mesh.fluid < 20000 ? thr === 1 : thr > 1 && got.dp === ref.dp, `solver threads: ${thr} for ${ref.mesh.fluid} fluid cells${thr > 1 ? `; pressure drop bit-identical to one thread in Node (${got.dp} Pa)` : ' (under the 20,000-cell threshold: one thread)'}`);
   ok(Math.abs(got.re - 998.21 * 0.001 * 0.01 / 1.0016e-3) < 0.05 && Math.abs(got.bal) < 1e-3, `Reynolds number ${got.re.toFixed(3)} (ρUD/μ ≈ 9.97) and mass balance ${(100 * got.bal).toExponential(2)} % in the table`);
   ok(await page.isVisible('[data-flow-residuals="done"]'), 'the residual history is drawn');
+  ok(await page.isVisible('[data-sim-save-report]') && await page.isVisible('[data-sim-keep]'), 'Save report and Keep this result under the flow results (browser-MW.1763.mjs opens them)');
   const plane = await ov('plane'), lines = await ov('streams'), ghost = await ov('ghost');
   ok(plane && plane.slice && lines && lines.lines > 10 && ghost && !(await pc(() => window.partcraft.view.partVisible)), `overlays: the cut plane, ${lines ? lines.lines : 0} streamlines from the inlet, and the part see-through (hidden, ghost drawn)`);
   await shot('flow-results');

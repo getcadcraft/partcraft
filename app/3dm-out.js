@@ -11,12 +11,14 @@
  *       reader found nothing to write.
  *
  *   mesh3dm({ positions, indices, name }) → { bytes } a part that has no exact surfaces, as one mesh object (positions already Z up).
+ *   parts3dm({ parts: [{ name, layer, positions, indices, userText }], layers: [names], docText }) → { bytes } one mesh object each.
+ *   Every one takes userText (the objects') and docText (the document's) as [{ key, value }] (MW.1340).
  *
  * Millimeters, Z up, as the STEP and BREP exports are.
  */
 import { writeBrep } from './brep-file/write.js';
 import { modelFromTopo } from './brep-file/from-topo.js';
-import { write3dm } from './3dm/write.js';
+import { write3dm, nestedLayers } from './3dm/write.js';
 import * as C from './nurbs/curve.js';
 import { readStep } from './nurbs/step.js';
 import { to3dm } from './nurbs/to3dm.js';
@@ -163,7 +165,10 @@ function brepOf(faces, verts) {
 /** color: '#rrggbb' of the part's material or finish, or nothing (the other program's layer color). */
 const tinted = (objects, color) => (/^#[0-9a-f]{6}$/i.test(color || '') ? objects.map((o) => ({ ...o, color: [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) })) : objects);
 
-export function part3dm({ model, name = 'part', color }) {
+/** 0.16 MW.1340: the user text on every object written. */
+const withText = (objects, userText) => (userText && userText.length ? objects.map((o) => ({ ...o, userText })) : objects);
+
+export function part3dm({ model, name = 'part', color, userText, docText }) {
   const top = writeBrep(model, { topology: true });
   const counts = { solids: 0, faces: 0, edges: 0, unsealed: top.counts.unsealed || 0 };
   const objects = top.solids.map((so, i) => {
@@ -172,11 +177,11 @@ export function part3dm({ model, name = 'part', color }) {
     counts.solids++; counts.faces += brep.faces.length; counts.edges += brep.edges.length;
     return { type: 'brep', name: top.solids.length > 1 ? name + ' ' + (i + 1) : name, brep };
   });
-  return { bytes: write3dm({ application: 'PartCraft', objects: tinted(objects, color) }), counts };
+  return { bytes: write3dm({ application: 'PartCraft', objects: withText(tinted(objects, color), userText), userText: docText }), counts };
 }
 
 /** The STEP's solids from their exact topology (the reader keeps it), when every face in the file belongs to such a solid. */
-function fromTopology(doc, name, color) {
+function fromTopology(doc, name, color, text) {
   const solids = doc.solids || [];
   if (!solids.length || !solids.every((b) => b.brep) || solids.reduce((n, b) => n + b.faces.length, 0) !== doc.items.length) return null;
   const vertices = [], edges = [], faces = [], groups = [];
@@ -189,21 +194,28 @@ function fromTopology(doc, name, color) {
       for (const f of m.faces) faces.push({ ...f, loops: f.loops.map((l) => l.map(([ei, fwd]) => [ei + e0, fwd])) });
       for (const g of m.solids) groups.push({ faces: g.faces.map((i) => i + f0), voids: g.voids });
     }
-    return part3dm({ model: { vertices, edges: new Map(edges), faces, solids: groups }, name, color });
+    return part3dm({ model: { vertices, edges: new Map(edges), faces, solids: groups }, name, color, ...text });
   } catch { return null; }   // a curve or surface the topology writer does not take: the faces go one by one
 }
 
-export function step3dm({ text, name = 'part', color }) {
+export function step3dm({ text, name = 'part', color, userText, docText }) {
   const doc = readStep(text);
-  const exact = fromTopology(doc, name, color);
+  const exact = fromTopology(doc, name, color, { userText, docText });
   if (exact) return exact;
   const { objects, report } = to3dm(doc);
   if (!objects.length) return null;
   const faces = objects.reduce((n, x) => n + (x.brep ? x.brep.faces.length : 1), 0);
   for (const x of objects) if (x.type === 'brep' && objects.length === 1) x.name = name;
-  return { bytes: write3dm({ application: 'PartCraft', objects: tinted(objects, color) }), counts: { solids: report.solids, faces, edges: 0, unsealed: report.openEdges } };
+  return { bytes: write3dm({ application: 'PartCraft', objects: withText(tinted(objects, color), userText), userText: docText }), counts: { solids: report.solids, faces, edges: 0, unsealed: report.openEdges } };
 }
 
-export function mesh3dm({ positions, indices, name = 'part', color }) {
-  return { bytes: write3dm({ application: 'PartCraft', objects: tinted([{ type: 'mesh', name, positions, indices }], color) }) };
+export function mesh3dm({ positions, indices, name = 'part', color, userText, docText }) {
+  return { bytes: write3dm({ application: 'PartCraft', objects: withText(tinted([{ type: 'mesh', name, positions, indices }], color), userText), userText: docText }) };
+}
+
+export function parts3dm({ parts, layers = [], color, docText }) {
+  const names = ['Default', ...layers.filter((n) => n && n !== 'Default')];
+  const tree = nestedLayers(names.map((name) => ({ name })));
+  const objects = parts.map((p) => ({ type: 'mesh', name: p.name, layer: tree.map[Math.max(0, names.indexOf(p.layer))], positions: p.positions, indices: p.indices, userText: p.userText }));
+  return { bytes: write3dm({ application: 'PartCraft', layers: tree.layers, objects: tinted(objects, color), userText: docText }) };
 }

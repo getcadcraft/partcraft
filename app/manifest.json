@@ -17,8 +17,14 @@
     "three-gpu-pathtracer": "/assets/vendor/three-gpu-pathtracer/0.0.26/index.module.js",
     "three-mesh-bvh": "/assets/vendor/three-mesh-bvh/0.9.15/index.module.js",
     "three/examples/jsm/postprocessing/Pass.js": "/assets/vendor/three-gpu-pathtracer/0.0.26/three-addons/Pass.js",
-    "oidn-weights": "/assets/vendor/oidn-weights/2.3.0/rt_hdr_alb_nrm_small.tza"
+    "oidn-weights": "/assets/vendor/oidn-weights/2.3.0/rt_hdr_alb_nrm_small.tza",
+    "pdfjs-dist": "/assets/vendor/pdfjs/6.3.289/build/pdf.min.mjs"
   },
+  "pdfWorker": "/assets/vendor/pdfjs/6.3.289/build/pdf.worker.min.mjs",
+  "pdfCmaps": "/assets/vendor/pdfjs/6.3.289/cmaps/",
+  "pdfFonts": "/assets/vendor/pdfjs/6.3.289/standard_fonts/",
+  "pdfWasm": "/assets/vendor/pdfjs/6.3.289/wasm/",
+  "pdfIcc": "/assets/vendor/pdfjs/6.3.289/iccs/",
   "phone": true,
   "devices": true,
   "calc": true,

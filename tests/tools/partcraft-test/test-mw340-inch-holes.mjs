@@ -59,7 +59,9 @@ const resolution = 64;
   const { part, hole } = block({ kind: 'cbore' });
   Z.setScrew(hole, '1/4');
   const v = P.fileVersion(part);
-  ok(v === 39 && P.VERSION >= 39, 'an inch screw says file version 39 (' + v + ')');
+  ok(v === 183 && P.VERSION >= 183, 'a new inch hole (standard table) says file version 183 (' + v + ')');
+  delete hole.clearFrom; Z.applyScrew(hole);
+  ok(P.fileVersion(part) === 39, 'an inch screw by our rule says file version 39');
   const back = holeOf(reread(part));
   ok(back.screw === '1/4' && near(back.d, hole.d, 1e-12) && near(back.cboreD, hole.cboreD, 1e-12), 'an inch hole reads back from the file');
   const r = K.regenerate(part, M); ok(r.results.get(hole.id).status === 'ok', 'it builds');
@@ -68,6 +70,41 @@ const resolution = 64;
   let msg = ''; try { P.readPart(j); } catch (e) { msg = e.message; } ok(/screw size is bad/.test(msg), 'an unknown inch size is refused in words');
   const rr = K.regenerate(part, M); const hs = D.partHoles(part, rr);
   ok(hs.some((h2) => /1\/4/.test(h2.callout || h2.note || JSON.stringify(h2))), 'the drawing callout names the inch screw: ' + JSON.stringify(hs[0]).slice(0, 160));
+}
+
+// ---- 0.17 MW.1173: clearance by the inch standard's table
+{
+  const T2 = Z.INCH_CLEARANCE_TABLE, H = Z.INCH_FLAT_HEAD_TABLE;
+  ok(Object.keys(T2).length === 18 && !T2['#12'] && !T2['9/16'], '18 sizes listed, not #12 or 9/16');
+  ok(Object.values(T2).every(([a, b, c]) => a < b && b < c) && Object.entries(T2).every(([s, v]) => Z.INCH_DIA[s] < v[0]), 'nominal < close < normal < loose');
+  // every figure whose drill is a fraction equals it to three places
+  const F = { '#0': [, , '3/32'], '#2': ['3/32'], '#5': ['9/64', '5/32', '11/64'], '1/4': ['17/64', '9/32', '19/64'], '5/16': ['21/64', '11/32', '23/64'], '3/8': ['25/64', '13/32', '27/64'], '7/16': ['29/64', '15/32', '31/64'], '1/2': ['17/32', '9/16', '39/64'], '5/8': ['21/32', '11/16', '47/64'], '3/4': ['25/32', '13/16', '29/32'], '7/8': ['29/32', '15/16', '1 1/32'], '1': ['1 1/32', '1 3/32', '1 5/32'] };
+  const value = (x) => x.split(' ').reduce((a, p) => a + p.split('/').map(Number).reduce((n, d) => n / d), 0);
+  for (const [s, list] of Object.entries(F)) list.forEach((x, i) => ok(Math.abs(T2[s][i] - value(x)) <= 0.0005 + 1e-9, `${s}: ${T2[s][i]} is ${x}`));
+  ok(Object.values(H).every((v, i, a) => i === 0 || v > 0) && Object.entries(H).every(([s, v]) => v > Z.INCH_DIA[s] && v < 2.1 * Z.INCH_DIA[s]), 'flat heads between the screw and twice it');
+  const { part, hole } = block({ kind: 'simple' });
+  Z.setScrew(hole, '1/4');
+  const at = (fit) => { hole.fit = fit; Z.applyScrew(hole); return hole.d; };
+  ok(hole.clearFrom === 'table' && near(at('close'), 6.7564, 1e-9) && near(at('normal'), 7.1374, 1e-9) && near(at('loose'), 7.5438, 1e-9), '1/4 from the table: 6.756, 7.137, 7.544');
+  delete hole.clearFrom;
+  ok(near(at('close'), Z.inchClearance('1/4')[0], 1e-12) && near(at('loose'), Z.inchClearance('1/4')[2], 1e-12), 'our rule as before');
+  hole.clearFrom = 'table'; at('normal');
+  const back = holeOf(reread(part));
+  ok(back.clearFrom === 'table' && near(back.d, 7.1374, 1e-9), 'the choice reads back');
+  const rr = K.regenerate(part, M), table = D.partHoles(part, rr);
+  ok(table.length === 1 && near(table[0].dia, 7.1374, 1e-3), 'the drawing hole table shows the new diameter: ' + table[0]?.dia);
+  Z.typeOver(hole, 'd'); hole.d = 9; Z.applyScrew(hole);
+  ok(hole.d === 9 && holeOf(reread(part)).d === 9, 'a typed-over size stays typed over');
+  Z.setScrew(hole, '3/8'); ok(hole.clearFrom === 'table', 'another inch size keeps the choice');
+  delete hole.clearFrom; Z.setScrew(hole, '1/2'); ok(hole.clearFrom === undefined, 'a hole that already had an inch screw is not given the table');
+  Z.setScrew(hole, 'M4'); Z.setScrew(hole, '1/4'); ok(hole.clearFrom === 'table', 'from a metric screw it is a new inch hole');
+  Z.setScrew(hole, 'M4'); ok(hole.clearFrom === undefined, 'a metric screw has no such choice');
+  const cs = Z.screwValues({ kind: 'csink', screw: '1/4', clearFrom: 'table' });
+  ok(near(cs.csinkD, 0.507 * 25.4, 1e-4) && cs.csinkAngle === 82 && near(cs.d, 7.1374, 1e-9), '1/4 countersink: 0.507 in at 82°');
+  ok(near(Z.screwValues({ kind: 'csink', screw: '7/8', clearFrom: 'table' }).csinkD, 1.625 * 25.4, 1e-4), '7/8 flat head is not listed: ours');
+  const cb = Z.screwValues({ kind: 'cbore', screw: '1/4', clearFrom: 'table' }), cbr = Z.screwValues({ kind: 'cbore', screw: '1/4' });
+  ok(near(cb.d, 7.1374, 1e-9) && cb.cboreD === cbr.cboreD && cb.cboreDepth === cbr.cboreDepth, 'counterbore: table clearance, head as before');
+  ok(Z.screwValues({ kind: 'simple', screw: '#12', clearFrom: 'table' }).d === Z.inchClearance('#12')[1], '#12 keeps our rule');
 }
 
 // ---- taper

@@ -99,7 +99,13 @@ export function nameStepSolids(text, part, regen) {
   return String(text).replace(RECORD, (rec, id, body) => (names.has(id) ? rec.replace(body, () => body.trim().replace(SOLID, (m, type) => type + "('" + stepString(names.get(id)) + "'")) : rec));
 }
 
-const productNames = (text) => new Set([...String(text).matchAll(/\bPRODUCT\s*\(\s*'((?:[^']|'')*)'/g)].map((m) => fromStepString(m[1])));
+/** The names a solid may carry that are the product's and not its own: each product's id and name. MW.1549: in a file of one part's
+ *  bodies as products, only the part's own product (the first one written) — the others are the bodies' names. */
+function productNames(text) {
+  const all = [...String(text).matchAll(/=\s*PRODUCT\s*\(\s*'((?:[^']|'')*)'\s*,\s*'((?:[^']|'')*)'/g)];
+  const own = String(text).slice(0, 4000).includes("'PartCraft bodies as products'") ? all.slice(0, 1) : all;
+  return new Set(own.flatMap((m) => [fromStepString(m[1]), fromStepString(m[2])]));
+}
 
 /** MW.922: the built-in reader's solids (step/read.js) keeping only names that are their own (not the product's) → the same answer
  *  for meshimport.js stepStyles, or null when no solid has an own name. */

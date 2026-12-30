@@ -61,7 +61,122 @@ try {
   ok(items.includes('Scale face') && items.includes('Dome'), 'the Features > More menu lists Scale face beside Dome');
   await page.click('.pc-tools [data-features-menu] summary');
 
+  {
+  let s, f;
+  // MW.1331: round walls, rims, the oval and the tube's end ring
+  console.log('\n== MW.1331 round walls');
+  const cf = (n = 64) => n / (2 * Math.PI) * Math.sin(2 * Math.PI / n);
+  const near1 = (a, b) => near(a, b, b * 0.001);
+  const ftype = async (name) => (await state1()).faces.find((x) => x.name === name)?.type;
+  const pick = async (w) => { await pc(() => window.partcraft.view.view('iso')); await page.waitForTimeout(300); await click(w); };
+  const handles = async () => pc(async (id) => { const HM = await import('/assets/apps/partcraft/dev/handle-math.js'); const f = window.partcraft.part.features.find((x) => x.id === id); return HM.scalefaceHandles(f, window.partcraft.regen.results.get(id).info.scaled).map((h) => ({ key: h.key, base: h.base, dir: h.dir, value: h.value, gain: h.gain })); }, await idAt(-1));
+  // drag the arrow `key` outward by `mm` model units
+  const drag = async (key, mm) => {
+    const hd = (await handles()).find((x) => x.key === key);
+    const k = await pc(() => { const b = window.partcraft.view.box; return Math.max(2, Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.07); });
+    const at = (d) => hd.base.map((v, i) => v + hd.dir[i] * d);
+    const [x0, y0] = await toPage(at(k * 0.9)), [x1, y1] = await toPage(at(k * 0.9 + mm));
+    await page.mouse.move(x0, y0); await page.waitForTimeout(200); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(700); await settle();
+  };
+  const setEnds = async (v) => { await page.locator('[data-props] select').filter({ has: page.locator('option[value="hi"]') }).selectOption(v); await settle(); };
+  const boxVal = (key) => page.locator(`input[data-handle-box="${key}"]`).first().inputValue().catch(() => null);
+
+  try {
+  // (a) a plate with a 10 mm hole; click its wall, Scale face 1.5
+  await newPart();
+  await addShape({ kind: 'box', length: 60, width: 40, height: 10 });
+  const Hh = await addShape({ kind: 'cylinder', diameter: 10, height: 10, op: 'cut', reverse: true }); await settle(); await iso();
+  const v0 = (await state1()).vol;
+  ok(near1(v0, 24000 - Math.PI * 250 * cf()), `plate with a 10 mm hole: ${v0.toFixed(2)}`);
+  await pick([-3.54, 8, -3.54]);
+  await menu('scaleface');
+  let S9 = await idAt(-1); f = await feat(S9);
+  ok(f?.type === 'scaleface' && f.faces[0]?.name === Hh + '.side', 'clicking the hole wall, then Scale face, takes it: ' + JSON.stringify(f?.faces));
+  await setField(S9 + '.factor', 1.5); s = await state1();
+  ok(!s.bad.length && s.closed && near1(s.vol, 24000 - Math.PI * 56.25 * 10 * cf()), `(a) factor 1.5, hole 15: ${s.vol.toFixed(2)} ${s.bad.join()}`);
+  ok(await ftype(Hh + '.side') === 'cylinder' && /Ends/.test(await props()), 'still a cylinder; the panel shows Ends');
+  ok(await boxVal('factor') !== null, 'an arrow with its value box stands on the wall: ' + await boxVal('factor'));
+  await shot('mw1331-a-hole');
+  await drag('factor', 2.5); f = await feat(S9); s = await state1();
+  ok(f.factor > 1.75 && f.factor < 2.25 && !s.bad.length, `dragging the arrow 2.5 mm out: factor ${f.factor}`);
+  await pc(() => document.activeElement?.blur()); await page.keyboard.press('Control+z'); await settle();
+  ok((await feat(S9)).factor === 1.5, 'Ctrl+Z: the drag is one undo step, factor 1.5 again');
+  const bx = page.locator('input[data-handle-box="factor"]').first(); await bx.fill('1.2'); await bx.press('Enter'); await settle();
+  ok((await feat(S9)).factor === 1.2, 'a number typed in the box beside the arrow: factor 1.2');
+  await setField(S9 + '.factor', 5); s = await state1();
+  ok(s.bad.some((b) => /edge|cuts/.test(b)), 'factor 5 (past the plate) refused in words: ' + s.bad.join(' | '));
+  // (b) one rim, 2: a cone 20 to 10
+  await setField(S9 + '.factor', 2); await setEnds('hi'); s = await state1();
+  ok((await feat(S9)).end === 'hi' && !s.bad.length && near1(s.vol, 24000 - Math.PI * 10 / 3 * 175 * cf()) && await ftype(Hh + '.side') === 'cone', `(b) top rim 2: a cone, ${s.vol.toFixed(2)} ${s.bad.join()}`);
+  await shot('mw1331-b-rim');
+  await drag('factor', -1.5); f = await feat(S9);
+  ok(f.factor > 1.5 && f.factor < 1.9 && f.end === 'hi', `dragging the arrow on the rim tapers it: factor ${f.factor}`);
+  await setField(S9 + '.factor', 2);
+  const sv = await pc(async () => (await import('/assets/apps/partcraft/dev/part.js')).toJSON(window.partcraft.part));
+  const volB = (await state1()).vol;
+  await pc((t) => window.partcraft.openText(t, 'r.partcraft.json'), sv); await settle();
+  s = await state1(); ok(!s.bad.length && near(s.vol, volB, 1e-6) && JSON.parse(sv).version >= 174, `saved (version ${JSON.parse(sv).version}) and reopened: ${s.vol.toFixed(2)}`);
+  await pc((id) => window.partcraft.host.commit('s', () => { window.partcraft.part.features.find((x) => x.id === id).suppressed = true; }), S9); await settle();
+  ok(near((await state1()).vol, v0, 1e-6), 'suppressed: the 10 mm hole again');
+  } catch (e) { ok(false, 'case 1 stopped: ' + e.message.split('\n')[0]); await shot('mw1331-stop-1'); }
+
+  try {
+  // the rim picked as an edge: select the top circle, then Scale face
+  await newPart();
+  await addShape({ kind: 'box', length: 60, width: 40, height: 10 });
+  const H2 = await addShape({ kind: 'cylinder', diameter: 10, height: 10, op: 'cut', reverse: true }); await settle(); await iso();
+  await pick([-3.54, 10, -3.54]);
+  const sel = await pc(() => window.partcraft.pick?.kind || null);
+  await menu('scaleface'); f = await feat(await idAt(-1));
+  ok(f?.type === 'scaleface' && f.end === 'hi' && f.faces[0]?.name === H2 + '.side', `the top rim circle selected (${sel}), then Scale face: its wall, that end: ${JSON.stringify({ end: f?.end, faces: f?.faces })}`);
+  } catch (e) { ok(false, 'case 2 stopped: ' + e.message.split('\n')[0]); await shot('mw1331-stop-2'); }
+
+  try {
+  // (c) a boss 20 round, 15 high, with a 6 mm hole: two factors, an oval
+  await newPart();
+  const P1 = await addShape({ kind: 'box', length: 60, width: 40, height: 10 });
+  const Bs = await addShape({ kind: 'cylinder', diameter: 20, height: 15, plane: { kind: 'face', feature: P1, face: 'end' } });
+  const H6 = await addShape({ kind: 'cylinder', diameter: 6, height: 15, op: 'cut', reverse: true, plane: { kind: 'face', feature: P1, face: 'end' } });
+  await settle(); await iso();
+  await pick([7.07, 18, 7.07]);
+  await menu('scaleface'); const S10 = await idAt(-1);
+  ok((await feat(S10))?.faces[0]?.name === Bs + '.side', 'the boss wall is picked');
+  await pc(() => document.activeElement?.blur());
+  await page.locator('[data-props] select').filter({ has: page.locator('option[value="one"]') }).selectOption('one'); await settle();
+  await setField(S10 + '.factor', 1.5); s = await state1();
+  ok(!s.bad.length && s.closed && near1(s.vol, 24000 + Math.PI * (150 - 9) * 15 * cf()), `(c) across 1.5 and 1: oval 30 x 20, hole 6: ${s.vol.toFixed(2)} ${s.bad.join()}`);
+  ok(await ftype(Bs + '.side') === 'other' && await ftype(H6 + '.side') === 'cylinder' && /oval/.test(await props()) && /facets/.test(await props()), 'a plain curved face now, said so in the panel; the hole stays a cylinder');
+  ok((await handles()).map((x) => x.key).join() === 'factor,factor2' && await boxVal('factor2') !== null, 'two arrows: one along, one across');
+  await drag('factor2', 2); f = await feat(S10);
+  ok(f.factor2 > 1.1 && f.factor2 < 1.3 && f.factor === 1.5, `dragging the second arrow 2 mm: factor across ${f.factor2}`);
+  await shot('mw1331-c-oval');
+  } catch (e) { ok(false, 'case 3 stopped: ' + e.message.split('\n')[0]); await shot('mw1331-stop-3'); }
+
+  try {
+  // (d) the end ring of a tube
+  await newPart();
+  const T = await addShape({ kind: 'tube', diameter: 30, wall: 5, height: 40 }); await settle(); await iso();
+  const vt = (await state1()).vol;
+  await pick([8.84, 40, 8.84]);
+  await menu('scaleface'); const S11 = await idAt(-1);
+  ok((await feat(S11))?.faces[0]?.name === T + '.end', 'the ring is picked');
+  await setField(S11 + '.factor', 0.8); s = await state1();
+  const fr = (R, r, hh) => Math.PI * hh / 3 * (R * R + R * r + r * r);
+  ok(!s.bad.length && s.closed && near1(s.vol, (fr(15, 12, 40) - fr(10, 8, 40)) * cf()) && await ftype(T + '.side') === 'cone' && await ftype(T + '.inner') === 'cone', `(d) end ring 0.8: both walls cones, ${s.vol.toFixed(2)} (was ${vt.toFixed(0)})`);
+  await pc(() => document.activeElement?.blur());
+  await page.getByLabel('Own factor for the inner circle').check(); await settle();
+  await setField(S11 + '.inner', 1.1); s = await state1();
+  ok(!s.bad.length && near1(s.vol, (fr(15, 12, 40) - fr(10, 11, 40)) * cf()) && /Outer factor/.test(await props()), `Outer 0.8, inner 1.1: ${s.vol.toFixed(2)}`);
+  await shot('mw1331-d-ring');
+  await setField(S11 + '.inner', 1.4); s = await state1();
+  ok(s.bad.some((b) => /inner circle/.test(b)), 'the inner circle past the outer refused: ' + s.bad.join(' | '));
+  } catch (e) { ok(false, 'case 4 stopped: ' + e.message.split('\n')[0]); await shot('mw1331-stop-4'); }
+
+  }
+
   // 1. Box, click the top, Scale face 0.5
+  await newPart();
   const B = await addBox();
   let s = await state1();
   ok(near(s.vol, 32000, 1e-6), 'the box is 40 x 40 x 20: 32000 mm³');
@@ -143,7 +258,9 @@ try {
   s = await state1(); ok(!s.bad.length && near(s.vol, volSaved, 1e-6), `reopened: same volume ${s.vol.toFixed(3)}`);
   const script = await pc(async () => { const S = await import('/assets/apps/partcraft/dev/script.js'); const r = S.partToScript(window.partcraft.part); return typeof r === 'string' ? r : r.text; });
   ok(/scaleface/.test(script), 'Save as script writes the step: ' + (script.split('\n').find((l) => /scaleface/.test(l)) || ''));
-  await pc((t) => window.partcraft.openText(t, 'sf.pcscript'), script); await settle();
+  // the file opener takes part files only, so the script is read back by the script reader and its part opened
+  const back = await pc(async (t) => { const S = await import('/assets/apps/partcraft/dev/script.js'); const P = await import('/assets/apps/partcraft/dev/part.js'); const r = S.scriptToPart(t); return P.toJSON(r.part || r); }, script);
+  await pc((t) => window.partcraft.openText(t, 'sf2.partcraft.json'), back); await settle();
   s = await state1(); ok(!s.bad.length && near(s.vol, volSaved, 1e-6), `the script opened: same volume ${s.vol.toFixed(3)}`);
   await shot('mw400-7-script');
 
@@ -176,15 +293,12 @@ try {
   await setField(S2 + '.factor', 0); s = await state1();
   ok(s.bad.some((b) => /above zero/.test(b)), 'Factor 0 refused in words: ' + s.bad.join(' | '));
   await setField(S2 + '.factor', 0.5);
-  const side = await faceAt(C + '.side');
-  await click(side.at);
-  await menu('scaleface');
-  const S8 = await idAt(-1); f = await feat(S8); s = await state1();
-  ok(f.type === 'scaleface' && f.faces.length === 0 || s.bad.some((b) => /flat/.test(b)), 'a round face is not taken: ' + JSON.stringify(f.faces) + ' ' + s.bad.join(' | '));
-  await pc(async (id) => { window.partcraft.host.commit('x', () => { const P = window.partcraft.part; P.features.find((x) => x.id === id).faces = [{ name: id.split('.')[0] }]; }); }, S8);
-  await pc(async ({ id, c }) => { window.partcraft.host.commit('x', () => { window.partcraft.part.features.find((x) => x.id === id).faces = [{ name: c + '.side' }]; }); }, { id: S8, c: C });
+  const sph = await (async () => { await newPart(); const id = await addShape({ kind: 'sphere', diameter: 30 }); await settle(); return id; })();
+  const sp = await pc(() => window.partcraft.regen.faces.find((x) => x.type !== 'plane')?.name);
+  await pc(async (n) => { const P = await import('/assets/apps/partcraft/dev/part.js'); window.partcraft.host.commit('x', () => { P.addFeature(window.partcraft.part, 'scaleface', { faces: [{ name: n }], factor: 0.5 }); }); }, sp);
   await settle(); s = await state1();
-  ok(s.bad.some((b) => /not flat/.test(b)), 'a curved face refused with the message: ' + s.bad.join(' | '));
+  ok(s.bad.some((b) => /neither|flat face or a full round wall/.test(b)), 'the face of a sphere refused in words: ' + s.bad.join(' | '));
+  void sph;
   await shot('mw400-8-refused');
 
   const errs = h.problems.filter((x) => !/429/.test(x));

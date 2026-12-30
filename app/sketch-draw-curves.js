@@ -8,16 +8,17 @@ import * as S from './sketch.js';
 import * as CV from './sketch-curves.js';
 import * as SP from './sketch-spline.js';
 import * as LK from './sketch-link.js';
+import { ellipseBox } from './sketch-shapes.js';   // 0.16 MW.1251
 import * as Arcs from './arcs/arcs.js';
 import { addSolvedArc } from './sketch-arcs.js';
-import { parseCoord, tangentFrom, looksLikeCoord } from './sketch-coords.js';
+import { parseCoord, tangentFrom, looksLikeCoord, startOnCurve, aim, startPick } from './sketch-coords.js';
 import { fmt } from './vec.js';
 import { t } from './i18n.js';
 import { pointText, active as commaRule } from './decimal-comma.js';   // MW.1746
 
-export const NEW_TOOLS = new Set(['ellipse', 'earc', 'conic', 'tarc', 'ppattern']);
+export const NEW_TOOLS = new Set(['ellipse', 'ellipse2', 'earc', 'conic', 'tarc', 'ppattern']);
 /** Tools whose clicks place points, so a typed coordinate can stand for a click. */
-export const POINT_TOOLS = new Set(['line', 'centerline', 'rect', 'circle', 'arc', 'point', 'spline', 'cspline', 'polygon', 'slot', 'ellipse', 'earc', 'conic', 'tarc', 'paste']);
+export const POINT_TOOLS = new Set(['line', 'centerline', 'rect', 'circle', 'arc', 'point', 'spline', 'cspline', 'polygon', 'slot', 'ellipse', 'ellipse2', 'earc', 'conic', 'tarc', 'paste']);
 
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** How far p is from the line through c along m: the minor radius the pointer asks for. */
@@ -25,14 +26,32 @@ const across = (c, m, p) => { const l = d2(c, m) || 1e-300; return Math.abs((m[0
 
 const HINTS = {
   ellipse: ['ui.sketch.ellipse.centre', 'ui.sketch.ellipse.major', 'ui.sketch.ellipse.minor'],
+  ellipse2: ['ui.sketch.ellipse.box_first', 'ui.sketch.ellipse.box_other'],
   earc: ['ui.sketch.ellipse.centre', 'ui.sketch.ellipse.major', 'ui.sketch.ellipse.minor', 'ui.sketch.ellipse.arc_start', 'ui.sketch.ellipse.arc_end'],
   conic: ['ui.sketch.conic.start', 'ui.sketch.conic.end', 'ui.sketch.conic.apex'],
-  tarc: ['ui.sketch.tarc.from', 'ui.sketch.tarc.to'],
+  tarc: ['ui.sketch.tarc.from_curve', 'ui.sketch.tarc.to'],
 };
 export function newToolHint(ed) {
   if (ed.tool === 'ppattern') return t(ed.toolSel.length ? 'ui.sketch.ppattern.path' : 'ui.sketch.ppattern.select');
   return t(HINTS[ed.tool][Math.min(ed.step?.pts?.length || 0, HINTS[ed.tool].length - 1)]);
 }
+
+/** MW.1764: where the Tangent arc starts for a click: at a curve's end, else along the curve under the pointer. */
+function tarcStart(ed, x, y, sn) {
+  let end = sn.ref ? tangentFrom(ed.sk, sn.ref) : null;
+  const under = () => ed.snap(x, y, new Set(ed.sk.entities.filter((e) => e.type === 'point').map((e) => e.id).concat(S.ORIGIN)));
+  if (sn.ref) {
+    // points win the snap: a click near a point, but not on it, still takes the curve under the pointer
+    const [px, py] = ed.toScreen(S.pointXY(ed.sk, sn.ref));
+    if (Math.hypot(px - x, py - y) > TARC_ON_POINT * ed.reach) {
+      const c = under(), e = c.on && S.byId(ed.sk, c.on);
+      const inside = e && ed.curveGap(e, c.xy) < 0.5 && Math.hypot(...[0, 1].map((i) => ed.toScreen(c.xy)[i] - [px, py][i])) > TARC_ON_POINT * ed.reach;
+      if (inside) return startOnCurve(ed.sk, c);
+    }
+  }
+  return end || startOnCurve(ed.sk, sn) || (sn.ref ? startOnCurve(ed.sk, under()) : null);
+}
+const TARC_ON_POINT = 5;   // px, x the finger's reach: this near a point, the click means the point
 
 export function newToolClick(ed, x, y, sn) {
   const tl = ed.tool;
@@ -55,15 +74,25 @@ export function newToolClick(ed, x, y, sn) {
   const spaced = () => !pts.length || d2(pts[pts.length - 1].xy, sn.xy) * ed.view.s >= 2 || sn.dd;
   if (tl === 'tarc') {
     if (!st.from) {
-      const from = sn.ref ? tangentFrom(ed.sk, sn.ref) : null;
-      if (!from) { ed.step = null; ed.host.status(t('ui.sketch.tarc.pick_end')); return; }
-      st.from = from; pts.push(sn); next(); return;
+      const from = tarcStart(ed, x, y, sn);
+      if (!from) { ed.step = null; ed.host.status(t('ui.sketch.tarc.pick_curve')); return; }
+      st.from = from; pts.push({ ...sn, xy: [from.x, from.y] }); next(); return;
     }
-    const res = Arcs.solve('CON', [{ x: sn.xy[0], y: sn.xy[1] }], { from: st.from });
+    const from = aim(st.from, sn.xy), res = Arcs.solve('CON', [{ x: sn.xy[0], y: sn.xy[1] }], { from });
     if (!res.arc) { ed.host.status(t('ui.sketch.arc.err.' + res.error)); return; }
-    const from = st.from, picks = [{ xy: [from.x, from.y], ref: from.ref }, { xy: sn.xy, ref: sn.ref, on: sn.on }];
+    const picks = [startPick(from), { xy: sn.xy, ref: sn.ref, on: sn.on }];
     ed.step = null;
-    ed.runTool(t('ui.sketch.op.tarc'), (sk) => addSolvedArc(sk, res.arc, picks, { auto: ed.autoRelations, tangentTo: from.entity }), () => t('ui.sketch.tarc.done'));
+    ed.runTool(t('ui.sketch.op.tarc'), (sk) => addSolvedArc(sk, res.arc, picks, { auto: ed.autoRelations, tangentTo: from.entity }), (made) => (made?.failed ? made.failed : t('ui.sketch.tarc.done')));
+    ed.draw();
+    return;
+  }
+  // 0.16 MW.1251: an ellipse from two opposite corners of its box; it ends in the same call as the three-click one
+  if (tl === 'ellipse2') {
+    if (!pts.length) { pts.push(sn); next(); return; }
+    let el;
+    try { el = ellipseBox(pts[0].xy, sn.xy); } catch (err) { ed.host.status(err.message); return; }
+    ed.step = null;
+    ed.runTool(t('ui.sketch.op.ellipse'), (sk) => S.addEllipse(sk, el.c, el.m, el.r), () => t('ui.sketch.ellipse.done'));
     ed.draw();
     return;
   }
@@ -114,11 +143,17 @@ export function newToolPreview(ed, ctx, T, cur) {
   const pts = (st?.pts || []).map((q) => q.xy);
   try {
     if (tl === 'tarc' && st?.from) {
-      const res = Arcs.drag('CON', [], { x: cur[0], y: cur[1] }, { from: st.from });
-      if (res) { const a = res.arc, sw = Arcs.sweep(a), c = P([a.cx, a.cy]); ctx.beginPath(); ctx.arc(c[0], c[1], a.r * ed.view.s, -a.a0, -(a.a0 + sw), true); ctx.stroke(); ed.tag(ctx, T, P(cur), 'R' + fmt(a.r, 2)); }
+      const res = Arcs.drag('CON', [], { x: cur[0], y: cur[1] }, { from: aim(st.from, cur) });
+      if (res) { const a = res.arc, sw = Arcs.sweep(a); ctx.beginPath(); ed.arcPath(ctx, [a.cx, a.cy], a.r, a.a0, a.a0 + sw); ctx.stroke(); ed.tag(ctx, T, P(cur), 'R' + fmt(a.r, 2)); }
     } else if (tl === 'conic' && pts.length) {
       if (pts.length === 1) path([pts[0], cur]);
       else { path(SP.tessellate(CV.conicCurve(pts[0], cur, pts[1], ed.conicRho || 0.5), 48)); ctx.setLineDash([3, 3]); path([pts[0], cur, pts[1]]); }
+    } else if (tl === 'ellipse2' && pts.length) {
+      const a = pts[0];
+      ctx.setLineDash([2, 4]); path([a, [cur[0], a[1]], cur, [a[0], cur[1]], a]); ctx.setLineDash([5, 4]);
+      const g = ellipseBox(a, cur), el = CV.ellipseForm(g.c, g.m, g.r);
+      path(Array.from({ length: 97 }, (_, i) => CV.ellipsePoint(el, CV.TAU * i / 96)));
+      ed.tag(ctx, T, P(cur), fmt(Math.abs(cur[0] - a[0]), 2) + ' × ' + fmt(Math.abs(cur[1] - a[1]), 2));
     } else if ((tl === 'ellipse' || tl === 'earc') && pts.length) {
       if (pts.length === 1) path([pts[0], cur]);
       else {

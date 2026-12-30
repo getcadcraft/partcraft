@@ -3,7 +3,7 @@ title: Dimension a drawing, and keep it with the part
 summary: Add dimensions with size tolerances to any view, bring the part's own dimensions onto the sheet, call out holes, add center marks and center lines, tidy them, and keep the drawing right when the part changes.
 section: tasks
 order: 141
-keywords: near side, far side, tangent dimension, edge to hole, dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units, text height, dimension text size, bigger dimensions, arrowhead size, supplementary angle, flip angle, other angle, angle to a drawn line
+keywords: along an edge, square to an edge, aligned to an edge, parallel to an edge, perpendicular to an edge, rotated dimension, near side, far side, tangent dimension, edge to hole, dimension, dimensions, drawing dimension, linear, aligned, angle, angular, radius, diameter, chain dimension, baseline dimension, ordinate dimension, ordinate, datum dimensioning, from one origin, jog, tolerance, plus minus, limits, deviation, fit code, reference dimension, model dimensions, drawing in one step, one-step drawing, automatic drawing, first draft, hole callout, chamfer note, center mark, center line, centre mark, bolt circle, pitch circle, ring of holes, center line dashes, tidy, update drawing, check drawing, replace model, lost dimension, dangling dimension, attach again, stale view, inches, inch drawing, fractional inches, fractions, feet and inches, imperial, decimal inches, dual dimensions, drawing units, text height, dimension text size, bigger dimensions, arrowhead size, dimension ends, arrow style, open arrow, slash, tick, architectural tick, dot at the end, no arrowhead, leader end, extension line, hide extension line, half dimension, tolerance frame on a dimension, supplementary angle, flip angle, other angle, angle to a drawn line
 ---
 
 ## Drawing in one step
@@ -45,6 +45,10 @@ What you get depends on what you click:
 
 {{ui:Level dimension}}, {{ui:Upright dimension}} and {{ui:Aligned dimension}} fix the direction. {{ui:Angle dimension}} takes two edges, or a corner and then a point on each side; where you put the figure picks which of the angles is read. One of the two lines may also be a straight line drawn in the view: one you drew with {{ui:Line}}, {{ui:Polyline}} or {{ui:Rectangle}} on that view, or a drawn line that is no edge of the part. Click it away from its ends. With the dimension selected, {{ui:Flip to the other angle}} shows the other angle of the pair (60° becomes 120°) on the neighboring side, and {{ui:Undo}} puts it back. When an edge stops short of the corner, you can also click empty space in line with it, past its end and within a few millimeters of its line (about 60 mm on the sheet at most): the edge is taken, and the angle sits where the two lines meet, with the edges carried on to the corner as extension lines. Click right on an edge and that edge is taken as before; a click near no edge's line still says to click an edge. Two parallel lines are refused. An angle to a drawn line makes a file that an older PartCraft cannot open. {{ui:Radius}} and {{ui:Diameter}} take a circle.
 
+### Along an edge, or square to it (in the lab)
+
+A dimension between two points can be measured in the direction of a straight edge instead of level, upright or straight between the points. Dimension the two points, then in the dimension's panel choose **Along an edge** or **Square to an edge** under {{ui:Measured}} and click the edge. The figure is the distance between the two points measured in that direction, and the dimension line runs that way. The edge is followed: when the part's angle changes, the dimension turns with it. If the edge is gone, the dimension keeps the direction it had, its figure ends in "(?)" and it is listed as lost; **Attach again** asks for a new edge. An edge that points straight out of the view gives no direction and is refused. The two choices are for two points in a flat view, not the isometric one. {{ui:Chain dimensions}} and {{ui:Baseline dimensions}} are level or upright only. In DXF and DWG, as for every dimension, the result is lines and text. A file with such a dimension cannot be opened by an older PartCraft.
+
 On the isometric view an aligned dimension reads the true length. On a flat pattern, on an aligned section, and on a drawn line that is no edge of the part (the outline of a round face seen from the side, for example), the dimension holds a point of the view. It is flagged if the drawn lines move.
 
 **To the axis of a round face (in the lab).** For {{ui:Angle dimension}}, a leg may also be a round face seen from the side: a hole, a boss or a cone. Click anywhere over the face and its axis is taken (the same axis a center line is drawn on, but no center line is added to the sheet). Click a straight edge, or the axis of another round face, for the second leg. Where an edge crosses the round face, the edge is taken; click away from the edge to take the face. A hole drilled at 30° to the top face, taken with the top edge, reads 30°; change the hole to 40° and choose {{ui:Update drawing}}, and the same dimension reads 40°. A round face seen end-on (looking into the hole) has no axis in that view: the tool says so, and you can take it from a view that sees it from the side. The smart {{ui:Dimension}} tool is not changed: a round face seen from the side still gives its diameter. If the face is deleted, the dimension is flagged and can be attached again by a click on another round face.
@@ -71,6 +75,19 @@ A distance between a circle or arc and a straight edge or another circle goes to
 - **Far side**: to the far side; larger by the radius (or by both radii).
 
 The figure and its extension line follow the part, so a bigger hole gives a new figure. The choice is offered where the circle is seen face on and, against an edge, where the dimension runs square to that edge.
+
+## When edges lie over each other
+
+This is in the lab. In a view, one line can be several edges of the part: a front edge and the back edge behind it, or a pocket's floor behind the face in front. While a dimension, symbol or leader tool waits for a pick and more than one thing lies under the pointer, a small mark beside the pointer says **1 of 2** (or more), and the one you would get is drawn thick in the view, dashed when it is hidden.
+
+- Press {{key:Tab}} to step to the next one, {{key:Shift+Tab}} to go back. The status line says what it is: hidden or visible, how deep it lies, and the two faces that meet in the edge.
+- Click to take the one shown. Moving the pointer to another place starts again at the first, which is the one nearest you.
+- {{key:Shift+L}}, or pressing and holding the mouse button still, opens a list of them, front to back. Point at a row to see that edge; click it, or use Up, Down and {{key:Enter}}, to take it. {{key:Esc}} closes the list.
+- A hidden edge can be taken whether or not the view draws its hidden lines. A dimension to it stays attached and is still drawn when the hidden lines are switched off.
+- The dimension holds that edge of the part, so when the part changes it follows its own edge and not the one drawn over it.
+- With {{ui:Ordinate dimension}}, {{key:Tab}} still takes the other axis while you place the numbers, and steps through overlapping things when the pointer is over them.
+
+Hidden and visible are worked out for the edges under the pointer. In a section view, what was cut away hides nothing, but the cut face is not counted as something in front. Flat patterns have nothing behind them. Assembly drawings have no dimension tools yet.
 
 ## Dimensions to lines you draw
 
@@ -140,19 +157,46 @@ With nothing selected, {{ui:Dimension text height (mm)}} in the Drawing panel se
 
 One dimension can have its own: click its figure and type {{ui:Text height (mm)}}. Empty it again to follow the drawing. A dimension already placed stays where you dragged it, so after a much larger height, drag figures apart or choose Tidy. An assembly drawing has no dimensions to size.
 
+## Dimension ends
+
+In the lab. A dimension line can end in an **Arrow** (filled, as before), an **Open arrow** (two strokes), a **Slash** (a short tick at 45 degrees), a **Dot**, or **None**. A leader (the line from a note or a symbol to the part) has the same five.
+
+You can choose at four places. The first one set, counting from the top of this list, is what is drawn:
+
+1. **One end of one dimension.** Click its figure and choose {{ui:Start end}} or {{ui:Far end}}. A radius, a diameter and a hole callout have one {{ui:End}}.
+2. **A dimension.** {{ui:Both ends}} in the same panel sets both and clears what each end had. Select several dimensions with {{key:Shift}} to change them together.
+3. **A sheet.** With nothing selected, {{ui:Dimension ends}} and {{ui:Leader ends}} beside the paper size are for the sheet shown. {{ui:As the drawing}} follows the next level. A copy of the sheet takes the choice along.
+4. **The drawing.** {{ui:Dimension ends}} and {{ui:Leader ends}} under Dimensions apply to every sheet, and a template keeps them.
+
+Nothing chosen anywhere gives arrows. A leader note or a symbol has its own {{ui:Leader ends}} (or {{ui:Arrowhead}}) in its panel; {{ui:As the sheet}} follows the sheet, then the drawing. A datum symbol keeps its triangle. The overall width and height and the hole dimensions follow the sheet and the drawing. Ordinate dimensions have no ends. The arrows of a section line and of an auxiliary view show which way you look; they are not dimension ends and stay arrows. Where a dimension is too short for arrows inside it, slashes and dots sit on the extension lines and no tail is drawn. The same ends are in the PDF, SVG, PNG, DXF and DWG.
+
+A part whose drawing uses any of these choices, or has a note leader with no end of its own, is saved in a newer file version, which an older PartCraft refuses to open and says why.
+
+### Hide an extension line
+
+In the lab. Select a linear or angle dimension (or several with Shift): **Extension line: start side** and **Extension line: far side** are **Shown** or **Hidden**, each on its own, whatever its end is. Hide one side of a dimension across a diameter and set that end to **None** for a half dimension. The PDF, SVG, DXF and DWG show the same. In a chain or a baseline each dimension is its own, so the neighbor's line at that point still shows until you hide it there too. Overall sizes and hole position dimensions have no sides to hide; radius, diameter and callouts have no extension lines.
+
+A tolerance frame can also hang on a dimension: see [A frame on a dimension](topic:drawing-pdf#frame-on-a-dimension).
+
 ## Size tolerances and the words of a figure
 
 Click a figure to select its dimension. In the panel:
 
 - {{ui:Size tolerance}}: **Plus or minus** (40 ±0.02), **Two deviations** (stacked), **Limits of size** (the largest and smallest size, stacked) or **Fit code** (the code you type, such as H7). PartCraft prints a fit code as typed. It holds no fit tables, so it works out no limits from it.
-- {{ui:Decimals}}, {{ui:Text before}}, {{ui:Text after}} and {{ui:Reference dimension (in brackets)}}.
+- {{ui:Decimals}}, {{ui:Text before}}, {{ui:Text after}}, {{ui:Reference dimension (in brackets)}} and {{ui:Basic dimension (in a box)}}.
 - {{ui:Measured}} changes a distance between level, upright and aligned.
 
 Drag a figure to move it. The arrow keys move the selected one 1 mm and {{key:Delete}} removes it. The sheet's own three overall sizes can be left off with {{ui:Overall dimensions drawn by the sheet}} in the Drawing panel.
 
+### Basic dimensions
+
+Tick {{ui:Basic dimension (in a box)}} for a theoretically exact size: the figure, with its Ø, R, degree sign or unit, stands in a thin rectangle. Text before and after stay outside it. A basic dimension has no tolerance and no brackets, so ticking it unticks {{ui:Reference dimension (in brackets)}}, and the other way round. A tolerance it already had is not drawn and its fields are disabled; it comes back when you untick the box. With two units shown, the box goes round the first figure only.
+
+Ordinate dimensions have the same check box, which boxes every number of the series. Hole callouts have none, and a driven dimension of the part stays in brackets. PDF, SVG, PNG and DXF or DWG files show the box. In DXF and DWG it is a closed polyline beside the text, not a dimension style setting.
+
 ## Bring the part's own dimensions onto the sheet
 
-Choose {{ui:Dimensions from the part}}. Each sketch dimension, each extrude depth, fillet radius and chamfer is put on the first view that shows it true. The figure is the part's own number: change it in the part and the drawing follows. A driven sketch dimension comes in brackets. A fillet or chamfer needs a view that looks along its edge.
+Choose {{ui:Dimensions from the part}}. Each sketch dimension, each extrude depth, fillet radius and chamfer is put on the first view that shows it true. The figure is the part's own number: change it in the part and the drawing follows. A driven sketch dimension comes in brackets. A [tolerance given in the sketch](topic:relations-dimensions) comes with the figure and follows the sketch until you choose a tolerance, or **None**, for that dimension on the drawing. A fillet or chamfer needs a view that looks along its edge.
 
 The status bar names the features whose dimensions no view on the sheet shows true. Add a view that faces them (a section or an auxiliary view) and run it again; what is already there is not added twice. Select a view first to bring dimensions onto that view only. Revolve angles, pattern spacings and the second depth of a two-way extrude are not brought.
 
@@ -166,7 +210,7 @@ The status bar names the features whose dimensions no view on the sheet shows tr
 
 **Bolt circles** (in the lab). Choose {{ui:Bolt circle}} and click one hole of a ring. A ring is three or more holes of the same diameter, on one face, whose centers lie on one circle (within 0.01 mm); they need not be evenly spaced, and it is found only in a view that sees the holes face-on. PartCraft draws one chain-line circle through the centers, a radial mark at each hole and a cross at the middle. {{ui:Diameter}} (or {{ui:Radius}}) on that circle gives its size. The bolt circle and its dimension follow the holes when they move. If one of its holes goes, or leaves the circle, both are kept where they were and flagged, and the figure ends in **(?)**; select one and choose {{ui:Attach again}}. Holes added to the ring later are not taken in: delete the bolt circle and make it again.
 
-With {{ui:Bolt circles for rings of holes}} on, {{ui:All center marks and lines}} and {{ui:One-step drawing}} give each ring one bolt circle instead of a mark on each hole. Any three holes that are not in a row lie on one circle, and so do four at the corners of a rectangle, so these count only when they are evenly spaced (an equal-sided triangle, a square); the others get a mark on each hole. {{ui:Bolt circle}} still takes them when you click one. New drawings have the setting on. Drawings made before keep it off until you switch it on. Marks already placed stay as they are.
+With {{ui:Bolt circles for rings of holes}} on, {{ui:All center marks and lines}} and {{ui:One-step drawing}} give each ring one bolt circle instead of a mark on each hole. Any three equal holes that are not in a row lie on one circle, so four holes at the corners of a rectangle count as a ring too. New drawings have the setting on. Drawings made before keep it off until you switch it on. Marks already placed stay as they are.
 
 **Sizes and dashes.** Open {{ui:Center marks and lines}} in the drawing panel (with nothing selected). All sizes are millimeters on the sheet:
 

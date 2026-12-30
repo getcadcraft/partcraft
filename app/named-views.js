@@ -21,6 +21,17 @@ const ID = /^v[1-9]\d{0,8}$/;
 export const cleanName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
 export const listViews = (doc) => doc?.savedViews || [];
 export const findView = (doc, id) => listViews(doc).find((v) => v.id === id) || null;
+/** 0.16 MW.1385: the view with this name (spaces around it and capitals do not matter), or null. */
+export function findViewByName(doc, name) {
+  const want = cleanName(name).toLocaleLowerCase();
+  return (want && listViews(doc).find((v) => cleanName(v.name).toLocaleLowerCase() === want)) || null;
+}
+/** 0.16 MW.1385: what the other open parts answered to "show this view" → { own, camera, busy }; anything else is not counted. */
+export function countAnswers(list) {
+  const out = { own: 0, camera: 0, busy: 0 };
+  for (const a of list) { if (a === 'shown') out.own++; else if (a === 'camera') out.camera++; else if (a === 'busy') out.busy++; }
+  return out;
+}
 
 const sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 const taken = (list, name, except) => list.some((v) => v.id !== except && sameName(v.name, name));
@@ -76,6 +87,7 @@ export function removeView(doc, id) {
   if (i < 0) return false;
   if (doc.homeView?.view === id) doc.homeView = { cam: copyCam(list[i].cam) };   // MW.664: the home view stays where it was
   list.splice(i, 1);
+  if (doc.exportSavedView === id) delete doc.exportSavedView;   // MW.1272
   if (!list.length) delete doc.savedViews;
   return true;
 }

@@ -17,7 +17,8 @@
  * tolLat around it (so a cut that only grazes a wall within the display mesh's chord deviation is not
  * called a gouge). Remaining stock = the stock above the part's top surface (or above the stock bottom
  * where there is no part). Cycle time = feed moves at their feed + rapids as straight lines at the stated
- * rapid rate + tool changes at the stated time; real machines accelerate and move rapids axis by axis.
+ * rapid rate + tool changes at the stated time; with the machine's acceleration and corner tolerance set (MW.1757)
+ * each move is also timed speeding up and slowing down. Real machines still move rapids axis by axis and limit jerk.
  */
 import * as O from './cam-offset.js';
 import { profile, latheRpm } from './cam-tools.js';
@@ -122,6 +123,7 @@ export class Sim {
     let rapidCuts = 0;
     const rapidAt = [];
     const segs = segments([path], start);
+    const engrave = path.info?.engraveDepth, was = engrave > 0 || path.breaks ? this.z.slice() : null;   // 0.16 MW.1777, MW.1783
     // 0.15 MW.822: `watch` = {segs, after(seg)}: its own list (it may begin with the move from the operation before, which cuts nothing here)
     const lead = watch ? watch.segs.length - segs.length : 0;
     for (let i = 0; i < lead; i++) watch.after(watch.segs[i]);
@@ -130,6 +132,8 @@ export class Sim {
       if (s.k === 'rapid' && hit) { rapidCuts++; if (rapidAt.length < 20) rapidAt.push(s.b.slice()); }
       if (watch) watch.after(watch.segs[i + lead]);
     }
+    if (was && engrave > 0) this.allowEngraved(was, engrave);
+    if (was && path.breaks) this.allowBreaks(was, path.breaks);
     const g = this.findGouges();
     const res = { removed: before - this.volume(), gouges: g.count, at: g.at, rapidCuts, rapidAt, deepest: g.deepest };
     this.log.push({ op: path.op.id, ...res });
@@ -141,6 +145,33 @@ export class Sim {
     for (let k = 0; k < this.z.length; k++) { const f = this.lo ? this.lo[k] : this.bottom; if (this.inStock[k] && this.z[k] > f) v += this.z[k] - f; }
     return v * this.cell * this.cell;
   }
+  /** 0.16 MW.1777: an engraving goes into the face on purpose. The cells it lowered, no deeper than it was asked to go below the part, are
+   *  not gouges, now or after a later operation. A cell deeper than that (a line that runs over something higher) still is one. */
+  allowEngraved(was, depth) {
+    const hp = this.partHeights(), allow = (this.allow ||= new Float64Array(this.z.length).fill(Infinity));
+    for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
+      const k = j * this.nx + i;
+      if (this.z[k] < was[k] && hp[k] > -Infinity && this.erodedHeight(i, j) - this.z[k] <= depth + this.tolV) allow[k] = this.z[k];
+    }
+  }
+  /** 0.16 MW.1783: an edge break cuts the part on purpose. The cells this operation lowered within a break's reach of its edge, and
+   *  no deeper than that break goes, are not gouges. zones = [{a, b (edge points), L (reach), depth}] in machine coordinates. */
+  allowBreaks(was, zones) {
+    const allow = (this.allow ||= new Float64Array(this.z.length).fill(Infinity)), hp = this.partHeights();
+    for (const q of zones) {
+      const r = q.L + this.cell + this.tolLat;
+      const i0 = Math.max(0, Math.floor((Math.min(q.a[0], q.b[0]) - r - this.x0) / this.cell)), i1 = Math.min(this.nx - 1, Math.floor((Math.max(q.a[0], q.b[0]) + r - this.x0) / this.cell));
+      const j0 = Math.max(0, Math.floor((Math.min(q.a[1], q.b[1]) - r - this.y0) / this.cell)), j1 = Math.min(this.ny - 1, Math.floor((Math.max(q.a[1], q.b[1]) + r - this.y0) / this.cell));
+      const dx = q.b[0] - q.a[0], dy = q.b[1] - q.a[1], l2 = dx * dx + dy * dy;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * this.nx + i;
+        if (!(this.z[k] < was[k]) || !(hp[k] > -Infinity)) continue;
+        const [x, y] = this.centre(i, j), u = l2 > 0 ? Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (y - q.a[1]) * dy) / l2)) : 0;
+        if (Math.hypot(x - q.a[0] - dx * u, y - q.a[1] - dy * u) > r) continue;
+        if (this.erodedHeight(i, j) - this.z[k] <= q.depth + this.tolV + 0.02) allow[k] = Math.min(allow[k], this.z[k]);
+      }
+    }
+  }
   /** Mark new gouge cells → {count (new), at: [[x, y, depth]] up to 50 spots} */
   findGouges() {
     const hp = this.partHeights();
@@ -149,6 +180,7 @@ export class Sim {
     for (let j = 0; j < this.ny; j++) for (let i = 0; i < this.nx; i++) {
       const k = j * this.nx + i;
       if (this.gouge[k] || !(hp[k] > -Infinity) || this.z[k] >= hp[k] - this.tolV) continue;
+      if (this.allow && this.z[k] >= this.allow[k] - this.tolV) continue;   // MW.1777: engraved on purpose
       const he = this.erodedHeight(i, j);
       if (!(this.z[k] < he - this.tolV)) continue;
       this.gouge[k] = 1; count++;
@@ -301,24 +333,94 @@ export function bothSides(a, b, about) {
 /** The colours of the stock-versus-model view (the legend in the panel uses the same). */
 export const GOUGE_RGB = [0.88, 0.19, 0.16], ON_RGB = [0.2, 0.7, 0.35], THIN_RGB = [0.96, 0.85, 0.25], MID_RGB = [0.92, 0.5, 0.15], STOCK_RGB = [0.62, 0.66, 0.74];
 
-/** Machining time of a program: feed moves at their feed, rapids at the setup's rapid rate, tool changes. */
+// ---------------------------------------------------------------- 0.16 MW.1757: time with acceleration
+
+/** The direction of travel (unit vector) at the start and end of a segment of length L. */
+function tangents(s, L) {
+  if (s.k !== 'arc') { const d = [(s.b[0] - s.a[0]) / L, (s.b[1] - s.a[1]) / L, (s.b[2] - s.a[2]) / L]; return [d, d]; }
+  const r = Math.hypot(s.a[0] - s.c[0], s.a[1] - s.c[1]), flat = (Math.abs(s.sw) * r) / L, up = (s.b[2] - s.a[2]) / L, way = Math.sign(s.sw) || 1;
+  const at = (p) => { const x = p[0] - s.c[0], y = p[1] - s.c[1], n = Math.hypot(x, y) || 1; return [(-way * y * flat) / n, (way * x * flat) / n, up]; };
+  return [at(s.a), at(s.b)];
+}
+/**
+ * The fastest a corner is taken (mm/s): a circle that touches both moves and passes `tol` mm inside the corner,
+ * run at the acceleration `accel` (mm/s²). Straight on is unlimited, a reversal is a stop.
+ */
+export function cornerSpeed(into, out, accel, tol) {
+  const cos = Math.max(-1, Math.min(1, into[0] * out[0] + into[1] * out[1] + into[2] * out[2]));
+  const half = Math.sqrt((1 + cos) / 2);   // cosine of half the turn angle
+  if (half > 1 - 1e-12) return Infinity;
+  return half < 1e-6 ? 0 : Math.sqrt((accel * tol * half) / (1 - half));
+}
+/**
+ * Seconds for each of a run of moves [{L (mm), v (mm/s), into, out}] that starts and ends at rest: the speed at each
+ * joint is held to the corner and to what can be gained or lost over the moves around it, then each move is timed
+ * speeding up, running and slowing down.
+ */
+export function planRun(run, accel, tol) {
+  const n = run.length, joint = new Array(n + 1).fill(0);
+  for (let i = 1; i < n; i++) joint[i] = Math.min(run[i - 1].v, run[i].v, cornerSpeed(run[i - 1].out, run[i].into, accel, tol));
+  for (let i = n - 1; i > 0; i--) joint[i] = Math.min(joint[i], Math.sqrt(joint[i + 1] ** 2 + 2 * accel * run[i].L));
+  for (let i = 1; i < n; i++) joint[i] = Math.min(joint[i], Math.sqrt(joint[i - 1] ** 2 + 2 * accel * run[i - 1].L));
+  return run.map((m, i) => {
+    const v0 = joint[i], v1 = joint[i + 1], top = Math.min(m.v, Math.sqrt((2 * accel * m.L + v0 * v0 + v1 * v1) / 2));
+    const cruise = Math.max(0, m.L - (2 * top * top - v0 * v0 - v1 * v1) / (2 * accel));
+    return (2 * top - v0 - v1) / accel + cruise / top;
+  });
+}
+/** The acceleration and corner tolerance a setup plans with, or null when either is left empty. */
+export const planLimits = (machine) => (machine?.accel > 0 && machine?.cornerTol > 0 ? { accel: machine.accel, tol: machine.cornerTol } : null);
+
+/** Minutes of feed and of rapid moves of one path, planned with the limits. Moves fed by the spindle keep their plain time. */
+function plannedMinutes(ph, segs, rapid, lim) {
+  let feed = 0, rap = 0, run = [], kinds = [];
+  const flush = () => {
+    if (run.length) planRun(run, lim.accel, lim.tol).forEach((s, i) => { if (kinds[i]) rap += s / 60; else feed += s / 60; });
+    run = []; kinds = [];
+  };
+  for (const s of segs) {
+    if (s.halt) flush();
+    const L = segLength(s), isRapid = s.k === 'rapid';
+    if (!(L > 1e-9)) continue;
+    if (!isRapid && (ph.kind === 'lathe' || s.tap || s.was === 'thread')) { flush(); feed += plainMinutes(ph, s, L); continue; }
+    let v = (isRapid ? rapid : s.f) / 60;
+    if (s.k === 'arc') v = Math.min(v, Math.sqrt(lim.accel * Math.hypot(s.a[0] - s.c[0], s.a[1] - s.c[1])));
+    const [into, out] = tangents(s, L);
+    run.push({ L, v, into, out }); kinds.push(isRapid);
+    if (s.was === 'probe') flush();   // a probe stops at the touch
+  }
+  flush();
+  return { feed, rap };
+}
+const plainMinutes = (ph, s, L) => (ph.kind === 'lathe' ? L / (s.f * Math.max(1, latheRpm(ph.speeds, Math.abs(s.a[0]) + Math.abs(s.b[0])))) : L / s.f);   // lathe: mm/rev × rpm at the mean diameter
+
+/**
+ * Machining time of a program: feed moves at their feed, rapids at the setup's rapid rate, tool changes.
+ * With setup.machine.accel and .cornerTol both set, the moves are planned with speeding up and slowing down, and
+ * `plain` holds the seconds without it (`plain` is absent otherwise, and every number is then as it always was).
+ */
 export function cycleTime(program, setup) {
   const rapid = setup.machine.rapid, tc = setup.machine.toolChange;
-  let feed = 0, rap = 0, changes = 0, prevTool = null;
+  const lim = planLimits(setup.machine);
+  let feed = 0, rap = 0, changes = 0, prevTool = null, plain = 0;
   const perOp = {};
   for (const ph of program.paths) {
     if (!ph.moves || !ph.moves.length) continue;
     if (ph.tool && ph.tool.id !== prevTool) { if (prevTool !== null) changes++; prevTool = ph.tool.id; }
     let f = 0, r = 0;
-    for (const s of segments([ph])) {
+    const segs = segments([ph]);
+    for (const s of segs) {
       const L = segLength(s);
       if (s.k === 'rapid') r += L / rapid;
-      else if (ph.kind === 'lathe') f += L / (s.f * Math.max(1, latheRpm(ph.speeds, Math.abs(s.a[0]) + Math.abs(s.b[0]))));   // mm/rev × rpm at the mean diameter
-      else f += L / s.f;
+      else f += plainMinutes(ph, s, L);
     }
-    for (const m of ph.moves) if (m.k === 'cycle' && m.dwell > 0) f += (m.dwell * m.holes.length) / 60;   // 0.15 MW.742
+    let dwell = 0;
+    for (const m of ph.moves) if (m.k === 'cycle' && m.dwell > 0) dwell += (m.dwell * m.holes.length) / 60;   // 0.15 MW.742
+    f += dwell;
+    if (lim) { plain += f + r; const p = plannedMinutes(ph, segs, rapid, lim); f = p.feed + dwell; r = p.rap; }
     perOp[ph.op.id] = (perOp[ph.op.id] || 0) + (f + r) * 60;   // 0.15 MW.727: an operation may have a section per place
     feed += f; rap += r;
   }
-  return { seconds: (feed + rap) * 60 + changes * tc, feed: feed * 60, rapid: rap * 60, toolChanges: changes, perOp, rapidRate: rapid, toolChangeTime: tc };
+  return { seconds: (feed + rap) * 60 + changes * tc, feed: feed * 60, rapid: rap * 60, toolChanges: changes, perOp, rapidRate: rapid, toolChangeTime: tc,
+    ...(lim ? { plain: plain * 60 + changes * tc, accel: lim.accel, cornerTol: lim.tol } : {}) };
 }

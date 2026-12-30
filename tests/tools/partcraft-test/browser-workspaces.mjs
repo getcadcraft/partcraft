@@ -64,6 +64,7 @@ export async function run(h) {
   await page.waitForFunction(() => window.partcraft.mode === 'sketch');
   ok((await rows()) === 1, 'in a sketch the toolbar (with the switcher) is one row at 1440 px');
   await choose('form');
+  ok((await page.locator('.pc-tools [data-cmd="form-cancel"]').count()) === 1 && (await page.evaluate(() => document.querySelector('[data-form-bar]').hidden)), 'the Form toolbar has Cancel; with no form the bar over the view is hidden (MW.1394)');
   let st = await pc(() => ({ mode: window.partcraft.mode, editing: window.partcraft.editing, canvas: document.querySelector('[data-sketch-canvas]').hidden, bar: document.querySelector('[data-sketch-bar]').hidden, frame: window.partcraft.view.sketchFrame }));
   ok(st.mode === 'model' && st.editing === null && st.canvas && st.bar && st.frame === null, 'switching from a sketch closes it first (Exit): model mode, sketch canvas and bar hidden');
   await built();

@@ -259,7 +259,11 @@ export function screenshot(app, view, a) {
   }
   const solids = () => (view.instMode && view.batches?.length ? view.batches.flatMap((b) => [b.mesh]) : view.mesh ? [view.mesh] : []);
   const orders = section ? solids().map((m) => [m, m.renderOrder]) : [];
+  // MW.1598: an assistant's rough sketch is not the model: left out of the picture unless asked for
+  const rough = !a.rough ? view.overlays?.get('roughSketch') : null;
+  const roughShown = rough?.visible;
   try {
+    if (rough) rough.visible = false;
     if (section) view.setSection({ ...section, caps: true });
     let names = null;
     const canvas = view.frame((c) => {
@@ -280,6 +284,7 @@ export function screenshot(app, view, a) {
     }
     return { canvas, info: round(info) };
   } finally {
+    if (rough) { rough.visible = roughShown; view.renderNow(); }
     if (section) {
       view.setSection(prev);
       for (const [m, order] of orders) m.renderOrder = order;

@@ -1,16 +1,41 @@
 ---
 title: Offset face: move flat faces in or out and extend the walls
-summary: Pick one or more flat faces and type a distance. Each face moves along its own direction and the walls beside it are made longer or shorter on their own planes, so a slanted wall keeps its slope. A step in the history.
+summary: Pick one or more flat faces, or the round wall of a hole or boss, and type a distance. Each face moves along its own direction and the walls beside it are made longer or shorter on their own planes, so a slanted wall keeps its slope. A step in the history.
 section: tasks
 order: 71
-keywords: offset face, offset faces, edit faces, direct editing, thicker, thinner, grow, shrink, wedge, slanted wall, draft, imported solid, step, holes, several faces, right click
+keywords: offset face, round wall, hole diameter, boss diameter, offset faces, edit faces, direct editing, thicker, thinner, grow, shrink, wedge, slanted wall, draft, imported solid, step, holes, several faces, right click
 ---
 
-**Offset face** moves one or more flat faces out (or in, with a negative distance), each along its own direction. The walls beside them stay on the planes they were on and are extended or shortened to meet the moved faces, so a slanted wall keeps its slope. It is a step in the history: change the distance later and the part rebuilds. It works on a part you modeled here and on an opened STEP solid.
+**Offset face** moves flat faces and the round walls of holes and bosses out (or in, with a negative distance), each along its own direction. The walls beside them stay on the planes they were on and are extended or shortened to meet the moved faces, so a slanted wall keeps its slope. It is a step in the history: change the distance later and the part rebuilds. It works on a part you modeled here and on an opened STEP solid.
+
+## The round wall of a hole or a boss
+
+The wall of a hole or of a round boss that goes all the way round can be offset too. It moves square to its axis, away from the metal: a positive distance makes a boss wider and a hole narrower, a negative one does the opposite. The new diameter is the old one plus or minus twice the distance.
+
+1. Right click the round wall and choose {{ui:Offset face}} (or click it, then **More** in the Features group).
+2. Type the {{ui:Distance}}, or drag the arrow that stands on the wall. The step's properties show the new diameter beside the distance.
+
+A step that starts with a round wall picked starts at 1 mm (less on a very small wall). One step takes several round walls and flat faces together (Shift-click), and one {{ui:Undo}} takes back the step.
+
+**Try it.** On a 60 x 40 x 10 block with a 10 mm hole and a 20 mm boss: offset the boss wall by 2 and the boss measures 24 mm; offset the hole wall by 1 and the hole measures 8 mm.
+
+**Taken:** the full round wall of a hole or a boss, on a part modeled here or on an opened STEP solid, including a wall that a file split into halves.
+
+**Not taken:** a rounded edge, part of a turn, a cone, a sphere, a doughnut shape or a freeform face. A wall with something else cut into it, or with a countersunk, chamfered or filleted rim, is refused as for [Resize hole or boss](topic:resize-hole), and the message names the face. A distance that would leave no radius, or take the wall past the edge of its face, is refused too. A round wall cannot be moved onto a plane. When any picked face is refused, nothing changes.
 
 ## Offset face or Move face?
 
-[Move face](topic:move-face) takes one face and carries its corners along with it, so the walls lean when they have to. Offset face keeps the walls where they are and works on several faces at once. On a box, where the walls are square to the face, both give the same result.
+[Move face](topic:move-face) carries a face's corners along with it, so the walls lean when they have to, and it can also turn faces and [move a hole or a post](topic:move-face#round-and-curved-faces) to another place. Offset face keeps the walls where they are. On a box, where the walls are square to the face, both give the same result.
+
+## Faces on several bodies
+
+A part can hold shapes that do not touch: each is a body of its own. Pick flat faces on two or more of them (Shift-click) and one Offset face step moves them all by the same distance, each along its own direction. Each body stays where it is and keeps its name, its color and its face names, so later steps on those faces still find them. Edit the distance and every body follows; one {{ui:Undo}} takes the step back. The read-out under the Properties says each body before and after (the totals past three bodies).
+
+Round walls work the same way: pick a hole wall on one body and a boss wall on another, alone or with flat faces, and set one {{ui:Distance}}.
+
+A refusal names the face and its body, and nothing changes. Bodies cannot be pushed into each other or made to touch by this step.
+
+**Try it.** Make two boxes apart, click the top of one, Shift-click a side of the other, choose {{ui:Offset face}} and set {{ui:Distance}} to 5.
 
 ## Worked example
 
@@ -24,15 +49,21 @@ keywords: offset face, offset faces, edit faces, direct editing, thicker, thinne
 
 | Setting | Notes |
 |---|---|
-| Faces | The flat faces to move. Pick them first (Shift-click for more than one) or pick them after choosing the command, then **Done picking** |
-| Distance | In mm (shown in the part's unit). Positive goes out of the part, negative goes in. Not zero. Takes a parameter or an equation |
+| Faces | The flat faces and full round walls to move. Pick them first (Shift-click for more than one) or pick them after choosing the command, then **Done picking** |
+| Distance | In mm (shown in the part's unit). Positive adds material (a face moves out, a boss grows, a hole narrows), negative takes it away. Not zero. Takes a parameter or an equation |
 
 ## What follows and what is refused
 
 - The moved faces keep their names, so later steps and sketches on them go with them.
 - A curved wall that runs straight along the offset, such as a hole drilled square to the face, is carried along.
-- Refused in words: a curved face; a curved face beside a picked face that cannot be extended (a rounded or beveled edge that curves into it, a tilted round hole, a countersink); a face beside a picked face that lies in the same plane (pick it too, or [Merge faces](topic:merge-faces) first); a corner where so many faces meet that no single point fits them all; and a distance that turns a wall inside out, leaves it with no height or makes the part cut through or touch itself. A refused step changes nothing.
+- Refused in words: a curved face other than a full round wall; a curved face beside a picked face that cannot be extended (a rounded or beveled edge that curves into it, a tilted round hole, a countersink); a face beside a picked face that lies in the same plane (pick it too, or [Merge faces](topic:merge-faces) first); a corner where so many faces meet that no single point fits them all; and a distance that turns a wall inside out, leaves it with no height or makes the part cut through or touch itself. A refused step changes nothing.
 - The solid keeps the faces it had: a distance at which a face should vanish or a new face should appear (past a side hole, a step or a shoulder) is refused.
-- With the Exact Solids add-on on, this step is built by the default kernel and the history says so.
+- With the Exact Solids add-on on, the bodies this step touches are built by the default kernel and the history says so; the other bodies stay exact.
 
-Not built: offsetting a curved face, replacing a face with another surface.
+**A distance too large (in the lab).** When the step is refused because of its size (a wall turns inside out or is left with no height, or the part would cut through itself), the error line has **Use the largest that fits**. It searches between zero and your distance, keeps the sign, and sets the value as one {{ui:Undo}} step. Refusals that are not about size have no button.
+
+Not built: offsetting a curved face other than the full wall of a hole or boss, and replacing a face with a curved surface.
+
+## Replace face (in the lab)
+
+Pick a flat face, choose {{ui:Offset face}}, and in the step's properties set {{ui:Move to}} to a base plane or one of your reference planes, or click another flat face in the view and choose {{ui:The picked face}}. Each picked face moves onto that plane and tilts to it if it has to (up to 80°). The walls beside it are extended or shortened on their own planes. It is a step in the history: move the reference plane and the face follows. Refused in words: a curved target, a tilted target beside a curved wall that does not run straight along the face, and a move that leaves a wall with no height.

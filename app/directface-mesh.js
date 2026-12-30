@@ -8,6 +8,10 @@
  * step is refused. A curved neighbor is carried along only when all of it runs straight along the offset (the wall of a hole drilled
  * square to the face); any other curved neighbor is refused. The body is then warped with the same fold, self-cut and solid checks
  * as Scale face and Move face. Walls keep their surfaces; the moved faces' planes are shifted.
+ * MW.1392: the full round wall of a hole or boss is taken too (offsetRound).
+ *
+ * Replace face (0.17 ORS4.27, `to`): the same step with the target plane in place of the moved plane. A face may tilt: its corners
+ * are still solved from the planes that meet there, up to 80° from where it was.
  *
  * Merge faces: nothing about the solid changes. The surface records under the faces of one group (on one surface — a plane,
  * cylinder, cone, sphere or torus —, facing the same way, joined by edges) take one name and a common `join` tag, so meshfaces.js reads their triangles as one face and draws no
@@ -17,9 +21,11 @@
  */
 import * as V from './vec.js';
 import { findFace } from './brep.js';
-import { warpFace, cutsItself, surfTables, putSurfs, widen } from './scaleface-mesh.js';
+import { warpFace, cutsItself, surfTables, putSurfs, widen, sizeFault } from './scaleface-mesh.js';
 import { touches, follow } from './moveface-mesh.js';
 import { offsetfaceProblem } from './directface.js';
+import { readWall } from './resizehole-mesh.js';
+import { listBodies } from './body-shells.js';
 import { t } from './i18n.js';
 
 /** Unit normal of a triangle and whether it can be trusted (a needle's normal means nothing). */
@@ -75,8 +81,8 @@ const fkey = (p) => `${Math.fround(p[0])},${Math.fround(p[1])},${Math.fround(p[2
 /** Points part way along a wall that runs straight along the offset (an opened STEP part's walls carry many) are slid along that
  *  wall, so the moved face never runs into them: between the face and the nearest point that has to stay, their heights are shrunk
  *  or stretched evenly. They stay on the same surfaces, so the shape is what moving the face alone would give. Point → shift. */
-function slides(B, M, picked, onFace, dist, tol) {
-  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, side = Math.sign(dist);
+function slides(B, M, picked, onFace, distOf, tol) {
+  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3;
   const facesAt = new Map(), vertsOf = B.faces.map(() => new Set()), normals = B.faces.map(() => []);
   for (let ti = 0; ti < nt; ti++) {
     const j = B.triFace[ti];
@@ -96,6 +102,8 @@ function slides(B, M, picked, onFace, dist, tol) {
   };
   const out = new Map();
   for (const [p] of picked) {
+    const dist = distOf(p), side = Math.sign(dist);
+    if (!dist) continue;   // a face that tilts, or stays: nothing is slid for it
     const n = M[p].n, walls = new Set(), queue = [p];
     while (queue.length) for (const i of vertsOf[queue.pop()]) for (const j of facesAt.get(i)) if (j >= 0 && !walls.has(j) && !picked.has(j) && along(j, n)) { walls.add(j); queue.push(j); }
     const free = [], height = (i) => V.dot(V.sub([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], M[p].cen), n);
@@ -134,7 +142,7 @@ function crosses(a, b, c, d) {
  *  triangles afresh from their moved outlines: an edge that would reverse, or an outline that would cross itself, is a real fold.
  *  → the same facts warpFace gives, with the new triangle list. */
 function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
-  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm, folds = () => fail(t('offsetface.err.folds', { face: name }));
+  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm, folds = () => fail(t('offsetface.err.folds', { face: name }), sizeFault('offsetface', 'folds'));
   const runOf = new Uint32Array(nt);
   for (let r = 0; r + 1 < gm.runIndex.length; r++) for (let ti = gm.runIndex[r] / 3; ti < gm.runIndex[r + 1] / 3; ti++) runOf[ti] = gm.runOriginalID[r];
   const hasFid = gm.faceID && gm.faceID.length === nt;
@@ -194,13 +202,13 @@ function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
   });
   runIndex.push(tris.length * 3);
   const cut = cutsItself(newP, triVerts, movedTri);
-  if (cut) fail(t('offsetface.err.cuts', { face: name }));
+  if (cut) fail(t('offsetface.err.cuts', { face: name }), sizeFault('offsetface', 'cuts'));
   const before = ctx.body.volume();
   let body;
   try {
     body = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(newP), triVerts, runIndex: Uint32Array.from(runIndex), runOriginalID: Uint32Array.from(runOriginalID), ...(hasFid ? { faceID } : {}) })));
-  } catch { fail(t('offsetface.err.not_solid')); }
-  if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t('offsetface.err.not_solid'));
+  } catch { fail(t('offsetface.err.not_solid'), { why: 'not_solid' }); }
+  if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t('offsetface.err.not_solid'), { why: 'not_solid' });
   return { movedTri, indices: triVerts, cut, body, before };
 }
 
@@ -263,12 +271,206 @@ function facing(B, s, j, tris) {
   return Math.sign(sum);
 }
 
-function offsetStep(f, ctx, { fail, bodyFaces }) {
+/** The cosine of the most a replaced face may tilt (80°). */
+const TILT = Math.cos(80 * Math.PI / 180);
+
+/** Where each picked face goes: Map(face → { n: unit outward normal, o: a point of the new plane, dist: the distance when it stays
+ *  parallel, else null }). */
+function targets(f, ctx, B, M, picked, { fail, resolvePlane }) {
+  const out = new Map();
+  if (!f.to) {
+    for (const [j] of picked) out.set(j, { n: M[j].n, o: V.add(M[j].cen, V.mul(M[j].n, f.distance)), dist: f.distance });
+    return out;
+  }
+  let frame;
+  if (f.to.kind === 'face' && f.to.face === 'named') {
+    const k = findFace(B.faces, { name: f.to.name });
+    if (k < 0 || !(M[k].area > 0)) fail(t('offsetface.err.target_gone', { face: f.to.name }));
+    if (B.faces[k].type !== 'plane') fail(t('offsetface.err.target_flat', { face: f.to.name }));
+    if (picked.has(k)) fail(t('offsetface.err.target_self'));
+    frame = { n: M[k].n, o: M[k].cen };
+  } else frame = resolvePlane(f.to, ctx);
+  const tn = V.norm(frame.n);
+  let moves = false;
+  for (const [j] of picked) {
+    const c = V.dot(tn, M[j].n);
+    if (Math.abs(c) < TILT) fail(t('offsetface.err.tilt', { face: picked.get(j) }));
+    const n = c < 0 ? V.mul(tn, -1) : tn;
+    const dist = Math.abs(c) > 1 - 1e-9 ? V.dot(V.sub(frame.o, M[j].cen), M[j].n) : null;
+    if (dist === null || Math.abs(dist) > 1e-7) moves = true;
+    out.set(j, { n: dist === null ? n : M[j].n, o: frame.o, dist });
+  }
+  if (!moves) fail(t('offsetface.err.already_there'));
+  return out;
+}
+
+/**
+ * MW.1392: Offset face on round walls, alone or with flat faces. Each full round wall (a hole or a boss) goes through "Resize hole or
+ * boss" once, then the flat faces go as they always do, all in this one step. A positive distance adds material: a boss grows and a
+ * hole narrows. When anything is refused the body, the named surfaces and the sketch frames are put back as they were.
+ */
+function offsetRound(f, ctx, B, found, tools) {
+  const { fail, resize } = tools;
+  if (f.to) fail(t('offsetface.err.round_replace'));
+  const { tol, sag } = surfTables(ctx);
+  const flats = [], walls = [];
+  for (const { ref, j } of found) {
+    if (j < 0) fail(t('offsetface.err.face_gone', { face: ref.name }));
+    const fc = B.faces[j];
+    if (fc.type === 'plane') { flats.push(ref); continue; }
+    const face = wordsOfFace(ctx.part, ref.name);
+    if (fc.type !== 'cylinder') fail(t('offsetface.err.round_kind', { face }));
+    if (walls.some((w) => w.W.wall.some((ti) => B.triFace[ti] === j))) continue;   // another piece of a wall already taken
+    const W = readWall(B, j, tol, sag);
+    if (typeof W === 'string') fail(W === 'resizehole.err.partial' ? t('offsetface.err.round_kind', { face }) : t('offsetface.err.on_face', { why: t(W, { face }), face }));
+    const r = W.kind === 'boss' ? W.r + f.distance : W.r - f.distance;   // outward from the metal: away from a boss's axis, toward a hole's
+    if (!(r > 10 * tol)) fail(t('offsetface.err.round_gone', { face }), sizeFault('offsetface', 'round_gone'));
+    walls.push({ ref, W, r, face });
+  }
+  const volume0 = ctx.body.volume(), body0 = ctx.body, surfs0 = new Map(ctx.toolSurfs), cands0 = ctx.candidates && new Map(ctx.candidates);
+  const undo = () => {
+    for (const [map, was] of [[ctx.toolSurfs, surfs0], [ctx.candidates, cands0]]) if (map) { map.clear(); for (const [k, v] of was) map.set(k, v); }
+    ctx.body = body0;
+  };
+  let flat = null, checked = true, warning = null;
+  const done = [];
+  try {
+    for (const { ref, W, r, face } of walls) {
+      let out;
+      try { out = resize({ id: f.id, type: 'resizehole', name: f.name, faces: [ref], diameter: 2 * r, moveU: 0, moveV: 0 }, ctx); }
+      catch (e) {
+        if (e?.constructor?.name !== 'FeatureError') throw e;
+        fail(t('offsetface.err.on_face', { why: e.message, face }));
+      }
+      ctx.body = out.body;
+      checked = checked && out.info.resizedHole.checked;
+      warning = warning || out.warning;
+      const h = W.ends.reduce((s, e) => s + e.h, 0) / W.ends.length;
+      done.push({ face: ref.name, kind: W.kind, d0: 2 * W.r, d: 2 * r, c: V.add(W.axis.o, V.mul(W.axis.d, h)), axis: [...W.axis.d] });
+    }
+    if (flats.length) {
+      flat = offsetStep({ ...f, faces: flats }, ctx, tools);
+      checked = checked && flat.info.offsetFace.checked;
+      warning = warning || flat.warning;
+    }
+  } catch (e) { undo(); throw e; }
+  const body = flat ? flat.body : ctx.body;
+  ctx.body = body0;
+  const at = flat?.info.offsetFace;
+  return { body, info: { offsetFace: { faces: [...done.map((w) => w.face), ...flats.map((x) => x.name)], distance: f.distance, round: done[0].kind, d0: done[0].d0, d: done[0].d, walls: done,
+    wallFirst: found[0].j >= 0 && B.faces[found[0].j].type === 'cylinder', ...(at ? { dir: at.dir, at: at.at } : {}), volume0, volume: body.volume(), checked } },
+    ...(warning ? { warning } : {}) };
+}
+
+/** MW.1352: the bodies of the part as this step finds it (the Bodies list's own ids and names) and the body each corner belongs to. */
+export function bodiesOf(ctx, B) {
+  const { gm, mesh } = B, nt = mesh.indices.length / 3, runs = gm.runIndex, ids = gm.runOriginalID;
+  const triFeature = new Int32Array(nt).fill(-1), triStyle = new Int32Array(nt).fill(-1), featIds = [], styles = [];
+  for (let r = 0; r + 1 < runs.length; r++) {
+    const fid = ctx.origin?.get(ids[r]), style = ctx.styleOf?.get(ids[r]);
+    if (!fid) continue;
+    let k = featIds.indexOf(fid);
+    if (k < 0) k = featIds.push(fid) - 1;
+    const s = style ? styles.push({ feature: fid, body: style.body, colour: style.colour }) - 1 : -1;
+    for (let ti = runs[r] / 3; ti < runs[r + 1] / 3; ti++) { triFeature[ti] = k; triStyle[ti] = s; }
+  }
+  const solids = [...(ctx.results?.values() || [])].flatMap((x) => x.solids || []);
+  const list = listBodies(ctx.part, { mesh: { ...mesh, triFace: B.triFace, triFeature, featIds, ...(styles.length ? { styles, triStyle } : {}) }, bodies: solids });
+  const ofVert = new Int32Array(mesh.positions.length / 3).fill(-1), ofFace = new Map();
+  list.forEach((b, k) => {
+    for (const ti of b.tris) {
+      for (let c = 0; c < 3; c++) ofVert[mesh.indices[ti * 3 + c]] = k;
+      if (B.triFace[ti] >= 0) ofFace.set(B.triFace[ti], k);
+    }
+  });
+  return { list, ofVert, ofFace };
+}
+
+/** MW.1352: the volume of each body after the step, from the triangles as they are now. */
+export function volumesOf(bodies, P, I) {
+  const out = bodies.list.map(() => 0), o = [0, 1, 2].map((k) => P[k]);
+  for (let ti = 0; ti < I.length / 3; ti++) {
+    const k = bodies.ofVert[I[ti * 3]];
+    if (k < 0) continue;
+    const [a, b, c] = [0, 1, 2].map((j) => [0, 1, 2].map((x) => P[I[ti * 3 + j] * 3 + x] - o[x]));
+    out[k] += V.dot(a, V.cross(b, c)) / 6;
+  }
+  return out;
+}
+
+/** A face in the words the panels use ("top of Extrude1"). */
+export function wordsOfFace(part, name) {
+  const m = /^(f\d+)\.([a-z]+)/.exec(name || '');
+  const g = m && part.features.find((x) => x.id === m[1]);
+  if (!g) return name || '?';
+  const KINDS = ['start', 'end', 'side', 'wall', 'floor', 'top', 'face'];
+  return t('app.face.words', { feature: g.name, kind: KINDS.includes(m[2]) ? t('app.face.kind.' + m[2]) : m[2] });
+}
+
+/**
+ * MW.1352, MW.1494: a refused step with faces on a part of several bodies says which face of which body it came from, found by
+ * trying each picked face by itself (the body, the named surfaces and the sketch frames are put back after every trial).
+ */
+export function refuseByBody(f, ctx, tools, e, run) {
+  if (e?.constructor?.name !== 'FeatureError' || !ctx.body || !f.faces?.length) throw e;
+  const B = tools.bodyFaces(ctx), found = f.faces.map((ref) => ({ ref, j: findFace(B.faces, ref) }));
+  if (found.some((x) => x.j < 0)) throw e;
+  const bodies = bodiesOf(ctx, B);
+  if (bodies.list.length < 2) throw e;
+  const fails = (ref) => {
+    const body = ctx.body, surfs = new Map(ctx.toolSurfs), cands = ctx.candidates && new Map(ctx.candidates);
+    try { run({ ...f, faces: [ref] }); return null; }
+    catch (x) { if (x?.constructor?.name !== 'FeatureError') throw x; return x; }
+    finally {
+      ctx.body = body;
+      for (const [map, was] of [[ctx.toolSurfs, surfs], [ctx.candidates, cands]]) if (map) { map.clear(); for (const [k, v] of was) map.set(k, v); }
+    }
+  };
+  const nameOf = (j) => bodies.list[bodies.ofFace.get(j)]?.name || '?';
+  for (const { ref, j } of found) {
+    const bad = f.faces.length === 1 ? e : fails(ref);
+    if (bad) tools.fail(t('offsetface.err.on_body', { why: bad.message, face: wordsOfFace(ctx.part, ref.name), body: nameOf(j) }), bad.info);   // MW.1766: the code goes along
+  }
+  const names = [...new Set(found.map((x) => nameOf(x.j)))];
+  tools.fail(t(names.length > 1 ? 'offsetface.err.between' : 'offsetface.err.together', { why: e.message, bodies: names.join(', ') }), e.info);
+}
+
+/** MW.1494: for a step with a round wall, the bodies and picked faces as they are before it (the walls are rebuilt by it). */
+function roundBodies(f, ctx, tools) {
+  if (!ctx.body || !f.faces?.length) return null;
+  const B = tools.bodyFaces(ctx), at = f.faces.map((ref) => findFace(B.faces, ref));
+  if (!at.some((j) => j >= 0 && B.faces[j].type !== 'plane')) return null;
+  const shells = bodiesOf(ctx, B), hit = new Map();
+  for (const j of at) { const k = shells.ofFace.get(j); if (k !== undefined) hit.set(k, (hit.get(k) || 0) + 1); }
+  return hit.size > 1 ? { shells, hit } : null;
+}
+
+function offsetByBody(f, ctx, tools) {
+  const run = (g) => offsetStep(g, ctx, tools, true);
+  try {
+    const was = roundBodies(f, ctx, tools), out = offsetStep(f, ctx, tools);
+    if (was && out.info?.offsetFace) {   // per body, the faces taken and the volume before and after
+      const keep = ctx.body;
+      ctx.body = out.body;
+      const after = bodiesOf(ctx, tools.bodyFaces(ctx)).list;
+      ctx.body = keep;
+      out.info.offsetFace.bodies = [...was.hit.keys()].sort((a, b) => a - b).map((k) => { const x = was.shells.list[k]; return { id: x.id, name: x.name, faces: was.hit.get(k), volume0: x.volume, volume: (after.find((y) => y.id === x.id) || after[k])?.volume }; });
+    }
+    return out;
+  } catch (e) { refuseByBody(f, ctx, tools, e, run); }
+}
+
+
+export function offsetStep(f, ctx, tools, dry = false) {
+  const { fail, bodyFaces, resolvePlane } = tools;
   const prob = offsetfaceProblem(f);
   if (prob) fail(t(prob));
   if (!ctx.body) fail(t('offsetface.err.no_body'));
   if (!f.faces?.length) fail(t('offsetface.err.pick'));
   const B = bodyFaces(ctx), Pp = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, M = measure(B);
+  // MW.1392: round walls among the picked faces (a round face of any other kind is refused there in words)
+  const found = f.faces.map((ref) => ({ ref, j: findFace(B.faces, ref) }));
+  if (found.some((x) => x.j >= 0 && B.faces[x.j].type !== 'plane')) return offsetRound(f, ctx, B, found, tools);
   const picked = new Map();   // face index → its name as picked
   for (const ref of f.faces) {
     const j = findFace(B.faces, ref);
@@ -276,7 +478,8 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
     if (B.faces[j].type !== 'plane') fail(t('offsetface.err.not_flat', { face: ref.name }));
     picked.set(j, B.faces[j].name);
   }
-  const first = picked.keys().next().value, name = picked.get(first), dist = f.distance;
+  const first = picked.keys().next().value, name = picked.get(first);
+  const to = tools.targets ? tools.targets(B, M, picked) : targets(f, ctx, B, M, picked, { fail, resolvePlane });   // MW.1494: Turn gives its own planes
 
   const onFace = new Set();
   for (let ti = 0; ti < nt; ti++) if (picked.has(B.triFace[ti])) for (let k = 0; k < 3; k++) onFace.add(I[ti * 3 + k]);
@@ -306,7 +509,8 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
     if (r.good) for (const p of ps) if (Math.abs(V.dot(r.n, M[p].n)) > 1e-4) fail(t('offsetface.err.curved_neighbor', { face: B.faces[j].name || '?' }));
   }
 
-  const slack = 1e-4 * Math.abs(dist) + 1e-9;
+  // how far each moved corner has to go to reach its face's new plane: n · shift = r
+  const reach = (j, i) => (to.get(j).dist !== null ? to.get(j).dist : V.dot(to.get(j).n, V.sub(to.get(j).o, [Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]])));
   const shift = new Map(), disp = new Map();
   for (const [i, tris] of around) {
     const own = [], flat = [], round = [];
@@ -314,15 +518,18 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
     for (const ti of tris) {
       const j = B.triFace[ti];
       if (j >= 0 && B.faces[j].type === 'plane') {
-        if (!faces.has(j)) { faces.add(j); (picked.has(j) ? own : flat).push([M[j].n, picked.has(j) ? dist : 0, j]); }
+        if (!faces.has(j)) { faces.add(j); (picked.has(j) ? own : flat).push(picked.has(j) ? [to.get(j).n, reach(j, i), j] : [M[j].n, 0, j]); }
         continue;
       }
       const r = triNormal(Pp, I, ti);
       if (r.good) round.push([r.n, j]);
     }
     // a round wall runs exactly along the offset (checked above): what a facet's 32-bit normal has along it is dropped
-    const cons = [...own, ...flat, ...round.map(([n, j]) => { let m = n; for (const [p] of own) m = V.sub(m, V.mul(p, V.dot(m, p))); return [V.norm(m), 0, j]; })];
-    const got = solveCorner(cons, slack);
+    const cons = [...own, ...flat, ...round.map(([n, j]) => { let m = n; for (const [, , o] of own) m = V.sub(m, V.mul(M[o].n, V.dot(m, M[o].n))); return [V.norm(m), 0, j]; })];
+    const slack = 1e-4 * Math.max(0, ...own.map((c) => Math.abs(c[1]))) + 1e-9;
+    // a point inside a picked face (no wall at it) goes straight along the face's old normal, so it stays inside the outline
+    const inner = !flat.length && !round.length && own.length === 1 ? M[own[0][2]].n : null;
+    const got = inner ? { d: V.mul(inner, own[0][1] / V.dot(own[0][0], inner)) } : solveCorner(cons, slack);
     if (got.bad) {
       const j = got.bad[2], same = j >= 0 && !picked.has(j) && own.some(([n]) => Math.abs(V.dot(n, got.bad[0])) > 1 - 1e-6);
       fail(t(same ? 'offsetface.err.coplanar' : 'offsetface.err.corner', { face: (j >= 0 && B.faces[j].name) || name }));
@@ -333,7 +540,7 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
 
   const { tol, byName } = surfTables(ctx);
   const moved = new Set(onFace);
-  for (const [i, d] of slides(B, M, picked, onFace, dist, tol)) { moved.add(i); disp.set(fkey([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), d); }
+  for (const [i, d] of slides(B, M, picked, onFace, (j) => to.get(j).dist, tol)) { moved.add(i); disp.set(fkey([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), d); }
   const moveP = (p) => { const d = disp.get(fkey(p)); return d ? V.add(p, d) : p; };
   let newP = Float64Array.from(Pp);
   for (const i of moved) newP.set(moveP([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), i * 3);
@@ -342,7 +549,13 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
   if (bad.size) ({ movedTri, indices, cut, body, before } = retriangulate(ctx, B, M, newP, moved, bad, { fail, name }));
   else ({ newP, movedTri, cut, body, before } = warpFace(ctx, { Pp, I, nt, onFace: moved }, moveP, { fail, ns: 'offsetface', name }));
   const touch = touches(Pp, newP, indices, onFace, movedTri, tol);
-  if (touch) fail(t('offsetface.err.cuts', { face: name }));
+  if (touch) fail(t('offsetface.err.cuts', { face: name }), sizeFault('offsetface', 'cuts'));
+  if (dry) return null;
+  // MW.1352: faces on more than one body: each of those bodies, before and after
+  const shells = bodiesOf(ctx, B), hit = new Map();
+  for (const [j] of picked) { const k = shells.ofFace.get(j); if (k !== undefined) hit.set(k, (hit.get(k) || 0) + 1); }
+  const after = hit.size > 1 ? volumesOf(shells, newP, indices) : null;
+  const perBody = after && [...hit.keys()].sort((a, b) => a - b).map((k) => ({ id: shells.list[k].id, name: shells.list[k].name, faces: hit.get(k), volume0: shells.list[k].volume, volume: after[k] }));
 
   // the surfaces after the step
   const np = (i) => [newP[i * 3], newP[i * 3 + 1], newP[i * 3 + 2]];
@@ -351,18 +564,26 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
   const changes = new Map(), added = [], planes = new Map();   // planes: "oid:k" → { oid, k, by, pts, keep }
   for (const [j, nm] of picked) {
     for (const { oid, k } of recordsOf(ctx, byName, nm, M[j], tol)) {
-      const ck = oid + ':' + k, e = planes.get(ck) || { oid, k, by: V.mul(M[j].n, dist), pts: [], keep: false };
+      const ck = oid + ':' + k, e = planes.get(ck) || { oid, k, pts: [], keep: false };
       e.pts.push(...[...faceVerts[j]].map(np));
+      e.j = j;
       // another piece of the same face that stays where it is keeps the old record
       e.keep ||= B.faces.some((o, i) => !picked.has(i) && o.name === nm && Math.abs(V.dot(V.sub(M[i].cen, M[j].cen), M[j].n)) <= tol * 20);
       planes.set(ck, e);
     }
   }
   for (const [ck, e] of planes) {
-    const old = ctx.toolSurfs.get(e.oid)[e.k], moved = { ...old, o: V.add(old.o, e.by) };
-    if (old.within) moved.within = { ...old.within, o: V.add(old.within.o, e.by) };
-    if (old.span) moved.span = { ...old.span, a: V.add(old.span.a, e.by) };
-    const rec = moved.within || moved.span ? widen(moved, e.pts, tol) : moved;
+    const old = ctx.toolSurfs.get(e.oid)[e.k], goal = to.get(e.j);
+    let rec;
+    if (goal.dist === null) {   // the face tilted: a new plane, without the bounds that belonged to the old one
+      const { within, span, ...plain } = old;
+      rec = { ...plain, o: e.pts[0], n: V.dot(old.n, M[e.j].n) < 0 ? V.mul(goal.n, -1) : goal.n };
+    } else {
+      const by = V.mul(M[e.j].n, goal.dist), moved = { ...old, o: V.add(old.o, by) };
+      if (old.within) moved.within = { ...old.within, o: V.add(old.within.o, by) };
+      if (old.span) moved.span = { ...old.span, a: V.add(old.span.a, by) };
+      rec = moved.within || moved.span ? widen(moved, e.pts, tol) : moved;
+    }
     if (e.keep) added.push({ oid: e.oid, rec }); else changes.set(ck, rec);
   }
   // the walls keep their surfaces; the bounds that tell coincident surfaces apart take in the new points
@@ -374,12 +595,19 @@ function offsetStep(f, ctx, { fail, bodyFaces }) {
     }
   });
   // sketches on a moved face, made in later steps, go with it
-  for (const [j, nm] of picked) if (!B.faces.some((o, i) => !picked.has(i) && o.name === nm)) follow(ctx, nm, (fr) => (V.dot(fr.n, M[j].n) > 1 - 1e-6 ? { ...fr, o: V.add(fr.o, V.mul(M[j].n, dist)) } : fr));
+  for (const [j, nm] of picked) if (!B.faces.some((o, i) => !picked.has(i) && o.name === nm)) follow(ctx, nm, (fr) => {
+    if (!(V.dot(fr.n, M[j].n) > 1 - 1e-6)) return fr;
+    const goal = to.get(j);
+    if (goal.dist !== null) return { ...fr, o: V.add(fr.o, V.mul(M[j].n, goal.dist)) };
+    const o = V.add(fr.o, V.mul(M[j].n, V.dot(goal.n, V.sub(goal.o, fr.o)) / V.dot(goal.n, M[j].n))), x = V.norm(V.sub(fr.x, V.mul(goal.n, V.dot(fr.x, goal.n))));
+    return { ...fr, o, x, y: V.cross(goal.n, x), n: goal.n };
+  });
   putSurfs(ctx, changes);
   for (const { oid, rec } of added) ctx.toolSurfs.set(oid, [...ctx.toolSurfs.get(oid), rec]);
 
-  const at = V.add(M[first].cen, V.mul(M[first].n, dist));
-  return { body, info: { offsetFace: { faces: [...picked.values()], distance: dist, dir: [...M[first].n], at, volume0: before, volume: body.volume(), moved: onFace.size, checked: cut === false && touch === false } },
+  const goal = to.get(first), travel = V.dot(goal.n, V.sub(goal.o, M[first].cen)) / V.dot(goal.n, M[first].n);
+  const at = V.add(M[first].cen, V.mul(M[first].n, travel));
+  return { body, info: { offsetFace: { faces: [...picked.values()], distance: f.to ? null : f.distance, replaced: !!f.to, dir: [...M[first].n], at, volume0: before, volume: body.volume(), moved: onFace.size, checked: cut === false && touch === false, ...(perBody ? { bodies: perBody } : {}) } },
     ...(cut === null || touch === null ? { warning: t('offsetface.warn.unchecked') } : {}) };
 }
 
@@ -465,6 +693,6 @@ function mergeStep(f, ctx, { fail, bodyFaces }) {
 }
 
 export function installDirectfaceMesh(FEATURES, tools) {
-  FEATURES.offsetface = (f, ctx) => offsetStep(f, ctx, tools);
+  FEATURES.offsetface = (f, ctx) => offsetByBody(f, ctx, { ...tools, resize: (g, c) => FEATURES.resizehole(g, c) });
   FEATURES.mergefaces = (f, ctx) => mergeStep(f, ctx, tools);
 }

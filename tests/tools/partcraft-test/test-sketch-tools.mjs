@@ -878,6 +878,58 @@ export async function runCurveFilletTests({ ok, section, near }) {
     ok(F.fitStroke([[0, 0], [0.5, 0.5], [0, 0]], tol) === null && F.fitStroke([], tol) === null, 'a tap makes nothing');
   }
 
+  // =====================================================================================
+  section('MW.1251: an ellipse from its box, a rectangle free to turn, sizes shown only when picked');
+  {
+    const SH = await import(DEV + 'sketch-shapes.js'), SZ = await import(DEV + 'sketch-sizes.js');
+    const throws = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+    for (const [a, b] of [[[0, 0], [60, 30]], [[60, 30], [0, 0]], [[0, 30], [60, 0]], [[60, 0], [0, 30]]]) {
+      const g = SH.ellipseBox(a, b);
+      ok(near(g.c[0], 30) && near(g.c[1], 15) && near(g.m[0], 60) && near(g.m[1], 15) && near(g.r, 15), `ellipse box ${a} to ${b}: center, major end, minor radius`);
+    }
+    const tall = SH.ellipseBox([0, 0], [10, 40]);
+    ok(near(tall.m[0], 5) && near(tall.m[1], 40) && near(tall.r, 5), 'a tall box puts the major axis upright');
+    ok(throws(() => SH.ellipseBox([0, 0], [0, 30]), /ellipse_box/) && throws(() => SH.ellipseBox([0, 0], [30, 0]), /ellipse_box/), 'a box of no width or height is refused');
+
+    const sk = S.newSketch(), r = S.addRect(sk, [0, 0], [60, 30]);
+    const pts = (k) => r.lines.map((id) => S.pointXY(k, S.byId(k, id).p1));
+    const square = (k) => r.lines.every((id, i) => { const u = pts(k), a = u[i], b = u[(i + 1) % 4], c = u[(i + 2) % 4]; return Math.abs((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) < 1e-5 * Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]); });
+    ok(solveSketch(sk).dof === 4 && SH.rectState(sk, [r.lines[2]]).level, 'a level rectangle has four degrees of freedom');
+    SH.rectRelations(sk, [r.lines[1]], 'free');
+    let got = solveSketch(sk);
+    ok(got.ok && got.dof === 5 && !got.redundant.length && !SH.rectState(sk, [r.lines[0]]).level, 'free: five degrees of freedom, nothing redundant');
+    const corner = S.byId(sk, r.lines[2]).p1;
+    for (let i = 1; i <= 20; i++) solveSketch(sk, { pin: new Map([[corner, [60 + i * 0.5, 30 + i * 1.5]]]) });
+    const q = pts(sk);
+    ok(square(sk) && Math.abs(q[1][1] - q[0][1]) > 1 && near(q[2][0], 70, 1e-6) && near(q[2][1], 60, 1e-6), 'dragging a corner turns and stretches it; corners stay square');
+    const lev = S.clone(sk);
+    SH.rectRelations(lev, [r.lines[0]], 'level');
+    got = solveSketch(lev);
+    const u = pts(lev);
+    ok(got.ok && got.dof === 4 && near(u[0][1], u[1][1], 1e-6) && near(u[1][0], u[2][0], 1e-6), 'made level again: four degrees of freedom, sides level');
+    const fight = S.clone(sk), axis = S.addLine(fight, [100, 0], [150, 0]);
+    S.addConstraint(fight, 'fix', [axis.id]);
+    S.addConstraint(fight, 'angle', [axis.id, r.lines[0]]);
+    const was = JSON.stringify(fight);
+    ok(throws(() => SH.rectRelations(fight, [r.lines[0]], 'level'), /level_fights/) && JSON.stringify(fight) === was, 'a size that holds it turned refuses Make level and changes nothing');
+    ok(throws(() => SH.rectRelations(fight, [axis.id], 'free'), /not_rect/), 'a lone line is not a rectangle');
+    const c3 = S.newSketch(), three = SH.add3PointRect(c3, [0, 0], [30, 20], [10, 30]);
+    ok(SH.rectState(c3, [three.lines[3]])?.level === false, 'a three-point rectangle is known as one, not level');
+
+    // which sizes are drawn
+    const z = S.newSketch(), a = S.addRect(z, [0, 0], [60, 30]), far = S.addCircle(z, [100, 100], 5);
+    const w = S.addConstraint(z, 'distance', [a.lines[0]]).id, h = S.addConstraint(z, 'distance', [a.lines[1]]).id, rad = S.addConstraint(z, 'radius', [far.id]).id;
+    const shown = (opts) => SZ.sizesShown(z, opts).join();
+    ok(shown({ always: true }) === [w, h, rad].join(), 'Show sizes always: every size');
+    ok(shown({ always: false }) === '', 'off, nothing picked: no size');
+    ok(shown({ always: false, picked: [a.lines[0]] }) === w && shown({ always: false, picked: [far.id] }) === rad && shown({ always: false, picked: [h] }) === h, 'off: a picked piece shows its sizes, a picked size shows itself');
+    ok(shown({ always: false, bad: new Set([rad]) }) === rad, 'a size in conflict is always drawn');
+    z.constraints.find((c) => c.id === w).value = 80;
+    ok(shown({ always: false }) === w, 'a size not solved is always drawn');
+    solveSketch(z);
+    ok(shown({ always: false }) === '' && near(S.measure(z, 'distance', [a.lines[0]]).value, 80, 1e-6), 'a hidden size still drives');
+  }
+
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

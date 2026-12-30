@@ -10,6 +10,9 @@
  *   seal   `seal: true` on plug, both, snap and screw lids: a groove for a round cord, round the plug (plug, both: the cord presses outward
  *          on the wall) or in the box rim (snap, screw: the lid plate presses it down). The cord itself is not modelled.
  *             gland depth = cord x (1 - squeeze)   groove width = (cord section / fill) / gland depth
+ *   ring   `sealKind: 'ring'` (0.16 MW.1569): a printed ring in place of the cord. The groove's width and depth are typed, and the ring is
+ *          made as its own flat piece: a band `gasketH` across the groove by (grooveW - 2 gasketPlay), sitting on the groove's floor.
+ *          In the rim it stands gasketH - grooveD proud; round a plug it stands that far out of the plug, `clearance` of it in the gap.
  *
  * 0.15 MW.740 (typed sizes only):
  *   latch  `latch: true` on plug, cap and flat lids of a box with straight sides: on one side or two opposite ones the lid carries a flexible
@@ -18,8 +21,9 @@
  *   stack  `stack: true`: a rim STACK_RIM wide and `stackDepth` high on the outer face of the lid, round the box's outline, and the matching
  *          foot under the box: its bottom `stackDepth` high is inset by STACK_RIM + `stackGap`, so another box drops into the rim.
  */
+import { cellsOf, dividerRects } from './boxlid-cells.js';   // 0.16 MW.1696: the dividers the lid stops at
 export const SNAP_DEFAULTS = { bead: 0.6, skirtWall: 1.2, allow: 0 };
-export const SLIDE_DEFAULTS = { groove: 1, click: false };
+export const SLIDE_DEFAULTS = { groove: 1, click: false, clickEach: false };   // clickEach: 0.16 MW.1696, a click at every divider across the slide
 /** 0.16 MW.1018: the lid that slides on over the box. Its groove is the sliding lid's field, its skirt the snap lid's. */
 export const SLIDEOVER_DEFAULTS = { groove: 1, skirtWall: 1.2 };
 export const SLIDEOVER_KEYS = Object.keys(SLIDEOVER_DEFAULTS);
@@ -28,7 +32,16 @@ export const OVER_WALL = 0.8, OVER_RIM = 1.5, OVER_BELOW = 1;
 export const SEAL_DEFAULTS = { cord: 2, squeeze: 20, fill: 80 };
 export const SNAP_KEYS = Object.keys(SNAP_DEFAULTS);
 export const SLIDE_KEYS = Object.keys(SLIDE_DEFAULTS);
-export const SEAL_KEYS = Object.keys(SEAL_DEFAULTS);
+export const CORD_KEYS = Object.keys(SEAL_DEFAULTS);
+/** 0.16 MW.1569: the printed ring's sizes, mm (not `ring` / `ringWall`: those are the screw lid's open ring). */
+export const RING_DEFAULTS = { grooveW: 3, grooveD: 2, gasketH: 2.6, gasketPlay: 0.15 };
+export const RING_KEYS = Object.keys(RING_DEFAULTS);
+/** Every field a seal can carry (sealKind is written only for a printed ring). */
+export const SEAL_KEYS = [...CORD_KEYS, 'sealKind', ...RING_KEYS];
+/** The least section a printed ring is made with, mm: two 0.4 mm lines wide, three 0.2 mm layers high. */
+export const RING_LEAST_W = 0.8, RING_LEAST_H = 0.6;
+/** How much of its height a printed ring may be pressed. */
+export const RING_MOST_SQUEEZE = 0.4;
 export const SEAL_STYLES = ['plug', 'both', 'snap', 'screw'];
 /** The least wall left beside a groove, mm (the same as the screw collar's least wall). */
 export const LEAST_WALL = 0.6;
@@ -47,7 +60,11 @@ const round = (v) => +v.toPrecision(4);
 export const snapOf = (f) => ({ ...SNAP_DEFAULTS, ...Object.fromEntries(SNAP_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const slideOf = (f) => ({ ...SLIDE_DEFAULTS, ...Object.fromEntries(SLIDE_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const slideOverOf = (f) => ({ ...SLIDEOVER_DEFAULTS, ...Object.fromEntries(SLIDEOVER_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
-export const sealOf = (f) => ({ ...SEAL_DEFAULTS, ...Object.fromEntries(SEAL_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
+export const sealOf = (f) => ({ ...SEAL_DEFAULTS, ...Object.fromEntries(CORD_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
+export const ringOf = (f) => ({ ...RING_DEFAULTS, ...Object.fromEntries(RING_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
+export const isGasket = (f) => !!f.seal && f.sealKind === 'ring';
+/** The seal groove's depth, typed (printed ring) or worked out from the cord. */
+export const sealDepth = (f) => (isGasket(f) ? ringOf(f).grooveD : glandOf(f).depth);
 export const latchOf = (f) => ({ ...LATCH_DEFAULTS, ...Object.fromEntries(LATCH_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 export const stackOf = (f) => ({ ...STACK_DEFAULTS, ...Object.fromEntries(STACK_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])) });
 
@@ -55,8 +72,9 @@ export const stackOf = (f) => ({ ...STACK_DEFAULTS, ...Object.fromEntries(STACK_
 export function closureFieldsOk(f) {
   const num = (v, lo, hi) => v === undefined || (Number.isFinite(v) && v >= lo && v <= hi);
   return num(f.bead, 1e-6, 1e4) && num(f.skirtWall, 1e-6, 1e4) && num(f.allow, 0, 100) && num(f.groove, 1e-6, 1e4)
-    && (f.click === undefined || typeof f.click === 'boolean') && (f.seal === undefined || typeof f.seal === 'boolean')
+    && (f.click === undefined || typeof f.click === 'boolean') && (f.clickEach === undefined || typeof f.clickEach === 'boolean') && (f.seal === undefined || typeof f.seal === 'boolean')
     && num(f.cord, 0.1, 100) && num(f.squeeze, 5, 40) && num(f.fill, 40, 95)
+    && (f.sealKind === undefined || f.sealKind === 'ring') && num(f.grooveW, 0.1, 100) && num(f.grooveD, 0.1, 100) && num(f.gasketH, 0.1, 100) && num(f.gasketPlay, 0, 0.5)
     && (f.latch === undefined || typeof f.latch === 'boolean') && (f.latchSides === undefined || LATCH_SIDES.includes(f.latchSides))
     && (f.latchCount === undefined || f.latchCount === 1 || f.latchCount === 2) && num(f.latchWidth, 1, 1e4) && num(f.latchLength, 1e-6, 1e4)
     && num(f.latchThick, 0.4, 100) && num(f.latchCatch, 1e-6, 100) && num(f.latchAllow, 0, 100)
@@ -118,6 +136,41 @@ export function slideFacts(f) {
   return { groove: g, channel, lip, sill, plate: [f.length - f.wall - c, inW + 2 * (g - c)], bump: 2 * c + 0.3 };
 }
 
+/** 0.16 MW.1696: the flat of roof kept between two dimples, and between a dimple and the corner round, mm. */
+export const STATION_GAP = 0.4, STATION_EDGE = 0.5;
+
+/**
+ * 0.16 MW.1696: a click at every divider. A second pair of ridges sits `offset` short of the lid's inner end (its +x end, the last to leave:
+ * the lid opens toward -x), the same section as the closing click's. The box gets a dimple for them at the shut place and one for each
+ * divider across the slide, `offset` short of the divider's middle, so they click in when the lid's inner end stands over that middle:
+ * compartments 1 to k (from the +x end) are then open. In the box's frame: { offset, ridge (the ridges' x, lid shut), shut, stations: [{ k,
+ * divider (its middle), x (the dimple) }], closing (the closing click's x), spacing, minLength (the shortest compartment that works) }.
+ * The last station also keeps clear of the closing click's place, on or off, so ticking that box never turns the step red.
+ */
+export function clickStations(f) {
+  const F = slideFacts(f), c = f.clearance, h = F.bump, half = h + c, cells = cellsOf(f);
+  const corner = Math.max(f.wall, f.radius), end = f.length / 2 - f.wall - c;   // the lid's inner end, shut
+  const ridge = f.length / 2 - corner - half - STATION_EDGE;
+  const offset = end - ridge;
+  const across = dividerRects(f).slice(0, cells.nL - 1).map(([x0, x1]) => (x0 + x1) / 2).sort((a, b) => b - a);
+  const closing = -f.length / 2 + corner + 3 + half;
+  const apart = 2 * half + STATION_GAP;
+  // shut to the first station: iL + d/2 - c >= apart; the last station to the closing click: (middle - offset) - closing >= apart
+  const minLength = Math.max(apart + c - cells.d / 2, apart + offset + corner + 3 + half - f.wall - cells.d / 2);
+  return { offset, ridge, shut: ridge, stations: across.map((divider, i) => ({ k: i + 1, divider, x: divider - offset })), closing, spacing: cells.iL + cells.d, minLength };
+}
+
+/** 0.16 MW.1696: [message key, values] when the clicks at the dividers cannot be made, else null. */
+function clickEachProblem(f) {
+  const cells = cellsOf(f), F = slideFacts(f);
+  if (cells.nL < 2) return [cells.nW > 1 ? 'boxlid.err.click_each_along' : 'boxlid.err.click_each_none'];
+  // the dimple goes `bump - clearance` up into the lip, which is one lid thickness high
+  if (f.thick - (F.bump - f.clearance) < LEAST_WALL - EPS) return ['boxlid.err.click_each_roof', { min: round(F.bump - f.clearance + LEAST_WALL), wall: LEAST_WALL }];
+  const S = clickStations(f);
+  if (cells.iL < S.minLength - 1e-9) return ['boxlid.err.click_each_narrow', { min: +(Math.ceil(S.minLength * 10 - 1e-6) / 10).toFixed(1) }];
+  return null;
+}
+
 /**
  * 0.16 MW.1018: the outside grooves and the rails in them. In (d, z), d measured into the wall from its outer face: the groove is `groove`
  * deep, `mouth` high at the face and `flat` high at its deepest, both faces at 45°, so neither the box (upright) nor the lid (upside down)
@@ -144,6 +197,7 @@ export function glandOf(f) {
  * @param f the feature  @param room { ring } for plug and both, { band, inner } for a rim
  */
 export function sealDims(f, room) {
+  if (isGasket(f)) return gasketDims(f, room);
   const g = glandOf(f), c = f.clearance;
   if (f.style === 'plug' || f.style === 'both') {
     const cut = g.depth - c;
@@ -157,6 +211,31 @@ export function sealDims(f, room) {
   if (left < LEAST_WALL - EPS) return { error: ['boxlid.err.seal_rim', { min: LEAST_WALL, need: round(g.width + 2 * LEAST_WALL + (room.inner || 0)) }] };
   return { ...g, where: 'rim', cut: g.depth, left, mid: room.band / 2 };
 }
+
+/** sealDims for a printed ring: the typed groove, and `gasket` = { w (the ring's size along the groove's width), h (across its depth) }. */
+function gasketDims(f, room) {
+  const o = ringOf(f), c = f.clearance, plug = f.style === 'plug' || f.style === 'both';
+  const width = o.grooveW, depth = o.grooveD, h = o.gasketH, w = width - 2 * o.gasketPlay;
+  if (plug ? !(h > depth + c + EPS) : !(h > depth + EPS)) return { error: [plug ? 'boxlid.err.ring_squeeze_plug' : 'boxlid.err.ring_squeeze', { min: round(plug ? depth + c : depth) }] };
+  if (h - depth > RING_MOST_SQUEEZE * h + EPS) return { error: ['boxlid.err.ring_tall', { max: round(depth / (1 - RING_MOST_SQUEEZE)) }] };
+  if (w < RING_LEAST_W - EPS || h < RING_LEAST_H - EPS) return { error: ['boxlid.err.ring_section', { w: RING_LEAST_W, h: RING_LEAST_H, groove: round(RING_LEAST_W + 2 * o.gasketPlay) }] };
+  const out = { kind: 'ring', width, depth, gasket: { w, h, play: o.gasketPlay } };
+  if (plug) {
+    if (f.depth < width + 1 - EPS) return { error: ['boxlid.err.seal_short', { min: round(width + 1) }] };
+    const left = room.ring - depth;
+    if (left < LEAST_WALL - EPS) return { error: ['boxlid.err.ring_wall', { min: LEAST_WALL, need: round(depth + LEAST_WALL) }] };
+    return { ...out, where: 'plug', cut: depth, left };
+  }
+  const left = (room.band - width) / 2;
+  if (left < LEAST_WALL - EPS) return { error: ['boxlid.err.ring_rim', { min: LEAST_WALL, need: round(width + 2 * LEAST_WALL + (room.inner || 0)) }] };
+  if (f.mode !== 'opening' && depth > f.height - f.floor + EPS) return { error: ['boxlid.err.ring_deep', { max: round(f.height - f.floor) }] };
+  return { ...out, where: 'rim', cut: depth, left, mid: room.band / 2 };
+}
+
+/** The printed ring's two edges in the flat, as offsets from the outline it follows (rim: the box's outline; plug: the plug's). */
+export const ringEdges = (d) => (d.where === 'plug' ? [-d.cut, d.gasket.h - d.cut] : [-(d.mid + d.gasket.w / 2), -(d.mid - d.gasket.w / 2)]);
+/** How high the ring lies on the plate: the size along the groove's depth (rim) or along its width (round a plug). */
+export const ringRise = (d) => (d.where === 'plug' ? d.gasket.w : d.gasket.h);
 
 /** [message key, values] when a snap or slide lid typed in sizes cannot be made, else null. */
 export function closureProblem(f) {
@@ -175,7 +254,7 @@ export function closureProblem(f) {
     if (!(s.bead > f.clearance + EPS)) return ['boxlid.err.snap_no_catch', { min: round(f.clearance) }];
     if (f.wall - s.bead < LEAST_WALL - EPS) return ['boxlid.err.snap_wall', { min: LEAST_WALL, max: round(Math.max(f.wall - LEAST_WALL, 0)) }];
     if (f.depth < 3 * s.bead + 0.5 - EPS) return ['boxlid.err.snap_short', { min: round(3 * s.bead + 0.5) }];
-    if (f.seal && f.depth - 3 * s.bead < glandOf(f).depth + LEAST_WALL - EPS) return ['boxlid.err.snap_seal_close', { min: round(3 * s.bead + glandOf(f).depth + LEAST_WALL) }];
+    if (f.seal && f.depth - 3 * s.bead < sealDepth(f) + LEAST_WALL - EPS) return ['boxlid.err.snap_seal_close', { min: round(3 * s.bead + sealDepth(f) + LEAST_WALL) }];
   }
   if (f.style === 'slide') {
     const s = slideOf(f), F = slideFacts(f), short = Math.min(f.length, f.width);
@@ -185,6 +264,7 @@ export function closureProblem(f) {
     if (!(s.groove - f.clearance >= 0.3 - EPS)) return ['boxlid.err.slide_fit', { min: round(f.clearance + 0.3) }];
     if (!(F.sill > f.floor + EPS)) return ['boxlid.err.slide_low', { min: round(f.floor + F.lip + F.channel) }];
     if (s.click && !(0.3 + f.clearance < f.thick - EPS && f.length > 2 * Math.max(f.wall, f.radius) + 3 + 4 * F.bump + f.wall)) return ['boxlid.err.slide_click'];
+    if (s.clickEach) { const e = clickEachProblem(f); if (e) return e; }
   }
   return extrasProblem(f);
 }
