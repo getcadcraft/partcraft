@@ -826,6 +826,8 @@ function refused(f, e) {
   return e;
 }
 const boxesApart = (a, b, eps) => a.min[0] > b.max[0] + eps || b.min[0] > a.max[0] + eps || a.min[1] > b.max[1] + eps || b.min[1] > a.max[1] + eps || a.min[2] > b.max[2] + eps || b.min[2] > a.max[2] + eps;
+/** Do the boxes overlap, or meet over an area? Solids in boxes that share a line or a point at most are never one solid (and a union along an edge is refused). */
+const boxesMeet = (a, b, eps) => !boxesApart(a, b, eps) && [0, 1, 2].filter((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > eps).length > 1;
 
 export async function buildExact(part, K, opts = {}) {
   if (part.mirrored) throw new Fallback(null, 'mirrored');   // 0.14 MW.232: the mirrored hand is built by the mesh kernel
@@ -1058,7 +1060,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     // which bodies does the tool touch (overlap, or meet on a face)? A body it touches is one shell fewer than the two apart.
     const touched = [];
     for (const e of bodies.slice()) {
-      if (boxesApart(e.box, tl.topo.box, eps) || BD.isWeldBody(part, e.id)) continue;   // a weld bead never grows into another body
+      if (!boxesMeet(e.box, tl.topo.box, eps) || BD.isWeldBody(part, e.id)) continue;   // a weld bead never grows into another body
       const en = engOf(e.b), tool = { engine: e.b.engine, h: e.b.engine === 'smlib' ? topoToSmlib(tl.topo) : topoToNurbs(tl.topo) }, sh0 = shellsOf(e.b);
       let out;
       try { out = e.b.engine === 'smlib' ? en.boolean(e.b.h, tool.h, 'union', SBOOL) : en.boolean(e.b.h, tool.h, 'union', { require: 'exact', display: false }); } finally { drop(tool); }
@@ -1103,6 +1105,14 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       const boxed = (tl) => tl.topo || tl.leaned;
       if (op === 'add' && body && tools.some(boxed)) {
         const eps = 1e-6 * Math.max(1, V.len(V.sub(box.max, box.min))), away = tools.filter((tl) => boxed(tl) && boxesApart(box, tl.topo ? tl.topo.box : tl.box, eps)), near = tools.filter((tl) => !away.includes(tl));
+        // clear of the body as the step found it is not clear of the step's other tools: a copy may run into a copy. Then each tool
+        // that is away joins what it touches, as in a part of several bodies, after the near ones have grown the body
+        if (away.every((tl) => tl.topo) && away.some((a) => tools.some((b) => b !== a && b.topo && boxesMeet(a.topo.box, b.topo.box, eps)))) {
+          if (near.length) await applySingle(f, r, near);
+          unfocus();
+          for (const tl of away) await addMulti(f, r, tl);
+          return undefined;
+        }
         for (const tl of away) newBody(f, tl);
         return near.length ? applySingle(f, r, near) : undefined;
       }
