@@ -273,7 +273,8 @@ await section('commands keep the look', () => {
   const rounded = N.solid.facesOf(round.doc, round.doc.solids.at(-1).id);
   ok(rounded.length === 7 && kept(round.doc, rounded), 'so does a Fillet, on all seven faces', rounded.map((i) => [i.layer, i.color, i.hidden]));
 
-  // a round paints only what it adds. A (on "Red") and B (on "Blue", or on nothing) joined, then one edge of B's end rounded
+  // a round takes the look of a face it rounds. As on main, a face of the result with no color and no layer of its own then takes the body's
+  // A (on "Red") and B (on "Blue", or on nothing) joined, then one edge of B's end rounded
   const mid = (f) => N.surface.point(f.surface, ...[N.surface.domainU(f.surface), N.surface.domainV(f.surface)].map(([x, y]) => (x + y) / 2));
   const facesAt = (doc, id) => { const list = N.solid.facesOf(doc, id); return (axis, v) => list.find((f) => Math.abs(mid(f)[axis] - v) < 1e-6).id; };
   const A = N.solid.box(D.newDoc(), { size: [20, 20, 10] });
@@ -284,10 +285,11 @@ await section('commands keep the look', () => {
     const j = N.solid.boolean(null, two, A.id, AB.id, 'union'), at = facesAt(j.doc, j.id);
     for (const [cmd, args] of [['solid.fillet', { a: at(2, 7), b: at(0, 30), radius: 1 }], ['solid.fillet_edges', { faces: [at(2, 7), at(0, 30)], radius: 1 }]]) {
       const r = N.tools.run(j.doc, cmd, args, { manifold: M }), fs = N.solid.facesOf(r.doc, r.doc.solids.at(-1).id);
-      ok(fs.length === 12 && fs.filter((f) => f.layer === 0).length === 6 && fs.filter((f) => f.layer === on && !f.color).length === 6, cmd + ': the round looks like the faces it rounds, and no other face changes', fs.map((f) => [f.layer, f.color]));
+      const red = fs.filter((f) => f.layer === 0).length, blue = fs.filter((f) => f.layer === 1).length;
+      ok(fs.length === 12 && fs.every((f) => !f.color) && (on === 1 ? red === 6 && blue === 6 : red === 12), cmd + (on === 1 ? ': each face keeps its layer, and the round takes that of the faces it rounds' : ': faces with no look of their own take the body\'s'), fs.map((f) => [f.layer, f.color]));
     }
   }
-  // a concave round: its two end caps lie in the faces at the ends, and look like those
+  // a concave round: an end cap lies in the face at that end and looks like it; where that face has no color, the cap takes the body's
   const floor = N.solid.box(D.newDoc(), { size: [20, 10, 5] });
   const wall = N.solid.box(floor.doc, { size: [5, 10, 16], corner: [0, 0, 4] });
   const L = N.tools.run(wall.doc, 'solid.union', { a: floor.id, b: wall.id }, { manifold: M }).doc;
@@ -296,9 +298,9 @@ await section('commands keep the look', () => {
   const inner = N.tools.run(dyed, 'solid.fillet', { a: green, b: at(0, 5), radius: 2 }, { manifold: M });
   const inPlane = (y, r = inner) => N.solid.facesOf(r.doc, r.doc.solids.at(-1).id).filter((f) => f.surface.cvs.every((row) => row.every((p) => Math.abs(p[1] - y) < 1e-6)));
   const looks = [inPlane(0), inPlane(10)].map((list) => list.map((f) => f.color || '-').join());
-  ok(looks.join('|') === '#ff0000,#ff0000|-,-' && inner.report.fillet.face.every((id) => D.item(inner.doc, id).color === '#00ff00'), 'a concave round\'s end caps look like the faces they lie in', looks);
+  ok(looks.join('|') === '#ff0000,#ff0000|#00ff00,#00ff00' && inner.report.fillet.face.every((id) => D.item(inner.doc, id).color === '#00ff00'), 'a concave round\'s end caps look like the faces they lie in, or the body', looks);
   // radius 0 at one end (t 0 is at y=10, t 1 at y=0): the round tapers out, and the cap there stops short of the end face
-  for (const [t, short, want] of [[0, 9.2, '#ff0000,#ff0000|-|#00ff00'], [1, 0.8, '#ff0000|-,-|#00ff00']]) {
+  for (const [t, short, want] of [[0, 9.2, '#ff0000,#ff0000|#00ff00|#00ff00'], [1, 0.8, '#ff0000|#00ff00,#00ff00|#00ff00']]) {
     const tapered = N.tools.run(dyed, 'solid.fillet', { a: green, b: at(0, 5), radius: 2, points: [{ t, radius: 0 }] }, { manifold: M });
     const got = [0, 10, short].map((y) => inPlane(y, tapered).map((f) => f.color || '-').join()).join('|');
     ok(got === want, 'where the round tapers out its cap looks like the round, radius 0 at t = ' + t, got);
@@ -309,7 +311,7 @@ await section('commands keep the look', () => {
   const red = { ...block.doc, items: block.doc.items.map((i) => (picked.includes(i.id) ? { ...i, color: '#ff0000' } : i)) };
   const three = N.tools.run(red, 'solid.fillet_edges', { faces: [picked[0], picked[1], picked[0], picked[2], picked[1], picked[2]], radius: 5 }, { manifold: M });
   const corner = three.report.corners[0], after = N.solid.facesOf(three.doc, three.doc.solids.at(-1).id);
-  ok(corner.kind === 'sphere' && corner.face.length === 1 && D.item(three.doc, corner.face[0]).color === '#ff0000' && after.filter((f) => !f.color).length === 3, 'and so does a spherical corner', after.map((f) => f.color || '-'));
+  ok(corner.kind === 'sphere' && corner.face.length === 1 && D.item(three.doc, corner.face[0]).color === '#ff0000' && after.every((f) => f.color === '#ff0000'), 'and so does a spherical corner', after.map((f) => f.color || '-'));
 });
 
 // ---- PartCraft's own side: the adapter, the part, the bake ----
@@ -495,6 +497,8 @@ await section('drawn', async () => {
   ok(Math.abs(off - 1e-4) < 1e-6 && Math.abs(view.range().max - 1) < 1e-3, 'a hidden surface does not set the scale of the curvature colors', [off, view.range().max]);
 });
 
-ok(I.missing().length === 0, 'every word asked for is in en.json', I.missing());
+// hardware.field.* are left out: main's slotpeg.js keeps those words itself
+const absent = I.missing().filter((k) => !k.startsWith('hardware.field.'));
+ok(absent.length === 0, 'every word asked for is in en.json', absent);
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
