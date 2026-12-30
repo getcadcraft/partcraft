@@ -17,7 +17,7 @@ PartCraft opens `.3dm` files as **solid bodies**, the same way it opens an [STL,
 
 ## With exact surfaces (in the lab)
 
-When the file holds curves or surfaces, the dialog also offers {{ui:With exact surfaces}}. It puts them into this part's **Surfaces** workspace as they are: NURBS curves, trimmed surfaces and solids, editable, with no triangles in between, and (0.16, in the lab) with their colors, layers and hidden states. It does not make a body; a closed solid can be turned into one with its {{ui:Bake into the part}} button in the Surfaces panel. [Surfaces › Import](topic:nurbs-surfaces#open-a-3dm-with-exact-surfaces) takes a `.3dm` too. A file of curves only offers just this.
+When the file holds curves or surfaces, the dialog also offers {{ui:With exact surfaces}}. It puts them into this part's **Surfaces** workspace as they are: NURBS curves, trimmed surfaces and solids, editable, with no triangles in between, and (0.17, in the lab) with their colors, layers and hidden states. It does not make a body; a closed solid can be turned into one with its {{ui:Bake into the part}} button in the Surfaces panel. [Surfaces › Import](topic:nurbs-surfaces#open-a-3dm-with-exact-surfaces) takes a `.3dm` too. A file of curves only offers just this.
 
 ## Where the triangles come from
 

@@ -388,7 +388,7 @@ Saved files keep the opened edges. STEP writes the sheet as one open shell; the 
 
 **Bake** (in the Surfaces toolbar), or **Bake into the part** in the **Solids** list, makes the solid a body of the part, the way an opened STL becomes one: choose the solid, whether it is **added** to the part, **cut** from it or **intersected** with it, and the tolerance (how far the triangles may be from the exact surfaces). It is one step of the part's Undo and appears in the feature list as an import named after the solid. The part keeps the triangles, so it opens and rebuilds without the surfaces; the exact solid stays in Surfaces, so you can bake it again after a change.
 
-A body that is added keeps the colors of the solid's faces, and a hidden solid is added as a suppressed step (0.16, in the lab): see [Open a .3dm with exact surfaces](topic:nurbs-surfaces#open-a-3dm-with-exact-surfaces).
+A body that is added keeps the colors of the solid's faces, and a hidden solid is added as a suppressed step (0.17, in the lab): see [Open a .3dm with exact surfaces](topic:nurbs-surfaces#open-a-3dm-with-exact-surfaces).
 
 
 ## Files
@@ -421,14 +421,14 @@ For a whole part from a mesh in one step (fit, stitch, report, a STEP file and a
 - **Solids**: a closed polysurface or capped extrusion whose faces sew closed comes in as a solid. STEP export writes it as a closed solid with its exact surfaces.
 - Blocks are placed where the file puts them, and sizes are converted to millimeters.
 
-Objects keep their names, and (0.16, in the lab) their colors, layers and hidden states:
+Objects keep their names, and (0.17, in the lab) their colors, layers and hidden states:
 
 - **Colors**: each curve, surface and solid shows in the color it had, its own or its layer's. A color taken from a material comes in as the object's own color (checked on one sample object only).
 - **Layers**: the list groups the items by layer; a layer under another is named "Parent::Child". The eye beside a layer shows or hides what is on it and on the layers under it, and each solid has its own eye. A locked layer is not kept as locked.
 - **Hidden objects**, and objects on a layer that is off, come in hidden rather than being left out. An object's own eye shows a hidden object; the layer's eye shows what a layer that is off hides. The parts of a block placed on such a layer are hidden one by one. A color too dark to see is drawn dark gray.
 - **Bake into the part** with **Add to the part** gives the body the colors of the solid's faces (**Show the file's colors** in the Part panel turns them off). The body takes them as the file has them: a black face comes out black, although Surfaces draws it dark gray. If the solid is hidden, its step is added suppressed: unsuppress it in the history to bring the body in. A cut or an overlap works as before, whether the solid is hidden or not. A part has no layers.
 - **.3dm…** writes the layers, colors and hidden states again. A solid is written as one object, with the layer and color of its first face that shows, and is hidden only when none of its faces does.
-- A surface made by a Boolean, a fillet or **Thicken into a solid** keeps the color of what it was made from, and its layer unless that layer is off. It shows even if what it was made from was hidden. A fillet's round takes the color of a face it rounds. After a fillet, a face with no color or layer of its own takes the body's.
+- A surface made by a Boolean, a fillet of a solid's edges or **Thicken into a solid** of a single surface keeps the color of what it was made from, and its layer unless that layer is off. It shows even if what it was made from was hidden. A fillet's round usually takes the color of a face it rounds; a set-back corner or a directly built inside corner takes the body's, as does any face with no color or layer of its own. A fillet between two loose surfaces and a thickened sheet of several surfaces come without color or layer.
 - **STEP…** and **IGES…** include hidden objects, and the status line says how many.
 
 The status line counts what came in and what did not. Mesh objects, points, SubD and notes are left out. A body whose faces do not sew closed (seen on some small, many-faced parts) stays as separate exact surfaces. Extrusions with slanted (mitered) ends come in with square ends. Placed blocks arrive as separate surfaces and curves. A body of more than 500 faces is not sewn into a solid. The panel holds at most 5,000 curves and surfaces; from a larger file only the first part comes in, and the status line says so.
