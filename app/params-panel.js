@@ -1802,6 +1802,10 @@ export function mountParams(host) {
       for (const n of u?.props || []) items.push(el('span', { dataset: { useProp: n } }, t('ui.params.uses.prop', { name: n })));
       for (const n of u?.pictures || []) items.push(el('span', { dataset: { usePicture: n } }, t('ui.params.uses.picture', { name: n })));
       for (const k of u?.studies || []) items.push(el('span', { dataset: { useStudy: k } }, t('ui.params.uses.' + k)));
+      if (u?.expects.length) items.push(el('span', { dataset: { useExpect: '' } }, t('ui.params.uses.expect', { n: u.expects.length })));
+      for (const n of u?.components || []) items.push(el('span', { dataset: { useComponent: n } }, t('ui.params.uses.component', { name: n })));
+      if (u?.calcs.length) items.push(el('span', { dataset: { useCalc: '' } }, t('ui.params.uses.calc')));
+      for (const k of u?.kept || []) items.push(el('span', { dataset: { useKept: k } }, t('ui.params.uses.' + k)));
       const list = [];
       items.forEach((it, i) => { if (i) list.push('; '); list.push(it); });
       const nUses = usesCount(u);   // the same count the unused filter uses (params-unused.js)

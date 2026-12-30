@@ -1346,6 +1346,7 @@ await (await import(path.join(REPO, 'tools/partcraft-test/test-weldment.mjs'))).
 await (await import(path.join(REPO, 'tools/partcraft-test/test-screw-threads.mjs'))).runScrewThreadTests({ ok, section, oc, M, skip });   // 0.5 WL.29
 await (await import(path.join(REPO, 'tools/partcraft-test/test-thread-sizes.mjs'))).runThreadSizeTests({ ok, section, M });   // 0.14 MW.508
 await (await import(path.join(REPO, 'tools/partcraft-test/test-param-uses.mjs'))).runParamUsesTests({ ok, section });   // 0.5 WL.30
+await (await import(path.join(REPO, 'tools/partcraft-test/test-params-unused.mjs'))).runParamsUnusedTests({ ok, section });   // 0.16 MW.1245
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-parallel.mjs'))).runSelectParallelTests({ ok, section, M });   // 0.14 MW.120
 await (await import(path.join(REPO, 'tools/partcraft-test/test-select-rules.mjs'))).runSelectRulesTests({ ok, section, M });   // 0.14 MW.309
 await (await import(path.join(REPO, 'tools/partcraft-test/test-fillet-width.mjs'))).runFilletWidthTests({ ok, section, M, oc });   // 0.14 MW.136

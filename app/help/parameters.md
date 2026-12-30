@@ -159,9 +159,9 @@ Under each parameter on the {{ui:Parameters}} tab, a line says what uses it:
 
 - the numbers it drives, such as **Extrude1 depth** or **Sketch1 D2 (distance)**. Click one to select its feature and show its properties;
 - the numbers it drives **through** other parameters, such as **Hole1 diameter (through h, d)** when `d = h + 2` and `h = w / 2`;
-- the **parameters** whose expressions use it, the **Build when** conditions that name it, the **configurations** that set it, and the **scripts** that read it (see [Write and run scripts](topic:craftscript)).
+- the **parameters** whose expressions use it, the **Build when** conditions that name it, the **configurations** that set it, and the **scripts** that read it, script steps in the history too (see [Write and run scripts](topic:craftscript)).
 
-Also listed: how many configuration rules read or set it, **a drawing** that writes it, the worked-out **properties** and **picture parameters** that name it, and the **design study** or last **parameter sweep** that steps it.
+Also listed: how many configuration rules read or set it, how many **expectations** name it, the placed **components** given it, **a calc sheet** that reads or sets it, **a drawing** that writes it (any of the part's drawings), the worked-out **properties** and **picture parameters** that name it, the **design study** or last **parameter sweep** that steps it, and the **parameter form**, **web page** sliders or **ordering code** that keep its name.
 
 "Not used yet." means nothing uses it: you can delete it without asking.
 
