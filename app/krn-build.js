@@ -1111,6 +1111,16 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (op === 'add' && (f.type === 'rib' || f.type === 'web')) { for (const tl of tools) await joinWall(f, r, tl); return; }   // MW.1602
     // several bodies: a cut or an intersect works on every body, an add joins what it touches (brep-bodies.js: the same rules)
     if (tools.some((tl) => tl.h)) throw new Refuse('bodies_tool_solid');
+    // a pattern or mirror of a boss and its hole has both kinds: each tool by its own op, in order, as the mesh kernel takes them
+    // (a hole's copy was joined as material when the boss came first; a boss's copy went into every body when the cut did)
+    if (tools.some((tl) => tl.op !== op)) {
+      for (const tl of tools) {
+        if (tl.op === 'add') { await addMulti(f, r, tl); continue; }
+        const eps = 1e-6 * Math.max(1, V.len(V.sub(tl.topo.box.max, tl.topo.box.min)));
+        for (const e of bodies.slice()) if (tl.op !== 'cut' || !boxesApart(e.box, tl.topo.box, eps)) { focus(bodies.indexOf(e)); await applySingle(f, r, [tl]); unfocus(); }
+      }
+      return;
+    }
     if (op === 'add') { for (const tl of tools) await addMulti(f, r, tl); return; }
     for (const e of bodies.slice()) { const i = bodies.indexOf(e); if (i < 0) continue; focus(i); await applySingle(f, r, tools); unfocus(); }
   }
