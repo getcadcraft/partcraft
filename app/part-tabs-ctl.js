@@ -143,7 +143,7 @@ export function mountPartTabsCtl(mc) {
     e.name = e.parked.name;
     if (e.parked.dirty) { snapshotDoc(e); e.rec.rename(e.parked.name); e.rec.changed(); autosave?.flush().catch(() => {}); }
     ST.dirty = false; ST.asmDirty = false;   // what the next file shows is its own; the old one's mark is in its tab
-    ST.saveTarget = null; ST.docFile = null; ST.asmFile = null;
+    ST.saveTarget = null; ST.docFile = null; ST.asmFile = null; ST.vaultRef = null;   // the Documents panel's mark is in the tab too
     return e;
   }
 

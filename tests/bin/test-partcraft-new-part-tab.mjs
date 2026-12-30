@@ -145,6 +145,14 @@ for (const [what, make, name, how] of [['STEP dropped on the view', stepFile, 'b
   ok(!a.ST.saveTarget && behind?.parked.saveTarget === file, 'a saved part, New part: the new part has no file to save over, the old one keeps its own', `front ${a.ST.saveTarget?.name ?? null}, behind ${behind?.parked.saveTarget?.name ?? null}`);
 }
 
+{ // the same for the Documents panel's mark: left on the new part, a check-in would write it over the vault file
+  const a = app(), ref = { id: 'v1', path: 'Part1.partcraft.json' };
+  a.addBox(); a.ST.vaultRef = ref; a.answers.push('new');
+  await a.drop(stepFile());
+  const behind = a.ST.tabs.tabs.list.find((e) => e.parked);
+  ok(!a.ST.vaultRef && behind?.parked.vaultRef === ref, 'a part from the Documents panel, New part: the mark stays with its own tab', `front ${a.ST.vaultRef?.id ?? null}, behind ${behind?.parked.vaultRef?.id ?? null}`);
+}
+
 { // Add to this part is as it was
   const a = app();
   a.addBox(); a.answers.push('add');
