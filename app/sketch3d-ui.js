@@ -378,7 +378,8 @@ export function mountSketch3d(ctx) {
       next[i] = v;
       let done = null;
       act(() => { done = S.setBlend(S3.sk, b.id, { [key]: next }); });
-      if (!done) { status(t('s3d.bad_value'), true); if (box) box.value = fmt(b[key][i]); }
+      if (!done) status(t('s3d.bad_value'), true);
+      if (box) box.value = fmt(b[key][i]);   // a bulge held at its limit changes nothing, so no redraw puts it right
     };
     const row = (i) => h('div', { className: 'd-flex gap-1 align-items-center flex-wrap' },
       h('span', { className: 'flex-grow-1' }, end(i ? b.to : b.from)),

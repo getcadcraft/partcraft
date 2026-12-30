@@ -398,7 +398,9 @@ export function blendCurveOf(sk, blend) {
   if (ends.some((e, i) => b.g[i] && !(len(CRV.derivs(e.curve, CRV.domain(e.curve)[e.end === 'start' ? 0 : 1], 1)[1]) > 1e-9))) return null;
   try {
     const [from, to] = ends, { curve } = blendCurve(from.curve, from.end, to.curve, to.end, { continuity: b.g.map((k) => 'G' + k), bulge: b.bulge });
-    return curve.cvs.every((p) => p.every(Number.isFinite)) ? curve : null;
+    // ends a relation has joined are a hair apart after solving: that is one place, as the builders that join a path see it
+    const tol = 1e-6 * Math.max(1, ...sk.points.map((p) => Math.hypot(p.x, p.y, p.z)));
+    return curve.cvs.every((p) => p.every(Number.isFinite)) && len(sub(curve.cvs.at(-1), curve.cvs[0])) > tol ? curve : null;
   } catch (e) { if (!e.code) throw e; return null; }   // the two ends have met
 }
 

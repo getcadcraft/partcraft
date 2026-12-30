@@ -3851,6 +3851,7 @@
   "s3d.counts_splines": "{lines} líneas, {points} puntos, {rels} relaciones, splines: {splines}",
   "s3d.counts_value": "{lines} líneas, {points} puntos, {rels} relaciones",
   "s3d.counts_round": "arcos: {arcs}, círculos: {circles}",
+  "s3d.counts_blends": "mezclas: {blends}",
   "s3d.edit": "Editar croquis 3D",
   "s3d.opened": "Croquis 3D: haga clic para dibujar líneas; gire la vista con el botón central o derecho. Terminar lo conserva.",
   "s3d.cancelled": "Croquis 3D cerrado; no se cambió nada.",

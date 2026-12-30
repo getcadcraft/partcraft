@@ -204,6 +204,21 @@ function expected(sk, { curve, end }) {
   ok(!!S.blendCurveOf(sk, id) && R.describe(sk).find((c) => c.id === id)?.kind === 'blend', 'made again');
 }
 
+{ // ends that a Coincident relation joins are a hair apart after solving: that is one place too
+  for (const [x, y, z] of [[3, 2, 1], [17, -9, 4], [250, 120, -60]]) {
+    const sk = S.newSketch3d(), Pt = (p) => S.addPoint(sk, p);
+    const first = S.addLine(sk, Pt([0, 0, 0]), Pt([0, 0, 30])), second = S.addLine(sk, Pt([x, y, 30 + z]), Pt([20, 0, 70]));
+    const id = S.addBlend(sk, { curve: first, end: 'b' }, { curve: second, end: 'a' }, { g: [1, 1] });
+    const a = S.byId(sk, first), b = S.byId(sk, second);
+    S.addConstraint(sk, 'fixed', [a.a]);
+    S.addConstraint(sk, 'fixed', [b.b]);
+    S.addConstraint(sk, 'coincident', [a.b, b.a]);
+    ok(!!id && S.solveSketch3d(sk).ok, 'the two ends are joined by a relation');
+    ok(S.blendCurveOf(sk, id) === null && !S.pathSegments(sk).some((s) => s.id === id), 'no sliver of a blend between them');
+    ok(!R.checkPath(R.describe(sk)).branch, 'and the two lines are one path, with no branch');
+  }
+}
+
 // ---------------------------------------------------------------- the path of a sweep or a pipe
 {
   const { sk, line, arc } = parents();
@@ -275,6 +290,11 @@ function expected(sk, { curve, end }) {
   for (const type of ['pipe', 'sweep']) {
     const x = build(type), r = K.regenerate(x.part, M), got = r.results.get(x.f.id);
     ok(got.status === 'ok' && Math.abs(r.stats.volume - want) < want * 0.01, `${type} along line, blend, line: ${got.status} ${got.message || ''} volume ${r.stats?.volume?.toFixed(1)} want ${want.toFixed(1)}`);
+  }
+  { // as a loft centerline or guide the three pieces are one chain, from the foot of the first line to the far end of the second
+    const made = L.chains3(sk, [along, id, up]), chain = made.chains?.[0];
+    const ends = chain ? [chain.f(0), chain.f(1)].sort((a, b) => a[1] - b[1]) : [];
+    ok(made.chains?.length === 1 && !chain.closed && chain.breaks.length >= 1 && dist(ends[0], [0, 0, 0]) < 1e-9 && dist(ends[1], [0, 50, 50]) < 1e-9, 'one chain: ' + JSON.stringify(made.refusal || [made.chains?.length, chain?.breaks]));
   }
   const x = build('pipe'), file = JSON.parse(P.toJSON(x.part));
   ok(P.fileVersion(x.part) === 280 && file.version === 280, 'a blend makes the part file version 280: ' + file.version);

@@ -79,7 +79,7 @@ Each blend has a row in the panel. For each of its two ends, choose how smoothly
 | G3 curvature rate | also has its curvature changing at the same rate |
 | G4 rate of the rate | matches one rate of change more |
 
-**Bulge** is how far the blend reaches along the curve's own direction before it turns: 1 is normal, from 0.05 to 4. With G3 or G4 at either end it is held between 0.4 and 1.6, because a curve of so high a degree wiggles when it reaches far. It has no effect at an end set to G0. Where the two ends point away from each other the blend can turn very sharply at 1, tighter than a pipe can follow; a larger bulge rounds the turn.
+**Bulge** is how far the blend reaches along the curve's own direction before it turns: 1 is normal, from 0.05 to 4. With G3 or G4 at either end it is held between 0.4 and 1.6, because a curve of so high a degree wiggles when it reaches far. It has no effect at an end set to G0. Where the two ends point away from each other the blend can turn very sharply at 1, tighter than a pipe can follow; a larger bulge often rounds the turn, but not always, so try another value.
 
 A blend has no points of its own to drag: it is made again whenever one of its two curves moves or is re-dimensioned, and it goes when one of them is deleted. To take away the blend alone, pick it and choose {{ui:Delete}}, or use the × on its row. {{ui:Construction}} keeps it out of paths. Mirror and the patterns do not copy blends; blend the copies.
 
