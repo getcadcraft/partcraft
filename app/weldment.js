@@ -12,7 +12,8 @@
  *     end (the section's outline); gussets: triangular plates `size` along each member, `t` thick, in the plane of every corner
  *     where two members meet at an angle.
  *   op (MW.1819): 'cut' takes the members out of the part instead of adding them (absent: they add). The hole is the section's outside
- *     shape, so a tube leaves no core; what stands round a member (caps, gussets, plates, connectors, panels) is kept in the step, not cut.
+ *     shape, so a tube leaves no core; what stands round a member (caps, gussets, plates, connectors, panels) is kept in the step, not cut,
+ *     and so are the gap and the clearance of its corners.
  *   Orientation: the section's depth (v) points up (world +Y) unless the line is upright, then toward +Z; then `rotate`.
  *
  *   memberTools(f, ctx, lib) → { tools: [{ m, op: 'add' | 'cut', surfs }], info: { cutList, members } }   (kernel.js builds it)
@@ -219,8 +220,9 @@ export function memberTools(f, ctx, lib) {
   if (!p) fail(t('weld.err.section', { section: f.section }));
   const prof = profileLoops(p, f.anchor || 'c', !!f.solid);
   const cut = f.op === 'cut';
-  if (cut) {   // MW.1819: the members alone, filled
-    f = { ...f, caps: null, gussets: null, plates: null, jointPlates: null, conn: null, panels: null };
+  if (cut) {   // MW.1819: the members alone, filled, and without the gaps left for a weld (they would stand as walls in the hole)
+    const corners = f.corners && Object.fromEntries(Object.entries(f.corners).map(([k, c]) => [k, { ...c, gap: 0, clear: 0 }]));
+    f = { ...f, caps: null, gussets: null, plates: null, jointPlates: null, conn: null, panels: null, gap: 0, clear: 0, ...(corners ? { corners } : {}) };
     prof.loops = [prof.loops[0]];
   }
   // the lines in the world. 0.16 MW.1727: a line that a corner of this frame names and that is gone leaves its member out (the
@@ -286,6 +288,7 @@ export function memberTools(f, ctx, lib) {
   const slotted = p.family === SLOT_FAMILY;
   const corners = [], usedKeys = new Set();
   /** The settings in force at a corner or a T: its own over the frame's. */
+  const mitres = [];   // MW.1819: of a frame that cuts, the planes on which two members meet
   const settingsOf = (key, tee) => {
     const own = (f.corners && f.corners[key]) || {};
     const refused = tee && own.type === 'miter' ? 'miter' : null;
@@ -352,6 +355,7 @@ export function memberTools(f, ctx, lib) {
         // A keeps n·x ≤ n·P - gap/2, B keeps n·x ≥ n·P + gap/2
         A.m.ends[A.e] = { kind: 'miter', ext, plane: { n: V.mul(n, -1), off: -V.dot(n, nd.P) + s.gap / 2 }, cut: n };
         B.m.ends[B.e] = { kind: 'miter', ext, plane: { n, off: V.dot(n, nd.P) + s.gap / 2 }, cut: n };
+        if (cut) mitres.push({ a: A.m, b: B.m, n, off: V.dot(n, nd.P) });
       } else if (s.type === 'cope') {
         // ORS4.16 cope: X runs on to Y's far face; Y is cut to fit against X's outside (as at a T), so on an open section it fits between X's flanges
         X.m.ends[X.e] = { kind: 'butt', ext: extent(Y.m, dIn) + R, plane: { n: V.mul(dIn, -1), off: -V.dot(dIn, nd.P) - extent(Y.m, dIn) }, cut: dIn };
@@ -456,6 +460,7 @@ export function memberTools(f, ctx, lib) {
     let s = T(T(cs.extrude(m.L + e0 + e1)).transform(B)), env = T(T(csOuter.extrude(m.L + e0 + e1)).transform(B));
     for (const e of [0, 1]) { const end = m.ends[e]; if (end.plane) { s = T(s.trimByPlane(end.plane.n, end.plane.off)); env = T(env.trimByPlane(end.plane.n, end.plane.off)); } }
     m.solid = s; m.env = env;
+    if (cut) m.whole = T(T(cs.extrude(m.L + e0 + e1)).transform(B));
   }
   const grown = (o, clear) => {
     const out = T(csOuter.offset(clear, 'Round', 2, 64));
@@ -509,7 +514,14 @@ export function memberTools(f, ctx, lib) {
     }
     return out;
   };
-  for (const m of mem) tools.push({ m: m.solid, op: cut ? 'cut' : 'add', surfs: sideSurfs(m) });
+  if (cut && mem.length) {
+    // MW.1819: one cutter for the whole frame. Two halves that only touch on their mitre plane can leave a skin of no thickness standing
+    // in the hole (rounding), so what both members share within 1 mm of that plane is cut as well: it lies inside the two halves.
+    const across = mitres.map(({ a, b, n, off }) => T(T(T(a.whole.intersect(b.whole)).trimByPlane(n, off - 1)).trimByPlane(V.mul(n, -1), -off - 1)));
+    const m = [...mem.map((x) => x.solid), ...across].reduce((a, b) => T(a.add(b)));
+    tools.push({ m, op: 'cut', surfs: mem.flatMap(sideSurfs) });
+  }
+  else for (const m of mem) tools.push({ m: m.solid, op: 'add', surfs: sideSurfs(m) });
   // caps on free ends: the section's outline, t thick, outside the end
   const caps = [];
   if (f.caps) {

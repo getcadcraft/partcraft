@@ -37,7 +37,7 @@ To let a bar, an angle or a tube pass through a body, cut its section out of tha
 
 - The hole is the section's outside shape, so a tube leaves no core standing in it. A slotted aluminium profile leaves the material in its slots; tick **Plain outline** for a plain rectangle.
 - The hole has the exact size of the section, with no clearance. For a loose fit, draw the outline larger and use it as [a section of your own](topic:structural-members#a-section-of-your-own).
-- **Rotate**, **On the line** and the corners work as for members that add material. End caps, end plates, gussets, joint plates, connectors and panels are not cut: the panel hides their settings, and they are back when you set **Operation** to **Boss (add material)**.
+- **Rotate**, **On the line** and the kinds of corner work as for members that add material. End caps, end plates, gussets, joint plates, connectors and panels are not cut, and a weld gap or corner clearance leaves nothing standing in the hole: the panel hides these settings, and they are back when you set **Operation** to **Boss (add material)**.
 - A member that cuts is a hole, not a piece: it is not in the cut list and {{ui:Check this frame}} leaves it out.
 - A file with such a member opens only in a PartCraft that knows it; files without one are unchanged.
 

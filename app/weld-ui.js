@@ -83,10 +83,10 @@ export function installWeldUI(host) {
     grid.push(...host.field(cw('mw1727.through'), thr));
     const gapIn = host.numInput(val.gap, (v) => { form.gap = v; }, { min: 0, max: MAX_GAP });
     gapIn.dataset.cornerGap = '';
-    grid.push(...host.field(cw('mw1727.gap'), gapIn));
+    if (f.op !== 'cut') grid.push(...host.field(cw('mw1727.gap'), gapIn));
     const clearIn = host.numInput(val.clear, (v) => { form.clear = v; }, { min: 0, max: MAX_CLEAR });
     clearIn.dataset.cornerClear = '';
-    grid.push(...host.field(cw('mw1727.clear'), clearIn));
+    if (f.op !== 'cut') grid.push(...host.field(cw('mw1727.clear'), clearIn));
     const actions = el('div', { className: 'pc-actions span' });
     const button = (label, fn, data, off) => { const b = host.btn(label, fn, 'pc-btn btn-line btn-xs-cc', { dataset: data }); b.disabled = !!off; actions.append(b); };
     button(cw('mw1727.apply'), () => {
@@ -96,7 +96,7 @@ export function installWeldUI(host) {
       if (todo.length) set(f, cw('mw1727.undo'), (g) => {
         const all = { ...(g.corners || {}) };
         for (const c of todo) {
-          const v = { ...(all[c.key] || {}), type: now.type, gap: now.gap, clear: now.clear };
+          const v = { ...(all[c.key] || {}), type: now.type, ...(f.op === 'cut' ? {} : { gap: now.gap, clear: now.clear }) };   // MW.1819: a hole has no gaps; the ones set stay
           if (form.through != null && c.kind === 'corner' && (c.a === +form.through || c.b === +form.through)) v.through = segName(g.segs[+form.through]);
           all[c.key] = v;
         }
@@ -252,8 +252,8 @@ export function installWeldUI(host) {
     grid.push(...host.field(t('weld.ui.corners'), host.selectInput(CORNERS.map((c) => [c, t('weld.corner.' + c)]), f.corner || 'miter', (v) => set(f, t('weld.ui.undo.corners'), (g) => { g.corner = v; }))));
     // 0.16 MW.1727: the frame's own weld gap and cope clearance (every corner without one of its own follows them)
     if (fam !== SLOT_FAMILY) {
-      grid.push(...host.field(cw('mw1727.gap'), host.numInput(f.gap || 0, (v) => set(f, cw('mw1727.undo_gap'), (g) => { if (v > 0) g.gap = v; else delete g.gap; }), { min: 0, max: MAX_GAP })));
-      grid.push(...host.field(cw('mw1727.clear'), host.numInput(f.clear || 0, (v) => set(f, cw('mw1727.undo_clear'), (g) => { if (v > 0) g.clear = v; else delete g.clear; }), { min: 0, max: MAX_CLEAR })));
+      if (!cut) grid.push(...host.field(cw('mw1727.gap'), host.numInput(f.gap || 0, (v) => set(f, cw('mw1727.undo_gap'), (g) => { if (v > 0) g.gap = v; else delete g.gap; }), { min: 0, max: MAX_GAP })));
+      if (!cut) grid.push(...host.field(cw('mw1727.clear'), host.numInput(f.clear || 0, (v) => set(f, cw('mw1727.undo_clear'), (g) => { if (v > 0) g.clear = v; else delete g.clear; }), { min: 0, max: MAX_CLEAR })));
       cornerRows(f, host.regen?.results.get(f.id)?.info, grid);
       drawMarks(f, host.regen?.results.get(f.id)?.info);
     } else grid.push(el('p', { className: 'pc-note span', dataset: { cornerSlot: '' } }, cw('mw1727.slot')));

@@ -5,6 +5,7 @@
  * A block 200 × 200 × 40 (z -20..20) and a member along a line that runs right through it:
  *   - an angle, a channel, a wide flange and a slotted profile take their outline's area × 40 out of the block, turned and moved
  *     on the line as when they add; a tube takes its outside shape, so no core is left standing in the hole;
+ *   - members that meet make one hole: no skin where a tube is mitred, no wall where a weld gap is set (the gap stays in the step);
  *   - what stands round a member (end caps, end plates, gussets, joint plates, connectors) is not cut, and is kept for Boss;
  *   - it is no piece: not in the cut list, the drawing's cut table or Check this frame;
  *   - nothing to cut, and a cut that misses, are said; a pattern of the hole cuts too;
@@ -22,6 +23,7 @@ const ok = (c, n, d = '') => { if (c) pass++; else { fail++; console.log('  FAIL
 const I18N = await load(DEV + 'i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
 const K = await load(DEV + 'kernel.js'), P = await load(DEV + 'part.js'), S = await load(DEV + 'sketch.js'), W = await load(DEV + 'weldment.js');
+const { cornerKey } = W;
 const { cutRows } = await load(DEV + 'drawing-cut-table.js'), { collectMembers } = await load(DEV + 'frame-ui.js');
 const { outline, findSection } = await load(DEV + 'shapes/sections.js'), { slotOutline, findSlot } = await load(DEV + 'slotted.js');
 const { default: Module } = await load(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
@@ -58,6 +60,18 @@ for (const [section, loops] of [['L3X3X1/4', outline(findSection('L3X3X1/4'), 4)
 {
   const c = cutOf({ rotate: 30, anchor: 'bl' }), a = areaOf(outline(findSection('L3X3X1/4'), 4)[0]) * 40;
   ok(near(BLOCK - c.volume, a, 1e-4 * a) && c.g.faces.some((x) => x.name?.startsWith('f4.m0.side')), 'turned and held at a corner: the same hole, its walls have the member\'s names', (BLOCK - c.volume).toFixed(0));
+}
+
+// members that meet: one hole, with nothing left standing where they meet
+{
+  const L = [[0, -50, 0, 0], [0, 0, 150, 0]], tube = { section: 'HSS2X2X1/4' };
+  for (const corner of ['miter', 'butt', 'cope']) { const c = cutOf({ ...tube, corner }, L); ok(c.r.status === 'ok' && c.g.stats?.bodies === 1, `${corner} corner of a tube: no skin is left in the hole`, `${c.r.status} ${c.g.stats?.bodies}`); }
+  const f = piece(L, { op: 'cut', ...tube, corner: 'miter' }), plain = build(f).volume, key = cornerKey(f.m.segs[0], f.m.segs[1]);
+  f.m.gap = 4; const framed = build(f);
+  delete f.m.gap; f.m.corners = { [key]: { type: 'miter', gap: 4, clear: 1 } }; const own = build(f);
+  ok(near(framed.volume, plain, 1e-6 * BLOCK) && near(own.volume, plain, 1e-6 * BLOCK) && own.g.stats?.bodies === 1, 'a weld gap leaves no wall in the hole', `${plain} ${framed.volume} ${own.volume}`);
+  const kept = P.readPart(P.toJSON(f.part)).features.find((x) => x.type === 'member').corners[key];
+  ok(kept?.gap === 4 && kept.clear === 1, 'and stays in the step', JSON.stringify(kept));
 }
 
 // what stands round a member is not part of the hole, and is kept
@@ -119,6 +133,26 @@ ok(cutOf({}, [[500, -50, 500, 50]]).r.warning === I18N.t('model.kernel.cut_misse
   ok(f.m.op === 'cut' && after.op?.value === 'cut' && !extras.some((x) => after.checks.includes(x)), 'Cut hides what a hole does not have', JSON.stringify(after.checks));
   after.op?.onchange('add');
   ok(!('op' in f.m), 'and Boss puts the step back as it was');
+  const { cw } = await load(DEV + 'weld-corner-words.js');
+  const node = () => ({ dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, addEventListener() {}, setAttribute() {} });
+  /** The panel of one step, drawn anew at every call; what was ticked in it stays. */
+  const panelOf = (x) => {
+    let seen; const host = { el: node, check: node, field: (label) => { seen.fields.push(label); return []; }, numInput: node, selectInput: (options, value, onchange) => { seen.selects.push({ options, value, onchange }); return node(); }, btn: (label, fn) => { seen.buttons[label] = fn; return node(); },
+      status() {}, refresh() {}, setFeature: (id, label, fn) => fn(x.m), fmt: String, len: String, download() {}, part: x.part, sel: null, pick: null };
+    const made = WUI.installWeldUI(host);
+    return () => { seen = { fields: [], selects: [], buttons: {} }; host.regen = K.regenerate(x.part, M); made.panel(x.m, [], []); return seen; };
+  };
+  // a frame with a corner that has a gap of its own: the gap rows go, and a new kind of corner leaves the gap as it is
+  const h = piece([[0, -50, 0, 0], [0, 0, 150, 0]], { section: 'HSS2X2X1/4', gap: 3 }), key = cornerKey(h.m.segs[0], h.m.segs[1]);
+  h.m.corners = { [key]: { type: 'miter', gap: 4 } };
+  const ui = panelOf(h), gap = cw('mw1727.gap'), rows = () => ui().fields.filter((x) => x === gap).length;
+  ok(rows() === 2, 'a member that adds shows the gap of the frame and of a corner', String(rows()));
+  h.m.op = 'cut';
+  ok(rows() === 0, 'one that cuts shows neither', String(rows()));
+  ui().buttons[cw('mw1727.tick_all')]?.();
+  ui().selects.filter((x) => x.options.length === 3 && x.options[1][0] === 'butt').at(-1).onchange('butt');   // the first is the frame's own
+  ui().buttons[cw('mw1727.apply')]?.();
+  ok(h.m.corners[key].type === 'butt' && h.m.gap === 3 && h.m.corners[key].gap === 4, 'and setting a corner there keeps the gaps', JSON.stringify([h.m.gap, h.m.corners]));
 }
 
 K.clearCheckpoints();
