@@ -29,7 +29,7 @@ Volumes and areas that PartCraft shows are those of the triangles, so they are a
 
 **Save exact STEP**, in the report, writes the exact geometry: the numbers the file holds, as an AP242 STEP file in millimeters, with body names and colors. Use it to take exact faces to another program. A body whose geometry STEP cannot hold exactly is left out of the STEP file, and PartCraft tells you how many.
 
-The side of a coil or of a modeled thread is kept in the file as a rule (a shape swept along a screw line) with a spline surface beside it. PartCraft shows that spline surface and writes it to the STEP file. On the coils we measured it was within 0.001 mm of the rule.
+The side of a coil or of a modeled thread is kept in the file as a rule (a shape swept along a screw line) with a spline surface beside it. PartCraft shows that spline surface and writes it to the STEP file. On the coils we measured, 20 to 40 mm across, it was within 0.002 mm of the rule.
 
 ## What comes in
 
