@@ -554,9 +554,14 @@ export function mountFiles(mc) {
     adoc.changed(); ST.copyPending = true;
   };
   for (const h of [hist, asmHist]) { const push = h.push.bind(h); h.push = (...a) => { const r = push(...a); queueMicrotask(noteChange); return r; }; }
-  /** The recovery copy of the file in front goes now. Called where "Discard changes" is carried out: the watcher below looks only now and
-   *  then (far less often in a page behind another window), and a page reloaded before that offered the discarded part again. */
-  ST.dropCopy = () => { adoc.clean(); ddoc.clean(); ST.copyPending = false; };
+  /** The recovery copy of a file that was closed goes now. Called where "Discard changes" is carried out: the watcher below looks only now
+   *  and then (far less often in a page behind another window), and a page reloaded before that offered the discarded part again.
+   *  An unsaved part that was behind a closed assembly is still open: its copy takes the place of the assembly's. */
+  ST.dropCopy = () => {
+    ddoc.clean();
+    if (ST.dirty || ST.asmDirty) { noteChange(); autosave.flush().catch(() => {}); return; }
+    adoc.clean(); ST.copyPending = false;
+  };
   setInterval(() => { if (ST.copyPending && !ST.dirty && !ST.asmDirty) ST.dropCopy(); }, 1500);
   ready.then(() => autosave.offer({
     onRecover: async (rec) => {

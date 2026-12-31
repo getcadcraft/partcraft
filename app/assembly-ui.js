@@ -969,10 +969,11 @@ export function mountAssembly(ctx) {
   async function closeAssembly() {
     if (ST.editPartOf) backToAssembly();
     if (!ST.asm) return true;
+    let dropped = false;
     if (ST.asmDirty) {
       const ch = await ask({ title: t('app.asm.unsaved_title'), text: t('app.asm.unsaved_text', { name: ST.asm.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['discard', t('app.asm.discard'), 'pc-btn btn-line btn-danger btn-xs-cc'], ['save', t('app.btn.save_first'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (ch === 'cancel') return false;
-      if (ch === 'save') saveAssembly(); else ST.dropCopy?.();   // discarded: its recovery copy goes with it
+      if (ch === 'save') saveAssembly(); else dropped = true;
     }
     ST.asmFrames?.clear();   // MW.781
     ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop(); ST.clashView?.drop();
@@ -980,6 +981,7 @@ export function mountAssembly(ctx) {
     ST.asm = null; ST.asmBuilds = new Map(); ST.asmSel = null; ST.jointPick = null; ST.asmDirty = false; ST.clashes = null; asmHist.clear();
     conMarks.sync();   // 0.14 MW.370
     ST.mode = 'model';
+    if (dropped) ST.dropCopy?.();   // discarded: its recovery copy goes with it
     ST.addonAsmShown?.();   // MW.433
     rebuild(); renderAll(); ST.view.view('iso');
     status(t('app.asm.closed'));

@@ -129,7 +129,14 @@ function app() {
     return out.map((s) => s.replace(/ = $/, '')).sort().join(' | ');
   };
   const front = () => (ST.mode === 'assembly' ? ST.asm.name : ST.part.name);
-  return { ST, files, asked, answers, confirmDiscard, open, edit, offered, front, close: (id) => ST.tabs.close(id), to: (id) => ST.tabs.switchTo(id) };
+  /** Assembly, with a part in front: what enterAssembly (assembly-ui.js) does with the marks and the history. The part stays behind it. */
+  const assemble = async (edited) => {
+    const asm = A.newAssembly('Rig');
+    A.insertPart(asm, ST.part);
+    ST.asm = asm; ST.mode = 'assembly'; asmHist.clear(); ST.asmDirty = true;
+    if (edited) await edit();
+  };
+  return { ST, files, asked, answers, confirmDiscard, closeAssembly, assemble, open, edit, offered, front, close: (id) => ST.tabs.close(id), to: (id) => ST.tabs.switchTo(id) };
 }
 
 for (const [what, away] of [['x on a tab that is behind', ['b']], ['switched away and back, then x', ['b', 'a']], ['x on a tab that was never behind', []]]) {
@@ -166,6 +173,16 @@ for (const [what, away] of [['x on a tab that is behind', ['b']], ['switched awa
   ok(await a.close(id) === true && a.front() === 'Beta' && await a.offered() === '', 'an assembly, discarded: nothing is offered again', a.front() + ' ' + await a.offered());
 }
 
+for (const edited of [false, true]) { // an assembly started from an unsaved part: the part is still open behind it, and still unsaved
+  const a = app(), what = 'an assembly over an unsaved part' + (edited ? ', edited' : '');
+  await a.open('AlphaGone'); await a.edit();
+  await a.assemble(edited);
+  a.answers.push('discard');
+  ok(await a.closeAssembly() === true && a.front() === 'AlphaGone' && a.ST.dirty, what + ', discarded: the part shows again, unsaved', a.front());
+  ok(await a.offered() === 'AlphaGone', what + ', discarded: the part keeps a recovery copy of its own', await a.offered());
+  a.answers.push('discard');
+  ok(await a.close() === true && await a.offered() === '', what + ': the part discarded too: nothing is offered again', await a.offered());
+}
 { // one file, no tabs: File > Close
   const a = app();
   await a.open('AlphaGone'); await a.edit();
