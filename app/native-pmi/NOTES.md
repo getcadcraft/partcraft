@@ -17,7 +17,8 @@ parts carry. No other program's code or documents were used. Tests: `tools/partc
   DWG files write them. The value and the datum letters follow, one record each. Seen in one file only (CTC-01): the letters `n`, `m`
   and `l` inside a frame (diameter zone, material condition) are read but were not in it. A second row, or anything else: unread.
   These frames are what the file draws; they were not compared with the STEP file of the same part.
-- PmBrowserSegment: the text after "Datum Identifier 5" is that flag's letter. A frame below a hole note has no name there.
+- PmBrowserSegment: the text after "Datum Identifier 5" is that flag's letter. A frame below a hole note has no name there, so the
+  number of named frames that were not read can come out too low.
 - Not read: which faces an annotation points at; composite frames; fits; a tolerance that is not drawn.
   PmDCSegment also holds the tolerance amounts (cm) but not tied to faces in a form read here.
 

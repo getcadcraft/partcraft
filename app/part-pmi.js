@@ -272,7 +272,7 @@ export function applyNative(part, regen, got, { source = '' } = {}) {
   const made = { datum: 0, fcf: 0, dim: 0, note: 0, drawn: 0, listed: 0, unread: got.unread || 0, left: [] };
   const words = [...(got.letters || []).map((letter) => G.describe({ kind: 'datum', letter })), ...(got.frames || []).map((f) => G.describe({ kind: 'fcf', ...f }))];
   made.letters = (got.letters || []).length; made.frames = (got.frames || []).length;
-  made.gtol = Math.max(got.framesUnread || 0, (got.gtol || 0) - made.frames); made.datums = Math.max(0, (got.datums || 0) - made.letters);
+  made.gtol = Math.max(got.framesUnread || 0, (got.gtol || 0) - made.frames); made.datums = Math.max(0, (got.datums || 0) - (got.flags || 0));
   const faces = TR.tables(regen).faces, list = [], key = (d) => `${d.type} ${Math.round(d.value * 20)}`;
   const kinds = new Map();
   for (const d of got.dims) kinds.set(key(d), (kinds.get(key(d)) || new Set()).add(TOL.map((k) => d[k]).join()));

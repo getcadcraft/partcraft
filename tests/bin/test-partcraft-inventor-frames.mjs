@@ -55,6 +55,10 @@ if (!I.parseFrames) { ok(false, 'this version reads no frames'); } else {
   same(read([5, 'j', 0, SYM], [5, '.75', 1, TXT], [5, 'A', 2, TXT], [5, '.25', 1, TXT, -1], [5, 'A', 2, TXT, -1]), { frames: [], unread: 1 }, 'a frame with a second row is counted as not read, never read in part');
   same(read([5, 'j', 0, SYM], [5, '.75', 1, TXT], [5, 'p', 2, SYM], [5, 'A', 3, TXT]), { frames: [], unread: 1 }, 'so is a frame with a symbol that is not known here');
   same(read([5, 'c', 0, TXT], [5, '.2', 1, TXT], [6, 'A', 0, TXT], [7, 'n', 0, SYM], [7, '35.00', 1, TXT]), { frames: [], unread: 0 }, 'plain text, a datum flag and a diameter are no frames');
+  same(read([5, '4X', 0, TXT], [5, 'j', 1, SYM], [5, '.75', 2, TXT], [5, 'A', 3, TXT]), { frames: [], unread: 1 }, 'and one with a text before its symbol');
+  same(read([5, 'a', 0, SYM], [5, '.5°', 1, TXT], [5, 'A', 2, TXT]), { frames: [], unread: 1 }, 'a value in degrees is not taken for millimeters');
+  const three = PMI.applyNative({ annotations: [] }, { faces: [] }, { dims: [], frames: [], letters: ['A', 'B', 'C'], flags: 2, datums: 3 });
+  same(three.left, [{ code: 'datum', n: 1 }], 'a flag whose letter was not read is counted, also when the frames name other letters');
   const p = { annotations: [] }, made = PMI.applyNative(p, { faces: [] }, { dims: [], frames: [], framesUnread: 1, letters: [], gtol: 3, datums: 1 });
   same([made.gtol, made.datums, p.pmi.left], [3, 1, [{ code: 'gtol', n: 3 }, { code: 'datum', n: 1 }]], 'frames and flags the file names and draws in another form are still counted as not read');
 }

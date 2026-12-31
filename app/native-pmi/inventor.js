@@ -9,7 +9,8 @@
  *       dims = [{ type: 'diameter' | 'radius' | 'angle' | 'size', value, plus?, minus?, upper?, lower? }]  (mm, degrees)
  *       unread = tolerance marks that were found and could not be read; gtol/datums = how many the file's browser names
  *       frames = [{ char (gdt.js CHARACTERISTICS), dia, tol (mm), mod: '' | 'M' | 'L', datums: [{ letter, mod }] }], as drawn;
- *       framesUnread = frames drawn in a form not read; letters = the datum letters, from the browser and from the frames
+ *       framesUnread = frames drawn in a form not read; letters = the datum letters, from the browser and from the frames;
+ *       flags = how many of the datum flags the browser names had their letter read
  * The file is a compound file; each segment is zlib data after an 18-byte head. Nothing in it is run; sizes are capped.
  */
 import { openContainer, inflate } from '../sldprt/container.js';
@@ -107,11 +108,14 @@ export function parseFrames(records) {
   let unread = 0;
   for (const g of groups.values()) {
     const char = Object.hasOwn(CHAR, g[0].text) ? CHAR[g[0].text] : null, symbols = g[0].font;
-    if (!char || !g.some((r) => r.font !== symbols)) continue;   // a plain text
+    if (!char || !g.some((r) => r.font !== symbols)) {   // no frame, or one with a text before its symbol: that one is not read, but counted
+      if (g.some((r, k) => k && Object.hasOwn(CHAR, r.text) && [g[k - 1], g[k + 1]].some((o) => o && o.font !== r.font))) unread++;
+      continue;
+    }
     const cells = g.map((r) => ({ text: r.text.trim(), symbol: r.font === symbols }));
     let i = 1;
     const symbol = (which) => cells[i]?.symbol && Object.hasOwn(which, cells[i].text) ? which[cells[i++].text] : '';
-    const dia = !!symbol({ n: true }), tol = cells[i] && !cells[i].symbol ? num(cells[i++].text) : null, mod = symbol(MOD), datums = [];
+    const dia = !!symbol({ n: true }), tol = cells[i] && !cells[i].symbol && !cells[i].text.endsWith('°') ? num(cells[i++].text) : null, mod = symbol(MOD), datums = [];
     while (cells[i] && !cells[i].symbol && /^[A-Z]$/.test(cells[i].text) && datums.length < 3) datums.push({ letter: cells[i++].text, mod: symbol(MOD) });
     if (tol === null || !(tol < 1e4) || i < cells.length || g.some((r, k) => k && r.x <= g[k - 1].x) || frames.length >= MAX_DIMS) { unread++; continue; }
     frames.push({ char, dia, tol, mod, datums });
@@ -138,7 +142,7 @@ export async function readInventorPmi(bytes) {
     try { const raw = await box.read(segs.get(seg)); return raw && raw.length > 18 ? await inflate(raw.subarray(18), 'deflate', MAX_SEGMENT) : null; } catch { return null; }
   };
   const [graphics, app, browser] = [await read('PmGraphicsSegment'), await read('PmAppSegment'), await read('PmBrowserSegment')];
-  if (!graphics) return { unit: '', dims: [], unread: 1, gtol: 0, datums: 0, frames: [], framesUnread: 0, letters: [] };
+  if (!graphics) return { unit: '', dims: [], unread: 1, gtol: 0, datums: 0, frames: [], framesUnread: 0, letters: [], flags: 0 };
   const first = app && names(app).find((s) => /^[0-9.]+ (mm|in)$/.test(s));
   const unit = first?.endsWith(' in') ? 'inch' : first ? 'mm' : '';
   const k = unit === 'inch' ? 25.4 : 1;
@@ -149,8 +153,9 @@ export async function readInventorPmi(bytes) {
     return o;
   });
   const drawn = parseFrames(textRecords(graphics)), frames = drawn.frames.map((f) => ({ ...f, tol: clean(f.tol * k) }));
-  const letters = [...new Set([...(browser ? flagLetters(textRuns(browser)) : []), ...frames.flatMap((f) => f.datums.map((x) => x.letter))])].sort();
+  const flags = browser ? flagLetters(textRuns(browser)) : [];
+  const letters = [...new Set([...flags, ...frames.flatMap((f) => f.datums.map((x) => x.letter))])].sort();
   const listed = browser ? names(browser) : [];
   const count = (re) => new Set(listed.filter((s) => re.test(s))).size;
-  return { unit, dims, unread: got.unread, gtol: count(/^Feature Control Frame \d+$/), datums: count(/^Datum Identifier \d+$/), frames, framesUnread: drawn.unread, letters };
+  return { unit, dims, unread: got.unread, gtol: count(/^Feature Control Frame \d+$/), datums: count(/^Datum Identifier \d+$/), frames, framesUnread: drawn.unread, letters, flags: flags.length };
 }
