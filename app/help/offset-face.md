@@ -3,7 +3,7 @@ title: Offset face: move flat faces in or out and extend the walls
 summary: Pick one or more flat faces, or the round wall of a hole or boss, and type a distance. Each face moves along its own direction and the walls beside it are made longer or shorter on their own planes, so a slanted wall keeps its slope. A step in the history.
 section: tasks
 order: 71
-keywords: offset face, round wall, hole diameter, boss diameter, offset faces, edit faces, direct editing, thicker, thinner, grow, shrink, wedge, slanted wall, draft, imported solid, step, holes, several faces, right click
+keywords: offset face, round wall, hole diameter, boss diameter, offset faces, edit faces, direct editing, thicker, thinner, grow, shrink, make flat, flatten, remove a round, remove a crown, wedge, slanted wall, draft, imported solid, step, holes, several faces, right click
 ---
 
 **Offset face** moves flat faces and the round walls of holes and bosses out (or in, with a negative distance), each along its own direction. The walls beside them stay on the planes they were on and are extended or shortened to meet the moved faces, so a slanted wall keeps its slope. It is a step in the history: change the distance later and the part rebuilds. It works on a part you modeled here and on an opened STEP solid.
@@ -67,3 +67,11 @@ Not built: offsetting a curved face other than the full wall of a hole or boss, 
 ## Replace face (in the lab)
 
 Pick a flat face, choose {{ui:Offset face}}, and in the step's properties set {{ui:Move to}} to a base plane or one of your reference planes, or click another flat face in the view and choose {{ui:The picked face}}. Each picked face moves onto that plane and tilts to it if it has to (up to 80°). The walls beside it are extended or shortened on their own planes. It is a step in the history: move the reference plane and the face follows. Refused in words: a curved target, a tilted target beside a curved wall that does not run straight along the face, and a move that leaves a wall with no height.
+
+**Make a curved face flat.** The face you pick may be curved: a crowned top, the round end of a pin, a rounded edge. A flat face on the chosen plane takes its place, and the walls beside it are made longer or shorter to meet it.
+
+1. Choose {{ui:Offset face}} with nothing picked.
+2. Set {{ui:Move to}} to a base plane or one of your reference planes.
+3. Click the curved face, then {{ui:Done picking}}.
+
+The flat face follows the plane and keeps the name the curved one had, so later steps still find it. When a cut left the curved face in several pieces, pick them all. Refused in words: the full round wall of a hole or boss; a curved wall beside the face that does not run straight at the plane, such as a second rounded edge or a hole drilled at an angle; and an outline that would fold over. The top of a Dome step is mostly refused, because a hair-thin rim of the old face is left around it: delete or suppress the Dome step instead. A curved face cannot be moved by a distance.

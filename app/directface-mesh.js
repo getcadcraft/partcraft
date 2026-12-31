@@ -12,6 +12,8 @@
  *
  * Replace face (0.17 ORS4.27, `to`): the same step with the target plane in place of the moved plane. A face may tilt: its corners
  * are still solved from the planes that meet there, up to 80° from where it was.
+ * MW.2073: with `to` a picked face may be curved (a crowned top, the round end of a pin, a rounded edge): it is replaced by a flat face on the target
+ * plane. Its triangles go, the faces beside it are run on to that plane, and the face is cut into triangles afresh from its outline.
  *
  * Merge faces: nothing about the solid changes. The surface records under the faces of one group (on one surface — a plane,
  * cylinder, cone, sphere or torus —, facing the same way, joined by edges) take one name and a common `join` tag, so meshfaces.js reads their triangles as one face and draws no
@@ -24,7 +26,7 @@ import { findFace } from './brep.js';
 import { warpFace, cutsItself, surfTables, putSurfs, widen, sizeFault } from './scaleface-mesh.js';
 import { touches, follow } from './moveface-mesh.js';
 import { offsetfaceProblem } from './directface.js';
-import { readWall } from './resizehole-mesh.js';
+import { readWall, fullRound } from './resizehole-mesh.js';
 import { listBodies } from './body-shells.js';
 import { t } from './i18n.js';
 
@@ -80,8 +82,9 @@ export function solveCorner(cons, tol) {
 const fkey = (p) => `${Math.fround(p[0])},${Math.fround(p[1])},${Math.fround(p[2])}`;   // as warpFace keys the moved points
 /** Points part way along a wall that runs straight along the offset (an opened STEP part's walls carry many) are slid along that
  *  wall, so the moved face never runs into them: between the face and the nearest point that has to stay, their heights are shrunk
- *  or stretched evenly. They stay on the same surfaces, so the shape is what moving the face alone would give. Point → shift. */
-function slides(B, M, picked, onFace, distOf, tol) {
+ *  or stretched evenly. They stay on the same surfaces, so the shape is what moving the face alone would give. Point → shift.
+ *  from(face) → { dist: how far it goes along its normal, cen: a point it starts from }. */
+function slides(B, M, picked, onFace, from, tol) {
   const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3;
   const facesAt = new Map(), vertsOf = B.faces.map(() => new Set()), normals = B.faces.map(() => []);
   for (let ti = 0; ti < nt; ti++) {
@@ -102,11 +105,11 @@ function slides(B, M, picked, onFace, distOf, tol) {
   };
   const out = new Map();
   for (const [p] of picked) {
-    const dist = distOf(p), side = Math.sign(dist);
+    const { dist, cen } = from(p), side = Math.sign(dist);
     if (!dist) continue;   // a face that tilts, or stays: nothing is slid for it
     const n = M[p].n, walls = new Set(), queue = [p];
     while (queue.length) for (const i of vertsOf[queue.pop()]) for (const j of facesAt.get(i)) if (j >= 0 && !walls.has(j) && !picked.has(j) && along(j, n)) { walls.add(j); queue.push(j); }
-    const free = [], height = (i) => V.dot(V.sub([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], M[p].cen), n);
+    const free = [], height = (i) => V.dot(V.sub([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], cen), n);
     let limit = Infinity;   // how far from the face, the way it moves, the first point that stays
     for (const i of new Set([...walls].flatMap((j) => [...vertsOf[j]]))) {
       if (onFace.has(i)) continue;
@@ -138,29 +141,37 @@ function crosses(a, b, c, d) {
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
+/** How far a point is from a segment, in a plane. */
+function offSide(p, a, b) {
+  const x = b[0] - a[0], y = b[1] - a[1], l2 = x * x + y * y, u = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - u * x, p[1] - a[1] - u * y);
+}
+
 /** A long thin triangle of a flat face can turn over although the face's outline is still sound. Those faces (`bad`) are cut into
  *  triangles afresh from their moved outlines: an edge that would reverse, or an outline that would cross itself, is a real fold.
- *  → the same facts warpFace gives, with the new triangle list. */
-function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
-  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm, folds = () => fail(t('offsetface.err.folds', { face: name }), sizeFault('offsetface', 'folds'));
+ *  MW.2073: `level` are the curved faces that become flat; `drop` the outline points that then lie on a straight edge and are left out.
+ *  → the same facts warpFace gives, with the new triangle list and the face each triangle is part of. */
+function retriangulate(ctx, B, M, newP, moved, bad, { fail, name, level, drop, tol }) {
+  const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm;
+  const folds = (j = -1) => { if (level.has(j)) fail(t('offsetface.err.flatten', { face: wordsOfFace(ctx.part, B.faces[j].name) })); fail(t('offsetface.err.folds', { face: name }), sizeFault('offsetface', 'folds')); };
   const runOf = new Uint32Array(nt);
   for (let r = 0; r + 1 < gm.runIndex.length; r++) for (let ti = gm.runIndex[r] / 3; ti < gm.runIndex[r + 1] / 3; ti++) runOf[ti] = gm.runOriginalID[r];
   const hasFid = gm.faceID && gm.faceID.length === nt;
-  const tris = [];   // [a, b, c, run, faceID]
+  const tris = [];   // [a, b, c, run, faceID, face]
   const halves = new Map();   // face → Map(directed edge "u:v" → [u, v, ti])
   for (let ti = 0; ti < nt; ti++) {
     const j = B.triFace[ti];
-    if (!bad.has(j)) { tris.push([I[ti * 3], I[ti * 3 + 1], I[ti * 3 + 2], runOf[ti], hasFid ? gm.faceID[ti] : 0]); continue; }
+    if (!bad.has(j)) { tris.push([I[ti * 3], I[ti * 3 + 1], I[ti * 3 + 2], runOf[ti], hasFid ? gm.faceID[ti] : 0, j]); continue; }
     if (!halves.has(j)) halves.set(j, new Map());
     for (let k = 0; k < 3; k++) { const u = I[ti * 3 + k], v = I[ti * 3 + (k + 1) % 3]; halves.get(j).set(u + ':' + v, [u, v, ti]); }
   }
   for (const [j, map] of halves) {
-    if (j < 0 || B.faces[j].type !== 'plane') folds();
+    if (j < 0 || (B.faces[j].type !== 'plane' && !level.has(j))) folds();
     const next = new Map();
     let first = 0;
     for (const [u, v, ti] of map.values()) {
       if (map.has(v + ':' + u)) continue;   // inside the face
-      if (next.has(u)) folds();   // the outline touches itself
+      if (next.has(u)) folds(j);   // the outline touches itself
       next.set(u, v); first = ti;
     }
     const n = M[j].n, x = V.norm(V.cross(Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], n)), y = V.cross(n, x);
@@ -169,28 +180,31 @@ function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
     for (const start of next.keys()) {
       if (done.has(start)) continue;
       const ids = [];
-      for (let i = start; !done.has(i); i = next.get(i)) { if (!next.has(i)) folds(); done.add(i); ids.push(i); }
+      for (let i = start; !done.has(i); i = next.get(i)) { if (!next.has(i)) folds(j); done.add(i); if (!drop.has(i)) ids.push(i); }
+      if (ids.length < 3) folds(j);
       const was = ids.map((i) => flat(P, i)), now = ids.map((i) => flat(newP, i));
       const area = (q) => q.reduce((s, a, k) => { const b = q[(k + 1) % q.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
       for (let k = 0; k < ids.length; k++) {
         const m = (k + 1) % ids.length;
-        if ((was[m][0] - was[k][0]) * (now[m][0] - now[k][0]) + (was[m][1] - was[k][1]) * (now[m][1] - now[k][1]) < 0) folds();
+        if ((was[m][0] - was[k][0]) * (now[m][0] - now[k][0]) + (was[m][1] - was[k][1]) * (now[m][1] - now[k][1]) < 0) folds(j);
       }
-      if (area(was) * area(now) <= 0) folds();
+      if (area(was) * area(now) <= 0) folds(j);
       loops.push(now); order.push(...ids);
     }
     const sides = loops.flatMap((q) => q.map((a, k) => [a, q[(k + 1) % q.length]]));
-    if (sides.length <= 4000) for (let a = 0; a < sides.length; a++) for (let b = a + 1; b < sides.length; b++) if (crosses(...sides[a], ...sides[b])) folds();
+    if (sides.length <= 4000) for (let a = 0; a < sides.length; a++) for (let b = a + 1; b < sides.length; b++) if (crosses(...sides[a], ...sides[b])) folds(j);
     // a face is one piece: one outer outline (turning left) with every inner one inside it, none inside another
     const turn = loops.map((q) => q.reduce((s, a, k) => { const b = q[(k + 1) % q.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0));
     const inside = ([px, py], q) => q.reduce((odd, a, k) => { const b = q[(k + 1) % q.length]; return (a[1] > py) !== (b[1] > py) && px < a[0] + (py - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) ? !odd : odd; }, false);
     const outer = loops.filter((_, k) => turn[k] > 0);
-    if (outer.length !== 1) folds();
-    loops.forEach((q, k) => { if (turn[k] < 0 && (!inside(q[0], outer[0]) || loops.some((h, m) => m !== k && turn[m] < 0 && inside(q[0], h)))) folds(); });
+    if (outer.length !== 1) folds(j);
+    // MW.2073: every point of a hole is asked: an edge run exactly through two of its corners crosses none of its sides
+    const outside = (p, q) => !inside(p, q) && !q.some((a, i) => offSide(p, a, q[(i + 1) % q.length]) <= tol);
+    loops.forEach((q, k) => { if (turn[k] < 0 && (q.some((p) => outside(p, outer[0])) || loops.some((h, m) => m !== k && turn[m] < 0 && inside(q[0], h)))) folds(j); });
     let made;
-    try { made = ctx.M.triangulate(loops); } catch { folds(); }
+    try { made = ctx.M.triangulate(loops); } catch { folds(j); }
     const fid = hasFid ? gm.faceID[first] : 0;
-    for (const [a, b, c] of made) tris.push([order[a], order[b], order[c], runOf[first], fid]);
+    for (const [a, b, c] of made) tris.push([order[a], order[b], order[c], runOf[first], fid, j]);
   }
   tris.sort((a, b) => a[3] - b[3]);
   const triVerts = new Uint32Array(tris.length * 3), faceID = new Uint32Array(tris.length), movedTri = new Uint8Array(tris.length);
@@ -209,7 +223,29 @@ function retriangulate(ctx, B, M, newP, moved, bad, { fail, name }) {
     body = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(newP), triVerts, runIndex: Uint32Array.from(runIndex), runOriginalID: Uint32Array.from(runOriginalID), ...(hasFid ? { faceID } : {}) })));
   } catch { fail(t('offsetface.err.not_solid'), { why: 'not_solid' }); }
   if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(t('offsetface.err.not_solid'), { why: 'not_solid' });
-  return { movedTri, indices: triVerts, cut, body, before };
+  return { movedTri, indices: triVerts, cut, body, before, faceOf: tris.map((x) => x[5]) };
+}
+
+/** MW.2073: the surface record of a curved face once it is flat: its name and merge, on the new plane, no wider than its outline, so
+ *  another flat face of the same tool in that plane stays a face of its own. */
+function levelled(s, n, pts, tol) {
+  const { name, was, join, tol: file, noSpread } = s, rec = { name, type: 'plane', n, o: pts[0], ...(was && { was }), ...(join && { join }), ...(file && { tol: file }), ...(noSpread && { noSpread }) };
+  const along = s.type === 'cylinder' ? s.axis.d : s.type === 'extruded' ? V.cross(s.x, s.y) : null, across = along && V.cross(n, along);
+  if (across && V.len(across) > 1e-3) {   // the side of an extrude: as long as its curve is wide
+    const d = V.norm(across), us = pts.map((p) => V.dot(V.sub(p, pts[0]), d)), lo = Math.min(...us);
+    return { ...rec, span: { a: V.add(pts[0], V.mul(d, lo)), d, len: Math.max(...us) - lo } };
+  }
+  const c = V.mul(pts.reduce((a, p) => V.add(a, p), [0, 0, 0]), 1 / pts.length);
+  return { ...rec, within: { o: c, d: n, r: Math.max(...pts.map((p) => V.len(V.sub(p, c)))) + tol } };
+}
+
+/** MW.2073: does the new body read as the faces it was made of? By name: as much area as its triangles have, and the levelled ones flat. */
+function readsRight(B, R, P, I, faceOf, level) {
+  const want = new Map(), got = new Map(), add = (m, k, v) => { if (k) m.set(k, (m.get(k) || 0) + v); };
+  faceOf.forEach((j, ti) => { if (j >= 0) add(want, B.faces[j].name, triNormal(P, I, ti).area); });
+  for (const fc of R.faces) add(got, fc.name, fc.area);
+  const all = [...want.values()].reduce((a, v) => a + v, 0);
+  return [...want].every(([k, v]) => Math.abs((got.get(k) || 0) - v) <= 1e-3 * v + 1e-6 * all) && [...level].every((j) => R.faces.every((fc) => fc.name !== B.faces[j].name || fc.type === 'plane'));
 }
 
 /** The surface records lying under a flat face: of its name, and containing its centre. */
@@ -296,6 +332,7 @@ function targets(f, ctx, B, M, picked, { fail, resolvePlane }) {
     const c = V.dot(tn, M[j].n);
     if (Math.abs(c) < TILT) fail(t('offsetface.err.tilt', { face: picked.get(j) }));
     const n = c < 0 ? V.mul(tn, -1) : tn;
+    if (B.faces[j].type !== 'plane') { moves = true; out.set(j, { n, o: frame.o, dist: null }); continue; }   // MW.2073: a curved face is made flat
     const dist = Math.abs(c) > 1 - 1e-9 ? V.dot(V.sub(frame.o, M[j].cen), M[j].n) : null;
     if (dist === null || Math.abs(dist) > 1e-7) moves = true;
     out.set(j, { n: dist === null ? n : M[j].n, o: frame.o, dist });
@@ -311,7 +348,6 @@ function targets(f, ctx, B, M, picked, { fail, resolvePlane }) {
  */
 function offsetRound(f, ctx, B, found, tools) {
   const { fail, resize } = tools;
-  if (f.to) fail(t('offsetface.err.round_replace'));
   const { tol, sag } = surfTables(ctx);
   const flats = [], walls = [];
   for (const { ref, j } of found) {
@@ -470,16 +506,18 @@ export function offsetStep(f, ctx, tools, dry = false) {
   const B = bodyFaces(ctx), Pp = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, M = measure(B);
   // MW.1392: round walls among the picked faces (a round face of any other kind is refused there in words)
   const found = f.faces.map((ref) => ({ ref, j: findFace(B.faces, ref) }));
-  if (found.some((x) => x.j >= 0 && B.faces[x.j].type !== 'plane')) return offsetRound(f, ctx, B, found, tools);
-  const picked = new Map();   // face index → its name as picked
-  for (const ref of f.faces) {
-    const j = findFace(B.faces, ref);
+  const curves = found.filter((x) => x.j >= 0 && B.faces[x.j].type !== 'plane');
+  if (curves.length && !f.to) return offsetRound(f, ctx, B, found, tools);
+  if (curves.some((x) => fullRound(B.faces, { ...B.mesh, triFace: B.triFace }, x.j))) fail(t('offsetface.err.round_replace'));
+  const picked = new Map(), level = new Set(curves.map((x) => x.j));   // face index → its name as picked; the curved ones, which become flat (MW.2073)
+  for (const { ref, j } of found) {
     if (j < 0 || !(M[j].area > 0)) fail(t('offsetface.err.face_gone', { face: ref.name }));
-    if (B.faces[j].type !== 'plane') fail(t('offsetface.err.not_flat', { face: ref.name }));
     picked.set(j, B.faces[j].name);
   }
+  for (const j of level) if (B.faces.some((o, i) => !picked.has(i) && o.name === B.faces[j].name)) fail(t('offsetface.err.pieces', { face: wordsOfFace(ctx.part, B.faces[j].name) }));
   const first = picked.keys().next().value, name = picked.get(first);
   const to = tools.targets ? tools.targets(B, M, picked) : targets(f, ctx, B, M, picked, { fail, resolvePlane });   // MW.1494: Turn gives its own planes
+  for (const j of level) M[j] = { ...M[j], n: to.get(j).n };   // from here on it looks the way it will
 
   const onFace = new Set();
   for (let ti = 0; ti < nt; ti++) if (picked.has(B.triFace[ti])) for (let k = 0; k < 3; k++) onFace.add(I[ti * 3 + k]);
@@ -517,7 +555,7 @@ export function offsetStep(f, ctx, tools, dry = false) {
     const faces = new Set();
     for (const ti of tris) {
       const j = B.triFace[ti];
-      if (j >= 0 && B.faces[j].type === 'plane') {
+      if (j >= 0 && (B.faces[j].type === 'plane' || level.has(j))) {
         if (!faces.has(j)) { faces.add(j); (picked.has(j) ? own : flat).push(picked.has(j) ? [to.get(j).n, reach(j, i), j] : [M[j].n, 0, j]); }
         continue;
       }
@@ -540,15 +578,27 @@ export function offsetStep(f, ctx, tools, dry = false) {
 
   const { tol, byName } = surfTables(ctx);
   const moved = new Set(onFace);
-  for (const [i, d] of slides(B, M, picked, onFace, (j) => to.get(j).dist, tol)) { moved.add(i); disp.set(fkey([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), d); }
+  // MW.2073: where a curved face stands out over its new plane, its highest point comes down to it, and the points on the walls with it
+  const top = (j) => { let h = 0; for (const [i, tris] of around) if (tris.some((ti) => B.triFace[ti] === j)) h = Math.max(h, -reach(j, i)); return h; };
+  const from = (j) => { const h = level.has(j) && top(j); return level.has(j) ? { dist: h > tol ? -h : 0, cen: V.add(to.get(j).o, V.mul(M[j].n, h)) } : { dist: to.get(j).dist, cen: M[j].cen }; };
+  for (const [i, d] of slides(B, M, picked, onFace, from, tol)) { moved.add(i); disp.set(fkey([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), d); }
   const moveP = (p) => { const d = disp.get(fkey(p)); return d ? V.add(p, d) : p; };
   let newP = Float64Array.from(Pp);
   for (const i of moved) newP.set(moveP([Pp[i * 3], Pp[i * 3 + 1], Pp[i * 3 + 2]]), i * 3);
-  const bad = overturned(B, newP, moved);
-  let movedTri, cut, body, before, indices = I;
-  if (bad.size) ({ movedTri, indices, cut, body, before } = retriangulate(ctx, B, M, newP, moved, bad, { fail, name }));
+  const bad = overturned(B, newP, moved), drop = new Set();
+  // MW.2073: a point between a levelled face and one flat face beside it comes to lie on a straight edge: it goes
+  if (level.size) for (const [i, tris] of around) {
+    const at = [...new Set(tris.map((ti) => B.triFace[ti]))], wall = at.find((j) => !picked.has(j));
+    if (at.length !== 2 || !at.some((j) => level.has(j)) || !(wall >= 0) || B.faces[wall].type !== 'plane') continue;
+    drop.add(i);
+    bad.add(wall);
+  }
+  for (const j of level) bad.add(j);
+  let movedTri, cut, body, before, faceOf, indices = I;
+  if (bad.size) ({ movedTri, indices, cut, body, before, faceOf } = retriangulate(ctx, B, M, newP, moved, bad, { fail, name, level, drop, tol }));
   else ({ newP, movedTri, cut, body, before } = warpFace(ctx, { Pp, I, nt, onFace: moved }, moveP, { fail, ns: 'offsetface', name }));
-  const touch = touches(Pp, newP, indices, onFace, movedTri, tol);
+  const kept = level.size ? new Set(indices) : null;   // the points inside a curved face are gone
+  const touch = touches(Pp, newP, indices, kept ? new Set([...onFace].filter((i) => kept.has(i))) : onFace, movedTri, tol);
   if (touch) fail(t('offsetface.err.cuts', { face: name }), sizeFault('offsetface', 'cuts'));
   if (dry) return null;
   // MW.1352: faces on more than one body: each of those bodies, before and after
@@ -562,7 +612,14 @@ export function offsetStep(f, ctx, tools, dry = false) {
   const faceVerts = B.faces.map(() => new Set());
   for (let ti = 0; ti < nt; ti++) if (B.triFace[ti] >= 0) for (let k = 0; k < 3; k++) faceVerts[B.triFace[ti]].add(I[ti * 3 + k]);
   const changes = new Map(), added = [], planes = new Map();   // planes: "oid:k" → { oid, k, by, pts, keep }
+  const flats = new Map();   // MW.2073: the records of the curved faces that became flat: "oid:k" → the points of their outlines
+  for (const j of level) for (const { oid, k } of byName.get(picked.get(j)) || []) {
+    const s = ctx.toolSurfs.get(oid)[k], ck = oid + ':' + k;
+    if (s.type !== 'plane' || s.group) flats.set(ck, { s, n: to.get(j).n, pts: [...(flats.get(ck)?.pts || []), ...[...faceVerts[j]].filter((i) => kept.has(i)).map(np)] });
+  }
+  for (const [ck, { s, n, pts }] of flats) changes.set(ck, levelled(s, n, pts, tol));
   for (const [j, nm] of picked) {
+    if (level.has(j)) continue;
     for (const { oid, k } of recordsOf(ctx, byName, nm, M[j], tol)) {
       const ck = oid + ':' + k, e = planes.get(ck) || { oid, k, pts: [], keep: false };
       e.pts.push(...[...faceVerts[j]].map(np));
@@ -594,6 +651,7 @@ export function offsetStep(f, ctx, tools, dry = false) {
       if (!planes.has(ck) && (old.within || old.span)) changes.set(ck, widen(old, [...faceVerts[j]].map(np), tol));
     }
   });
+  const surfs0 = new Map(ctx.toolSurfs), cands0 = ctx.candidates && new Map(ctx.candidates);
   // sketches on a moved face, made in later steps, go with it
   for (const [j, nm] of picked) if (!B.faces.some((o, i) => !picked.has(i) && o.name === nm)) follow(ctx, nm, (fr) => {
     if (!(V.dot(fr.n, M[j].n) > 1 - 1e-6)) return fr;
@@ -602,8 +660,23 @@ export function offsetStep(f, ctx, tools, dry = false) {
     const o = V.add(fr.o, V.mul(M[j].n, V.dot(goal.n, V.sub(goal.o, fr.o)) / V.dot(goal.n, M[j].n))), x = V.norm(V.sub(fr.x, V.mul(goal.n, V.dot(fr.x, goal.n))));
     return { ...fr, o, x, y: V.cross(goal.n, x), n: goal.n };
   });
+  // MW.2073: the round side of an extrude or a revolve, once flat, takes a sketch as the flat sides do
+  for (const j of level) {
+    const m = /^(f\d+)\.side:([^@#]+)$/.exec(picked.get(j)), list = m && ctx.candidates?.get(m[1]), { n, o } = to.get(j);
+    if (list && !list.some((c) => c.ref.face === 'side' && c.ref.entity === m[2])) ctx.candidates.set(m[1], [...list, { ref: { face: 'side', entity: m[2] }, frame: V.frameFor(n, V.add(M[j].cen, V.mul(n, V.dot(n, V.sub(o, M[j].cen))))) }]);
+  }
   putSurfs(ctx, changes);
   for (const { oid, rec } of added) ctx.toolSurfs.set(oid, [...ctx.toolSurfs.get(oid), rec]);
+  if (level.size) {   // MW.2073: a flat face where a curved one was must not take the name of another face in that plane, or lose its own
+    const was = ctx.body;
+    ctx.body = body;
+    const R = bodyFaces(ctx);
+    ctx.body = was;
+    if (!readsRight(B, R, newP, indices, faceOf, level)) {
+      for (const [map, old] of [[ctx.toolSurfs, surfs0], [ctx.candidates, cands0]]) if (map) { map.clear(); for (const [k, v] of old) map.set(k, v); }
+      fail(t('offsetface.err.same_plane', { face: wordsOfFace(ctx.part, B.faces[[...level][0]].name) }));
+    }
+  }
 
   const goal = to.get(first), travel = V.dot(goal.n, V.sub(goal.o, M[first].cen)) / V.dot(goal.n, M[first].n);
   const at = V.add(M[first].cen, V.mul(M[first].n, travel));
