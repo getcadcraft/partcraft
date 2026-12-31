@@ -522,6 +522,29 @@ section('a half round on its tilted flat, sunk through the neutral plane');
   ok(added(deep) > room(half - 5) && added(deep) < 1.1 * room(half - 5), 'the low edge well under it: all the room under the flat is filled', [added(deep), room(half - 5)]);
 }
 
+section('a round side that starts on a flat face that faces down');
+{
+  /** Part of a round bar lying along Z, radius 30 about (0, y), from one angle to another; solid to its axis, or with a bore of radius 20. */
+  const slice = (y, from, to, bore) => {
+    const sk = S.newSketch(), p = (r, deg) => [r * Math.cos(deg * Math.PI / 180), y + r * Math.sin(deg * Math.PI / 180)];
+    S.addArc(sk, [0, y], p(30, from), p(30, to));
+    if (bore) { S.addLine(sk, p(30, to), p(20, to)); S.addArc(sk, [0, y], p(20, from), p(20, to)); S.addLine(sk, p(20, from), p(30, from)); }
+    else { S.addLine(sk, p(30, to), [0, y]); S.addLine(sk, [0, y], p(30, from)); }
+    return under(made(sk, 'extrude', { depth: 40 }), round);
+  };
+  // the side leans enough all over, so the fill had the flat's edge alone to hold on to: a wall as high as that edge, held on by a hundredth
+  const alone = slice(30, 25, 90, false), arch = slice(12, 25, 205, true), lower = slice(30, -20, 90, false);
+  ok(alone.state.status === 'error' && /along one edge only/.test(alone.state.message), 'a quarter round that starts above the angle: refused in words, no loose wall', alone.state);
+  ok(arch.state.status === 'error' && /in pieces/.test(arch.state.message), 'an arch that leans, one foot high up: refused in words', arch.state);
+  ok(lower.state.status === 'ok' && sound(lower.r) && shells(lower.r) === 1 && added(lower) > 1000, 'the same quarter round, its side carried on below the angle: filled', [lower.state, added(lower)]);
+  // the room under an arch that leans is filled straight down from its top: under the higher foot that stood out beside the side
+  for (const lean of [2, 10]) {
+    const x = slice(40, lean, 180 + lean, true);
+    const lo = [26, 56, 1], hi = [29.5, 60, 39];
+    ok(x.state.status === 'ok' && sound(x.r) && inBox(x.r, lo, hi) < 1e-6 && inBox(x.r, [-hi[0], lo[1], 1], [-lo[0], hi[1], 39]) < 1e-6, `an arch that leans ${lean}°: nothing is added beside its round side`, [x.state, inBox(x.r, lo, hi), inBox(x.r, [-hi[0], lo[1], 1], [-lo[0], hi[1], 39])]);
+  }
+}
+
 section('every flat face holds only its own triangles');
 {
   const q = 0.3 * Math.PI / 180;

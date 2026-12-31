@@ -120,6 +120,12 @@ function intoSide(points, side, height, by) {
   return at(low < 0 ? share * height(from) / (height(from) - low) : share);
 }
 
+/** Do all the points lie on one straight line, or on one spot? */
+function inLine(points, tol) {
+  const from = points[0], off = points.map((p) => p.map((v, k) => v - from[k])), far = off.reduce((m, v) => (Math.hypot(...v) > Math.hypot(...m) ? v : m)), long = Math.hypot(...far);
+  return long < tol || off.every((v) => { const k = v.reduce((sum, x, i) => sum + x * far[i], 0) / long ** 2; return Math.hypot(...v.map((x, i) => x - k * far[i])) < tol; });
+}
+
 /** Where a flat face that faces down goes through the neutral plane between its edges with a side: the two ends of that line, as far as
  *  the edges reach (that face is under the fill too, also where the edge across it lies below the plane). [] where it does not. */
 function crossing(points, n, pull, h) {
@@ -619,7 +625,12 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     // the neutral plane that their circles reach. `spread`: [radius, height] of those lower points, for the round walls.
     const normals = axis && !upright ? wallNormals(axis, fc.type === 'cone' ? Math.atan(fc.surf.k) : 0, pull, a) : [];
     const side = body.points(fi);
-    let solid, around, exact, clean, lean = tan, spread = [];   // around: all that lies inside the side itself, to find its rooms
+    // all of the side's hull and all that is under it, down to the neutral plane
+    const beneath = (points) => hull([...points, ...points.filter((p) => h(p) > 0).map((p) => V.sub(p, V.mul(pull, h(p))))]);
+    let solid, around, exact, clean, swept, lean = tan, spread = [];   // around: all that lies inside the side itself, to find its rooms
+    // hung: some of the fill meets the side along one edge only, where a flat face that faces down begins. It gets no point inside the
+    // part: that would hold a loose wall on by a thread, and the count of the pieces at the end would not see it
+    let hung = false;
     if (ring) {
       const faced = tris.flatMap((q) => {
         const n = normalOf(q), flat = across(n, pull);
@@ -642,25 +653,28 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
         spread.push([r, up], [r + up * lean, 0]);
         if (r > up * lean) spread.push([r - up * lean, 0]); else spread.push([0, 0], [0, up - r / lean]);   // the inner wall meets the axis
       }
-      const whole = unique(side.map(section));
-      solid = (end.trims || []).reduce(behind, revolved([...spread, intoSide(pieces.flatMap((x) => x.pts).map(section), whole, ([, high]) => high, near)]));
+      const whole = unique(side.map(section)), lower = pieces.flatMap((x) => x.pts).map(section);
+      hung = lower.every((p) => Math.hypot(p[0] - lower[0][0], p[1] - lower[0][1]) < flatTol);
+      solid = (end.trims || []).reduce(behind, revolved(hung ? spread : [...spread, intoSide(lower, whole, ([, high]) => high, near)]));
       // facet by facet round the axis: what a cut has taken off the side is then not taken to be inside it
-      const facets = (by_ = 0) => {
+      const facets = (by_ = 0, made = hull) => {
         const by = new Map();
         for (const q of tris) { const i = below(angle(centroid(q))) % meridians.length; if (!by.has(i)) by.set(i, []); by.get(i).push(...q); }
         const drawn = (p) => { const o = outward(p), l = V.len(o); return l > by_ ? V.sub(p, V.mul(o, by_ / l)) : p; };
-        return union([...by.values()].map((points) => hull(unique(points).map(drawn))));
+        return union([...by.values()].map((points) => made(unique(points).map(drawn))));
       };
       around = (end.trims || []).reduce(behind, revolved(inward(whole, flatTol)));
       exact = () => facets();
+      swept = () => facets(0, beneath);
       clean = () => facets(flatTol / 8);
     } else {
       // round a sphere or an upright side the circles are thrown through every one of its corners too
       const own = turned ? body.points(fi).filter((p) => V.len(radial(p)) > tol).map(angle) : [];
       const dirs = [...new Set([...uniform, ...own].map((w) => turnFrom(0, w).toFixed(7)))].map(Number).sort((x, y) => x - y).map(dir);
       const aim = normals.map((m) => V.norm(across(m, pull)));   // the flat walls' directions: every point's circle is thrown in them
-      const groups = joined(pieces).map((pts) => { const points = carried(pts); return { points, foot: reach(points, dirs, { h, thrown, tan, tol }), into: intoSide(points, side, h, near) }; });
-      solid = union(groups.map((g) => hull([...g.points, g.into, ...g.foot, ...aim.flatMap((u) => g.points.map((p) => thrown(p, u)))])));
+      const groups = joined(pieces).map((pts) => { const points = carried(pts); return { points, foot: reach(points, dirs, { h, thrown, tan, tol }), into: inLine(points, flatTol) ? [] : [intoSide(points, side, h, near)] }; });
+      hung = groups.some((g) => !g.into.length);
+      solid = union(groups.map((g) => hull([...g.points, ...g.into, ...g.foot, ...aim.flatMap((u) => g.points.map((p) => thrown(p, u)))])));
       for (const c of end.cuts) solid = behind(solid, c);
       for (const root of end.roots || []) {
         const { faces, e, along, wall } = root, start = body.points(fi).reduce((m, p) => Math.min(m, along(p)), Infinity);
@@ -675,6 +689,7 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       const whole = unique([...tris.flat(), ...end.cover.flat()]);
       const mid = middleOf(whole);
       exact = () => hull(whole);
+      swept = () => beneath(whole);
       // drawn in (see inward) and kept within the side's own hull: toward the axis is not inward where the side meets a flat
       const drawn = (by) => ctx.T(hull(whole.map((p) => {
         const o = outward(p), l = V.len(o), along = axis ? V.dot(V.sub(p, mid), axis) : 0;
@@ -738,7 +753,13 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     }
     if (filled.length) {   // as far as the side goes, which the envelope drawn in stops short of, and all that is under
       const all = grown(filled, union([ctx.body, exact()]), 2 * flatTol + 1e-4 * size);
-      solid = union([solid, all, ...shadow(all, [X0, Y0, pull], neutral.o, 0)]);
+      // drawn straight down from the room's top, an outline wider than the room is up there (under the feet of an arch that leans)
+      // would stand out beside the side: only what is under the side stays
+      const drawn = shadow(all, [X0, Y0, pull], neutral.o, 0).map((x) => {
+        const room = swept();
+        return ctx.T(x.subtract(grown([room], null))).volume() > near ** 3 ? ctx.T(x.intersect(room)) : x;
+      });
+      solid = union([solid, all, ...drawn]);
     }
     // a room's edge is the part or the drawn-in shape: grown all round, no film of fill stays on a mouth
     // the rooms themselves first: the union of shifted copies lying almost on one another can leave a sliver inside one
@@ -753,7 +774,7 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       { sign: 1, r: outer, k: lean, surf: (n) => MF.cone(n, V.add(foot, V.mul(pull, outer / lean)), V.mul(pull, -1), lean) },
       ...(ring ? [{ sign: -1, r: inner, k: lean, surf: (n) => MF.cone(n, V.add(foot, V.mul(pull, -inner / lean)), pull, lean) }] : []),
     ];
-    picked.push({ solid, rooms: gone, face: ref.name, surfaced: (part) => surfaces(part, { cones, normals, caps: end.cuts, radial, pull, a, res, name }) });
+    picked.push({ solid, rooms: gone, hung, face: ref.name, surfaced: (part) => surfaces(part, { cones, normals, caps: end.cuts, radial, pull, a, res, name }) });
   }
   const carved = picked.map((side, i) => {   // one side's fill does not close another's rooms
     const theirs = picked.flatMap((o, j) => (j === i ? [] : o.rooms));
@@ -777,9 +798,11 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     rest.push(...made.rest);
     return solid;
   }));
-  const holed = picked.find((o) => o.rooms.length)?.face;
+  const holed = picked.find((o) => o.rooms.length)?.face, hung = picked.find((o) => o.hung)?.face;
   // a hole or a slot cut through a side can leave the wall across its mouth torn or hanging, or a closed cavity behind it:
-  // each shows as a further piece (the fill itself always reaches the side)
+  // each shows as a further piece (the fill itself reaches the side, but where it is hung on one edge)
   if (holed && pieces(ctx, ctx.T(ctx.body.add(total))).real.length > pieces(ctx, ctx.body).real.length) fail(t('kernel.mesh.draft_under_cut', { face: holed }));
+  const loose = (solid) => solid.decompose().filter((x) => ctx.T(x).volume() > near ** 3).length;
+  if (hung && loose(ctx.T(ctx.body.add(total))) > loose(ctx.body)) fail(t('kernel.mesh.draft_under_edge', { face: hung }));
   return { tools: [{ m: total, op: 'add', surfs: [...walls, ...rest], after: (body) => dropShells(ctx, closeUp(ctx, dropShells(ctx, body), off)) }] };
 }

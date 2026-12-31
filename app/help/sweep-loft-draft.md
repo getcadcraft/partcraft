@@ -436,6 +436,7 @@ Try it: extrude a 60 × 40 rectangle 30 with **Mid plane**, choose {{ui:Draft}},
 | "Fill under round sides needs a pull direction square to the neutral plane." | Pull along the neutral plane's normal, or choose another neutral plane |
 | "Nothing under … needs filling above the neutral plane." | The side already reaches the angle there, or it lies below the neutral plane |
 | "A hole or a slot cut through … would leave the fill in pieces …" / "… would be closed by the fill …" | Add the Draft before that hole or slot, and cut it afterwards |
+| "The fill under … would touch the part along one edge only …" | The round side starts on a flat face that faces down, above the line where the fill would touch it, so the fill would be a loose wall. Carry the round side farther down, or leave the Draft out |
 | "Pick the edges the walls turn about" | With **Fixed edges** or **Parting line**, click at least one edge, then {{ui:Done}} |
 | "A picked edge of the draft is gone … Pick again." | An earlier change removed the edge: pick it again |
 | "The picked edges do not form one chain without branches" | A parting line is one chain: remove the edge that branches off or stands apart |
