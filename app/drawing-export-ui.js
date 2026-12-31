@@ -2308,7 +2308,7 @@ export function mountDrawingExport(ctx) {
       let bad = '';
       try {
         const [X, C, PN] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js'), import('./nurbs-ui/panel.js')]);
-        const r = await X.exactFromEngine(f, { cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
+        const r = await X.exactFromEngine(f, { t, cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
         if (ctx.mode === 'sketch') exitSketch();
         if (ctx.mode === 'pick') endPick();
         if (ctx.mode === 'drawing') leaveDrawing();
@@ -2629,7 +2629,7 @@ export function mountDrawingExport(ctx) {
     }
     const flats = ctx.regen.faces ? new Set(ctx.regen.faces.filter((x) => (x.name || '').startsWith(g.id + '.flat:')).map((x) => x.name)).size : 0;
     if (asRef) ctx.scanOffer?.(g.id);   // 0.16 MW.1648: Place a scan, offered once
-    if (needsWindow(openReport) || NP) { status(t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); ctx.threadFind?.offer(); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.1427: the threads line first; MW.391: a warning opens the report by itself
+    if (needsWindow(openReport) || NP) { status(asRef && r?.status === 'ok' ? t('refbody.import.done', { name: f.name }) : t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); ctx.threadFind?.offer(); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.1427: the threads line first; MW.391: a warning opens the report by itself
     if (asRef && r?.status === 'ok') { status(t('refbody.import.done', { name: f.name }), true); return; }   // shown, not in the solid: no volume to report
     status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) + (pmiSaid ? ' ' + pmiSaid : '') + (reducedSaid ? ' ' + reducedSaid : '') + (exactSaid ? ' ' + exactSaid : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
     ctx.threadFind?.offer();   // 0.16 MW.1427: a line in the status area when the file holds modelled threads
