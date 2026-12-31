@@ -1954,6 +1954,16 @@ export function mountDrawingExport(ctx) {
     return { set, line: t('app.step.material_line', { name, density }) + (listed ? ' ' + t('app.step.material_in_list') : '') + (has ? ' ' + t('app.step.material_part_has', { name: ctx.part.material.name }) : '') };
   }
 
+  /** Before "New part" of a STEP or mesh file takes the screen: with tabs, the file in front goes to wait in its own, with its changes
+   *  (confirmDiscard() lets this through without a question). The part being built is waited for: it cannot be put in a tab until then.
+   *  false = no tab for the new part (said in the status line): leave everything as it is. */
+  async function ownTab() {
+    await built();
+    if (ctx.tabs && !(await ctx.tabs.newPartForFile())) return false;
+    await built();
+    return true;
+  }
+
   /** A STEP file becomes an imported solid: the first feature of a new part, or added to this one. */
   async function importStep(f) {
     const refuse = () => getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -1993,6 +2003,7 @@ export function mountDrawingExport(ctx) {
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
     if (into === 'new') {
+      if (!(await ownTab())) return;
       ctx.part = bornNow(P.newPart(f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported'));   // i18n-ignore: a default part name saved in the file (data)
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
     }
@@ -2551,6 +2562,7 @@ export function mountDrawingExport(ctx) {
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
     if (into === 'new') {
+      if (!(await ownTab())) return;
       ctx.part = bornNow(P.newPart(f.name.replace(/\.(stl|obj|3mf|step|stp|brep|3dm|nas|bdf|dat)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'Imported'));   // i18n-ignore: a default part name saved in the file (data)
       hist.clear(); ctx.dirty = false; ctx.sel = null; ctx.pick = null;
       choice.op = 'add';
