@@ -286,18 +286,21 @@ export class Session {
   pickAllPoles(id) { const sf = this._surfaceOf(id); if (sf) this.pickPoleRegion(id, 0, 0, sf.cvs.length - 1, sf.cvs[0].length - 1); }
   clearPoles() { if (this._poles) { this._poles = null; this.onChange('poles'); } }
   /** The patch set as the move would leave it (nothing kept): { doc, report } | { error: { key, vars } }. */
-  tryMovePoles(dir, distance) {
+  tryMovePoles(dir, distance, keep = false) {
     const p = this.poles;
     try {
-      const r = this.N.tools.run(this.doc, 'surface.movePoles', { surface: p && p.id, poles: p ? p.list : [], dir, distance });
+      const r = this.N.tools.run(this.doc, 'surface.movePoles', { surface: p && p.id, poles: p ? p.list : [], dir, distance, keep });
       return { doc: r.doc, report: r.report.poles };
     } catch (e) { return { error: { key: e && e.code ? e.code : 'nurbs.ui.err.failed', vars: (e && e.vars) || { error: String(e?.message || e) } } }; }
   }
-  /** Move the picked points: one history step. → { ok, report } | { ok: false, error } */
-  movePoles(dir, distance, label) {
-    const r = this.tryMovePoles(dir, distance);
+  /**
+   * Move the picked points: one history step. → { ok, report } | { ok: false, error }
+   * `keep(id)`: told the id of the kept move just before the step is made (a host's formula for its distance); 0 mm is then kept too.
+   */
+  movePoles(dir, distance, label, keep = null) {
+    const r = this.tryMovePoles(dir, distance, !!keep);
     if (r.error) return { ok: false, error: r.error };
-    if (r.report.distance) this.push(r.doc, label);
+    if (r.report.distance || keep) { keep?.(this.N.doc.item(r.doc, this.poles.id).moves.list.at(-1).id); this.push(r.doc, label); }
     return { ok: true, report: r.report };
   }
   get canUndo() { return this.past.length > 0; }

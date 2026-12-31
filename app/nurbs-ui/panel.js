@@ -243,7 +243,7 @@ export function mountSurfacesPanel(box, host) {
   const t = (k, v) => { const s = host.t(k, v); return s === k && NEW_WORDS[k] ? NEW_WORDS[k].replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)) : s; };
   S.external = () => (host.edges && S.cmd === 'curve.join' ? host.edges.picks().length : 0);   // MW.739
   const N = S.N;
-  const errText = (e) => (e ? t(e.key, e.vars || {}) : '');
+  const errText = (e) => (e ? e.text ?? t(e.key, e.vars || {}) : '');   // text: a host's own sentence
   let error = null, note = '', busy = false, lastScan = null, devOn = true, lastUnroll = null, paper = 'A4';
   const root = h('div', { class: 'nui', data: { nurbsPanel: '' } });
   box.replaceChildren(root);
@@ -873,9 +873,12 @@ export function mountSurfacesPanel(box, host) {
   const upTo = (x) => fmt(Math.ceil(x * 1e6) / 1e6, 6);   // the furthest the surface moved: rounded up, never under
   const poleLine = (r) => t('nurbs.ui.poles.done', { n: r.moved, d: fmt(r.distance, 6), dir: r.dir.toUpperCase(), max: upTo(r.max) });
   function runMove() {
-    const d = Number(String(move.dist).trim().replace(',', '.'));
-    if (!String(move.dist).trim() || !Number.isFinite(d)) { error = { key: 'nurbs.err.pole_value' }; render(); return; }
-    const r = S.movePoles(move.dir, d, t('nurbs.cmd.move_poles'));
+    // a host may read a formula: moveFormula(text) → { value (mm), keep(id) } (session.movePoles) | { error: a sentence } | null = not a formula
+    const own = host.moveFormula?.(move.dist);
+    if (own?.error) { error = { key: 'nurbs.err.pole_value', text: own.error }; render(); return; }
+    const d = own ? own.value : Number(String(move.dist).trim().replace(',', '.'));
+    if (!own && (!String(move.dist).trim() || !Number.isFinite(d))) { error = { key: 'nurbs.err.pole_value' }; render(); return; }
+    const r = S.movePoles(move.dir, d, t('nurbs.cmd.move_poles'), own?.keep);
     if (!r.ok) { error = r.error; render(); return; }
     error = null; say(poleLine(r.report));
   }
