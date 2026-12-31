@@ -295,7 +295,10 @@ export const USER_SIZES = new Map();
 /** A size written as its person named it (a size of your own), not as a built-in designation. */
 export const isUserSize = (form, size) => USER_SIZES.get(size)?.form === form;
 /** An inch size's family: "1/4-20 UNC" → 'unc'; null for any other text. */
-export const inchFormOf = (size) => INCH_FORMS.find((form) => Object.hasOwn(THREAD_TABLES[form], size)) ?? null;
+export const inchFormOf = (size) => {
+  const own = USER_SIZES.get(size)?.form;   // MW.1850: a size of your own keeps its family when a built-in pipe size has the same name
+  return INCH_FORMS.includes(own) ? own : INCH_FORMS.find((form) => Object.hasOwn(THREAD_TABLES[form], size)) ?? null;
+};
 /** The size of a family whose major diameter is nearest to d mm (for changing a tapped hole's family). */
 export const nearestSize = (form, d) => Object.entries(THREAD_TABLES[form]).reduce((a, b) => (Math.abs(b[1][0] - d) < Math.abs(a[1][0] - d) ? b : a))[0];
 /** How a size is written: "M10", "Tr16×4" (the key Tr8x1_5 → Tr8×1.5). */

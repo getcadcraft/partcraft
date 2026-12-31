@@ -5,7 +5,8 @@
  *   - the eight sizes follow 6 in the list; their pitch diameters at the end of a pipe (E0) and at the mouth of a fitting (E1)
  *     are the ones public NPT charts print. E1 − E0 is a sixteenth of the hand-tight engagement, so a wrong engagement shows;
  *   - Fit to the face finds each size on its pipe and on its drilled hole, and every face that took a size up to 6 keeps it;
- *   - a modeled 8-8 NPT on a pipe end and in a tapped hole: one closed body, the callout, version 281, read back.
+ *   - a modeled 8-8 NPT on a pipe end and in a tapped hole: one closed body, the callout, version 281, read back;
+ *   - a size of your own that was named like one of the new sizes keeps its family in a tapped hole.
  *   node bin/test-partcraft-npt-large.mjs
  */
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, d = '') => { if (c) pass++; else { fail++; console.log('  FAIL ' + n + (d ? ' - ' + d : '')); } };
 const I18N = await load(DEV + 'i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
-const TH = await load(DEV + 'threads.js'), K = await load(DEV + 'kernel.js'), P = await load(DEV + 'part.js'), S = await load(DEV + 'sketch.js'), D = await load(DEV + 'design-features.js');
+const TH = await load(DEV + 'threads.js'), K = await load(DEV + 'kernel.js'), P = await load(DEV + 'part.js'), S = await load(DEV + 'sketch.js'), D = await load(DEV + 'design-features.js'), TS = await load(DEV + 'thread-sizes.js');
 const { default: Module } = await load(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
 
@@ -83,5 +84,14 @@ attempt('a tapped hole of 8-8 NPT', () => {
   ok(P.fileVersion(part) === 281 && P.readPart(P.toJSON(part)).features.find((f) => f.type === 'hole').size === '8-8 NPT', 'its file says version 281 and reads back', String(P.fileVersion(part)));
 });
 ok(P.fileVersion(tapped('6-8 NPT').part) === 101, 'a part with a size up to 6 is still written for older versions', String(P.fileVersion(tapped('6-8 NPT').part)));
+
+// a size of your own named like one of the new sizes, made before they were listed
+for (const form of ['unc', 'acme']) {
+  TS.setList([TS.checkSize({ name: '8-8 NPT', form, d: 217, pitch: 8, unit: 'tpi' }).entry], { store: false }); TS.applyTables();
+  const part = tapped('8-8 NPT').part, th = D.holeThread('8-8 NPT');
+  ok(D.holeForm('8-8 NPT') === form && th[0] === 217 && Math.abs(th[2] - (217 - 25.4 / 8)) < 1e-9 && P.fileVersion(part) < 281, `a tapped hole with a size of your own (${form}) named 8-8 NPT keeps that size`, `${D.holeForm('8-8 NPT')} ${th}`);
+}
+TS.setList([], { store: false }); TS.applyTables();
+ok(D.holeForm('8-8 NPT') === 'npt', 'without it the name is the pipe size again', D.holeForm('8-8 NPT'));
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
