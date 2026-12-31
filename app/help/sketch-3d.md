@@ -1,12 +1,12 @@
 ---
 title: 3D sketch
-summary: Draw points, lines, arcs, circles and splines in space, hold them to the model and to each other with relations and dimensions, and sweep a profile along them.
+summary: Draw points, lines, arcs, circles and splines in space, join curves with blends, hold them to the model and to each other with relations and dimensions, and sweep a profile along them.
 section: tasks
 order: 12
-keywords: 3D sketch, sketch in space, 3D lines, path in space, constraints between lines, frame path, tube path, wire route, along X, along Y, along Z, skew lines, mirror, linear pattern, circular pattern, copies, free this copy, 3D spline, arc in space, circle in space, radius, tangent, concentric, control points, control polygon, curve in space, smooth path, tangent, diameter, arc length, length along an arc, diameter sign, Ø, equation
+keywords: 3D sketch, sketch in space, 3D lines, path in space, constraints between lines, frame path, tube path, wire route, along X, along Y, along Z, skew lines, mirror, linear pattern, circular pattern, copies, free this copy, 3D spline, arc in space, circle in space, radius, tangent, concentric, control points, control polygon, curve in space, smooth path, tangent, diameter, arc length, length along an arc, diameter sign, Ø, equation, blend curve, join two curves, G2, G3, G4, continuity, bulge
 ---
 
-A 3D sketch is a set of points, lines, arcs, circles and splines drawn in space, not on one plane. Use it for the path of a sweep or a pipe that turns in three directions: a frame, a handle, a bent rod, a wire route. Its flat closed loops can also be the sections of a loft.
+A 3D sketch is a set of points, lines, arcs, circles, splines and blends drawn in space, not on one plane. Use it for the path of a sweep or a pipe that turns in three directions: a frame, a handle, a bent rod, a wire route. Its flat closed loops can also be the sections of a loft.
 
 ## Draw
 
@@ -61,6 +61,29 @@ With {{ui:Select}}, a **side of the polygon** is picked like a line and takes th
 | Hide the polygon | {{ui:Hide polygon}}; its sides can be picked again after {{ui:Show polygon}} |
 
 The panel shows the length of a picked spline. Mirror and the patterns copy a spline with its points; a control point added to the original appears in the copies.
+
+## Blends
+
+A blend is a curve that joins an end of one curve to an end of another: lines, arcs and open splines of the same 3D sketch.
+
+1. Choose {{ui:Blend}} (or press **B**).
+2. Click a line, an arc or a spline near the end to leave from, then another one near the end to arrive at. A dashed line shows the blend before the second click.
+
+Each blend has a row in the panel. For each of its two ends, choose how smoothly it meets that curve and type a **Bulge**:
+
+| Choice | At that end the blend |
+|---|---|
+| G0 position | only meets the curve |
+| G1 tangent | also leaves in the same direction |
+| G2 curvature | also bends as sharply, the same way. A new blend starts with this at both ends |
+| G3 curvature rate | also has its curvature changing at the same rate |
+| G4 rate of the rate | matches one rate of change more |
+
+**Bulge** is how far the blend reaches along the curve's own direction before it turns: 1 is normal, from 0.05 to 4. With G3 or G4 at either end it is held between 0.4 and 1.6, because a curve of so high a degree wiggles when it reaches far. It has no effect at an end set to G0. Where the two ends point away from each other the blend can turn very sharply at 1, tighter than a pipe can follow; a larger bulge often rounds the turn, but not always, so try another value.
+
+A blend has no points of its own to drag: it is made again whenever one of its two curves moves or is re-dimensioned, and it goes when one of them is deleted. To take away the blend alone, pick it and choose {{ui:Delete}}, or use the × on its row. {{ui:Construction}} keeps it out of paths. Mirror and the patterns do not copy blends; blend the copies.
+
+A blend is part of the path of a {{ui:Sweep}} or a {{ui:Pipe}}, and of a loft centerline, joined with the curves it blends. Use G1 or higher for a path: at G0 the two may meet in a corner, which is refused as at a spline. A blend whose two ends come to the same place is not made; its row says so, and it is made again when the ends part.
 
 ## Relations and dimensions
 
@@ -150,4 +173,4 @@ With [Exact Solids](topic:solid-kernels) on, the sweep follows the true curve. W
 
 A {{ui:Pipe}} along a path that turns out of one plane needs a bend radius of more than half the outside diameter; it cannot miter those corners.
 
-An older PartCraft does not know this step and says the file was saved by a newer version. A part whose 3D sketch holds a spline, an arc or a circle needs this PartCraft or a later one: an older one says the file is newer. Flat curves are drawn in a [sketch](topic:sketch-basics).
+An older PartCraft does not know this step and says the file was saved by a newer version. A part whose 3D sketch holds a spline, an arc, a circle or a blend needs a PartCraft that has them: an older one says the file is newer. Flat curves are drawn in a [sketch](topic:sketch-basics).

@@ -726,7 +726,7 @@ await (async () => {
     const radius = (sk, o) => sk.points.map((q) => +Math.hypot(q.x - o[0], q.y - o[1]).toFixed(6)).sort((m, n) => m - n);
     assert.deepEqual(radius(x.sk, x.o), [5, 5, 5, 5, 10, 10, 10, 10]);
     const file = JSON.parse(P.toJSON(x.part));
-    assert.equal(file.version, P.VERSION);
+    assert.equal(file.version, 278);
     const back = P.readPart(file);
     assert.deepEqual(back.features[2].sketch3d.patterns, x.sk.patterns);
     // the box's corner moves: the originals stay where they are, so the copies turn about the new place of the edge
@@ -759,7 +759,7 @@ await (async () => {
     S.transform3d(s3.sketch3d, [l], { axis: Z([50, 0, 0]), angle: 90 });
     assert.equal(P.fileVersion(x.part), before);
     S.addPattern(s3.sketch3d, [l], { kind: 'circular', axis: { kind: 'edge', ref: { feature: ax.id }, o: [50, 0, 0], d: [0, 0, 1] }, n: 2 });
-    assert.equal(P.fileVersion(x.part), P.VERSION);
+    assert.equal(P.fileVersion(x.part), 278);
     const file = JSON.parse(P.toJSON(x.part));
     assert.deepEqual(P.readPart(file).features.at(-1).sketch3d.patterns, s3.sketch3d.patterns);
     const bad = JSON.parse(JSON.stringify(file)); bad.features.at(-1).sketch3d.patterns[0].axis.d = [0, 0, 2];

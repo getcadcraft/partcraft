@@ -382,7 +382,7 @@ export function itemWords(sk, id) {
   if (!id) return '';
   const side = /^(S\d+):(\d+)$/.exec(id);
   if (side) return nw('notes.item.side', { n: Number(side[2]) + 1, id: side[1] });
-  const kind = { P: 'point', L: 'line', S: 'spline', A: 'arc', O: 'circle' }[String(id)[0]];
+  const kind = { P: 'point', L: 'line', S: 'spline', A: 'arc', O: 'circle', B: 'blend' }[String(id)[0]];
   return kind ? nw('notes.item.' + kind, { id }) : String(id);
 }
 

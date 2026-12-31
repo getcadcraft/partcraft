@@ -90,6 +90,7 @@ What comes in:
 What is left out, and said:
 
 - A face on a kind of surface the reader does not know, or a face that will not read, comes in no further. The rest comes in as separate exact faces, and the status line and the [Open report](topic:open-report) say "Read with exact surfaces: n faces, m left out." Faces that do not close are not called a solid.
+- A STEP file made only of flat facets, which is what PartCraft writes when the status line says so, has no exact surfaces to read. A box says that the file cannot be read with exact surfaces, and why. When its facets close, {{ui:Open as a body}} in that box opens it as a body of triangles instead.
 - The panel's limits: 5,000 curves and surfaces in one set, and 500 faces sewn into one solid (a larger solid stays as separate faces). The count over the limit is said.
 - Trims come in as fine polygons drawn on the exact surface, as every trim in the Surfaces workspace is. They are not exact trim curves.
 - The feature history, sketches, colors and names are not carried (the same as for the triangle body).

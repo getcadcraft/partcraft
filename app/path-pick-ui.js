@@ -63,7 +63,7 @@ export function installPathPick(host) {
     for (const i of centerCurves(f, g.id, 'rails')) center.add(i);
     if (used.has(id) || center.has(id)) { host.status(loft3Words('ui.design.loft3.used', { name: g.name }), true); return; }
     const free = (l) => (l || []).filter((e) => !center.has(e.id));
-    const rest = { ...sk, lines: free(sk.lines), splines: free(sk.splines), arcs: free(sk.arcs), circles: free(sk.circles) };
+    const rest = { ...sk, lines: free(sk.lines), splines: free(sk.splines), arcs: free(sk.arcs), circles: free(sk.circles), blends: free(sk.blends) };
     const ids = loopAround(rest, id) || [id], made = sectionOf3(sk, ids);
     if (made.refusal) { host.status(loft3Words('model.loft3.' + made.refusal.code, { name: g.name, ...made.refusal.vars }), true); return; }
     host.setFeature(f.id, loft3Words('ui.design.loft3.undo'), (h) => { h.sections = [...h.sections, { sketch: g.id, entities: made.ids }]; });

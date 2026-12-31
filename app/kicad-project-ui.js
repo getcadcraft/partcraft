@@ -27,7 +27,7 @@ export async function openProjectFile(mc, f) {
   if (f.size > MI.MAX_BYTES) { mc.status(t('app.kicad.project.zip.big'), true); return true; }
   let files, stepInside = false;
   try {
-    const bytes = new Uint8Array(await f.arrayBuffer());
+    const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());   // a host file (host.js) or a File
     stepInside = [...MI.readZip(bytes).keys()].some((n) => /\.(step|stp)$/i.test(n));
     files = await PR.filesFromZip(bytes);
   } catch (err) {
