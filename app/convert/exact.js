@@ -4,7 +4,7 @@
  * exact.js — MW.1210: an IGES or STEP file as EXACT faces (planes, cylinders, cones, spheres, tori and B-spline surfaces, each with its trim, closed
  * bodies as solids) for the Surfaces workspace, instead of the triangles the Open route makes.
  *
- *   const r = await exactFromEngine(file, { cue, client, signal });
+ *   const r = await exactFromEngine(file, { t, cue, client, signal });      (t: the app's words, for a refusal that is the STEP reader's own)
  *     -> { doc, solids, faces, items, left: [{ kind, n }], via: 'own' | 'engine', module }
  *
  * IGES goes through the conversion engine (lib/convert/host.js toStep: any file the engine reads comes out as STEP, in millimeters) and our own STEP
@@ -25,6 +25,8 @@ const KNOWN = new Set(['PLANE', 'CYLINDRICAL_SURFACE', 'CONICAL_SURFACE', 'SPHER
 export const exactKind = (name) => { const m = /\.([a-z0-9]+)$/i.exec(String(name || '')); const e = m ? m[1].toLowerCase() : ''; return e === 'igs' || e === 'iges' ? 'iges' : e === 'step' || e === 'stp' ? 'step' : null; };
 
 const fail = (code, vars) => { const e = new Error(code); e.code = code; if (vars) e.vars = vars; throw e; };
+/** The STEP reader refused: its reason is the key of a message, put into words here because it goes inside the app's own sentence. */
+const refused = (e, t) => fail('nurbs.ui.exact.err.read', { why: e && e.code && t ? t(e.code, e.vars) : String((e && e.code) || e).slice(0, 200) });
 
 /** What the STEP text holds that the reader did not bring in: faces by the kind of surface they sit on, against the surfaces read. */
 function leftOut(text, doc, found = null) {
@@ -68,13 +70,13 @@ function withinLimits(doc, left) {
 // `report.unplaced`), for every caller; a place that cannot be applied exactly is counted in `left`, and that copy stays out.
 
 /** @param {{ name: string, size?: number, bytes?: Function, arrayBuffer?: Function }} file  a File or a host file */
-export async function exactFromEngine(file, { cue = null, client = null, signal = null } = {}) {
+export async function exactFromEngine(file, { t = null, cue = null, client = null, signal = null } = {}) {
   // `cue` may be a function that makes the busy cue: it is called only when the engine is needed (a STEP our own reader takes shows none), and closed here
   const made = typeof cue === 'function' ? { c: null, open() { return this.c || (this.c = cue()); }, close() { if (this.c) this.c.close(); } } : null;
-  try { return await exactRun(file, { cue: made ? null : cue, getCue: made ? () => made.open() : null, client, signal }); } finally { made?.close(); }
+  try { return await exactRun(file, { t, cue: made ? null : cue, getCue: made ? () => made.open() : null, client, signal }); } finally { made?.close(); }
 }
 
-async function exactRun(file, { cue, getCue, client, signal }) {
+async function exactRun(file, { t, cue, getCue, client, signal }) {
   const kind = exactKind(file && file.name);
   if (!kind) fail('nurbs.ui.exact.err.kind');
   if ((file.size || 0) > MAX_BYTES) fail('nurbs.ui.exact.err.too_big', { mb: Math.round(MAX_BYTES / 1048576) });
@@ -83,7 +85,7 @@ async function exactRun(file, { cue, getCue, client, signal }) {
   if (kind === 'step') text = new TextDecoder().decode(bytes);
   let doc = null;
   const found = {};
-  if (text !== null) { try { doc = N.step.readStep(text, found); } catch (e) { if (e && e.code === 'nurbs.err.step_not') fail('nurbs.ui.exact.err.read', { why: e.code }); doc = null; } if (doc && !doc.items.length) doc = null; }
+  if (text !== null) { try { doc = N.step.readStep(text, found); } catch (e) { if (e && e.code === 'nurbs.err.step_not') refused(e, t); doc = null; } if (doc && !doc.items.length) doc = null; }
   if (!doc) {
     let got;
     const c = cue || (getCue && getCue());
@@ -95,7 +97,7 @@ async function exactRun(file, { cue, getCue, client, signal }) {
     via = 'engine'; module = got.module;
     await (c && c.paint && c.paint());
     text = new TextDecoder().decode(got.stepBytes);
-    try { doc = N.step.readStep(text, found); } catch (e) { fail('nurbs.ui.exact.err.read', { why: String((e && e.code) || e).slice(0, 200) }); }
+    try { doc = N.step.readStep(text, found); } catch (e) { refused(e, t); }
   }
   if (!doc.items.length) fail('nurbs.ui.exact.err.none');
   const lo = leftOut(text, doc, found);

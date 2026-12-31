@@ -2308,7 +2308,7 @@ export function mountDrawingExport(ctx) {
       let bad = '';
       try {
         const [X, C, PN] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js'), import('./nurbs-ui/panel.js')]);
-        const r = await X.exactFromEngine(f, { cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
+        const r = await X.exactFromEngine(f, { t, cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
         if (ctx.mode === 'sketch') exitSketch();
         if (ctx.mode === 'pick') endPick();
         if (ctx.mode === 'drawing') leaveDrawing();
