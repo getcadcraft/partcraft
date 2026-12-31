@@ -144,7 +144,8 @@ To learn it by doing, follow [Put a scan where it belongs](topic:place-a-scan).
 
 **Good to know.**
 
-- Choosing another step in the history, or leaving the design tools, closes the panel and puts the scan back. Choose {{ui:OK}} first to keep the position.
+- Choosing another step in the history, leaving the design tools, or bringing an assembly or another file to the front closes the panel and puts the scan back. Choose {{ui:OK}} first to keep the position.
+- While an assembly is in front, the scans and other imported reference bodies of a part are not shown, and the offer to place a scan is gone. Go back to the part and its scans are there again; {{ui:Place a scan}} stays in the properties of the mesh.
 - Three points and Flat area need a click on the scan. A click near a corner of the scan takes the corner.
 - Typed lengths follow the part's units, and the axes are the part's own.
 - No setting changes: only the position of that imported mesh.
