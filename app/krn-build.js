@@ -1602,7 +1602,8 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
           const bx = boxOfTopo(out.topo), chord = displayChord(Math.max(1e-6, V.len(V.sub(bx.max, bx.min))), tol), mesh = E.tessellate(h, { tol: chord }), volume = E.measure(h).volume;
           if (!mesh.closed || !mesh.mesh.triFace) throw other();
           if (!(volume > 0)) throw new FS.ShiftRefuse('folds', xs[0].fc.index);
-          if (FS.soundness(tp, out.topo, out.touched, mesh.mesh, () => { const was = topoToNurbs(tp, f.id); try { return E.tessellate(was, { tol: chord }).mesh; } finally { E.dispose(was); } }) === null) unsure = true;
+          const draw = (k) => (k === 1 ? mesh.mesh : E.tessellate(h, { tol: chord / k }).mesh);
+          if (FS.soundness(tp, out.topo, out.touched, draw, chord, () => { const was = topoToNurbs(tp, f.id); try { return E.tessellate(was, { tol: chord }).mesh; } finally { E.dispose(was); } }) === null) unsure = true;
           const own = smlib ? { engine: 'smlib', h: topoToSmlib(out.topo, f.id) } : b;
           if (smlib) { made.push(own); if (Math.abs(S.measure(own.h).volume - volume) > 1e-6 * volume) throw other(); }
           done.push({ at, xs, out, b: own, box: bx, volume, volume0: engOf(e.b).measure(e.b.h).volume });
@@ -1626,7 +1627,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     for (const d of done) {
       d.at.e.b = d.b; d.at.e.box = d.box;
       for (const x of d.xs) if (x.n && alone(x.fc.name, (at, o) => list.some((y) => y.at === at && y.fc === o && V.len(V.sub(y.s, x.s)) < 1e-9))) follow(ctx, x.fc.name, (fr) => (move || V.dot(fr.n, x.n) > 1 - 1e-6 ? { ...fr, o: V.add(fr.o, x.s) } : fr));
-      for (const { k, did } of d.out.beside || []) if (did === 'leaned') {
+      for (const { k, plane } of d.out.beside || []) if (plane) {   // it leans, or it was carried along by the faces around it
         const fc = d.at.R.faces.find((o) => o.index === k), n = FS.outward(d.out.topo.faces[k]), o = d.out.topo.faces[k].s.o;
         if (alone(fc.name, (at, q) => q === fc)) follow(ctx, fc.name, (fr) => V.frameFor(n, V.sub(fr.o, V.mul(n, V.dot(V.sub(fr.o, o), n)))));
       }

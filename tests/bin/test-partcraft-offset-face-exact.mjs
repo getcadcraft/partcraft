@@ -130,6 +130,35 @@ console.log('\nA later step takes a body to the default kernel: what was built e
   ok(!r.fell && r.results.get(mv.id)?.made?.[0]?.id === a.id && Math.abs(end.at[0] - 36) < 1e-6, `a sideways move is not lost: the face stands 6 mm along (${r.fell || JSON.stringify(end.at)})`);
 }
 
+console.log('\nA wall carried along by the faces around it: a later sketch on it goes with it');
+{
+  // a block with a step: both upright walls of the high part go up 5, the flat top between them goes along, and a boss is drawn on that top.
+  // The outline is then (0,5) (60,0) (60,10) (20,15) (20,35) (0,35): 1050 mm2
+  const part = P.newPart('Step'), pts = [[0, 0], [60, 0], [60, 10], [20, 10], [20, 30], [0, 30]];
+  extrude(part, (sk) => pts.forEach((p, i) => S.addLine(sk, p, pts[(i + 1) % pts.length])), 30, {}, front);
+  const all = (await build(part)).faces.filter((f) => f.type === 'plane'), at = (n, k, v) => all.find((f) => f.n[k] * n > 0.99 && near(f.o[k], v)), high = at(1, 1, 30), [, id, entity] = /^(f\d+)\.side:(.+)$/.exec(high.name);
+  P.addFeature(part, 'moveface', { faces: [B.faceRef(at(1, 0, 20)), B.faceRef(at(-1, 0, 0))], dir: 'y', distance: 5 });
+  const s = P.addFeature(part, 'sketch', { plane: { kind: 'face', feature: id, face: 'side', entity }, sketch: S.newSketch() }), fr = (await build(part)).frames.get(s.id), d = [10 - fr.o[0], 0, high.at[2] - fr.o[2]];
+  S.addCircle(s.sketch, [d[0] * fr.x[0] + d[2] * fr.x[2], d[0] * fr.y[0] + d[2] * fr.y[2]], 4);
+  await exactly(part, P.addFeature(part, 'extrude', { sketch: s.id, depth: 8, op: 'add' }), 1050 * 30 + 128 * Math.PI, 'a boss of 8 mm on the carried top stands 8 mm out of it');
+}
+
+console.log('\nAn opened STEP file whose numbers are rounded to nine places: no step the default kernel builds is refused');
+{
+  const { stepOfBuild } = await import(DEV + 'krn-step.js'), { stepTopos } = await import(DEV + 'import-topo.js'), { readStep } = await import(DEV + 'step/read.js'), MI = await import(DEV + 'meshimport.js');
+  const made = P.newPart('File'), pts = [[0, 0], [61.234567891, 3.1], [55.3, 41.7], [7.7, 38.123]], a = extrude(made, (sk) => pts.forEach((p, i) => S.addLine(sk, p, pts[(i + 1) % pts.length])), 11.1);
+  extrude(made, circle([20, 20], 5.123456789), 11.1, { op: 'cut' }, onTop(a)); extrude(made, circle([42, 20], 7), 6, { op: 'add' }, onTop(a));
+  // the file turned about two axes, so that no number in it is round, and written with nine decimals
+  const [c, s, c2, s2] = [Math.cos(0.37), Math.sin(0.37), Math.cos(1.1), Math.sin(1.1)], turned = ([x, y, z]) => { const v = s * x + c * y; return [c * x - s * y, c2 * v - s2 * z, s2 * v + c2 * z]; };
+  const text = (await stepOfBuild(K, await buildExact(made, K, { mesh: false }), { name: 'File' })).text.replace(/(CARTESIAN_POINT|DIRECTION)\s*\(\s*'([^']*)'\s*,\s*\(([^)]*)\)\s*\)/g, (m, kind, name, nums) => { const v = nums.split(',').map(Number); return v.length === 3 ? `${kind}('${name}',(${turned(v).map((x) => x.toFixed(9)).join(',')}))` : m; });
+  const read = MI.repairMesh(MI.meshFromStep(readStep(new TextEncoder().encode(text)))), topo = stepTopos(text, read.positions), mesh = MI.encodeMesh(read), part = P.newPart('Opened');
+  P.addFeature(part, 'import', { file: 'plate.step', mesh, topo, topoKey: P.meshKey(mesh), units: 'mm', up: 'y', op: 'add' });
+  const flat = (await build(part)).faces.filter((f) => f.type === 'plane'), said = [];
+  let good = 0;
+  for (const f of flat) for (const distance of [3, -2]) { const off = P.addFeature(part, 'offsetface', { faces: [B.faceRef(f)], distance }), r = await build(part), x = r.results.get(off.id); if (r.fell || x.status === 'ok') good++; else said.push(`${f.name} by ${distance}: ${x.message}`); part.features.pop(); }
+  ok(flat.length === 7 && good === 14, `each of the 7 flat faces, by 3 and by -2 (${said.join(' | ') || good})`);
+}
+
 console.log('\nWhat is still built by the default kernel');
 for (const [what, set] of [
   ['Turn', (f) => { f.turn = { axis: 'x', angle: 5 }; delete f.dir; delete f.distance; }],

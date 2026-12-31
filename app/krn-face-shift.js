@@ -7,14 +7,15 @@
  *       Each flat face's plane moves along its own outward normal, each full round wall of a hole or boss gets a new radius
  *       (a positive distance adds material). Every other face keeps its surface: a corner is the point where the planes at it now
  *       meet, or slides along a round wall that runs straight along the offset.
- *   moveTopoFaces(topo, picked: Map(face → shift)) → { topo, touched, beside: [{ k, did }] }
+ *   moveTopoFaces(topo, picked: Map(face → shift)) → { topo, touched, beside: [{ k, did, plane }] }   (plane: a flat wall with a new plane)
  *       Every corner of a picked flat face moves by the shift; a corner of two faces with different shifts goes to where both moved
  *       planes meet. A flat wall stays on its plane or leans to a new one, a round wall may only get longer or shorter.
- *   soundness(old, now, touched, mesh, was) → true | null (too big to say)      cuts through or touches itself: throws
+ *   soundness(old, now, touched, draw, chord, was) → true | null (too big to say)      cuts through or touches itself: throws
  *   centreOf(topo, k) → the centre of a flat face
  *
  * Nothing is approximated. What these records cannot hold (a wall that would bend, a round wall that would lean, a free-form face
- * beside the face) throws ShiftRefuse('other'): the caller takes the mesh kernel, as before. Every other code is a refusal in words:
+ * beside the face, or an opened file whose rounded numbers do not quite meet) throws ShiftRefuse('other'): the caller takes the mesh
+ * kernel, as before. Every other code is a refusal in words:
  *   folds · cuts · corner · coplanar · curved_neighbor · round_kind · round_gone · rim (vars.why: the resizehole.err.* that says it)
  */
 import * as V from './vec.js';
@@ -80,11 +81,19 @@ function wallOf(topo, R, j) {
   return { faces, s, sign: out, tips, h: (ends[0].h + ends[1].h) / 2 };
 }
 
+/** The wall, or 'other' when only a file's rounded numbers keep it from being one. */
+function wallNear(topo, R, j) {
+  try { return wallOf(topo, R, j); } catch (e) {
+    if (e instanceof ShiftRefuse && e.why !== 'other') { let near = true; try { wallOf(topo, { ...R, eps: 1e-5 * R.size }, j); } catch { near = false; } if (near) no('other', j); }
+    throw e;
+  }
+}
+
 export function offsetTopo(topo, flats, rounds) {
   const R = read(topo), W = topo.vertices.slice(), radii = new Map(), walls = [], surf = new Map();
   for (const [j, d] of rounds) {
     if (radii.has(j)) continue;   // another piece of a wall already taken
-    const w = wallOf(topo, R, j), r = w.s.r + w.sign * d;
+    const w = wallNear(topo, R, j), r = w.s.r + w.sign * d;
     if (!(r > 1e-5 * Math.max(1e-3, R.size))) no('round_gone', j);
     for (const k of w.faces) { radii.set(k, r); surf.set(k, { ...topo.faces[k].s, r }); }
     for (const k of w.tips) {   // a drill point keeps its angle and its rim's height
@@ -107,12 +116,13 @@ export function offsetTopo(topo, flats, rounds) {
       if (h.some((x) => Math.abs(x - h[0]) > R.eps)) no('corner', mine[0]);
       const by = V.mul(lead.z, h[0] || 0);
       if (wall !== undefined) { const { foot, w } = onAxis(lead, p); W[v] = V.add(V.add(foot, V.mul(w, radii.get(wall) / lead.r)), by); return; }
-      for (const k of fs) if (topo.faces[k].s.kind === 'plane' && !planes.has(k) && Math.abs(V.dot(outward(topo.faces[k]), by)) > R.eps) no('curved_neighbor', round[0]);
+      for (const k of fs) if (topo.faces[k].s.kind === 'plane' && !planes.has(k)) { const off = Math.abs(V.dot(outward(topo.faces[k]), by)); if (off > R.eps) no(off > 1e-4 * V.len(by) ? 'curved_neighbor' : 'other', round[0]); }
       W[v] = V.add(p, by);
       return;
     }
-    const got = solveCorner([...mine.map((k) => [planes.get(k).n, planes.get(k).d, k]), ...fs.filter((k) => !planes.has(k)).map((k) => [outward(topo.faces[k]), 0, k])], 10 * R.eps);
+    const cons = [...mine.map((k) => [planes.get(k).n, planes.get(k).d, k]), ...fs.filter((k) => !planes.has(k)).map((k) => [outward(topo.faces[k]), 0, k])], got = solveCorner(cons, 10 * R.eps);
     if (got.bad) {
+      if (!solveCorner(cons, 1e-4 * Math.max(...mine.map((k) => Math.abs(planes.get(k).d)))).bad) no('other', mine[0]);   // it meets but for a file's rounded numbers
       const k = got.bad[2], flat = !planes.has(k) && mine.some((m) => Math.abs(V.dot(planes.get(m).n, got.bad[0])) > 1 - 1e-6);
       no(flat ? 'coplanar' : 'corner', flat ? k : mine[0]);
     }
@@ -156,7 +166,7 @@ export function moveTopoFaces(topo, picked) {
         did = along(n, outward(fc)) ? 'longer' : 'leaned';
       }
     }
-    beside.push({ k, did });
+    beside.push({ k, did, plane: s.kind === 'plane' && surf.has(k) });
   });
   return { ...rebuilt(topo, R, W, surf, new Map()), beside };
 }
@@ -298,12 +308,43 @@ function contact(topo, { positions: P, indices: I, triFace }, touched) {
   return false;
 }
 
-/** The solid after the step does not cut through itself or touch itself. now = the new solid's facets, was() = the old one's. */
-export function soundness(old, topo, touched, now, was) {
-  const nt = now.indices.length / 3, mark = new Uint8Array(nt);
-  for (let ti = 0; ti < nt; ti++) mark[ti] = touched.has(now.triFace[ti]) ? 1 : 0;
-  const cut = cutsItself(now.positions, now.indices, mark);
-  if (cut) no('cuts');
+/** Does an edge go through a facet by more than `deep`? Left out: a needle of a facet (its normal is only the rounding of its corners), two
+ *  facets of one face, and a round face and the face it shares an edge with (they meet along that edge; what crosses there is the drawing). */
+function cutsDeep(topo, { positions: P, indices: I, triFace }, mark, deep) {
+  const next = new Set(), { users } = read(topo), kin = (a, b) => a === b || next.has(a + ':' + b);
+  for (const [a, b] of users) if (topo.faces[a].s.kind !== 'plane' || topo.faces[b].s.kind !== 'plane') next.add(a + ':' + b).add(b + ':' + a);
+  const nt = I.length / 3, at = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+  for (let ti = 0; ti < nt; ti++) {
+    const T = [0, 1, 2].map((k) => I[ti * 3 + k]), [a, b, c] = T.map(at), nn = V.cross(V.sub(b, a), V.sub(c, a)), l = V.len(nn);
+    if (!(l > deep * Math.max(V.len(V.sub(b, a)), V.len(V.sub(c, b)), V.len(V.sub(a, c))))) continue;
+    const n = V.mul(nn, 1 / l), lo = [0, 1, 2].map((x) => Math.min(a[x], b[x], c[x])), hi = [0, 1, 2].map((x) => Math.max(a[x], b[x], c[x]));
+    for (let tj = 0; tj < nt; tj++) if ((mark[ti] || mark[tj]) && !kin(triFace[ti], triFace[tj])) for (let k = 0; k < 3; k++) {
+      const u = I[tj * 3 + k], v = I[tj * 3 + (k + 1) % 3];
+      if (T.includes(u) || T.includes(v)) continue;
+      const p = at(u), q = at(v);
+      if ([0, 1, 2].some((x) => Math.max(p[x], q[x]) < lo[x] || Math.min(p[x], q[x]) > hi[x])) continue;
+      const dp = V.dot(V.sub(p, a), n), dq = V.dot(V.sub(q, a), n);
+      if (dp * dq >= 0 || Math.min(Math.abs(dp), Math.abs(dq)) <= deep) continue;
+      const x = V.add(p, V.mul(V.sub(q, p), dp / (dp - dq))), left = (s, e) => V.dot(V.cross(V.sub(e, s), V.sub(x, s)), n) > 0;
+      if (left(a, b) && left(b, c) && left(c, a)) return true;
+    }
+  }
+  return false;
+}
+
+/** The solid after the step does not cut through itself or touch itself. draw(k) = the new solid's facets, k times finer than the
+ *  view's (chord), was() = the old one's. Facets that cross by a hair say nothing about the solid: they are drawn again, finer, and
+ *  when they still cross the mesh kernel has the say. */
+export function soundness(old, topo, touched, draw, chord, was) {
+  const now = draw(1);
+  let cut = true;
+  for (const k of [1, 2, 3]) {
+    const m = k > 1 ? draw(k) : now, mark = Uint8Array.from({ length: m.indices.length / 3 }, (_, ti) => (touched.has(m.triFace[ti]) ? 1 : 0));
+    cut = cutsItself(m.positions, m.indices, mark);
+    if (!cut) break;
+    if (cutsDeep(topo, m, mark, chord)) no('cuts');
+  }
+  if (cut) no('other');
   const touch = contact(topo, now, touched);
   if (touch) no(contact(old, was(), touched) === false ? 'cuts' : 'other');   // a solid that touched itself before the step is the mesh kernel's
   return cut === null || touch === null ? null : true;
