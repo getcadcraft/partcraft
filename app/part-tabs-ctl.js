@@ -227,7 +227,11 @@ export function mountPartTabsCtl(mc) {
     try {
       if (tabs.count <= 1) { const r = await newPart(true); if (r !== false) { const f = tabs.front(); if (f) { f.kind = 'part'; f.parked = null; f.source = null; f.kept = false; f.id = 't' + (++tabs.seq); tabs.active = f.id; } refresh(); } return r !== false; }
       if (frontKind() === 'assembly') { if (!(await closeAssembly())) return false; }
-      else if (!(await mc.confirmDiscard())) return false;
+      else {
+        const left = await mc.confirmDiscard();
+        if (!left) return false;
+        if (left === 'discard') ST.dropCopy?.();   // before the next tab comes to the front: its name would be put on this part's copy
+      }
     } finally { ctl.closing = false; }
     const next = tabs.remove(e.id);
     ST.dirty = false; ST.asmDirty = false;

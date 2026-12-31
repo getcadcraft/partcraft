@@ -972,7 +972,7 @@ export function mountAssembly(ctx) {
     if (ST.asmDirty) {
       const ch = await ask({ title: t('app.asm.unsaved_title'), text: t('app.asm.unsaved_text', { name: ST.asm.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['discard', t('app.asm.discard'), 'pc-btn btn-line btn-danger btn-xs-cc'], ['save', t('app.btn.save_first'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (ch === 'cancel') return false;
-      if (ch === 'save') saveAssembly();
+      if (ch === 'save') saveAssembly(); else ST.dropCopy?.();   // discarded: its recovery copy goes with it
     }
     ST.asmFrames?.clear();   // MW.781
     ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop(); ST.clashView?.drop();
