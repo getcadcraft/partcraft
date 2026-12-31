@@ -394,18 +394,24 @@ export function mountImportPlace({ ST, el, stage, status, commit, rebuild, rende
 
   // ------------------------------------------------------------- ending
 
-  /** Put the step back as it was and take the panel's things away. */
+  /** Put the step back as it was, in its own part also when another file is in front by now, and take the panel's things away. The step when its part is in front. */
   function close() {
-    const was = s.was, f = ST.part === s.part ? feature() : null;
+    const was = s.was, own = P.featureById(s.part, s.id), f = ST.part === s.part ? own : null;
     const c = ST.view.canvas;
     c.removeEventListener('pointerdown', onDown, true);
     c.removeEventListener('pointerup', onUp, true);
     document.removeEventListener('keydown', onKey, true);
     s.panel.remove();
     ST.view.setOverlay('scanplace', null);
-    if (f) { if (was) f.place = was; else delete f.place; }
+    if (own) { if (was) own.place = was; else delete own.place; }
     s = null;
     return f;
+  }
+
+  /** The assembly takes a copy of the part now: a move that is not kept yet is not in it. Nothing is built or drawn: the assembly comes to the front next. */
+  function leave() {
+    dropOffer();
+    if (s) close();
   }
 
   function cancel(say = false) {
@@ -451,5 +457,5 @@ export function mountImportPlace({ ST, el, stage, status, commit, rebuild, rende
     offered = { id, part: ST.part, node };
   }
 
-  return { start, cancel, ok, check, offer, placeable, get active() { return active(); } };
+  return { start, cancel, leave, ok, check, offer, placeable, get active() { return active(); } };
 }

@@ -4,6 +4,7 @@
  * test-partcraft-scan-behind-assembly.mjs — with an assembly in front, nothing of a scan in a part's tab is on screen. A mesh kept "as a
  * scan to model from" gets a tab of its own; when that tab was closed (or left) and an assembly came to the front, the scan was still drawn
  * over the assembly, Fit still framed it, and the card "Place a scan" (or its open panel) was still there, for a file that was closed.
+ * A move that was typed there and not kept with OK stays in no file: not in the part left behind, not in an assembly's copy of it.
  * The drop (files-ui.js), the import (drawing-export-ui.js), the tabs (part-tabs-ctl.js), Place a scan (import-place-ui.js) are the app's own,
  * and so are opening, closing and drawing the panels, read from partcraft.js and assembly-ui.js; the page, the view, the kernel and the
  * person's answers are stand-ins.
@@ -90,12 +91,12 @@ function app() {
   const hist = new P.History(), asmHist = new P.History(), answers = [], t = (k) => k, status = () => {};
   const view = { canvas: gl, controls: {}, prefs: {}, size: 100, overlays: new Map(), extraBox: null, camState: () => null, view() {}, setHighlight() {}, setPlanesVisible() {}, renderNow() {}, token: (name, plain) => plain,
     setOverlay(k, o) { if (o) this.overlays.set(k, o); else this.overlays.delete(k); }, setExtraBounds(b) { this.extraBox = b ? new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max)) : null; } };
-  const ST = { M: {}, part: P.newPart(), asm: null, mode: 'model', dirty: false, asmDirty: false, sel: null, view, regen: null, newDesign: { start: (p) => p, toggles() {} }, policy: { refresh: async () => {} }, asmTools: nothing, measure: nothing };
+  const ST = { M: {}, part: P.newPart(), asm: null, asmBuilds: new Map(), mode: 'model', dirty: false, asmDirty: false, sel: null, view, regen: null, newDesign: { start: (p) => p, toggles() {} }, policy: { refresh: async () => {} }, asmTools: nothing, measure: nothing };
   const ask = async () => answers.shift() ?? 'cancel';
-  const names = { ST, ui, t, status, ask, hist, asmHist, P, A, THREE, referenceImports, refImportOverlays: new Set(), bornNow: (x) => x, notInDesign: () => false, built: async () => {}, CFG: { canPick: () => false }, UL: { offerOpen: () => false }, DF: { isDrawingText: () => false } };
+  const names = { ST, ui, t, status, ask, hist, asmHist, P, A, THREE, referenceImports, refImportOverlays: new Set(), bornNow: (x) => x, notInDesign: () => false, built: async () => {}, CFG: { canPick: () => false, followEdit: () => ({}) }, wantsTakeOut: () => false, sameSolid: () => false, onAddon: () => false, instById: (id) => ST.asm.instances.find((i) => i.id === id), UL: { offerOpen: () => false }, DF: { isDrawingText: () => false } };
   names.rebuild = () => { if (ST.mode === 'assembly') return; ST.regen = { results: new Map(), stats: { volume: 0 }, mesh: {} }; view.setExtraBounds(null); names.showReferenceImports(); };   // what a finished build of a part leaves (applyRegen)
   for (const f of ['showReferenceImports', 'renderAll', 'openText', 'confirmDiscard']) names[f] = inner('partcraft.js', f, names);
-  for (const f of ['enterAssembly', 'openAssemblyText', 'closeAssembly']) names[f] = inner('assembly-ui.js', f, names);
+  for (const f of ['enterAssembly', 'openAssemblyText', 'asmEditPart', 'backToAssembly', 'closeAssembly']) names[f] = inner('assembly-ui.js', f, names);
   names.rebuild();
   const { rebuild, renderAll, openText, confirmDiscard, closeAssembly, built } = names, idle = () => {};
   const commit = (label, fn) => { ST.scanPlace.cancel(); hist.push(ST.part, label); const r = fn(); ST.dirty = true; rebuild(); renderAll(); return r; };
@@ -117,7 +118,16 @@ function app() {
     return ST.tabs.tabs.active;
   };
   const openAsm = async () => { await openText(A.toJSON(A.newAssembly('Rig')), 'Rig.partcraft-asm.json'); return ST.tabs.tabs.active; };
-  return { ST, hist, answers, seen, dropScan, openAsm, panel, renderAll, enterAssembly: names.enterAssembly, closeAssembly, close: (id) => ST.tabs.close(id), to: (id) => ST.tabs.switchTo(id) };
+  const openOther = () => openText(P.toJSON(Object.assign(P.newPart(), { name: 'Other' })), 'Other.partcraft.json');
+  /** The scan of the part in front, with Place a scan open on it and 30 typed for its move along X. */
+  const typeMove = () => {
+    const step = ST.part.features.find((f) => f.type === 'import');
+    ST.scanPlace.start(step.id);
+    const box = panel()?.find((n) => n.dataset.scanField === 'pc-scan-move-x');
+    if (box) { box.value = '30'; for (const f of box.listeners.change) f(); }
+    return step;
+  };
+  return { ST, hist, asmHist, answers, seen, dropScan, openAsm, openOther, typeMove, panel, renderAll, enterAssembly: names.enterAssembly, editPart: names.asmEditPart, backToAssembly: names.backToAssembly, closeAssembly, close: (id) => ST.tabs.close(id), to: (id) => ST.tabs.switchTo(id) };
 }
 
 const at = (i, j) => [i * 5, j * 5, 15 * Math.sin(i / 2) * Math.cos(j / 3) + 0.2 * i * i];
@@ -147,10 +157,7 @@ scan += 'endsolid hill\n';
 
 { // Place a scan open with a move that is not kept yet
   const a = app(), rig = await a.openAsm(), id = await a.dropScan();
-  const part = a.ST.part, step = part.features.find((f) => f.type === 'import'), steps = a.hist.undoStack.length;
-  a.ST.scanPlace.start(step.id);
-  const box = a.panel()?.find((n) => n.dataset.scanField === 'pc-scan-move-x');
-  if (box) { box.value = '30'; for (const f of box.listeners.change) f(); }
+  const part = a.ST.part, steps = a.hist.undoStack.length, step = a.typeMove();
   ok(step.place?.t[0] === 30 && a.seen() === 'hill, 1 drawn, framed, panel', 'Place a scan open, moved by 30', JSON.stringify(step.place) + ' ' + a.seen());
   await a.to(rig);
   ok(a.seen() === 'Rig, 0 drawn' && !a.ST.scanPlace.active, 'the assembly\'s tab chosen: the panel is closed', a.seen());
@@ -167,6 +174,46 @@ scan += 'endsolid hill\n';
   a.answers.push('discard');
   await a.closeAssembly();
   ok(a.seen() === 'hill, 1 drawn, framed', 'the assembly closed: the part shows its scan again', a.seen());
+}
+
+const scanIn = (asm) => Object.values(asm.parts)[0].part.features.find((f) => f.type === 'import');
+
+{ // the same, with a move that is not kept yet: it is in neither file
+  const a = app();
+  await a.dropScan();
+  const step = a.typeMove();
+  await a.enterAssembly();
+  ok(a.ST.mode === 'assembly' && !a.ST.scanPlace.active && !step.place && !scanIn(a.ST.asm).place, 'an assembly started with a move not kept: neither the part nor its copy has it', JSON.stringify([step.place, scanIn(a.ST.asm).place]));
+}
+
+{ // a part of an assembly, opened with Edit part
+  const a = app();
+  await a.dropScan();
+  await a.enterAssembly();
+  a.ST.asmSel = { kind: 'inst', id: a.ST.asm.instances[0].id };
+  a.editPart();
+  const step = a.typeMove(), steps = a.asmHist.undoStack.length;
+  ok(a.ST.mode === 'model' && step.place?.t[0] === 30, 'Edit part: the scan moved by 30 in the panel', JSON.stringify(step.place));
+  a.backToAssembly();
+  ok(a.ST.mode === 'assembly' && !a.ST.scanPlace.active && !scanIn(a.ST.asm).place && a.asmHist.undoStack.length === steps, 'back to the assembly: its part is as it was, no step added', JSON.stringify(scanIn(a.ST.asm).place) + ' ' + a.asmHist.undoStack.length);
+  a.editPart();
+  a.typeMove();
+  a.ST.scanPlace.ok();
+  a.backToAssembly();
+  ok(scanIn(a.ST.asm).place?.t[0] === 30 && a.asmHist.undoStack.length === steps + 1, 'the move kept with OK goes back with the part', JSON.stringify(scanIn(a.ST.asm).place) + ' ' + a.asmHist.undoStack.length);
+}
+
+{ // another part comes to the front
+  const a = app(), id = await a.dropScan();
+  a.typeMove();
+  a.ST.scanPlace.ok();   // kept: 30
+  const step = a.typeMove(), kept = JSON.stringify(step.place), box = a.panel().find((n) => n.dataset.scanField === 'pc-scan-move-y');
+  box.value = '7'; for (const f of box.listeners.change) f();
+  ok(step.place.t[0] === 30 && step.place.t[1] === 7, 'a kept move of 30, and 7 more typed', JSON.stringify(step.place));
+  await a.openOther();
+  ok(a.ST.part.name === 'Other' && !a.panel() && JSON.stringify(step.place) === kept, 'another part opened: the scan left behind is back at the kept move', JSON.stringify(step.place));
+  await a.to(id || a.ST.tabs.tabs.list[0].id);
+  ok(a.seen() === 'hill, 1 drawn, framed' && JSON.stringify(a.ST.part.features.find((f) => f.type === 'import').place) === kept, 'back to the scan: where it was kept', a.seen());
 }
 
 done();
