@@ -21,7 +21,7 @@ const load = (p) => import(pathToFileURL(p).href);
 const I18N = await load(DEV + 'i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
 const S = await load(DEV + 'sketch.js'), K = await load(DEV + 'kernel.js'), P = await load(DEV + 'part.js'), FA = await load(DEV + 'faces.js');
-const PR = await load(DEV + 'params.js'), PP = await load(DEV + 'params-part.js');
+const PR = await load(DEV + 'params.js'), PP = await load(DEV + 'params-part.js'), V = await load(DEV + 'vec.js');
 const { default: Module } = await load(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
 
@@ -459,6 +459,67 @@ section('ends and sizes');
   P.addFeature(o.part, 'fillet', { edges: [{ faces: root.faces, at: root.at }], r: 3 });
   const x = under(o, (q) => q.type === 'cylinder'), lo = [-40, -40, -20], hi = [40, -0.01, 60];
   ok(x.state.status === 'ok' && added(x) > 1 && inBox(x.r, lo, hi) - inBox(x.before, lo, hi) < 1e-3, 'nothing is added below the neutral plane', [x.state, inBox(x.r, lo, hi) - inBox(x.before, lo, hi)]);
+}
+
+section('a flat face that faces down, with nothing but its edge over the neutral plane');
+{
+  // the fill under such a face is hulled from the face's own edge: its top lay on that face, and a slit of no width stayed between
+  // the two, or whole faces were folded over when it was tidied away
+  const fixed = (n, o = [0, 0, 0]) => ({ kind: 'fixed', n, o });
+  const seen = (r, n, at, height) => {   // the area of the face on the plane n · p = at that is still there above the neutral plane, either way round
+    const { positions: q, indices: I } = r.mesh;
+    let area = 0;
+    for (let i = 0; i < I.length / 3; i++) {
+      const p = [0, 1, 2].map((k) => [0, 1, 2].map((e) => q[I[3 * i + k] * 3 + e]));
+      if (p.every((v) => near(V.dot(v, n), at, 1e-3)) && p.reduce((sum, v) => sum + height(v) / 3, 0) > 1e-3) area += FA.triNormal(q, I, i).area2 / 2;
+    }
+    return area;
+  };
+  const closed = (x, n, at, what, height = (p) => p[1]) => {
+    const was = seen(x.before, n, at, height), left = seen(x.r, n, at, height);
+    ok(x.state.status === 'ok' && was > 10 && left < 1e-3 && sound(x.r) && !unnamed(x.r) && shells(x.r) === 1, `${what}: joined to the part all over, no slit`, [x.state, was, left, G.checkBody(x.r.mesh, { quick: true }).faults.map((q) => [q.kind, q.count])]);
+  };
+  /** The fill under a whole round side that the neutral plane cuts through, worked out another way: one hull of the part over the plane and its corners' circles. */
+  const filled = (x, tan) => {
+    const { positions: q, indices: I } = x.before.mesh, mesh = new M.Mesh({ numProp: 3, vertProperties: new Float32Array(q), triVerts: new Uint32Array(I) });
+    mesh.merge();
+    const part = new M.Manifold(mesh), over = part.trimByPlane([0, 1, 0], 0).getMesh(), points = [];
+    for (let i = 0; i < over.vertProperties.length; i += over.numProp) {
+      const [px, py, pz] = over.vertProperties.slice(i, i + 3), out = Math.max(0, py) * tan;
+      points.push([px, py, pz], ...Array.from({ length: 128 }, (_, k) => [px + out * Math.cos(k * Math.PI / 64), 0, pz + out * Math.sin(k * Math.PI / 64)]));
+    }
+    return part.add(M.Manifold.hull(points)).volume();
+  };
+  // the part of a random trial that was filled with a slit in it and came out short
+  const n = [0.4597877519679109, 0.631551047574129, 0.6242903951273916], o = [156.2595784664154, 216.13203924922536, -235.61196327209473];
+  const far = under(made(circle(25.60966968536377, -80.22340536117554, 44.275383681058884), 'extrude', { depth: 194.20441150665283 }, fixed(n, o)), round, { angle: 8.012021720409393 });
+  closed(far, n, V.dot(n, o), 'a cylinder tilted in every direction, 270 from the origin');
+  ok(rel(far.r.stats.volume, 1601617.27, 1e-7) && rel(filled(far, Math.tan(8.012021720409393 * Math.PI / 180)), far.r.stats.volume, 1e-3), 'its volume, as worked out another way', [far.r.stats.volume, filled(far, Math.tan(8.012021720409393 * Math.PI / 180))]);
+  for (const [v, r, y, depth] of [[[0, 0.8, 0.6], 50, -10, 120], [[2 / 7, 3 / 7, 6 / 7], 50, -10, 120], [[1 / 3, 2 / 3, 2 / 3], 30, -10, 40]]) {
+    const x = under(made(circle(0, y, r), 'extrude', { depth }, fixed(v)), round);
+    closed(x, v, 0, `a cylinder of radius ${r} tilted along ${v.map((q) => +q.toFixed(2))}, its lower end through the neutral plane`);
+    ok(rel(x.r.stats.volume, filled(x, Math.tan(a)), 1e-3), 'its volume, as worked out another way', [x.r.stats.volume, filled(x, Math.tan(a))]);
+  }
+  // corners on one line, some of them on one spot: made one the wrong way, these left a loose piece or a face folded over
+  const lined = under(made(circle(0, 20, 40), 'extrude', { depth: 60 }, fixed([2 / 7, 3 / 7, 6 / 7])), round, { angle: 10 });
+  ok(lined.state.status === 'ok' && sound(lined.r), 'a tilted cylinder clear of the neutral plane: no loose piece', G.checkBody(lined.r.mesh, { quick: true }).faults.map((q) => [q.kind, q.count]));
+}
+
+section('a half round on its tilted flat, sunk through the neutral plane');
+{
+  // the flat's high edge stays over the plane, its low edge goes from just over it to just under it: the fill changes by a hair, not from
+  // all the room under the flat to a sliver along the high edge
+  const lean = 20 * Math.PI / 180, r = 30, half = r * Math.sin(lean), u = [Math.cos(lean), Math.sin(lean), 0];
+  const sunk = (y) => {
+    const pl = { kind: 'fixed', n: [0, 0, 1], o: [0, y, 0] }, sk = S.newSketch(), p = (k) => V.toPlane(V.fixedFrame(pl), V.add(pl.o, V.mul(u, k)));
+    S.addArc(sk, p(0), p(r), p(-r)); S.addLine(sk, p(-r), p(r));
+    return under(made(sk, 'extrude', { depth: 80 }, pl), round, { angle: 5 });
+  };
+  const over = sunk(half + 0.01), below = sunk(half - 0.01), deep = sunk(half - 5);
+  const room = (y) => (y + half) ** 2 / Math.tan(lean) / 2 * 80;   // between the flat and the neutral plane, its low edge under that plane
+  ok([over, below, deep].every((x) => x.state.status === 'ok' && sound(x.r) && !unnamed(x.r) && shells(x.r) === 1), 'one sound piece at each height', [over, below, deep].map((x) => [x.state, G.checkBody(x.r.mesh, { quick: true }).faults.map((q) => [q.kind, q.count])]));
+  ok(rel(added(below), added(over), 0.01), 'the low edge a hundredth over and a hundredth under the neutral plane: nearly the same fill', [added(over), added(below)]);
+  ok(added(deep) > room(half - 5) && added(deep) < 1.1 * room(half - 5), 'the low edge well under it: all the room under the flat is filled', [added(deep), room(half - 5)]);
 }
 
 section('every flat face holds only its own triangles');

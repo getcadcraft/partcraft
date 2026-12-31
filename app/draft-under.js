@@ -110,6 +110,25 @@ function flatsBeside(B, body, fi, rim, pull, tol) {
     && V.dot(g.n, pull) > -1e-6 && V.dot(g.n, pull) < 1 - 1e-6 && points.every((p) => V.dot(V.sub(p, g.o), g.n) < tol));
 }
 
+/** A point to hull with some of a side's lower points, so that the fill reaches into the part: their middle, drawn `by` toward the middle
+ *  of the side, but not below the neutral plane. Points that all lie on one flat face or facet (the end of a tilted cylinder, where the
+ *  neutral plane cuts through that end) hull to a fill that only touches the part there, and the union can leave a slit of no width
+ *  between the two. The side and all that is under it are convex together, so the point adds nothing outside the part. */
+function intoSide(points, side, height, by) {
+  const from = middleOf(points), to = middleOf(side), at = (k) => from.map((v, i) => v + (to[i] - v) * k);
+  const share = Math.min(1, by / Math.hypot(...to.map((v, i) => v - from[i]))), low = height(at(share));
+  return at(low < 0 ? share * height(from) / (height(from) - low) : share);
+}
+
+/** Where a flat face that faces down goes through the neutral plane between its edges with a side: the two ends of that line, as far as
+ *  the edges reach (that face is under the fill too, also where the edge across it lies below the plane). [] where it does not. */
+function crossing(points, n, pull, h) {
+  const along = V.cross(n, pull), out = [];
+  for (const p of points) for (const q of points) if (h(p) > 0 && h(q) < 0) out.push(V.add(p, V.mul(V.sub(q, p), h(p) / (h(p) - h(q)))));
+  const far = (k) => out.reduce((m, p) => (k * V.dot(V.sub(p, m), along) > 0 ? p : m), out[0]);
+  return out.length ? [far(1), far(-1)] : [];
+}
+
 /** The corners of the convex hull of points in a plane, counter-clockwise. */
 function outline(points, tol) {
   const list = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -371,36 +390,91 @@ function flipped(ctx, shell) {
   return ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp, vertProperties, triVerts, faceID, runIndex, runOriginalID })));
 }
 
+/** The needles of a closed mesh taken out: a triangle of no height, one corner on its own longest edge, goes, and what lies across that
+ *  edge is split at that corner. In single precision a needle faces any way at all; the library, which tidies every mesh it is given by
+ *  the way its triangles face, can then fold whole faces over. `list`: { v: its three corners, id, run }, changed in place. → how many */
+function splitNeedles(list, at, tol) {
+  const owner = new Map(), edge = (a, b) => a + ' ' + b;   // each edge, one way round → its triangle, or null where two have it
+  for (const x of list) x.v.forEach((a, k) => { const e = edge(a, x.v[(k + 1) % 3]); owner.set(e, owner.has(e) ? null : x); });
+  const todo = new Map(), look = (x) => {   // a needle's longest edge: where it starts, and its length
+    const q = x.v.map(at), long = q.map((p, k) => V.len(V.sub(q[(k + 1) % 3], p))), k = long.indexOf(Math.max(...long));
+    if (V.len(normalOf(q)) < tol * long[k]) todo.set(x, { k, long: long[k] }); else todo.delete(x);
+  };
+  list.forEach((x) => look(x));
+  let split = 0;
+  for (let steps = 10 * todo.size; todo.size && steps > 0; steps--) {
+    let x = null;   // the longest first: what a step leaves is shorter
+    for (const [y, { long }] of todo) if (!x || long > todo.get(x).long) x = y;
+    const { k } = todo.get(x), [a, b, c] = [0, 1, 2].map((i) => x.v[(k + i) % 3]), y = owner.get(edge(b, a)), d = y?.v.find((v) => v !== a && v !== b);
+    todo.delete(x);
+    if (!y || d === c || owner.get(edge(a, b)) !== x || owner.has(edge(c, d)) || owner.has(edge(d, c))) continue;
+    owner.delete(edge(a, b));
+    owner.delete(edge(b, a));
+    Object.assign(x, { v: [c, a, d], id: y.id, run: y.run });
+    y.v = [c, d, b];
+    for (const z of [x, y]) {
+      z.v.forEach((v, i) => { const e = edge(v, z.v[(i + 1) % 3]); if (owner.get(e) !== null) owner.set(e, z); });
+      look(z);
+    }
+    split++;
+  }
+  return split;
+}
+
+/** The triangles that fold flat with their corners numbered by `number`: → { flat: those with two corners in one, pairs: [[two that
+ *  then lie back to back, the sides of a slit of no width]] }. */
+function foldedFlat(list, number) {
+  const flat = [], pairs = [], seen = new Map();
+  for (const x of list) {
+    const [a, b, c] = x.v.map(number);
+    if (a === b || b === c || c === a) { flat.push(x); continue; }
+    const key = [a, b, c].sort((p, q) => p - q).join(), turn = (a < b) + (b < c) + (c < a);   // 2 one way round, 1 the other
+    const other = seen.get(key);
+    if (other && other.turn !== turn) { pairs.push([other.x, x]); seen.delete(key); } else seen.set(key, { x, turn });
+  }
+  return { flat, pairs };
+}
+
 /** The body with points that lie on one spot made one, and with what that folds flat taken out: triangles of no size, and two
- *  lying back to back, the sides of a slit of no width. The booleans here work on faces lying almost on one another and can leave
- *  both, which the geometry check reads as loose pieces. Faces keep their numbers and runs. */
+ *  lying back to back, the sides of a slit of no width; needles go too. The booleans here work on faces lying almost on one another and
+ *  can leave all three, which the geometry check reads as loose pieces. Faces keep their numbers and runs. */
 function closeUp(ctx, body, off) {
   const bb = body.boundingBox(), tol = 4e-7 * Math.max(1, off, V.len(V.sub([...bb.max], [...bb.min])));   // past the check's own weld
   const gm = body.getMesh(), { numProp, vertProperties, triVerts, faceID, runIndex, runOriginalID } = gm;
   const points = new Float64Array(vertProperties.length / numProp * 3);
   for (let i = 0; i < points.length; i++) points[i] = vertProperties[(i - i % 3) / 3 * numProp + i % 3];
-  const welded = weldIndex(points, triVerts, tol).I, first = [];
-  welded.forEach((w, i) => { first[w] ??= triVerts[i]; });
-  const corners = (t) => [0, 1, 2].map((k) => first[welded[3 * t + k]]);
-  const gone = new Set(), seen = new Map(), count = triVerts.length / 3;
-  for (let t = 0; t < count; t++) {
-    const [a, b, c] = corners(t);
-    if (a === b || b === c || c === a) { gone.add(t); continue; }
-    const key = [a, b, c].sort((x, y) => x - y).join(), turn = (a < b) + (b < c) + (c < a);   // 2 one way round, 1 the other
-    const other = seen.get(key);
-    if (other && other.turn !== turn) { gone.add(t).add(other.t); seen.delete(key); } else seen.set(key, { t, turn });
+  const at = (i) => [points[3 * i], points[3 * i + 1], points[3 * i + 2]], first = Array.from({ length: points.length / 3 }, (_, i) => i);
+  let list = [], changed = false;
+  for (let t = 0, run = 0; t < triVerts.length / 3; t++) {
+    while (runIndex[run + 1] <= 3 * t) run++;
+    list.push({ v: [...triVerts.subarray(3 * t, 3 * t + 3)], id: faceID[t], run });
   }
-  if (!gone.size) return body;
-  const tris = [], ids = [], starts = [];   // starts[t]: where a run that began at triangle t now begins
-  for (let t = 0; t < count; t++) {
-    starts.push(tris.length);
-    if (!gone.has(t)) { tris.push(...corners(t)); ids.push(faceID[t]); }
+  // Points are made one along the mesh's own edges and across a slit, not wherever two sheets lie on one spot: an edge that four
+  // triangles share can be joined up crosswise by the library, which then folds whole faces over.
+  const spot = weldIndex(points, first, tol).I;
+  const root = (i) => { while (first[i] !== i) i = first[i] = first[first[i]]; return i; };
+  const unite = (i, j) => { if (spot[i] === spot[j]) { const p = root(i), q = root(j); first[Math.max(p, q)] = Math.min(p, q); } };
+  for (let round = 0; round < 4; round++) {   // splitting a needle can lay two triangles back to back
+    for (const { v } of list) v.forEach((i, k) => unite(i, v[(k + 1) % 3]));
+    for (const [x, y] of foldedFlat(list, (i) => spot[i]).pairs) for (const i of x.v) for (const j of y.v) unite(i, j);
+    for (const x of list) x.v = x.v.map(root);
+    const { flat, pairs } = foldedFlat(list, (i) => i), gone = new Set([...flat, ...pairs.flat()]);
+    list = list.filter((x) => !gone.has(x));
+    if (!(splitNeedles(list, at, tol / 2) + gone.size)) break;   // tol / 2: past the library's own tolerance
+    changed = true;
   }
+  if (!changed) return body;
+  list.sort((x, y) => x.run - y.run);
+  const starts = new Uint32Array(runIndex.length), area = list.reduce((sum, x) => sum + V.len(normalOf(x.v.map(at))) / 2, 0);
+  for (const x of list) starts[x.run + 1] += 3;
+  for (let run = 1; run < starts.length; run++) starts[run] += starts[run - 1];   // where each run now begins
   let closed;
   try {
-    closed = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp, vertProperties, triVerts: Uint32Array.from(tris), faceID: Uint32Array.from(ids), runIndex: Uint32Array.from(runIndex, (i) => starts[i / 3] ?? tris.length), runOriginalID })));
+    closed = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp, vertProperties, triVerts: Uint32Array.from(list.flatMap((x) => x.v)), faceID: Uint32Array.from(list, (x) => x.id), runIndex: starts, runOriginalID })));
   } catch { return body; }   // the surface would pinch: the body as it was
-  return closed.status() === 'NoError' && !closed.isEmpty() ? closed : body;
+  // no point has moved by more than tol: where the volume or the area has changed by more than that gives, it is another body
+  const same = () => Math.abs(closed.volume() - body.volume()) <= tol * body.surfaceArea() && Math.abs(closed.surfaceArea() - area) <= 1e-6 * area;
+  return closed.status() === 'NoError' && !closed.isEmpty() && same() ? closed : body;
 }
 
 /** The draft's tools for f.kind 'under': one solid to add. `B` = the body's faces at this step; `fail` throws in words. */
@@ -530,6 +604,13 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       const n = normalOf(r.q);
       if (V.dot(n, pull) < -1e-6 * V.len(n)) low.push({ pts: above(r.e, h), mid: V.mul(V.add(r.e[0], r.e[1]), 0.5), face: r.face });
     }
+    for (const face of ring ? [] : new Set(rim.map((r) => r.face))) {   // not under a ring: a line across it goes over its middle
+      const g = B.faces[face];
+      if (g?.type !== 'plane' || !g.n || V.dot(g.n, pull) > -1e-6) continue;
+      const pts = crossing(unique(rim.filter((r) => r.face === face).flatMap((r) => r.e)), g.n, pull, h);
+      const more = pts.filter((p) => !low.some((x) => x.face === face && x.pts.some((q) => V.len(V.sub(p, q)) < flatTol)));   // a rim that crosses the plane there has it already
+      if (more.length) low.push({ pts: more, mid: middleOf(more), face });
+    }
     const pieces = low.filter((x) => x.pts.length);
     if (!pieces.length) fail(t('kernel.mesh.draft_under_nothing', { face: ref.name }));
     if (turned && !ring) end.cuts.push(...flatsBeside(B, body, fi, rim, pull, flatTol));   // a flat down a round side ends it
@@ -537,6 +618,7 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
     // The fill. A ring's is one section turned round its axis; any other is the hull of the side's lower points with the points of
     // the neutral plane that their circles reach. `spread`: [radius, height] of those lower points, for the round walls.
     const normals = axis && !upright ? wallNormals(axis, fc.type === 'cone' ? Math.atan(fc.surf.k) : 0, pull, a) : [];
+    const side = body.points(fi);
     let solid, around, exact, clean, lean = tan, spread = [];   // around: all that lies inside the side itself, to find its rooms
     if (ring) {
       const faced = tris.flatMap((q) => {
@@ -560,8 +642,8 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
         spread.push([r, up], [r + up * lean, 0]);
         if (r > up * lean) spread.push([r - up * lean, 0]); else spread.push([0, 0], [0, up - r / lean]);   // the inner wall meets the axis
       }
-      solid = (end.trims || []).reduce(behind, revolved(spread));
-      const whole = unique(body.points(fi).map(section));
+      const whole = unique(side.map(section));
+      solid = (end.trims || []).reduce(behind, revolved([...spread, intoSide(pieces.flatMap((x) => x.pts).map(section), whole, ([, high]) => high, near)]));
       // facet by facet round the axis: what a cut has taken off the side is then not taken to be inside it
       const facets = (by_ = 0) => {
         const by = new Map();
@@ -577,8 +659,8 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
       const own = turned ? body.points(fi).filter((p) => V.len(radial(p)) > tol).map(angle) : [];
       const dirs = [...new Set([...uniform, ...own].map((w) => turnFrom(0, w).toFixed(7)))].map(Number).sort((x, y) => x - y).map(dir);
       const aim = normals.map((m) => V.norm(across(m, pull)));   // the flat walls' directions: every point's circle is thrown in them
-      const groups = joined(pieces).map((pts) => { const points = carried(pts); return { points, foot: reach(points, dirs, { h, thrown, tan, tol }) }; });
-      solid = union(groups.map((g) => hull([...g.points, ...g.foot, ...aim.flatMap((u) => g.points.map((p) => thrown(p, u)))])));
+      const groups = joined(pieces).map((pts) => { const points = carried(pts); return { points, foot: reach(points, dirs, { h, thrown, tan, tol }), into: intoSide(points, side, h, near) }; });
+      solid = union(groups.map((g) => hull([...g.points, g.into, ...g.foot, ...aim.flatMap((u) => g.points.map((p) => thrown(p, u)))])));
       for (const c of end.cuts) solid = behind(solid, c);
       for (const root of end.roots || []) {
         const { faces, e, along, wall } = root, start = body.points(fi).reduce((m, p) => Math.min(m, along(p)), Infinity);
@@ -699,5 +781,5 @@ export function draftUnder(f, ctx, { B, neutral, pull, fail }) {
   // a hole or a slot cut through a side can leave the wall across its mouth torn or hanging, or a closed cavity behind it:
   // each shows as a further piece (the fill itself always reaches the side)
   if (holed && pieces(ctx, ctx.T(ctx.body.add(total))).real.length > pieces(ctx, ctx.body).real.length) fail(t('kernel.mesh.draft_under_cut', { face: holed }));
-  return { tools: [{ m: total, op: 'add', surfs: [...walls, ...rest], after: (body) => closeUp(ctx, dropShells(ctx, body), off) }] };
+  return { tools: [{ m: total, op: 'add', surfs: [...walls, ...rest], after: (body) => dropShells(ctx, closeUp(ctx, dropShells(ctx, body), off)) }] };
 }
