@@ -1964,6 +1964,9 @@ export function mountDrawingExport(ctx) {
     return true;
   }
 
+  /** Whether an opened file can be added to the part on screen: it has work in it, and no assembly is in front of it. */
+  const canAdd = () => ctx.mode !== 'assembly' && ctx.part.features.length > 0;
+
   /** A STEP file becomes an imported solid: the first feature of a new part, or added to this one. */
   async function importStep(f) {
     const refuse = () => getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -1993,8 +1996,8 @@ export function mountDrawingExport(ctx) {
       if (isStopped(err)) { status(t('app.open.stopped', { name: f.name }), true); return; } await refuse(); await ask({ title: t('app.step.cannot_import', { name: f.name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     let into = asked || 'new';   // MW.1170: the Open as box already asked where one part goes
     const stepMat = (await import('./step/read.js')).readStepMaterial(new TextEncoder().encode(text)).material;   // MW.722
-    if (asked === 'new' && ctx.part.features.length && !(await confirmDiscard())) return;
-    if (!asked && ctx.part.features.length) {
+    if (asked === 'new' && canAdd() && !(await confirmDiscard())) return;
+    if (!asked && canAdd()) {
       into = await ask({ title: t('app.step.import_title', { name: f.name }), text: t('app.step.import_text', { n: info.solids, faces: info.faces, part: ctx.part.name }) + (stepMat ? ' ' + fileMaterial(stepMat, true).line : ''), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (into === 'cancel') return;
       if (into === 'new' && !(await confirmDiscard())) return;
@@ -2221,10 +2224,11 @@ export function mountDrawingExport(ctx) {
       if (how === null) return true;
       if (how === 'faces') return false;
     }
-    const adding = ctx.part.features.length > 0;
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
+    if (ctx.mode === 'assembly' && !(await ownTab())) return true;   // the part behind an assembly is not on screen
+    const adding = ctx.part.features.length > 0;
     let added = [];
     commit(t('step.tree.undo'), () => {
       if (!adding) ctx.part.name = f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || ctx.part.name;   // i18n-ignore: a default part name saved in the file (data)
@@ -2442,7 +2446,7 @@ export function mountDrawingExport(ctx) {
       sel.addEventListener('change', () => { choice[key] = sel.value; showSize(); syncRef?.(); });
       return el('label', { className: 'pc-mesh-row' }, el('span', {}, label), sel, extra || null);
     };
-    const adding = ctx.part.features.length > 0;
+    const adding = canAdd();
     const fromFile = fileMaterial(stepMat, adding);
     const st = read.step;
     // 0.14 MW.248: a tick: the body is shown see-through to design around, and left out of exports, prints, mass and the parts list.
@@ -2504,6 +2508,7 @@ export function mountDrawingExport(ctx) {
       openings,
       healJoin,
       large ? large.node : null,
+      ctx.mode === 'assembly' && (rep.closed || !step) ? el('p', { dataset: { notInAsm: '' } }, t('app.mesh.not_in_asm')) : null,
       rep.closed ? el('div', { className: 'pc-mesh-picks' },
         pickRow(t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)]), 'units', read.unit ? el('small', {}, t('app.mesh.units_from_file')) : null),
         pickRow(t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]], 'up'),

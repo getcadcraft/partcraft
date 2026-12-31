@@ -3599,7 +3599,7 @@ function init(root) {
   });
   // MW.1433: the drawing file of an assembly (drawing-file-ui.js)
   ST.drawfile = createDrawingFiles({ ST, el, btn, ask, status, commitAsm: (...a) => commitAsm(...a), rebuildAsm, asmBuilt, renderAll, exitSketch, endPick, leaveDrawing, closeAssembly, saveAssembly, openAsmDrawing, drawingRefresh, composeShow, confirmDiscard, asmHist, stage: ui.gl.parentElement, sheetHost: ui.sheet });
-  mountPartTabsCtl({ ST, ui, root, hist, asmHist, t, status, ask, closeAssembly, backToAssembly, exitSketch, endPick, leaveDrawing, openText, newPart, fileBase, renderAll, noteChange, confirmDiscard, asmBuilt });   // MW.1209: several files open, one tab each
+  mountPartTabsCtl({ ST, ui, root, hist, asmHist, t, status, ask, closeAssembly, backToAssembly, exitSketch, endPick, leaveDrawing, openText, newPart, fileBase, renderAll, noteChange, confirmDiscard, asmBuilt, get host() { return host; } });   // MW.1209: several files open, one tab each
   ST.fileHost = fileHost;   // 0.14 MW.359: linked parts find their files through it
   ST.designKind = mountDesignKind({ ST, hist, asmHist, status, ask, ready, renderAll, exitSketch, leaveDrawing, endPick, closeAssembly, backToAssembly, enterAssembly, startAssembly });   // 0.15 MW.392
   const { openManySteps } = mountStepBatch({ ST, status, openText, confirmDiscard, closeAssembly, download, settings, persist: persistSettings, get fileHost() { return fileHost; } });   // SU.615
