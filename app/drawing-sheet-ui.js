@@ -64,6 +64,7 @@ export function mountDrawingSheet(ctx) {
     ui, hist: sheetHist, buildPart: (p) => ctx.buildPart(p), selectFeature: (id) => ctx.selectFeature(id), settings, looksLikePad, status, exact, exactOff, named, exactWhy, editingFeature, built, keepFocus, commit, endPick, exitSketch, field, numInput, textInput, selectInput, check, btn, msg, renderProps, renderAll, updateTools, download, openText, confirmDiscard, ask, focusStage, notInDesign,
     get asm() { return ST.asmDraw.active ? ST.asmDraw : null; }, get asmSession() { return ST.asmDraw; },   // ORS4.14
     drawingFileOpen: () => !!ST.dfile,   // MW.1433
+    get tabs() { return ST.tabs; },   // "New part" of an opened file goes to a tab of its own
     boardHost: () => ({ ST, ui, ask, status, openText, built, commitAsm: (...a) => ctx.commitAsm(...a), asmBuilt: () => ctx.asmBuilt() }),   // MW.1644: a board opened as an assembly
     get threadExport() { return ST.threadExport; },   // cosmetic threads cut in the exported file only
     get threadFind() { return ST.threadFind; },   // MW.1427: the 'threads found' line after an import
