@@ -1144,7 +1144,7 @@ export function run(doc, id, args = {}, env = {}) {
       if (hit) fail('nurbs.err.pole_solid', { id: it.name || it.id, solid: hit.name || hit.id });
       const r = movePoles(s, o.poles, o.dir, o.distance);
       out = replaced(doc, o.surface, r.surface); report = { poles: r.report };
-      if (r.report.distance) out = MV.record(out, o.surface, it, { poles: o.poles, dir: o.dir, distance: r.report.distance }, movedNet);   // MW.1749: kept
+      if (r.report.distance || o.keep) out = MV.record(out, o.surface, it, { poles: o.poles, dir: o.dir, distance: r.report.distance }, movedNet);   // MW.1749: kept (keep: at 0 mm too)
       break;
     }
     default: fail('nurbs.err.no_command', { id });

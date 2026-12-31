@@ -1964,6 +1964,9 @@ export function mountDrawingExport(ctx) {
     return true;
   }
 
+  /** Whether an opened file can be added to the part on screen: it has work in it, and no assembly is in front of it. */
+  const canAdd = () => ctx.mode !== 'assembly' && ctx.part.features.length > 0;
+
   /** A STEP file becomes an imported solid: the first feature of a new part, or added to this one. */
   async function importStep(f) {
     const refuse = () => getHost({ app: 'partcraft' }).recent.refused(f);   // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -1993,8 +1996,8 @@ export function mountDrawingExport(ctx) {
       if (isStopped(err)) { status(t('app.open.stopped', { name: f.name }), true); return; } await refuse(); await ask({ title: t('app.step.cannot_import', { name: f.name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
     let into = asked || 'new';   // MW.1170: the Open as box already asked where one part goes
     const stepMat = (await import('./step/read.js')).readStepMaterial(new TextEncoder().encode(text)).material;   // MW.722
-    if (asked === 'new' && ctx.part.features.length && !(await confirmDiscard())) return;
-    if (!asked && ctx.part.features.length) {
+    if (asked === 'new' && canAdd() && !(await confirmDiscard())) return;
+    if (!asked && canAdd()) {
       into = await ask({ title: t('app.step.import_title', { name: f.name }), text: t('app.step.import_text', { n: info.solids, faces: info.faces, part: ctx.part.name }) + (stepMat ? ' ' + fileMaterial(stepMat, true).line : ''), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['add', t('app.step.add_to_part'), 'pc-btn btn-line btn-xs-cc'], ['new', t('app.step.new_part'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
       if (into === 'cancel') return;
       if (into === 'new' && !(await confirmDiscard())) return;
@@ -2221,10 +2224,11 @@ export function mountDrawingExport(ctx) {
       if (how === null) return true;
       if (how === 'faces') return false;
     }
-    const adding = ctx.part.features.length > 0;
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
+    if (ctx.mode === 'assembly' && !(await ownTab())) return true;   // the part behind an assembly is not on screen
+    const adding = ctx.part.features.length > 0;
     let added = [];
     commit(t('step.tree.undo'), () => {
       if (!adding) ctx.part.name = f.name.replace(/\.(step|stp)$/i, '').replace(/[\u0000-\u001f]/g, '').slice(0, 120) || ctx.part.name;   // i18n-ignore: a default part name saved in the file (data)
@@ -2308,7 +2312,7 @@ export function mountDrawingExport(ctx) {
       let bad = '';
       try {
         const [X, C, PN] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js'), import('./nurbs-ui/panel.js')]);
-        const r = await X.exactFromEngine(f, { cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
+        const r = await X.exactFromEngine(f, { t, cue: () => C.openCue({ t, module: X.exactKind(f.name) === 'step' ? 'step' : 'iges' }) });
         if (ctx.mode === 'sketch') exitSketch();
         if (ctx.mode === 'pick') endPick();
         if (ctx.mode === 'drawing') leaveDrawing();
@@ -2442,7 +2446,7 @@ export function mountDrawingExport(ctx) {
       sel.addEventListener('change', () => { choice[key] = sel.value; showSize(); syncRef?.(); });
       return el('label', { className: 'pc-mesh-row' }, el('span', {}, label), sel, extra || null);
     };
-    const adding = ctx.part.features.length > 0;
+    const adding = canAdd();
     const fromFile = fileMaterial(stepMat, adding);
     const st = read.step;
     // 0.14 MW.248: a tick: the body is shown see-through to design around, and left out of exports, prints, mass and the parts list.
@@ -2504,6 +2508,7 @@ export function mountDrawingExport(ctx) {
       openings,
       healJoin,
       large ? large.node : null,
+      ctx.mode === 'assembly' && (rep.closed || !step) ? el('p', { dataset: { notInAsm: '' } }, t('app.mesh.not_in_asm')) : null,
       rep.closed ? el('div', { className: 'pc-mesh-picks' },
         pickRow(t('app.mesh.units'), Object.keys(MI.UNITS).map((u) => [u, t('app.mesh.unit.' + u)]), 'units', read.unit ? el('small', {}, t('app.mesh.units_from_file')) : null),
         pickRow(t('app.import.up_in_file'), [['z', t('app.import.z_up')], ['y', t('app.import.y_up')]], 'up'),
@@ -2557,7 +2562,17 @@ export function mountDrawingExport(ctx) {
       if ((await openEngineExact()) !== 'tri') return;   // could not be read: the message offered the triangle body, and it was taken
       into = adding ? 'add' : 'new';
     }
-    if (into === 'new' && adding && !(await confirmDiscard())) return;
+    // the lighter copy comes first, while nothing is touched: stopped or failed, it leaves no empty tab and replaces no part
+    let kept = asScan ? read : fixed, reducedSaid = '';
+    if (large?.reduce() && !asScan) {   // MW.1534: the person ticked "Open with fewer triangles"
+      try {
+        const r = await large.L.reduceMesh({ t, positions: fixed.positions, indices: fixed.indices });
+        reducedSaid = t('app.mesh.reduced', { n: (r.indices.length / 3).toLocaleString(), all: rep.triangles.toLocaleString(), d: ctx.f3(r.moved * (MI.UNITS[choice.units] || 1)) });
+        kept = { ...fixed, positions: r.positions, indices: r.indices };
+        rep.triangles = r.indices.length / 3; rep.vertices = r.positions.length / 3;
+      } catch (err) { status(isStopped(err) ? t('app.open.stopped', { name: f.name }) : String(err?.message || err), true); return; }
+    }
+    if (into === 'new' && ctx.part.features.length > 0 && !(await confirmDiscard())) return;
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
@@ -2581,15 +2596,6 @@ export function mountDrawingExport(ctx) {
     }
     const topo = exactRead ? exactRead.topos : null;
     const exactSaid = !exactRead ? '' : topo ? t('app.step.exact_kept', { n: topo.length, pct: Number((100 * (exactRead.rel || 0)).toPrecision(2)) }) : t('app.step.exact_not.' + exactRead.why, exactRead.why === 'volume' ? { exact: ctx.f3(exactRead.exact.volume), tri: ctx.f3(exactRead.triangles.volume) } : {});
-    let kept = asScan ? read : fixed, reducedSaid = '';
-    if (large?.reduce() && !asScan) {   // MW.1534: the person ticked "Open with fewer triangles"
-      try {
-        const r = await large.L.reduceMesh({ t, positions: fixed.positions, indices: fixed.indices });
-        reducedSaid = t('app.mesh.reduced', { n: (r.indices.length / 3).toLocaleString(), all: rep.triangles.toLocaleString(), d: ctx.f3(r.moved * (MI.UNITS[choice.units] || 1)) });
-        kept = { ...fixed, positions: r.positions, indices: r.indices };
-        rep.triangles = r.indices.length / 3; rep.vertices = r.positions.length / 3;
-      } catch (err) { status(isStopped(err) ? t('app.open.stopped', { name: f.name }) : String(err?.message || err), true); return; }
-    }
     // MW.1549: the file's see-through solids stay see-through; opened as a new part, its number and revision are filled in
     const STB = step && read.step ? await import('./step-batch.js') : null;
     const seeThrough = seeBodies ? await import('./step-batch.js') : null;
@@ -2622,13 +2628,13 @@ export function mountDrawingExport(ctx) {
     }
     if (native && !asRef && r?.status === 'ok') {   // MW.953: toleranced dimensions an Inventor or Creo part stores
       try {
-        pmiSaid = await (await import('./pmi-ui.js')).importNativePmi({ part: ctx.part, regen: ctx.regen, bytes: new Uint8Array(await f.arrayBuffer()), module: native, report: openReport, t });
+        pmiSaid = await (await import('./pmi-ui.js')).importNativePmi({ part: ctx.part, regen: ctx.regen, bytes: f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer()), module: native, report: openReport, t });
       } catch (e) { console.warn('the file\'s tolerances were not read:', e); pmiSaid = t('pmi.err'); }   // i18n-ignore: a developer message
       if (pmiSaid) { ctx.ST?.annot?.refresh(); renderAll(); }
     }
     const flats = ctx.regen.faces ? new Set(ctx.regen.faces.filter((x) => (x.name || '').startsWith(g.id + '.flat:')).map((x) => x.name)).size : 0;
     if (asRef) ctx.scanOffer?.(g.id);   // 0.16 MW.1648: Place a scan, offered once
-    if (needsWindow(openReport) || NP) { status(t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); ctx.threadFind?.offer(); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.1427: the threads line first; MW.391: a warning opens the report by itself
+    if (needsWindow(openReport) || NP) { status(asRef && r?.status === 'ok' ? t('refbody.import.done', { name: f.name }) : t(r?.status === 'ok' ? 'app.mesh.done' : 'app.feature.error', r?.status === 'ok' ? { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats } : { name: g.name, error: r?.message || t('app.step.not_built') }), true); ctx.threadFind?.offer(); await showOpenReport({ ask, el, download, view: ctx.view, status }, openReport); return; }   // MW.1427: the threads line first; MW.391: a warning opens the report by itself
     if (asRef && r?.status === 'ok') { status(t('refbody.import.done', { name: f.name }), true); return; }   // shown, not in the solid: no volume to report
     status(r?.status === 'ok' ? t('app.mesh.done', { name: f.name, vol: ctx.f3(ctx.regen.stats?.volume || 0), n: flats }) + (pmiSaid ? ' ' + pmiSaid : '') + (reducedSaid ? ' ' + reducedSaid : '') + (exactSaid ? ' ' + exactSaid : '') : t('app.feature.error', { name: g.name, error: r?.message || t('app.step.not_built') }), true);
     ctx.threadFind?.offer();   // 0.16 MW.1427: a line in the status area when the file holds modelled threads

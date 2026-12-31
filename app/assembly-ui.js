@@ -208,6 +208,7 @@ export function mountAssembly(ctx) {
       if (ST.part.sizeUnits) made.sizeUnits = { ...ST.part.sizeUnits };   // 0.15 MW.745: a new assembly starts in its first part's unit
       if (ST.part.ownUnit) made.ownUnit = { ...ST.part.ownUnit };
       if (ST.part.designKind === 'both') made.designKind = 'both';   // 0.15 MW.392
+      ST.scanPlace?.leave();   // MW.1648: an unfinished Place a scan is not in the copy
       try { if (config === null) A.insertPart(made, ST.part); else CFG.insertConfigured(made, { name: ST.part.name, part: ST.part }, config); }
       catch (e) { status(e.message, true); return; }
       ST.asm = made; ST.asmDoc = (ST.asmDoc || 0) + 1;
@@ -908,6 +909,7 @@ export function mountAssembly(ctx) {
   function backToAssembly(whenBuilt) {
     if (!ST.editPartOf) return;
     if (ST.mode === 'sketch') exitSketch();
+    ST.scanPlace?.leave();   // MW.1648: nor in the part that goes back
     const busy = !!(ST.inflight || ST.again);
     if (whenBuilt === true && busy && ST.editPartOf.pid !== null && wantsTakeOut(ST.part)) { ST.built().then(() => backToAssembly(true)); return; }
     const { pid, stash, before } = ST.editPartOf;

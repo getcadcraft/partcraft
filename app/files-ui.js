@@ -34,7 +34,7 @@ import { stampJson } from './checksum/checksum.js';
 import { changedNotice } from './checksum/notice.js';
 
 export function mountFiles(mc) {
-  const { commit, commitView, ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, syncPlanes, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
+  const { commit, commitView, ST, $, ui, hist, asmHist, status, exact, exactOff, ready, rebuild, built, endPick, exitSketch, btn, renderAll, closeAssembly, saveAssembly, leaveDrawing, importStep, importMesh, importKicadBoard, download, fileBase, openText, confirmDiscard, ask } = mc;
 
   // Files through the shell's host adapter (0.4 W.2 / 1.4): the browser's picker or the desktop's dialogs, the recent list
   // on the start hint, files handed over at launch. Saving a part writes in place on the desktop (a download in the browser).
@@ -54,13 +54,16 @@ export function mountFiles(mc) {
     fileHost.recentPicture(what, ST.view.renderer.domElement);
   };
   ST.startPicture = startPicture;
+  const swExports = new WeakSet();   // the cadcraft-sw-export files opened: only read, never a file Save writes to
   async function openFromHost(hf) {
     if (!hf) return;
     const was = docs, wasAsm = asms, wasPart = ST.part, wasBare = !ST.part?.features?.length;
     await openFile(hf);
     if (docs !== was || asms !== wasAsm || (wasBare && (ST.part !== wasPart || ST.part.features.length))) ST.tabs?.setSource(hf);   // MW.1556
     if (hf.handle || hf.path) { if (ST.mode === 'assembly') { if (asms !== wasAsm) ST.asmFile = hf; } else if (docs !== was) ST.docFile = hf; }
-    ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
+    const json = /\.json$/i.test(hf.name);
+    if (json && (swExports.has(hf) || (docs === was && asms === wasAsm))) return;   // an export (openSwExport has seen to it), or a file that was refused: the part in front keeps the file Save writes to
+    ST.saveTarget = json && hf.writable ? hf : null;
   }
   // 0.15 MW.731: File > Open without restore points. The file on disk is only read; the first Save asks before it can lose the points.
   async function openWithoutPoints() {
@@ -116,7 +119,7 @@ export function mountFiles(mc) {
     if (hf.handle || hf.path) {
       if (ST.mode === 'assembly') { if (b.asms !== a.asms) ST.asmFile = hf; } else if (b.docs !== a.docs && !made) ST.docFile = hf;
     }
-    if (!made) ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
+    if (!made && !swExports.has(hf)) ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;
     ST.tabs?.setSource(hf);
     ST.tabs?.keep();
     return { ok: true, id: tabbed ? ST.tabs.frontId() : 'front' };
@@ -399,8 +402,10 @@ export function mountFiles(mc) {
     status(made.configs ? t('app.std.opened', { name: made.name, size: made.configs.active }) : t('app.std.opened_thread', { name: made.name, size: SP.templateSizes(fam.value, typed).find((z) => z.size === size.value)?.name.split(' × ')[0] ?? size.value }));
   }
 
-  /** A cadcraft-sw-export file (CadCraftExport.swb run in SolidWorks): rebuilt by swimport.js in the exact kernel's worker. */
+  /** A cadcraft-sw-export file (CadCraftExport.swb run in SolidWorks): rebuilt by swimport.js in the exact kernel's worker, then opened
+   *  the way any part file is (openText), so the file in front waits in its own tab. */
   async function openSwExport(text, name) {
+    if (ST.opening) swExports.add(ST.opening);
     if (exactOff()) { status(t('kernel.not_built', { what: t('kernel.what.sw_open') }), true); return; }
     if (exact.state !== 'ready') {
       ui.busy.hidden = false; ui.busyText.textContent = t('app.sw.loading_exact');
@@ -409,16 +414,12 @@ export function mountFiles(mc) {
     status(t('app.sw.rebuilding', { name }), true);
     let r;
     try { r = await exact.call('swImport', { json: text }); } catch (err) { status(err.message); await refuseFile(ST.opening); await ask({ log: 'error', title: t('app.file.cannot_open', { name }), text: err.message, buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); return; }
-    let p;
-    try { p = P.readPart(JSON.stringify(r.part)); } catch (err) { status(err.message); await refuseFile(ST.opening); return; }
-    if (ST.mode === 'sketch') exitSketch();
-    ST.isolate?.off(true);   // MW.1274
-    ST.part = p;
-    hist.clear(); ST.dirty = true; ST.sel = null; ST.pick = null; ST.multi = []; ST.pendingSketch = false;
-    ST.view.setHighlight(null);
-    rebuild(); renderAll();
-    await built();
-    syncPlanes(); ST.view.view('iso');
+    await built();   // the kernel may have just started and be building the part in front, which cannot go to its tab until then
+    const was = docs;
+    await openText(JSON.stringify(r.part), name);
+    if (docs === was) return;   // refused, in words: the part in front is as it was
+    ST.saveTarget = null; ST.dirty = true;   // a new part, not yet a file of its own
+    noteChange(); renderAll();
     status(t('app.sw.opened_status', { report: r.report.lines[0] }), true);
     await ask({ title: t('app.sw.opened_title', { name }), text: r.report.lines.join(' '), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
   }

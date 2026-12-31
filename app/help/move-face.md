@@ -97,7 +97,7 @@ The copy must lie wholly on the body as the original does. It is refused, and no
 - The moved face keeps its name and stays a flat face facing the same way. A flat wall stays flat, a round wall that the move runs along stays a cylinder, and anything else becomes a plain curved face. Later sketches and steps on the moved face go with it.
 - A moved round face is the same cylinder, cone, sphere or torus, shifted.
 - Refused in words: a curved face straight out, a distance of zero, and a move that turns a wall inside out, leaves it with no height, makes the part cut through or touch itself, or leaves no valid solid. A refused step changes nothing.
-- With the Exact Solids add-on on, the bodies this step touches are built by the default kernel and the history says so; the other bodies stay exact, and a later New body step still builds.
+- With the Exact Solids add-on on, flat faces are moved exactly, straight out, along an axis or an edge, or by X, Y, Z, on one body or several, as long as the walls beside them stay flat or are round walls that the move runs along. Everything else (a wall that would bend, a round face, a whole hole, boss or pocket, three or more flat faces of a body along one direction, turn, copy, and a body with a free-form face) is built by the default kernel and the history says so; the other bodies stay exact, and a later New body step still builds.
 
 **A distance too large (in the lab).** When a move along a direction (straight out, an axis or an edge) is refused because it goes too far, the error line has **Use the largest that fits**: it searches between zero and your distance, keeps the sign, and sets it as one {{ui:Undo}} step. By X, Y, Z, Turn and copy have no such button.
 

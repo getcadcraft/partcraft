@@ -23,7 +23,7 @@ export function setStepOpenHost(h) { host = h; }
 export async function openAsSection(f, { hasPart }) {
   if (!host || f.size > MAX_BYTES) return null;
   const SB = await import('./step-batch.js');
-  const bytes = new Uint8Array(await f.arrayBuffer());
+  const bytes = f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer());   // a host file (host.js) or a File
   const o = SB.outlineOf(bytes);
   if (!o.assembly) return null;
   const addon = window.ccAddons?.importerFor?.(f.name);   // an add-on reads the file and gives no placements: one part only
@@ -95,7 +95,7 @@ export async function openAsSection(f, { hasPart }) {
  * 'done' (cancelled, or opened as an assembly) | 'add' | 'new' (one part, into this part or a new one).
  */
 export async function askStepOpenAs({ ask, ctx }, f) {
-  const hasPart = ctx.part.features.length > 0;
+  const hasPart = ctx.mode !== 'assembly' && ctx.part.features.length > 0;   // with an assembly in front the part behind it is not on screen
   const s = await openAsSection(f, { hasPart });
   if (!s) return null;
   const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'],

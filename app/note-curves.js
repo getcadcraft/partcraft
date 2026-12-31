@@ -76,6 +76,12 @@ function item3d(sk, id) {
       const c = S3.splineCurve(sk, S3.byId(sk, id)), [lo, hi] = CRV.domain(c);
       return sampled(lo, hi, c.cvs.length, (u) => CRV.point(c, u), (p) => CRV.closestParam(c, p).u);
     }
+    case 'blend': {   // MW.1734: one that cannot be made just now has no place to point at
+      const c = S3.blendCurveOf(sk, id);
+      if (!c) return null;
+      const [lo, hi] = CRV.domain(c);
+      return sampled(lo, hi, c.cvs.length, (u) => CRV.point(c, u), (p) => CRV.closestParam(c, p).u);
+    }
     default: return null;
   }
 }

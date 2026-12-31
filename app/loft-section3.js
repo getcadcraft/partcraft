@@ -4,7 +4,7 @@
  *   loopOf(sk3, entities?)          the curves of one closed loop, in order → { ids } | { refusal }
  *   sectionOf3(sk3, entities?, opt) → { sk, frame, flatness, ids } | { refusal: { code, vars } }
  *                                     sk is a plane sketch in `frame` with the same curves (lines, arcs with their true centers,
- *                                     circles, splines by their control points), so the loft treats it as any drawn section.
+ *                                     circles, splines and blends by their control points), so the loft treats it as any drawn section.
  *   loopAround(sk3, id)             the closed loop that holds a curve (a pick in the view) → ids | null
  *   flatLoop(sk3)                   the ids when the whole sketch is exactly one flat closed loop, else null
  *   chains3(sk3, ids)               the listed curves as guide rails, one per chain → { chains: [{ f(t), breaks, closed }] } | { refusal }
@@ -54,7 +54,7 @@ export function loopOf(sk, entities = null) {
 /** Construction flags off, so that a listed construction curve is ordered with the others. */
 function plain(sk) {
   const off = (l) => (l || []).map((e) => ({ ...e, construction: false }));
-  return { lines: off(sk.lines), ...(sk.splines ? { splines: off(sk.splines) } : {}), ...(sk.arcs ? { arcs: off(sk.arcs) } : {}), ...(sk.circles ? { circles: off(sk.circles) } : {}) };
+  return { lines: off(sk.lines), ...(sk.splines ? { splines: off(sk.splines) } : {}), ...(sk.arcs ? { arcs: off(sk.arcs) } : {}), ...(sk.circles ? { circles: off(sk.circles) } : {}), ...(sk.blends ? { blends: off(sk.blends) } : {}) };
 }
 
 /** Points that lie in the plane of the loop when it is flat: ends, spline control points, points round arcs and circles. */
@@ -65,6 +65,7 @@ function cloud(sk, ids) {
     const line = sk.lines.find((l) => l.id === id), spline = (sk.splines || []).find((c) => c.id === id);
     if (line) out.push(pt(line.a), pt(line.b));
     else if (spline) out.push(...spline.pts.map(pt));
+    else if (S3.blendById(sk, id)) out.push(...S3.blendCurveOf(sk, id).cvs.map((p) => [p[0], p[1], p[2]]));   // MW.1734
     else {
       const curve = S3.curveNurbs(sk, id), pts = S3.curvePoints(curve, 8);
       out.push(...pts.map((p) => [p[0], p[1], p[2]]));
@@ -122,7 +123,21 @@ export function sectionOf3(sk3, entities = null, { toward = null } = {}) {
     if (!pid) { const [u, v] = uv(S3.xyz(S3.byId(sk3, id))); pid = `p${++np}`; made.set(id, pid); entitiesOut.push({ id: pid, type: 'point', x: u, y: v }); }
     return pid;
   };
+  // MW.1734: the point of the sketch at an end of a blend's curve, so the outline closes through shared points
+  const endPoint = ({ curve, end }) => {
+    const e = sk3.lines.find((l) => l.id === curve) || (sk3.arcs || []).find((c) => c.id === curve);
+    if (e) return e[end];
+    const s = sk3.splines.find((c) => c.id === curve);
+    return end === 'a' ? s.pts[0] : s.pts.at(-1);
+  };
   for (const id of ids) {
+    const blend = S3.blendById(sk3, id);
+    if (blend) {   // MW.1734: a control spline of the blend's own degree, or a line when it only joins the two ends
+      const { cvs, deg } = S3.blendCurveOf(sk3, blend), p1 = point(endPoint(blend.from)), p2 = point(endPoint(blend.to));
+      const inner = cvs.slice(1, -1).map((p) => { const [u, v] = uv([p[0], p[1], p[2]]), pid = `p${++np}`; entitiesOut.push({ id: pid, type: 'point', x: u, y: v }); return pid; });
+      entitiesOut.push(deg === 1 ? { id, type: 'line', p1, p2 } : { id, type: 'spline', kind: 'control', pts: [p1, ...inner, p2], closed: false, deg });
+      continue;
+    }
     const line = sk3.lines.find((l) => l.id === id), spline = (sk3.splines || []).find((c) => c.id === id);
     if (line) { entitiesOut.push({ id, type: 'line', p1: point(line.a), p2: point(line.b) }); continue; }
     if (spline) { entitiesOut.push({ id, type: 'spline', kind: 'control', pts: spline.pts.map(point), closed: !!spline.closed, deg: S3.splineDegree(spline) }); continue; }

@@ -12,7 +12,7 @@ import { t } from './i18n.js';
 import { GROOVE_KINDS } from './toolgroove.js';
 
 const hasLines = (g) => (g.type === 'sketch3d'
-  ? ['lines', 'splines', 'arcs', 'circles'].some((k) => (g.sketch3d[k] || []).some((l) => !l.construction))
+  ? ['lines', 'splines', 'arcs', 'circles', 'blends'].some((k) => (g.sketch3d[k] || []).some((l) => !l.construction))
   : g.sketch.entities.some((e) => ['line', 'arc', 'circle', 'spline', 'ellipse', 'conic'].includes(e.type) && !e.construction));
 const kindName = (k) => t('toolgroove.kind.' + k);
 /** The tools of the Manufacture study that this step can use. */
