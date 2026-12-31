@@ -3,7 +3,7 @@ title: Frames from steel sections
 summary: Put steel sections along the lines of one or more sketches to make a welded frame: mitered, butt or coped corners, members cut to fit where they meet, end caps, gussets and a cut list with lengths and end angles.
 section: tasks
 order: 93
-keywords: weld gap, corner clearance, weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, joint plate, gusset plate, node plate, truss, cut list
+keywords: weld gap, corner clearance, weldment, structural member, frame, steel frame, tube, square tube, hss, rhs, shs, pipe, chs, wide flange, i-beam, w beam, ipe, hea, heb, channel, upn, angle, miter, mitre, butt joint, cope, end cap, gusset, joint plate, gusset plate, node plate, truss, cut list, hole for a bar, profile hole, cut with a section
 ---
 
 A **Structural member** puts a steel section along every line of the sketches you choose. Draw the frame as lines (each line is one member), then choose the section: the members are built, their corners trimmed and extended, and a cut list says how long to cut each piece and at what angle.
@@ -26,6 +26,20 @@ In the lab. When the standard tables do not have your profile, draw its cross-se
 
 - **Rotate (°)** turns the section about its line. A beam stands with its depth upright (on a vertical member, its depth points toward the front).
 - **On the line** chooses which point of the section sits on the line: the center, or a corner or the middle of a side of the section's outline. "Bottom middle" puts a frame on top of the sketch plane instead of through it.
+
+## A hole in the shape of a section
+
+To let a bar, an angle or a tube pass through a body, cut its section out of that body: set **Operation** in the member's panel to **Cut (remove material)**. {{ui:Combine}} cannot do this, because it needs Exact Solids, which does not build members.
+
+1. Make the body first: the cut works on what the steps before it built.
+2. In a sketch, draw a line where the bar goes. The hole is as long as the line; for a hole right through, let the line run past the body on both sides.
+3. Choose {{ui:More}} › {{ui:Structural member}}, pick the **Family** and **Size**, and set **Operation** to **Cut (remove material)**.
+
+- The hole is the section's outside shape, so a tube leaves no core standing in it. A slotted aluminium profile leaves the material in its slots; tick **Plain outline** for a plain rectangle.
+- The hole has the exact size of the section, with no clearance. For a loose fit, draw the outline larger and use it as [a section of your own](topic:structural-members#a-section-of-your-own).
+- **Rotate**, **On the line** and the corners work as for members that add material. End caps, end plates, gussets, joint plates, connectors and panels are not cut: the panel hides their settings, and they are back when you set **Operation** to **Boss (add material)**.
+- A member that cuts is a hole, not a piece: it is not in the cut list and {{ui:Check this frame}} leaves it out.
+- A file with such a member opens only in a PartCraft that knows it; files without one are unchanged.
 
 ## Corners and joints
 

@@ -235,6 +235,9 @@ export function installWeldUI(host) {
         g.segs = on ? [...keep, ...sketchLines(sk).map((line) => ({ sketch: sk.id, line }))] : keep;
       })));
     }
+    // MW.1819: add the members to the part, or cut them out of it (a hole has no caps, plates, gussets or connectors: those rows go)
+    const cut = f.op === 'cut';
+    grid.push(...host.field(t('app.props.operation'), host.selectInput(['add', 'cut'].map((o) => [o, t('app.op.' + o)]), cut ? 'cut' : 'add', (v) => set(f, t('app.undo.operation'), (g) => { if (v === 'cut') g.op = 'cut'; else delete g.op; }))));
     // the section: family, then size
     const cur = sectionOf(f);
     const fam = cur ? cur.family : memberFamilies()[0];
@@ -254,18 +257,19 @@ export function installWeldUI(host) {
       cornerRows(f, host.regen?.results.get(f.id)?.info, grid);
       drawMarks(f, host.regen?.results.get(f.id)?.info);
     } else grid.push(el('p', { className: 'pc-note span', dataset: { cornerSlot: '' } }, cw('mw1727.slot')));
-    grid.push(host.check(t('weld.ui.caps'), !!f.caps, (on) => set(f, t('weld.ui.undo.caps'), (g) => { g.caps = on ? { t: 5 } : null; })));
-    if (f.caps) grid.push(...host.field(t('weld.ui.cap_t'), host.numInput(f.caps.t, (v) => set(f, t('weld.ui.undo.caps'), (g) => { g.caps = { t: v }; }), { min: 0.1, max: 1000 })));
-    grid.push(host.check(t('weld.ui.gussets'), !!f.gussets, (on) => set(f, t('weld.ui.undo.gussets'), (g) => { g.gussets = on ? { size: 60, t: 6 } : null; })));
-    if (f.gussets) {
+    if (!cut) grid.push(host.check(t('weld.ui.caps'), !!f.caps, (on) => set(f, t('weld.ui.undo.caps'), (g) => { g.caps = on ? { t: 5 } : null; })));
+    if (!cut && f.caps) grid.push(...host.field(t('weld.ui.cap_t'), host.numInput(f.caps.t, (v) => set(f, t('weld.ui.undo.caps'), (g) => { g.caps = { t: v }; }), { min: 0.1, max: 1000 })));
+    if (!cut) grid.push(host.check(t('weld.ui.gussets'), !!f.gussets, (on) => set(f, t('weld.ui.undo.gussets'), (g) => { g.gussets = on ? { size: 60, t: 6 } : null; })));
+    if (!cut && f.gussets) {
       grid.push(...host.field(t('weld.ui.gusset_size'), host.numInput(f.gussets.size, (v) => set(f, t('weld.ui.undo.gussets'), (g) => { g.gussets = { ...g.gussets, size: v }; }), { min: 1, max: 1e5 })));
       grid.push(...host.field(t('weld.ui.gusset_t'), host.numInput(f.gussets.t, (v) => set(f, t('weld.ui.undo.gussets'), (g) => { g.gussets = { ...g.gussets, t: v }; }), { min: 0.1, max: 1000 })));
     }
     // 0.14 MW.305: end plates
-    if (fam !== SLOT_FAMILY) platesRows(f, host.regen?.results.get(f.id)?.info, grid);
+    if (!cut && fam !== SLOT_FAMILY) platesRows(f, host.regen?.results.get(f.id)?.info, grid);
     const info = host.regen?.results.get(f.id)?.info;
-    if (fam === SLOT_FAMILY) slottedRows(f, info, grid);
-    jointRows(f, info, grid);   // MW.1743
+    if (!cut && fam === SLOT_FAMILY) slottedRows(f, info, grid);
+    if (fam === SLOT_FAMILY) faceRows(f, info, grid);
+    if (!cut) jointRows(f, info, grid);   // MW.1743
     out.push(el('div', { className: 'pc-props' }, ...grid));
     grid.length = 0;
     // the cut list
@@ -363,7 +367,7 @@ export function installWeldUI(host) {
     for (const [a, b] of pj.overlaps) grid.push(el('p', { className: 'pc-note', dataset: { jointNote: 'overlap' } }, t('weld.ui.joint_overlap', { a: numbers(a), b: numbers(b) })));
   }
 
-  /** The rows only a slotted-profile frame has: how its joints are held, the panels, ends bound to faces, warnings. */
+  /** The rows only a slotted-profile frame has: how its joints are held, the panels, the drives. */
   function slottedRows(f, info, grid) {
     const sub = (k) => grid.push(el('span', { className: 'pc-props-sub' }, t(k)));
     const cn = f.conn || { all: 'none', over: {}, show: false };
@@ -397,8 +401,12 @@ export function installWeldUI(host) {
       grid.push(host.btn(t('weld.ui.add_panel', { n: k + 1, w: host.fmt(b.w), h: host.fmt(b.h) }), () => set(f, t('weld.ui.undo.panels'), (g) => { g.panels = [...(g.panels || []), { members: b.segs.map((s) => ({ sketch: s.sketch, line: s.line })), t: 4, depth: 8, gap: 1 }]; }), 'pc-btn btn-line btn-xs-cc', { dataset: { weldBay: String(k + 1) } }));
     });
     drives.rows(f, info, grid);   // 0.16 MW.1174
+  }
+
+  /** And its ends bound to faces, warnings. */
+  function faceRows(f, info, grid) {
     // an end on a face: the picked face
-    sub('weld.ui.faces');
+    grid.push(el('span', { className: 'pc-props-sub' }, t('weld.ui.faces')));
     const n = f.segs.length;
     const mi = Math.min(Math.max(0, host.faceMember | 0), n - 1);
     grid.push(...host.field(t('weld.ui.face_member'), host.selectInput(f.segs.map((_, i) => [String(i), String(i + 1)]), String(mi), (v) => { host.faceMember = +v; })));
