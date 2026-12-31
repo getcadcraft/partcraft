@@ -2622,7 +2622,7 @@ export function mountDrawingExport(ctx) {
     }
     if (native && !asRef && r?.status === 'ok') {   // MW.953: toleranced dimensions an Inventor or Creo part stores
       try {
-        pmiSaid = await (await import('./pmi-ui.js')).importNativePmi({ part: ctx.part, regen: ctx.regen, bytes: new Uint8Array(await f.arrayBuffer()), module: native, report: openReport, t });
+        pmiSaid = await (await import('./pmi-ui.js')).importNativePmi({ part: ctx.part, regen: ctx.regen, bytes: f.bytes ? await f.bytes() : new Uint8Array(await f.arrayBuffer()), module: native, report: openReport, t });
       } catch (e) { console.warn('the file\'s tolerances were not read:', e); pmiSaid = t('pmi.err'); }   // i18n-ignore: a developer message
       if (pmiSaid) { ctx.ST?.annot?.refresh(); renderAll(); }
     }
