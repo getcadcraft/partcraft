@@ -6,10 +6,11 @@
  * The readers of other programs' files (sldprt-ui.js, fcstd-ui.js, sc-ui.js, dwg3d-ui.js) and Open from a web address took the file
  * away before the part went to its tab, and marked the part in front as changed when the open was refused; openText did the same with
  * the mark in the Documents panel.
+ * Close assembly shows the part behind the assembly: it never gets the file or the mark of the assembly, or those of a part in another tab.
  *
  * The drop handler, Save and the web address (files-ui.js, open-link-ui.js, host.js), the four readers with the mesh kernel, the tabs
- * (part-tabs-ctl.js), openText and openAssemblyText are the app's own; the last two are cut out of partcraft.js and assembly-ui.js, which
- * cannot be loaded without a page. The page, the view, the web site and the person's answers are stand-ins.
+ * (part-tabs-ctl.js), openText, openAssemblyText, startAssembly and closeAssembly are the app's own; the last four are cut out of
+ * partcraft.js and assembly-ui.js, which cannot be loaded without a page. The page, the view, the web site and the person's answers are stand-ins.
  *   node bin/test-partcraft-open-keeps-file.mjs [--verbose]
  */
 import fs from 'node:fs';
@@ -82,6 +83,8 @@ const cut = (file, head) => {
 };
 const cutOpenText = cut('partcraft.js', 'async function openText(text, name, tab = null) {');
 const cutOpenAssembly = cut('assembly-ui.js', 'async function openAssemblyText(text, name, tab = null) {');
+const cutStartAssembly = cut('assembly-ui.js', 'function startAssembly(kind) {');
+const cutCloseAssembly = cut('assembly-ui.js', 'async function closeAssembly() {');
 
 const nothing = () => {};
 const quiet = () => new Proxy({}, { get: (o, k) => (k in o ? o[k] : nothing), set: (o, k, v) => { o[k] = v; return true; } });   // a tool or a view: whatever it is asked, it does nothing
@@ -104,7 +107,9 @@ function app({ embed = false } = {}) {
   const commit = (label, fn) => { hist.push(ST.part, label); const r = fn(); ST.dirty = true; return r; };
   const confirmDiscard = async () => true;   // partcraft.js: with tabs it does not ask, since a file is to open in a tab of its own
   const built = async () => {};
-  const closeAssembly = async () => { ST.mode = 'model'; ST.asm = null; ST.asmDirty = false; return true; };
+  const startedFrom = new WeakMap();   // assembly-ui.js: which part an assembly was started from
+  const startAssembly = cutStartAssembly({ ST, A, asmHist, startedFrom, bornNow: (x) => x, notInDesign: () => false });
+  const closeAssembly = cutCloseAssembly({ ST, ui, asmHist, startedFrom, status, ask, t: (k) => k, conMarks: quiet() });
   const exact = { state: 'off', start: async () => {}, stop() {}, call: async () => ({}) };
   const openAssemblyText = cutOpenAssembly({ ST, A, UL, asmHist, status, ask, t: (k) => k, missingConfigs: () => [] });
   const openText = cutOpenText({ ST, P, hist, status, ask, built, closeAssembly, t: (k) => k, DF: { isDrawingText: () => false }, WU: { forget() {} }, openAssemblyText, sayFontMissing: async () => {} });
@@ -120,7 +125,7 @@ function app({ embed = false } = {}) {
     await stage.listeners.drop[0]({ preventDefault() {}, clientX: 0, clientY: 0, dataTransfer: { files: [file], items: [], types: ['Files'] } });
     await wait(until);
   };
-  return { ST, files, said, asked, written, own, ref, saved, drop, tabs: () => ST.tabs.tabs };
+  return { ST, startAssembly, closeAssembly, files, said, asked, written, own, ref, saved, drop, tabs: () => ST.tabs.tabs };
 }
 
 // ---- one small file of each kind, made here or from fixtures/ ----
@@ -189,6 +194,54 @@ for (const [what, file, kind, unsaved] of KINDS.filter((k) => k[2] === 'part')) 
   a.saved();
   await a.drop(file(), () => a.ST.part.name !== 'Part1' && !!a.ST.dirty === unsaved);
   ok(a.ST.part.name !== 'Part1' && !a.tabs().count && !a.ST.saveTarget && !a.ST.vaultRef, `${what} without tabs: it takes the place of the part, with no file to save over and no Documents mark`, a.ST.part.name + ' ' + marks(front(a)));
+}
+
+// ---- Close assembly: the part that shows then is saved to its own file or asks for a place, never over another file ----
+const onDisk = (name, text, wrote) => { // a file picked with File > Open that Save can write in place
+  const f = new File([text], name);
+  return Object.assign(f, { writable: true, handle: { kind: 'file', name, getFile: async () => f, createWritable: async () => ({ write: async (b) => { wrote.push(JSON.parse(await b.text()).name); }, close: async () => {} }) } });
+};
+const rig = () => A.toJSON(A.newAssembly('Rig'));
+const save = async (a) => { a.ST.vaultRef = null; await a.files.savePart(); };
+{
+  const a = app(), wrote = [];
+  a.saved();
+  await a.files.openFromHost(onDisk('Rig.partcraft-asm.json', rig(), wrote));
+  a.ST.vaultRef = { id: 'v2', path: 'Rig.partcraft-asm.json', folder: 'Project' };
+  await a.closeAssembly();
+  ok(a.ST.mode === 'model' && !a.ST.saveTarget && !a.ST.vaultRef, 'an assembly that was opened is closed: its file and its Documents mark go with it', marks(front(a)));
+  await save(a);
+  ok(!wrote.length, 'Save then does not write the part over the assembly file', wrote.join());
+}
+{
+  const a = app(), wrote = [];
+  a.saved();
+  await a.files.openFromHost(onDisk('Rig.partcraft-asm.json', rig(), wrote));
+  await a.drop(KINDS.find((k) => k[0].startsWith('A .sc design of one'))[1](), () => a.tabs().count === 3 && a.ST.dirty);
+  const rest = a.tabs().list.filter((e) => e.parked).map((e) => e.id);
+  for (const id of rest) { await a.ST.tabs.switchTo(id); if (a.ST.mode === 'model') await save(a); }
+  ok(rest.length === 2 && !wrote.length, 'a .sc design opened over an assembly: Save in the other tabs writes no part over the assembly file', rest.length + ' ' + wrote.join());
+}
+for (const [what, file] of KINDS.filter((k) => k[2] === 'part' && !/\.sc /.test(k[0]))) {
+  const a = app();
+  a.saved(); a.startAssembly('assembly');
+  await a.drop(file(), () => a.tabs().count === 2 && a.ST.mode === 'model');
+  await wait(() => a.ST.part.name !== 'Part1');
+  await a.ST.tabs.switchTo(a.tabs().list.find((e) => e.parked).id);
+  await a.closeAssembly();
+  const shown = a.ST.part.name, mark = a.ST.vaultRef?.id;
+  await save(a);
+  ok(shown === 'Part1' || (!mark && !a.written.length), `${what} opened over an assembly started from the part: after Close assembly it is not saved over the part's file`, shown + ' ' + mark + ' ' + a.written.join());
+}
+{
+  const a = app();
+  a.saved(); a.startAssembly('assembly'); await a.closeAssembly();
+  ok(marks(front(a)) === KEPT(false), 'an assembly started from the part is closed: the part keeps its file and its Documents mark', marks(front(a)));
+  a.startAssembly('assembly');
+  await a.drop(new File([rig()], 'Rig.partcraft-asm.json'), () => a.tabs().count === 2 && a.ST.asm?.name === 'Rig');
+  await a.ST.tabs.switchTo(a.tabs().list.find((e) => e.parked).id);
+  await a.closeAssembly();
+  ok(a.ST.part.name === 'Part1' && marks(front(a)) === KEPT(false), 'the same after another assembly was opened in between', a.ST.part.name + ' ' + marks(front(a)));
 }
 
 done();
