@@ -49,7 +49,7 @@ const page = new El('html');
 const store = new Map();
 Object.assign(globalThis, {
   window: globalThis,
-  document: Object.assign(page, { body: new El('body'), documentElement: new El('html'), createElement: (t) => new El(t), createElementNS: (n, t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }), getElementById: () => null, activeElement: null }),
+  document: Object.assign(page, { body: new El('body'), documentElement: new El('html'), createElement: (t) => new El(t), createElementNS: (n, t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }), getElementById: () => null, activeElement: null, defaultView: globalThis }),
   location: { href: 'http://localhost/', search: '', hash: '', pathname: '/' },
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
   addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
@@ -116,7 +116,7 @@ function app({ embed = false } = {}) {
   mountPartTabsCtl({ ST, ui, root: { querySelector: (q) => (q === '[data-ptabs]' ? nav : null) }, hist, asmHist, t: (k) => k, status, ask, closeAssembly, backToAssembly: nothing, exitSketch: nothing, endPick: nothing, leaveDrawing: nothing, openText, newPart: files.newPart, fileBase: () => ST.part.name, renderAll: nothing, confirmDiscard, asmBuilt: async () => {} });
   const addBox = () => commit('Add box', () => P.addFeature(ST.part, 'shape', { kind: 'box' }));
   /** File > New, then "Assembly" on the card (design-kind-ui.js: the new part stays behind the empty assembly). */
-  const newAssembly = async () => { await files.newPart(); ST.asm = A.newAssembly(); asmHist.clear(); ST.asmDirty = false; ST.mode = 'assembly'; };
+  const newAssembly = async () => { await files.newPart(); ST.dirty = true; /* the shell started the part's details */ ST.asm = A.newAssembly(); asmHist.clear(); ST.asmDirty = false; ST.mode = 'assembly'; };
   const show = (i) => ST.tabs.switchTo(ST.tabs.tabs.list[i].id);
   /** A file dropped on the view: the handler does not wait for the read, so wait for the last word on the status line (or for Cancel). */
   const drop = async (file) => {
@@ -158,7 +158,7 @@ const PART1 = 'Part1[shape]! 1';
 for (const [what, make, name, kernel, steps = 'import'] of [['STL', stlFile, 'tet', 'off'], ['STEP', stepFile, 'box', 'off'], ['STEP of shapes', shapesFile, 'shapes', 'off', 'shape'], ['STEP with the exact kernel', stepFile, 'box', 'ready']]) {   // the exact path has questions of its own
   const a = await partAndAssembly();
   a.exact.state = kernel;
-  ok(a.tabs() === PART1 + ' | *assembly 0', what + ': Part1 and, in front, an assembly', a.tabs());
+  ok(a.tabs() === PART1 + ' | *assembly 0' && !a.ST.dirty, what + ': Part1 and, in front, an assembly with nothing to save', a.tabs());
   await a.drop(make());
   ok(!a.asked.some((q) => q.keys.includes('add')), what + ': no "Add to this part" with an assembly in front', JSON.stringify(a.asked));
   ok(a.tabs() === PART1 + ' | assembly 0 | *' + name + '[' + steps + ']! 1', what + ': Part1 is as it was, the file has a part of its own in a new tab', a.tabs());

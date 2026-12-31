@@ -150,7 +150,7 @@ export function mountPartTabsCtl(mc) {
     e.kind = frontKind();
     const now = live();
     e.parked = park(now);
-    if (now.kind === 'assembly') e.parked.behind = { part: ST.part, history: hist.h, dirty: ST.dirty };
+    if (now.kind === 'assembly') e.parked.behind = { part: ST.part, history: hist.h, dirty: ST.dirty && (ST.part.features.length > 0 || hist.undoStack.length > 0) };   // the shell marks a new part changed before anything is done in it
     if (now.dfile) { e.parked.dfile = now.dfile; e.parked.text = ST.drawfile.snapshotText(); ST.drawfile.leave(); }   // MW.1433
     e.name = e.parked.name;
     if (e.parked.dirty) { snapshotDoc(e); e.rec.rename(e.parked.name); e.rec.changed(); autosave?.flush().catch(() => {}); }
