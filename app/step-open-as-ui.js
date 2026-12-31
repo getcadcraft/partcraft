@@ -95,7 +95,7 @@ export async function openAsSection(f, { hasPart }) {
  * 'done' (cancelled, or opened as an assembly) | 'add' | 'new' (one part, into this part or a new one).
  */
 export async function askStepOpenAs({ ask, ctx }, f) {
-  const hasPart = ctx.part.features.length > 0;
+  const hasPart = ctx.mode !== 'assembly' && ctx.part.features.length > 0;   // with an assembly in front the part behind it is not on screen
   const s = await openAsSection(f, { hasPart });
   if (!s) return null;
   const buttons = [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'],

@@ -13,7 +13,7 @@ PartCraft opens STL, OBJ, PLY (in the lab) and 3MF meshes as **solid bodies**. T
 1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.stl`, `.obj`, `.ply` or `.3mf` file. Or drop it on the 3D view.
 2. PartCraft reads it, repairs what it safely can and shows what it found: how many triangles and points, each repair, and whether the mesh now **closes**.
 3. Check **Units in the file** and **Up in the file**. STL and OBJ do not say their units, so millimeters is the guess; a 3MF file says its own. The **Size here** line shows the body's size with your choice, so a part that comes in 25.4 times too small is easy to spot (it was in inches).
-4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh.
+4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh. With an assembly on the screen, the file opens as a part of its own in a new tab ([several files open](topic:several-files-open)): it is not added to the assembly, nor to a part in another tab.
 
 An **Imported1** feature appears in the history. The status bar says, for example, "bracket.stl is a solid body: 15200.512 mm³, 14 flat faces to sketch on."
 

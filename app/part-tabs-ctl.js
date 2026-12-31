@@ -15,6 +15,8 @@ import { mountPartTabs } from './part-tabs-ui.js';
 import { camFrame } from './named-views.js';
 import * as P from './part.js';
 import * as A from './assembly.js';
+import * as PU from './part-units.js';
+import { bornNow } from './file-info.js';
 
 export function mountPartTabsCtl(mc) {
   const { ST, ui, root, hist, asmHist, t, status, ask, closeAssembly, backToAssembly, exitSketch, endPick, leaveDrawing, openText, newPart, fileBase, renderAll, noteChange } = mc;
@@ -85,8 +87,9 @@ export function mountPartTabsCtl(mc) {
   /** The front file came from a list: it is never taken for the untouched new part, even when it holds nothing. */
   ctl.keep = () => { const e = tabs.front(); if (e) e.kept = true; };
   /** "New part" for a STEP or mesh file (drawing-export-ui.js): File › New first, so the file in front waits in its own tab with its
-   *  changes (confirmDiscard does not ask when there are tabs). An untouched new part is used as it is. false = refused, in the status line. */
-  ctl.newPartForFile = async () => !ctl.on() || isPristine() || newPart();
+   *  changes (confirmDiscard does not ask when there are tabs). An untouched new part is used as it is. false = refused, in the status line.
+   *  Without tabs an assembly in front is closed first (File › New asks about its changes), or the file would go into the part behind it. */
+  ctl.newPartForFile = async () => (!ctl.on() && frontKind() !== 'assembly') || isPristine() || newPart();
   const same = async (a, b) => {
     if (a.path && b.path) return a.path === b.path;
     if (a.handle?.isSameEntry && b.handle) { try { return await a.handle.isSameEntry(b.handle); } catch { return false; } }
@@ -131,6 +134,14 @@ export function mountPartTabsCtl(mc) {
       return { data: { kind: p.kind, text: p.kind === 'assembly' ? A.toJSON(p.obj) : P.toJSON(p.obj) }, meta: { docKind: p.kind, name: p.name + (p.kind === 'assembly' ? '.partcraft-asm.json' : '.partcraft.json') } };
     } });
   }
+  /** The part behind the assembly in front (Close assembly goes back to it): the one this tab had, else an empty new one. Never the part
+   *  of the tab shown before, with its undo steps: what was then added behind the assembly went into that other tab. */
+  function partBehind(had) {
+    ST.part = had?.part || bornNow(ST.newDesign.start(PU.startIn(P.newPart())));
+    if (had) hist.h = had.history; else hist.undoStack = [];   // an empty list = a history of its own
+    ST.dirty = !!had?.dirty; ST.sel = null; ST.pick = null; ST.multi = [];
+    ST.regen = null;   // what is built is of that other part; Close assembly builds this one
+  }
   function parkFront() {
     ST.talk?.flush();   // 0.16 MW.1447: waiting steps stay with their part
     let e = tabs.front();
@@ -139,6 +150,7 @@ export function mountPartTabsCtl(mc) {
     e.kind = frontKind();
     const now = live();
     e.parked = park(now);
+    if (now.kind === 'assembly') e.parked.behind = { part: ST.part, history: hist.h, dirty: ST.dirty };
     if (now.dfile) { e.parked.dfile = now.dfile; e.parked.text = ST.drawfile.snapshotText(); ST.drawfile.leave(); }   // MW.1433
     e.name = e.parked.name;
     if (e.parked.dirty) { snapshotDoc(e); e.rec.rename(e.parked.name); e.rec.changed(); autosave?.flush().catch(() => {}); }
@@ -169,11 +181,12 @@ export function mountPartTabsCtl(mc) {
     if (!ctl.on() || ctl.working) return;
     const e = tabs.add(kind, name || '');
     if (!e) return;
+    if (kind === 'assembly') partBehind(null);
     refresh();
   };
   /** A parked file is back on screen: its camera, unsaved mark and file are put back (called by openText / openAssemblyText). */
   ctl.back = (p) => {
-    if (p.kind === 'assembly') ST.asmDirty = p.dirty; else ST.dirty = p.dirty;
+    if (p.kind === 'assembly') { partBehind(p.behind); ST.asmDirty = p.dirty; } else ST.dirty = p.dirty;
     ST.saveTarget = p.saveTarget; ST.docFile = p.docFile; ST.asmFile = p.asmFile; ST.vaultRef = p.vaultRef;
     if (p.dirty) noteChange?.();
     renderAll();
