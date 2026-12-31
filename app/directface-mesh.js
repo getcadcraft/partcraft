@@ -24,10 +24,11 @@
 import * as V from './vec.js';
 import { findFace } from './brep.js';
 import { warpFace, cutsItself, surfTables, putSurfs, widen, sizeFault } from './scaleface-mesh.js';
-import { touches, follow } from './moveface-mesh.js';
+import { touches, follow, onTriangle } from './moveface-mesh.js';
 import { offsetfaceProblem } from './directface.js';
 import { readWall, fullRound } from './resizehole-mesh.js';
 import { listBodies } from './body-shells.js';
+import { insideMesh } from './boundaryfill.js';
 import { t } from './i18n.js';
 
 /** Unit normal of a triangle and whether it can be trusted (a needle's normal means nothing). */
@@ -246,6 +247,24 @@ function readsRight(B, R, P, I, faceOf, level) {
   for (const fc of R.faces) add(got, fc.name, fc.area);
   const all = [...want.values()].reduce((a, v) => a + v, 0);
   return [...want].every(([k, v]) => Math.abs((got.get(k) || 0) - v) <= 1e-3 * v + 1e-6 * all) && [...level].every((j) => R.faces.every((fc) => fc.name !== B.faces[j].name || fc.type === 'plane'));
+}
+
+/** MW.2073: a levelled face can go clean past something without cutting it, which the checks for cuts do not see. Does a point that
+ *  stays lie on it (a floor of no thickness), or is a closed shell that stays (a hollow, another body) now on the other side of the part? */
+function passedOver(P, newP, I, indices, faceOf, to, level, moved, tol) {
+  const at = (Q, i) => [Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2]], shells = sets(P.length / 3), tops = [...level].map((j) => ({ ...to.get(j), tris: [] }));
+  for (let k = 0; k < I.length; k += 3) { shells.join(I[k], I[k + 1]); shells.join(I[k + 1], I[k + 2]); }
+  [...level].forEach((j, m) => faceOf.forEach((x, ti) => { if (x === j) tops[m].tris.push(ti * 3); }));
+  const went = new Set([...moved].map(shells.find)), stay = new Map();   // a shell that stays → its points
+  for (const i of new Set(I)) {
+    if (moved.has(i)) continue;
+    const p = at(P, i), r = shells.find(i);
+    if (tops.some(({ n, o, tris }) => Math.abs(V.dot(V.sub(p, o), n)) <= tol && tris.some((k) => onTriangle(p, at(newP, indices[k]), at(newP, indices[k + 1]), at(newP, indices[k + 2]), tol)))) return true;
+    if (!went.has(r)) (stay.get(r) || stay.set(r, []).get(r)).push(p);
+  }
+  if (!stay.size) return false;
+  const near = (T) => T.filter((_, k) => went.has(shells.find(T[k - k % 3]))), was = near(I), now = near(indices);
+  return [...stay.values()].some((all) => { const pts = all.slice(0, 9); return pts.filter((p) => insideMesh(p, P, was) !== insideMesh(p, newP, now)).length * 2 > pts.length; });
 }
 
 /** The surface records lying under a flat face: of its name, and containing its centre. */
@@ -599,7 +618,7 @@ export function offsetStep(f, ctx, tools, dry = false) {
   else ({ newP, movedTri, cut, body, before } = warpFace(ctx, { Pp, I, nt, onFace: moved }, moveP, { fail, ns: 'offsetface', name }));
   const kept = level.size ? new Set(indices) : null;   // the points inside a curved face are gone
   const touch = touches(Pp, newP, indices, kept ? new Set([...onFace].filter((i) => kept.has(i))) : onFace, movedTri, tol);
-  if (touch) fail(t('offsetface.err.cuts', { face: name }), sizeFault('offsetface', 'cuts'));
+  if (touch || (level.size && passedOver(Pp, newP, I, indices, faceOf, to, level, moved, tol))) fail(t('offsetface.err.cuts', { face: name }), sizeFault('offsetface', 'cuts'));
   if (dry) return null;
   // MW.1352: faces on more than one body: each of those bodies, before and after
   const shells = bodiesOf(ctx, B), hit = new Map();

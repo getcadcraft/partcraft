@@ -99,6 +99,17 @@ console.log('\nBeside other faces');
   }
 }
 
+{
+  // what the new top would go clean past, without cutting it: a closed hollow from 8 to 12, a small body of its own from 30 to 40, a pocket from below up to 15
+  const box = (part, y0, y1, op, z = 12) => { const p = P.addFeature(part, 'plane', { mode: 'offset', planes: [front], d: z }); extrude(part, (sk) => S.addRect(sk, [-3, y0], [3, y1]), 6, { op }, { kind: 'ref', feature: p.id }); };
+  for (const [what, y0, y1, op, good, volume, bad] of [['a closed hollow', 8, 12, 'cut', 17, 1200 * 17 - 144, [6, 12]], ['a body of its own', 30, 40, 'add', 28, 1200 * 28 + 360, [45, 30]], ['a pocket from below', 0, 15, 'cut', 16, 1200 * 16 - 540, [15, 12]]]) {
+    const part = P.newPart('Past'); crown(part); box(part, y0, y1, op);
+    const r0 = build(part), step = replace(part, [round(r0)], at(good));
+    flat(part, step, r0, volume, `${what} from ${y0} to ${y1}, the top at ${good}`);
+    for (const y of bad) { step.to = at(y); refused(part, step, r0, /cut through itself or touch itself|inside out/, `the top at ${y}`); }
+  }
+}
+
 console.log('\nOther curved faces');
 {
   const part = P.newPart('Pin'), sk = sketch(part, (s) => { path2(s, [[0, 0], [10, 0], [10, 20]]); S.addArc(s, [0, 20], [10, 20], [0, 30]); S.addLine(s, [0, 30], [0, 0]); return S.addLine(s, [0, 0], [0, 40], { construction: true }).id; }, front);
