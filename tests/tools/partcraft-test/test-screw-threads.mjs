@@ -385,7 +385,7 @@ export async function runScrewThreadTests({ ok, section, oc = null, M = null, sk
 
   section('threads: taper pipe threads R, Rc and NPT (0.15 MW.761)');
   {
-    ok(Object.keys(TH.THREAD_TABLES.r).length === 15 && Object.keys(TH.THREAD_TABLES.rc).length === 15 && Object.keys(TH.THREAD_TABLES.npt).length === 16, 'R and Rc 15 sizes, NPT 16');
+    ok(Object.keys(TH.THREAD_TABLES.r).length === 15 && Object.keys(TH.THREAD_TABLES.rc).length === 15 && Object.keys(TH.THREAD_TABLES.npt).length === 24, 'R and Rc 15 sizes, NPT 24');
     const inch = (mm) => mm / 25.4;
     const E0 = Object.fromEntries(TH.PIPE_NPT_THREADS.map(([n, D, tpi]) => [n, TH.nptE0(D, tpi)]));
     ok(near(E0['1/8'], 0.36351, 5e-6) && near(E0['1/2'], 0.75843, 5e-6) && near(E0['1'], 1.21363, 5e-6), `NPT E0: 1/8 ${E0['1/8'].toFixed(5)}, 1/2 ${E0['1/2'].toFixed(5)}, 1 ${E0['1'].toFixed(5)}`);

@@ -231,6 +231,8 @@ export const PIPE_G_THREADS = [
  * 0.15 MW.761: R and Rc (ISO 7-1) sizes: [size, gauge length from the small end in mm]. Their diameters and threads per
  * inch are the G table's. NPT (ASME B1.20.1): [size, pipe outside diameter in inches, threads per inch, hand-tight
  * engagement L1 in inches]. Typed by hand without the standards' documents at hand: proof each row before relying on it.
+ * MW.1850: the rows 8 to 24 agree with public NPT charts, whose E1 (= E0 + L1 / 16) confirms each L1. From 14 up the size is the
+ * pipe's outside diameter in inches.
  */
 export const PIPE_R_THREADS = [
   ['1/16', 4.0], ['1/8', 4.0], ['1/4', 6.0], ['3/8', 6.4], ['1/2', 8.2], ['3/4', 9.5], ['1', 10.4], ['1 1/4', 12.7],
@@ -241,6 +243,8 @@ export const PIPE_NPT_THREADS = [
   ['1/2', 0.84, 14, 0.32], ['3/4', 1.05, 14, 0.339], ['1', 1.315, 11.5, 0.4], ['1 1/4', 1.66, 11.5, 0.42],
   ['1 1/2', 1.9, 11.5, 0.42], ['2', 2.375, 11.5, 0.436], ['2 1/2', 2.875, 8, 0.682], ['3', 3.5, 8, 0.766],
   ['3 1/2', 4, 8, 0.821], ['4', 4.5, 8, 0.844], ['5', 5.563, 8, 0.937], ['6', 6.625, 8, 0.958],
+  ['8', 8.625, 8, 1.063], ['10', 10.75, 8, 1.21], ['12', 12.75, 8, 1.36], ['14', 14, 8, 1.562],
+  ['16', 16, 8, 1.812], ['18', 18, 8, 2], ['20', 20, 8, 2.125], ['24', 24, 8, 2.375],
 ];
 /** NPT's pitch diameter at the pipe end, inches: E0 = D − (0.05 D + 1.1) p. */
 export const nptE0 = (D, tpi) => D - (0.05 * D + 1.1) / tpi;
@@ -787,6 +791,10 @@ export const usesRpThread = (part) => part.features.some((f) => (f.type === 'thr
 
 /** 0.15 MW.761: a tapered pipe thread or a tapped hole of an Rc or NPT size (an older PartCraft does not know the families). */
 export const usesTaperThread = (part) => part.features.some((f) => (f.type === 'thread' && TAPER_FORMS.includes(f.form)) || (f.type === 'hole' && !!f.size && TAPER_FORMS.includes(inchFormOf(f.size))));
+
+/** MW.1850: a thread or a tapped hole of an NPT size from 8 up (an older PartCraft lists NPT to 6 and would call the size bad). */
+const NPT_LARGE = new Set(PIPE_NPT_THREADS.filter(([, D]) => D > 8).map(([size, , tpi]) => nptName(size, tpi)));
+export const usesLargeNpt = (part) => part.features.some((f) => NPT_LARGE.has(f.size) && ((f.type === 'thread' && f.form === 'npt') || (f.type === 'hole' && inchFormOf(f.size) === 'npt')));
 
 /** 0.17 MW.1173: a thread on a cone face (`cone`, set from the last rebuild) or a tapped hole with a taper (an older PartCraft would cut it straight). */
 export const usesConeThread = (part) => part.features.some((f) => (f.type === 'thread' && f.cone === true) || (f.type === 'hole' && f.kind === 'tapped' && !!f.taper));
