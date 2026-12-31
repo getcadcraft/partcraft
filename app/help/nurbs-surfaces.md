@@ -485,7 +485,7 @@ Click a line of a list to mark it in the view. **Remove spare knots** takes out 
 - With more than 12 points picked the table lists the first 12 and says how many more there are; above it is the count, with the rows and columns when the pick is a full block.
 - Picking is not an Undo step.
 
-- **Drag an arrow** (U, V or N) to move the picked points along it, or choose a **Direction** (U, V, N, X, Y or Z), type a **Distance (mm)** and click **Move**. A negative distance goes the other way.
+- **Drag an arrow** (U, V or N) to move the picked points along it, or choose a **Direction** (U, V, N, X, Y or Z), type a **Distance (mm)** and click **Move**. A negative distance goes the other way. In PartCraft the distance can be a formula with the parameters of the part, for example `=h*2`: the points move by what it gives now, and the move is kept with the formula (see Kept moves below).
 - **U** and **V** follow the net: from the neighbouring point on one side to the neighbour on the other. **N** is the surface normal where the control point acts. **X**, **Y** and **Z** are the fixed axes. With several points picked, each moves in its own direction, read before anything moves. The arrows show the average.
 - Points that lie on each other, as at the tip of a cone, move together. Weights do not change. A trim stays on the surface and follows it.
 - The result line says how far the surface itself moved at most.
