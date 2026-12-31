@@ -276,7 +276,7 @@ section('Parameter, offset file version and script, damaged files, Exact Solids'
   }
   ok(P.fileVersion(box().part) === 8, 'a part without the steps is written as before');
   const KB = await import(DEV + 'krn-build.js');
-  ok(!KB.KRN_BUILT.has('offsetface') && !KB.KRN_BUILT.has('mergefaces'), 'Exact Solids hands the part to the default kernel');
+  ok(KB.KRN_BUILT.has('offsetface') && !KB.KRN_BUILT.has('mergefaces'), 'Exact Solids builds Offset face (bin/test-partcraft-offset-face-exact.mjs) and hands Merge faces to the default kernel');
 }
 section('Merge faces on curved faces: a STEP file whose hole wall is two half cylinders (MW.921)');
 {
