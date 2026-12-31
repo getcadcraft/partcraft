@@ -5,7 +5,7 @@
  * opens in a tab of its own, so the file in front keeps its changes. With tabs on, confirmDiscard() does not ask (a file is
  * to open in a new tab), and openSwExport used to put the rebuilt part in place of the one in front: unsaved work was gone,
  * with no question, no Undo and no recovery copy. The export itself is only read: Save used to write the part in front over it,
- * also in the released app, where the open is refused.
+ * also in the released app, where the open is refused. The same went for every other .json that File > Open refused (at the end).
  *
  * WHAT THIS PROVES, AND WHAT IT DOES NOT: the rebuild needs an exact kernel. The released app has none: it says "not built
  * yet" and replaces nothing (checked at the end). The kernel here is a stand-in that answers `swImport` with a part made by part.js; what the
@@ -254,6 +254,37 @@ for (const several of [false, true]) { // Save after File > Open of an export: t
   ok(a.said.some((m) => /kernel\.not_built|not built yet/.test(m)) && a.tabs() === 0 && JSON.stringify(a.open()) === JSON.stringify([BOX]), 'Without an exact kernel: it is said, and the part in front stays', seen(a) + ' ' + a.said.join(' | '));
   await a.save(onDisk(new File([], 'new')));
   ok(!file.written.length && own.written.join() === 'Part1', 'Without an exact kernel, then Save: the part in front goes to its own file, the export is not written over', JSON.stringify({ export: file.written, own: own.written }));
+}
+
+// any other refusal, of an export or of another .json: the chosen file is not in front, so Save must not write to it
+const big = exportFile('flange');
+Object.defineProperty(big, 'size', { value: 60 * 1024 * 1024 });
+const answering = { box: { questions: () => [{ route: 'engine', state: 'working' }] } };   // the Ask box while the assistant works on the part in front
+for (const [what, words, chosen, o = {}] of [
+  ['An export chosen while the assistant works', /ptabs\.assistant|assistant/, exportFile('flange'), { ask: answering }],
+  ['An export that is too large', /app\.file\.too_big|too large/, big],
+  ['A .json file that is not a part', /not_partcraft|not a PartCraft/, new File(['{"a":1}'], 'list.json')],
+  ['Another part with twelve files open', /ptabs\.full|most that can be open/, new File([P.toJSON(P.newPart('Other'))], 'Other.partcraft.json'), { files: 12 }],
+]) {
+  const a = app({ kernel: 'off' }), own = onDisk(new File([], 'Part1.partcraft.json')), file = onDisk(chosen);
+  for (let i = 1; i < (o.files || 1); i++) { a.addBox(); await a.files.newPart(); }
+  a.addBox(); a.ST.saveTarget = { name: own.name, handle: own, writable: true };
+  const front = a.ST.part;
+  a.said.length = 0; globalThis.ccAsk = o.ask;
+  await a.choose(file);
+  globalThis.ccAsk = undefined;
+  ok(a.ST.part === front && a.said.some((m) => words.test(m)), what + ': it is refused in words, and the part in front stays', seen(a) + ' ' + a.said.join(' | '));
+  await a.save(onDisk(new File([], 'new')));
+  ok(!file.written.length && own.written.join() === 'Part1', what + ', then Save: the part in front goes to its own file', JSON.stringify({ chosen: file.written, own: own.written }));
+}
+
+{ // a part that does open is still saved to the file it came from
+  const a = app({ kernel: 'off' }), file = onDisk(new File([P.toJSON(P.newPart('Other'))], 'Other.partcraft.json')), fresh = onDisk(new File([], 'new'));
+  a.addBox();
+  await a.choose(file);
+  a.addBox();
+  await a.save(fresh);
+  ok(boxKept(a) && file.written.join() === 'Other' && !fresh.written.length, 'A part file that opens, then Save: it is written to the file it came from', seen(a) + ' ' + JSON.stringify([file.written, fresh.written]));
 }
 
 done();

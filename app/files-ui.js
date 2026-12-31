@@ -61,7 +61,9 @@ export function mountFiles(mc) {
     await openFile(hf);
     if (docs !== was || asms !== wasAsm || (wasBare && (ST.part !== wasPart || ST.part.features.length))) ST.tabs?.setSource(hf);   // MW.1556
     if (hf.handle || hf.path) { if (ST.mode === 'assembly') { if (asms !== wasAsm) ST.asmFile = hf; } else if (docs !== was) ST.docFile = hf; }
-    if (!swExports.has(hf)) ST.saveTarget = /\.json$/i.test(hf.name) && hf.writable ? hf : null;   // an export: openSwExport has seen to it
+    const json = /\.json$/i.test(hf.name);
+    if (json && (swExports.has(hf) || (docs === was && asms === wasAsm))) return;   // an export (openSwExport has seen to it), or a file that was refused: the part in front keeps the file Save writes to
+    ST.saveTarget = json && hf.writable ? hf : null;
   }
   // 0.15 MW.731: File > Open without restore points. The file on disk is only read; the first Save asks before it can lose the points.
   async function openWithoutPoints() {
