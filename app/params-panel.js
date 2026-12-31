@@ -53,6 +53,7 @@ import { literal, formatNumber, parse as parseExpr } from './expr.js';
 import * as CR from './config-rules.js';   // 0.14 MW.145
 import { partToScript, scriptToPart, ScriptError } from './script.js';
 import { staleTexts, bakeStale } from './script-text.js';   // 0.16 MW.1098
+import { FAMILIES } from './sketch-text.js';
 import * as TF from './text-font.js';
 import { startRecording, recorded, stepCount, recordedText, recordedFile } from './script-record.js';   // 0.14 MW.402
 import { stepsToPython } from './script-python.js';   // MW.913: the same steps as Python
@@ -1001,7 +1002,11 @@ export function mountParams(host) {
     if (!name) { host.status(t('ui.params.need_name')); nameIn.focus(); return; }
     const r = edit(t('ui.params.undo.add'), (p) => (kind === 'number' ? PR.setVar(p, name, expr) : PR.setTextVar(p, name, { kind, text: expr, choices: kind === 'choice' ? String(choicesIn?.value || '').split(/\r?\n/) : undefined })));
     if (r.ok === false) { host.status(r.error, true); return; }
-    host.status(t('ui.params.added', { name, expr }));
+    if (kind === 'number') host.status(t('ui.params.added', { name, expr }));
+    else {   // a word or a choice drives no number: say where it goes (the font only when every entry is a font of the app)
+      const v = PR.varByName(host.part().params, name), fonts = !PR.textLinkProblem({ kind: 'font', allowed: FAMILIES, label: '' }, v);
+      host.status(t(fonts ? 'param.added_fonts' : 'param.added_words', { name, value: v.text.slice(0, 60), words: t('param.link.words'), font: t('param.link.font') }));
+    }
     setTimeout(() => panel.querySelector('[data-new-name]')?.focus(), 0);
   }
 
