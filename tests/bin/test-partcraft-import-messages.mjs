@@ -4,6 +4,7 @@
  * test-partcraft-import-messages.mjs — what the import of a file says.
  *   1. "With exact surfaces" on a STEP of flat facets (the app's own faceted export): the refusal is a sentence, not a message key.
  *   2. The row "Import as a reference body": the label and the sentence beside it each have room.
+ *   3. A mesh kept as a scan is reported as the reference body it is, not as a solid body of 0 mm³.
  * The import (drawing-export-ui.js), its readers, the STEP writer and the words are the app's own; the page, the view, the kernel, the
  * conversion engine (it hands the same solid back) and the person's answers are stand-ins.
  *   node bin/test-partcraft-import-messages.mjs [--verbose]
@@ -123,6 +124,22 @@ const BLOCK = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
   const rules = [...fs.readFileSync(path.join(APP, 'partcraft.css'), 'utf8').matchAll(/^((?:\.pc-check|\.pc-mesh-row)+) \{[^}]*grid-template-columns: ([^;]+);/gm)].map((m) => ({ n: m[1].split('.').length, cols: m[2].match(/minmax\([^)]*\)|\S+/g) }));
   const cols = rules.sort((a, b) => a.n - b.n).at(-1)?.cols || [];
   ok(cols.length === 3 && cols[0] === 'auto' && cols.slice(1).every((c) => /^minmax\(0, \d+fr\)$/.test(c)), 'the label and the sentence share the row, so a long sentence wraps', cols.join(' '));
+}
+
+// ---- 3. a mesh that does not close, kept as a scan ----
+{
+  const fin = [...V, [10, 5, 5], [10, 5, 15], [15, 5, 15]];   // a fin on the top face: not the surface of one solid
+  const obj = fin.map((p) => 'v ' + p.join(' ')).join('\n') + '\n' + [...BLOCK, [4, 6, 9], [8, 9, 10]].map((f) => 'f ' + f.map((i) => i + 1).join(' ')).join('\n') + '\n';
+  const r = await importFile(new File([obj], 'finscan.obj'), {}, 'scan');
+  ok(r.asked[0]?.buttons.some((b) => b[0] === 'scan') && r.part.features[0]?.reference === true, 'the mesh is kept as a reference body', JSON.stringify(r.asked[0]?.buttons.map((b) => b[0])));
+  const want = I18N.t('refbody.import.done', { name: 'finscan.obj' });
+  ok(r.said.includes(want), 'the status line calls it a reference body', JSON.stringify(r.said));
+  ok(!r.said.some((m) => /solid body/.test(m)), 'and not a solid body', JSON.stringify(r.said));
+
+  // a closed mesh whose report also opens by itself is a solid body, as before
+  const open = [...BLOCK.slice(0, -1)];   // one triangle short: filled on opening, and reported
+  const s = await importFile(new File([V.map((p) => 'v ' + p.join(' ')).join('\n') + '\n' + open.map((f) => 'f ' + f.map((i) => i + 1).join(' ')).join('\n') + '\n'], 'block.obj'), {}, 'new');
+  ok(s.said.some((m) => m.startsWith('block.obj is a solid body:')) && !s.part.features[0]?.reference, 'a mesh that closes is a solid body, as before', JSON.stringify(s.said));
 }
 
 done();
