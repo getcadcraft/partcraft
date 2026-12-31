@@ -17,6 +17,8 @@ import * as P from './part.js';
 import * as A from './assembly.js';
 import * as PU from './part-units.js';
 import { bornNow } from './file-info.js';
+import { partChanged as surfacesChanged } from './surfaces-pc.js';
+import { partChanged as nodesChanged } from './nodes-pc.js';
 
 export function mountPartTabsCtl(mc) {
   const { ST, ui, root, hist, asmHist, t, status, ask, closeAssembly, backToAssembly, exitSketch, endPick, leaveDrawing, openText, newPart, fileBase, renderAll, noteChange } = mc;
@@ -141,6 +143,10 @@ export function mountPartTabsCtl(mc) {
     if (had) hist.h = had.history; else hist.undoStack = [];   // an empty list = a history of its own
     ST.dirty = !!had?.dirty; ST.sel = null; ST.pick = null; ST.multi = [];
     ST.regen = null;   // what is built is of that other part; Close assembly builds this one
+    // as when any other part comes in (openText, File › New). What Revert goes back to, the part's details, calc sheets and reasons, its
+    // surfaces and its nodes would else still be the other tab's, and the next save or Revert would put them into this part
+    ST.restore?.leave(); if (had) ST.restore?.noteSaved(); else ST.restore?.noteNew();
+    ST.shellKit?.opened(); surfacesChanged(mc.host); nodesChanged(mc.host);
   }
   function parkFront() {
     ST.talk?.flush();   // 0.16 MW.1447: waiting steps stay with their part

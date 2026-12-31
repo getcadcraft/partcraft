@@ -77,6 +77,14 @@ function app({ embed = false } = {}) {
   const said = [], asked = [], answers = [];
   const view = { controls: {}, prefs: {}, camState: () => null, view() {}, setHighlight() {}, setPlanesVisible() {}, renderNow() {} };
   const ST = { part: P.newPart(), mode: 'model', dirty: false, asm: null, asmDirty: false, view, regen: { results: new Map(), stats: { volume: 0 } }, newDesign: { start: (p) => p, toggles() {} } };
+  // shell-mount.js opened() and stampSave(): the part's details are held outside the part, and a save writes what is held into the part on
+  // screen; restore-pc-ui.js: so is the text Revert goes back to
+  let details = null, saved = null;
+  ST.shellKit = { opened() { details = ST.part.studies?.docinfo || null; }, stampSave() { if (details) (ST.part.studies ||= {}).docinfo = details; } };
+  ST.restore = { leave() {}, noteSaved() { saved = P.toJSON(ST.part); }, noteNew() { saved = null; } };
+  const describe = (title) => { (ST.part.studies ||= {}).docinfo = { title }; ST.shellKit.opened(); };
+  /** Save: the details the part's file gets, and the part Revert would go back to. */
+  const save = () => { ST.shellKit.stampSave(); return { title: ST.part.studies?.docinfo?.title || '', revert: saved && shape(JSON.parse(saved)) }; };
   const status = (m) => { said.push(String(m)); };
   /** What the person presses: the next of `answers`, else the highlighted button, as Enter does. */
   const ask = async ({ title, buttons, body }) => {
@@ -108,6 +116,7 @@ function app({ embed = false } = {}) {
     if (tab.kind === 'assembly') { await openAssembly(tab.obj, tab); return; }
     if (ST.mode === 'assembly') await closeAssembly();
     ST.part = tab.obj; hist.h = tab.history; ST.dirty = false;
+    ST.restore.leave(); ST.restore.noteSaved(); ST.shellKit.opened();
     ST.tabs.back(tab);
   };
   const ctx = { ST, ui, hist, asmHist, editor: {}, settings: {}, status, exact, exactOff: () => exact.state === 'off', built: async () => {}, commit, endPick: nothing, exitSketch: nothing, renderAll: nothing, renderProps: nothing, updateTools: nothing, confirmDiscard, ask, f3: (x) => String(x), commitAsm: nothing };
@@ -133,7 +142,7 @@ function app({ embed = false } = {}) {
     const dirty = front ? (asm ? ST.asmDirty : ST.dirty) : p.dirty;
     return (front ? '*' : '') + (asm ? 'assembly' : shape(part)) + (dirty ? '!' : '') + ' ' + h.undoStack.length;
   }).join(' | ');
-  return { ST, hist, exact, files, said, asked, answers, addBox, newAssembly, assemblyOf, openAssembly, closeAssembly, show, drop, tabs };
+  return { ST, hist, exact, files, said, asked, answers, addBox, newAssembly, assemblyOf, openAssembly, closeAssembly, show, drop, tabs, describe, save };
 }
 const shape = (part) => part.name + '[' + part.features.map((f) => f.type).join(',') + ']';
 const words = (x) => (!x ? '' : typeof x === 'string' ? x : [x.textContent || '', ...(x.children || []).map(words)].join(' '));
@@ -198,6 +207,26 @@ for (const [what, make, name, kernel, steps = 'import'] of [['STL', stlFile, 'te
   await a.closeAssembly();
   a.addBox(); a.addBox();
   ok(a.ST.part !== part1 && a.tabs() === PART1 + ' | *Part1[shape,shape]! 2', 'Close assembly after a change of tab: what is added next does not reach the part of the other tab', a.tabs());
+}
+
+{ // the part's details (title, author, calc sheets) and what Revert goes back to are held outside the part: they come and go with it
+  const a = app(), what = 'Close assembly after a change of tab, ';
+  a.addBox(); a.describe('Bracket'); a.assemblyOf();
+  await a.files.newPart(); a.describe('Lid'); a.addBox(); a.addBox();
+  await a.show(0); await a.closeAssembly();
+  let s = a.save();
+  ok(shape(a.ST.part) === 'Part1[shape]' && s.title === 'Bracket', what + 'an assembly of Part1: a save keeps the details of Part1', JSON.stringify(s));
+  ok(s.revert === 'Part1[shape]', what + 'an assembly of Part1: Revert goes back to Part1, not to the part of the other tab', JSON.stringify(s));
+  const b = app();
+  b.addBox(); b.describe('Bracket');
+  await b.newAssembly(); await b.show(0); await b.show(1); await b.closeAssembly();
+  s = b.save();
+  ok(s.title === '' && s.revert === 'Part1[]', what + 'an empty part: a save gives it no details of the other tab, and Revert goes back to an empty part', JSON.stringify(s));
+  const c = app();
+  c.addBox(); c.describe('Bracket');
+  await c.openAssembly(A.newAssembly('Rig')); await c.closeAssembly();
+  s = c.save();
+  ok(s.title === '' && s.revert === null, 'an assembly file opened over Part1 and closed: the empty part behind it has no details of Part1', JSON.stringify(s));
 }
 
 { // inside another program's window there are no tabs: the assembly is closed first, asking about its changes
