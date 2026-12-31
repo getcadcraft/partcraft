@@ -12,7 +12,7 @@ This version builds every part with the mesh kernel, so a STEP file is **read as
 
 **With {{ui:Exact Solids}} on, the body itself can be exact.** Open the file as a part (not {{ui:With exact surfaces}}): where every face is a flat face, cylinder, cone, sphere or torus with straight, circular or elliptical edges, PartCraft keeps the exact faces with the body and builds it from them, so holes stay round and later steps stay exact. A file with any other kind of face, a body that was healed, and a reference body come in as triangles. A part saved with exact faces still opens in an older PartCraft, as triangles.
 
-Before the exact faces are kept, each solid is checked: the area of every face and the volume of the solid are worked out a second way, and the volume is compared with the triangles. If they do not agree, the body comes in as triangles and the status line says "The exact reading of the file did not pass its check, so the body is its triangles." The size of a face does not matter to the check: a large plate with a small notch in its edge, a ball of 600 mm across and a shaft with a pocket on any side all keep their exact faces.
+Before the exact faces are kept, each solid is checked: the area of every face and the volume of the solid are worked out a second way. If they do not agree, the body comes in as triangles and the status line says "The exact reading of the file did not pass its check, so the body is its triangles." The exact volume is also compared with the volume of the triangles; if those disagree, the status line gives both numbers and the body comes in as triangles too. A large plate with a small notch in its edge, a ball 600 mm across and a shaft with a pocket on any side all pass.
 
 ## Open a STEP file
 

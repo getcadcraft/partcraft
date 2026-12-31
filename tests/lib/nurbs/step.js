@@ -796,10 +796,13 @@ export function trimFromLoops(surf, list, uvOf = null, side = 0) {
   if (!loops.length && !band) return null;
   let outer = null; const holes = [];
   const full = (ub - ua) * (va === vb ? 0 : (vb - va));
-  // a bound that is the patch's own edge all the way round is no trim. (It was one that encloses 0.999 of the patch: a notch of
-  // 3 × 3 mm in the corner of a 100 × 100 mm plate was dropped, and the plate refused for the wrong area.)
-  const onEdge = (x, lo, hi) => Math.min(x - lo, hi - x) <= 1e-5 * (hi - lo);
-  const allRound = (L) => areaOf(L) >= (1 - 1e-5) * full && L.every((p) => onEdge(p[0], ua, ub) || onEdge(p[1], va, vb));
+  // a bound that runs along the patch's own edges all the way round is no trim. (It was one that encloses 0.999 of the patch: a
+  // notch of 3 × 3 mm in the corner of a 100 × 100 mm plate was dropped, and the plate refused for the wrong area.) Every piece of
+  // it lies along one side: a small corner cut off has its ends on two. At a seam the file's edge may lie a little beside the
+  // patch's own (a thousandth of the turn): kept, it would leave a slit there.
+  const eu = (wrapU ? 1e-3 : 1e-5) * (ub - ua), ev = (wrapV ? 1e-3 : 1e-5) * (vb - va);
+  const along = (p, q) => [[0, ua, eu], [0, ub, eu], [1, va, ev], [1, vb, ev]].some(([k, at, e]) => Math.abs(p[k] - at) <= e && Math.abs(q[k] - at) <= e);
+  const allRound = (L) => areaOf(L) >= 0.999 * full && L.every((p, i) => along(p, L[(i + 1) % L.length]));
   // a face's bounds are FACE_OUTER_BOUND plus FACE_BOUNDs, but several writers say FACE_BOUND for all of them (and not first): with no outer bound named,
   // the loop that encloses the most is the outer one
   const areaOf = (L) => { let a2 = 0; for (let i = 0; i < L.length; i++) { const p = L[i], q = L[(i + 1) % L.length]; a2 += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a2 / 2); };
@@ -1868,8 +1871,9 @@ export function verifySolid(doc, id, { sag = null, shells = null, detail = null 
       const t1 = Math.max(1e-7, Math.min(0.05, 2e-3 * S.size(s))), m1 = meshOf(it, t1), way = natural(s, f, rec);
       a = m1.a; v = way * m1.v; chord = t1;
       // (a knot span takes 64 steps at most. On a large face, a ball of 520 mm across, both meshes stopped there: one and the same
-      // mesh, nothing left for the triangles' own error, and a correct face was refused. The coarser one stops at 32.)
-      if (fa == null || Math.abs(fa - a) > 1.5 * sg + CHECK_REL * a) { const m2 = meshOf(it, t1 / 4), m0 = m1.steps > 32 ? meshOf(it, t1, 32) : m1; est = 2 * Math.abs(m2.a - m0.a); a = m2.a; v = way * m2.v; chord = t1 / 4; }
+      // mesh, nothing left for the triangles' own error, and a correct face was refused. So a mesh of at most 32 steps is made too:
+      // with twice the steps a third of the difference is left, and the whole difference is allowed for.)
+      if (fa == null || Math.abs(fa - a) > 1.5 * sg + CHECK_REL * a) { const m2 = meshOf(it, t1 / 4), m0 = m1.steps > 32 ? meshOf(it, t1, 32) : m1; est = Math.max(2 * Math.abs(m2.a - m1.a), Math.abs(m2.a - m0.a)); a = m2.a; v = way * m2.v; chord = t1 / 4; }
       // a strongly curved free-form face (the wall a turning ball leaves): the mesh may still be a few parts in ten thousand short
       // of the face at that chord. It is meshed finer, twice at most, while it disagrees AND each finer mesh comes nearer: a face
       // that is truly another size stays as far off however fine the mesh, and fails as before.

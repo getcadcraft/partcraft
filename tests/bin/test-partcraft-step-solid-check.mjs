@@ -3,7 +3,7 @@
 /**
  * test-partcraft-step-solid-check.mjs — the check of each solid a STEP file is read into (nurbs/step.js verifySolid) lets correct
  * solids through, and still refuses a face of the wrong size. Four kinds of shape that were refused with 'face_area':
- *   - a plate with a notch smaller than a thousandth of its face (the notch was left out of the face);
+ *   - a plate with a notch smaller than a thousandth of its face (the notch was left out of the face; a corner cut off as well);
  *   - a ball of more than about 520 mm across (the check's two meshes were one and the same);
  *   - a shaft with a pocket or a cross hole that lies over the place where the shaft's surface starts and ends (half of the opening
  *     was left out);
@@ -47,6 +47,14 @@ const inch = inUnit(plate, 'in');
 ok(inch.unit === 'in', 'the plate is written in inches');
 check('the same plate in an inch file', inch.text, 1e5 - 90);
 check('a plate with a 2 x 5 slot in its edge', file(['box', { size: [200, 100, 5] }], ['subtract', 'box', { corner: [50, -1, -1], size: [2, 6, 7] }]), 1e5 - 50);
+// the same plate with 0.4 x 0.4 cut off a corner: less than the check allows for, so it passed with the corner left on its two faces
+const h = Math.SQRT1_2, turned = [h, -h, 0, 0.2, h, h, 0, 0.2, 0, 0, 1, 0, 0, 0, 0, 1];   // 45 degrees about z, then to x + y = 0.4
+{
+  const p = SO.box(D.newDoc(), { size: [100, 100, 10] }), b = SO.box(p.doc, { corner: [-50, -50, -1], size: [50, 100, 12] });
+  const r = SO.boolean(null, SO.transform(b.doc, b.id, turned).doc, p.id, b.id, 'subtract'), text = ST.writeStep(r.doc), doc = ST.readStep(text);
+  check('a plate with 0.4 x 0.4 cut off a corner', text, 1e5 - 0.8);
+  ok(SO.facesOf(doc, SO.solids(doc)[0].id).filter((x) => x.trim && x.trim.outer && x.trim.outer.length === 5).length === 2, 'its top and bottom have five corners');
+}
 const ball = file(['sphere', { radius: 300 }]);
 check('a ball of 600 across', ball, 4 / 3 * PI * 300 ** 3);
 // two cylinders that cross square, radius R and r: they share 8 ∫ √(R² − y²) √(r² − y²) dy over 0 … r (y = r sin t; the midpoint rule
