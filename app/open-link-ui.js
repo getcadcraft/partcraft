@@ -65,9 +65,9 @@ export function mountOpenLink(h) {
       status(t('openlink.failed', { why: word(e) }), true); return false;
     }
     const f = new File([got.bytes], got.name, { type: 'application/octet-stream' });
-    ST.saveTarget = null;
+    const was = ST.part;
     await h.openFile(f);
-    ST.saveTarget = null;   // nothing remembers the address as a place to save to
+    if (ST.part !== was) ST.saveTarget = null;   // nothing remembers the address as a place to save to; a part still in front keeps its own file
     applyView(p.view);
     return true;
   }

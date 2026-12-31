@@ -1025,6 +1025,7 @@ export function mountAssembly(ctx) {
       }
     }
     if (!tab && ST.tabs && !(await ST.tabs.parkForOpen())) return;   // the file in front waits in its own tab
+    ST.vaultRef = null;   // the Documents panel's mark is in that tab too; the panel sets its own after it opens a file (vault-app.js)
     ST.asmDoc = (ST.asmDoc || 0) + 1;   // MW.433
     ST.asm = a; ST.asmBuilds = new Map(); if (tab) asmHist.h = tab.history; else asmHist.clear(); ST.asmDirty = false; ST.asmSel = null; ST.jointPick = null; ST.clashes = null;
     ST.asmTreeLimit = 300; ST.asmFlipsFor = null; ST.asmFit = true;   // the view fits the parts once they are placed

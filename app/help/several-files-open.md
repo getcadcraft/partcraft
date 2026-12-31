@@ -52,7 +52,7 @@ Every tab with changes keeps a recovery copy of its own. If the page is closed o
 
 ## What a tab keeps, and what it does not
 
-A tab keeps what the file holds: features, undo and redo steps, the view, the unsaved mark and the file it is saved to. **A change of tab builds the file again**, so a large part takes a moment (the time is about that of opening it).
+A tab keeps what the file holds: features, undo and redo steps, the view, the unsaved mark and the file it is saved to. A part or an assembly opened from {{ui:Documents…}} also keeps its place in the project folder, so {{ui:Check in}} still means the right file after you open others. **A change of tab builds the file again**, so a large part takes a moment (the time is about that of opening it).
 
 What is not in the file is not kept for each tab: a study's results, a toolpath you made in Manufacture, a measurement on screen, the open sketch (a sketch, a drawing sheet or picking is closed when you change tab, as when you open a file) and the point Revert goes back to. Run a study again when you come back.
 
