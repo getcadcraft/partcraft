@@ -58,7 +58,7 @@ A refusal names the face and its body, and nothing changes. Bodies cannot be pus
 - A curved wall that runs straight along the offset, such as a hole drilled square to the face, is carried along.
 - Refused in words: a curved face other than a full round wall; a curved face beside a picked face that cannot be extended (a rounded or beveled edge that curves into it, a tilted round hole, a countersink); a face beside a picked face that lies in the same plane (pick it too, or [Merge faces](topic:merge-faces) first); a corner where so many faces meet that no single point fits them all; and a distance that turns a wall inside out, leaves it with no height or makes the part cut through or touch itself. A refused step changes nothing.
 - The solid keeps the faces it had: a distance at which a face should vanish or a new face should appear (past a side hole, a step or a shoulder) is refused.
-- With the Exact Solids add-on on, the bodies this step touches are built by the default kernel and the history says so; the other bodies stay exact.
+- With the Exact Solids add-on on, a distance is built exactly: flat faces, and the full round walls of holes and bosses, on one body or several. Replace face, and a body with a free-form face, are built by the default kernel and the history says so; the other bodies stay exact.
 
 **A distance too large (in the lab).** When the step is refused because of its size (a wall turns inside out or is left with no height, or the part would cut through itself), the error line has **Use the largest that fits**. It searches between zero and your distance, keeps the sign, and sets the value as one {{ui:Undo}} step. Refusals that are not about size have no button.
 

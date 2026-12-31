@@ -792,6 +792,7 @@ button.cs-shown-h:focus-visible { outline: var(--pen-2) solid var(--action); }
 .pc-mesh-picks { display: grid; gap: .4rem; }
 .pc-mesh-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .pc-mesh-row small { color: var(--ink-2); }
+.pc-check.pc-mesh-row { grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr); }   /* a tick, its label and a sentence about it: the sentence wraps, it does not take the label's place */
 .pc-mesh-row[hidden] { display: none; }   /* 0.15: Open DXF hides the plane choice while Keep heights is ticked */
 .pc-mesh-size { color: var(--ink-2); font-variant-numeric: tabular-nums; list-style: none; padding-left: 0 !important; }
 .pc-bed { flex-wrap: wrap; gap: .5rem; }

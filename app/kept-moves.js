@@ -2,13 +2,16 @@
 /**
  * kept-moves.js — PartCraft's side of the control point moves kept on a surface (MW.1749), DOM-free. The list and its replay are the
  * library's (nurbs/moves.js). Here: the distance of a kept move as a parameter target ("surfmove:<move id>"), the surface shaped
- * again after the equations, and an equation staying with its move through the Surfaces panel's own edits. Loading this file
- * registers the targets with params-part.js (surfaces-pc.js loads it, with the reader of the surface set).
+ * again after the equations, an equation staying with its move through the Surfaces panel's own edits, and a formula typed for a move
+ * that is not made yet. Loading this file registers the targets with params-part.js (surfaces-pc.js loads it, with the reader of the
+ * surface set).
  */
 import * as MV from './nurbs/moves.js';
 import { movedNet } from './nurbs/tools.js';
-import { emptyParams, hasParams } from './params.js';
+import { allVars, cloneParams, emptyParams, hasParams, setLink } from './params.js';
 import { MOVE_KEY, isMoveKey, registerSurfaceMoves } from './params-part.js';
+import { picUseProblem } from './picture-params.js';
+import { isFormula } from './typed-size.js';
 import { t as tr } from './i18n.js';
 
 const items = (part) => part?.studies?.nurbs?.items || [];
@@ -18,6 +21,8 @@ const dropLinks = (part, keys) => {
   part.params.links = part.params.links.filter((l) => !keys.has(l.target));
   if (!hasParams(part.params)) delete part.params;
 };
+
+const varsNow = (part) => JSON.stringify(part.params?.vars || []);
 
 /** A parameter target for every kept move of the part's surfaces. `remember(part, key, old)` is params-part.js's journal. */
 export function moveTargets(part, out, remember) {
@@ -64,13 +69,30 @@ export function applyMoves(part, changed, old) {
 }
 
 /**
+ * The distance typed for a move that is not made yet (Move points). → null when it is no formula (the panel reads the number),
+ * { error } in words, or { value (mm), keep(id) }: keep puts the equation in `aside` under the id the move is about to get, and
+ * followLinks gives it to the move in the same step.
+ */
+export function newDistance(part, text, aside) {
+  const s = String(text ?? '').trim();
+  if (!isFormula(s, part.params ? allVars(part.params).map((v) => v.name) : [])) return null;
+  const expr = s.replace(/^=\s*/, ''), bad = expr ? picUseProblem(part, expr) : tr('ui.params.need_expr');
+  if (bad) return { error: bad };
+  // read as the box of a kept move reads it: an equation, tried on a copy of the part's parameters
+  const box = { label: tr('nurbs.ui.poles.dist'), kind: 'length', min: -1e6, max: 1e6, integer: false };
+  const r = setLink(part.params ? cloneParams(part.params) : emptyParams(), { targets: () => new Map([[MOVE_KEY, box]]) }, part, MOVE_KEY, expr);
+  if (!r.ok) return { error: r.error };
+  return { value: r.value, keep: (id) => { aside.set(MOVE_KEY + id, { expr, vars: varsNow(part) }); } };
+}
+
+/**
  * The Surfaces panel changed its set (`doc`): the equation of a move that is gone is dropped and put aside in `aside`; it comes
  * back with its move (the panel's Undo) while no parameter has changed since. → the expressions dropped.
  */
 export function followLinks(part, doc, aside) {
   const keys = (list) => new Set(list.flatMap((i) => (i.moves ? i.moves.list.map((m) => MOVE_KEY + m.id) : [])));
   const ids = keys(doc.items), had = keys(items(part));   // had: what the part holds until `doc` is written to it
-  const vars = JSON.stringify(part.params?.vars || []), links = part.params?.links || [];
+  const vars = varsNow(part), links = part.params?.links || [];
   const dropped = [], keep = [];
   for (const l of links) {
     if (isMoveKey(l.target) && !ids.has(l.target)) { aside.set(l.target, { expr: l.expr, vars }); dropped.push(l.expr); } else keep.push(l);

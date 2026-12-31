@@ -230,7 +230,7 @@ export function mountFeatureProps(mc) {
     };
     if (f.type === 'sketch3d') {   // 0.16 MW.1469
       const dl = el('dl', { className: 'pc-dl' }), sk = r.sketch3d || f.sketch3d;
-      fillDl(dl, [[t('app.props.state'), r.solve ? t(r.solve.conflicts.length ? 's3d.conflict' : r.solve.dof ? 's3d.free' : 's3d.full', { n: r.solve.conflicts.length || r.solve.dof }) : ''], [t('s3d.counts'), t(sk.splines?.length ? 's3d.counts_splines' : 's3d.counts_value', { splines: sk.splines?.length || 0, lines: sk.lines.length, points: sk.points.length, rels: sk.constraints.length }) + (sk.arcs?.length || sk.circles?.length ? ', ' + t('s3d.counts_round', { arcs: sk.arcs?.length || 0, circles: sk.circles?.length || 0 }) : '')]]);
+      fillDl(dl, [[t('app.props.state'), r.solve ? t(r.solve.conflicts.length ? 's3d.conflict' : r.solve.dof ? 's3d.free' : 's3d.full', { n: r.solve.conflicts.length || r.solve.dof }) : ''], [t('s3d.counts'), t(sk.splines?.length ? 's3d.counts_splines' : 's3d.counts_value', { splines: sk.splines?.length || 0, lines: sk.lines.length, points: sk.points.length, rels: sk.constraints.length }) + (sk.arcs?.length || sk.circles?.length ? ', ' + t('s3d.counts_round', { arcs: sk.arcs?.length || 0, circles: sk.circles?.length || 0 }) : '') + (sk.blends?.length ? ', ' + t('s3d.counts_blends', { blends: sk.blends.length }) : '')]]);
       out.push(dl, el('div', { className: 'pc-actions', style: 'margin-top:.6rem' }, ctx.btn(t('s3d.edit'), () => ctx.editSketch3d(f.id), 'pc-btn btn-plot btn-xs-cc is-primary', { dataset: { s3dEditStep: '' } })));
     } else if (f.type === 'sketch') {
       const dl = el('dl', { className: 'pc-dl' });

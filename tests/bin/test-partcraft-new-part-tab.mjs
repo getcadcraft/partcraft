@@ -4,6 +4,7 @@
  * test-partcraft-new-part-tab.mjs — "New part" for an opened STEP or mesh file goes to a tab of its own, so the file in front
  * keeps its changes. With tabs on, confirmDiscard() does not ask (a file is to open in a new tab), and the import used to put
  * the new part in place of the one in front: unsaved work was gone, with no question, no Undo and no recovery copy.
+ * "Open with fewer triangles" that is stopped, or fails, leaves the open files as they were: no empty tab, no part replaced.
  * The drop handler and File > Open's host file (files-ui.js, host.js), the import (drawing-export-ui.js) and the tabs
  * (part-tabs-ctl.js) are the app's own; the page, the view, the kernel and the person's answers are stand-ins.
  *   node bin/test-partcraft-new-part-tab.mjs [--verbose]
@@ -49,16 +50,17 @@ const page = new El('html');
 const store = new Map();
 Object.assign(globalThis, {
   window: globalThis,
-  document: Object.assign(page, { body: new El('body'), documentElement: new El('html'), createElement: (t) => new El(t), createElementNS: (n, t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }), getElementById: () => null, activeElement: null }),
+  document: Object.assign(page, { body: new El('body'), documentElement: new El('html'), createElement: (t) => new El(t), createElementNS: (n, t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }), getElementById: () => null, activeElement: null, defaultView: globalThis }),
   location: { href: 'http://localhost/', search: '', hash: '', pathname: '/' },
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
   addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
 });
 globalThis.self = globalThis.top = globalThis;   // the page is not inside another program's window: tabs are on
 
-// 'three' is an import map entry on the page
+// 'three' and 'manifold-3d' are import map entries on the page
 const THREE = pathToFileURL(path.join(REPO, 'public_html/assets/vendor/three/current/')).href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { return next(s === 'three' ? '${THREE}three.module.js' : s.startsWith('three/addons/') ? '${THREE}addons/' + s.slice(13) : s, c); }`));
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { return next(s === 'manifold-3d' ? '${pathToFileURL(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js')).href}' : s, c); }`));
 const load = (f) => import(pathToFileURL(path.join(APP, f)).href);
 const P = await load('part.js');
 const { mountDrawingSheet } = await load('drawing-sheet-ui.js');
@@ -75,7 +77,7 @@ function app() {
   const view = { controls: {}, prefs: {}, camState: () => null, view() {}, setHighlight() {}, setPlanesVisible() {}, renderNow() {} };
   const ST = { part: P.newPart(), mode: 'model', dirty: false, view, regen: { results: new Map(), stats: { volume: 0 } }, newDesign: { start: (p) => p, toggles() {} } };
   const status = (m) => { said.push(String(m)); };
-  const ask = async ({ title, buttons }) => { asked.push({ title, keys: buttons.map((b) => b[0]) }); return answers.shift() ?? 'cancel'; };
+  const ask = async ({ title, buttons, body }) => { asked.push({ title, keys: buttons.map((b) => b[0]) }); const a = answers.shift() ?? 'cancel'; return typeof a === 'function' ? a(body) : a; };
   const commit = (label, fn) => { hist.push(ST.part, label); const r = fn(); ST.dirty = true; return r; };
   // partcraft.js confirmDiscard(): with tabs it does not ask, since a file is to open in a tab of its own
   const confirmDiscard = async () => (ST.tabs?.on() && !ST.tabs.closing) || !ST.dirty || (await ask({ title: 'unsaved', buttons: [['cancel'], ['discard']] })) === 'discard';
@@ -177,6 +179,62 @@ for (const [what, make, name, how] of [['STEP dropped on the view', stepFile, 'b
   await a.drop(stepFile(), () => a.said.some((m) => /ptabs\.full|most that can be open/.test(m)));
   ok(a.tabs() === 12 && a.ST.part === front && front.features.map((f) => f.type).join() === 'shape', 'no tab free: the part in front stays as it was', JSON.stringify(a.open()[0]));
   ok(a.said.some((m) => /ptabs\.full|most that can be open/.test(m)), 'no tab free: the status line says so', a.said.join(' | '));
+}
+
+// ---- "Open with fewer triangles", offered above the measured size: set lower here, so a ball of 100,740 triangles is enough ----
+(await load('mesh-large.js')).MEASURED.tris = 100000;
+const nodes = (n, test, out = []) => { if (n && typeof n === 'object') { if (test(n)) out.push(n); for (const c of n.children || []) nodes(c, test, out); } return out; };
+const ballFile = (() => {
+  const U = 230, V = 220, out = ['v 0 0 10', 'v 0 0 -10'], at = (i, j) => (j === 0 ? 1 : j === V ? 2 : 3 + (j - 1) * U + (i % U));
+  for (let j = 1; j < V; j++) for (let i = 0; i < U; i++) { const a = Math.PI * j / V, b = 2 * Math.PI * i / U; out.push('v ' + [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)].map((x) => (10 * x).toFixed(6)).join(' ')); }
+  for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { if (j) out.push(`f ${at(i, j)} ${at(i, j + 1)} ${at(i + 1, j)}`); if (j < V - 1) out.push(`f ${at(i + 1, j)} ${at(i, j + 1)} ${at(i + 1, j + 1)}`); }
+  return () => new File([out.join('\n') + '\n'], 'ball.obj');
+})();
+// the worker that makes the lighter copy is a stand-in ('onReduce' says what happens to it); the card with its Stop button is the app's own
+let onReduce = null;
+globalThis.fetch = async (u) => ({ ok: true, text: async () => fs.readFileSync(fileURLToPath(u), 'utf8') });   // a worker's modules, from this build
+globalThis.Worker = class {
+  constructor(url, o) { if (o.name !== 'PartCraft mesh kernel') throw new Error('no worker'); }   // the mesh is read on this thread
+  postMessage(m) { if (m.op === 'meshReduce') onReduce((data) => this.onmessage({ data: { id: m.id, ...data } })); }
+  terminate() {}
+};
+const pressStop = async () => {
+  const was = nodes(document.body, (n) => 'data-shell-busy-stop' in (n.attrs || {})).length;
+  for (let i = 0; i < 200; i++) {
+    const b = nodes(document.body, (n) => 'data-shell-busy-stop' in (n.attrs || {}));
+    if (b.length > was) { b.at(-1).listeners.click[0](); return; }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  ok(false, 'the card with Stop did not come');
+};
+const fewer = (answer) => (body) => { const tick = nodes(body, (n) => n.dataset?.meshReduce); ok(tick.length === 1, 'the box offers Open with fewer triangles'); if (tick[0]) tick[0].checked = true; return answer; };
+const saidOne = (a, re) => () => a.said.some((m) => re.test(m));
+
+for (const [what, reduce, said] of [
+  ['stopped', () => { pressStop(); }, /app\.open\.stopped/],
+  ['that fails', (answer) => answer({ ok: false, error: 'out of memory' }), /out of memory/]]) {
+  const a = app(), front = a.ST.part;
+  a.addBox(); a.answers.push(fewer('new')); onReduce = reduce;
+  await a.drop(ballFile(), saidOne(a, said));
+  ok(saidOne(a, said)(), `fewer triangles ${what}, New part: the status line says so`, a.said.join(' | '));
+  ok(a.tabs() === 0 && a.ST.part === front && boxKept(a), `fewer triangles ${what}, New part: no tab is left, the part with its box is in front with its changes and undo step`, a.tabs() + ' ' + JSON.stringify(a.open()));
+}
+
+{ // inside another program's window there are no tabs: the part in front is the only one, and it was replaced before Stop (the drop asks about it, New part asks again)
+  globalThis.top = {};
+  const a = app(), front = a.ST.part;
+  globalThis.top = globalThis;
+  a.addBox(); a.answers.push('discard', fewer('new'), 'discard'); onReduce = () => { pressStop(); };
+  await a.drop(ballFile(), saidOne(a, /app\.open\.stopped/));
+  ok(!a.ST.tabs.on() && a.ST.part === front && boxKept(a) && saidOne(a, /app\.open\.stopped/)(), 'fewer triangles stopped, no tabs: the part in front is not replaced', JSON.stringify(a.asked) + JSON.stringify(a.open()));
+}
+
+{ // not stopped: the lighter copy in a tab of its own, as any New part
+  const a = app();
+  a.addBox(); a.answers.push(fewer('new'));
+  onReduce = (answer) => answer({ ok: true, result: { positions: Float32Array.from(P3.flat()), indices: Uint32Array.from([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]), moved: 0.5 } });
+  await a.drop(ballFile());
+  ok(boxKept(a) && a.tabs() === 2 && inFront(a, 'ball') && a.ST.part.features[0].report.triangles === 4, 'fewer triangles, New part: the lighter copy has a tab of its own, the box is kept', a.tabs() + ' ' + JSON.stringify(a.open()));
 }
 
 done();

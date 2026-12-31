@@ -2,7 +2,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * test-partcraft-surface-moves.mjs — control point moves kept on their surface (MW.1749): the record and its replay
- * (nurbs/moves.js), a move's distance as a parameter target (params-part.js + kept-moves.js), the part file and the script.
+ * (nurbs/moves.js), a move's distance as a parameter target (params-part.js + kept-moves.js), a formula typed in Move points, the
+ * part file and the script.
  *
  *   node bin/test-partcraft-surface-moves.mjs [--verbose]
  *
@@ -145,6 +146,62 @@ edit(taken);
 ok(!(part.params.links || []).length && !aside.size, 'a move the part\'s Undo brought back does not get its equation back by itself');
 ok(PR.setLink(part.params, PP.partAdapter, part, key, 'h*2').ok, 'linked once more');
 
+section('Move points takes a formula: the panel, on a stand-in for the page');
+const { Session } = await import(DEV + 'nurbs-ui/session.js');
+class El {
+  constructor(tag) { this.nodeType = 1; this.tagName = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.listeners = {}; }
+  set textContent(t) { this.text = String(t); this.children = []; }
+  get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join('') : this.text || ''; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  addEventListener(k, f) { this.listeners[k] = f; }
+  append(...c) { this.children.push(...c); }
+  replaceChildren(...c) { this.children = c; }
+  remove() {}
+  querySelector() { return null; }
+  find(pred) { if (pred(this)) return this; for (const c of this.children) { const hit = c.find?.(pred); if (hit) return hit; } return null; }
+}
+globalThis.document = { createElement: (t) => new El(t), createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }) };
+const { mountSurfacesPanel } = await import(DEV + 'nurbs-ui/panel.js');
+/** The Move points card of a part with these parameters, one control point picked; the set is written to the part as surfaces-pc.js does it. */
+function card(vars, { formulas = true } = {}) {
+  const own = P.newPart('Net'), put = new Map(), el = new El('div');
+  if (vars) { own.params = PR.emptyParams(); for (const [n, e] of Object.entries(vars)) PR.setVar(own.params, n, e); }
+  let panel = null;
+  const ss = new Session(N, { doc: fresh(), onChange: (why) => {
+    if (why === 'doc') { KM.followLinks(own, ss.doc, put); (own.studies ||= {}).nurbs = JSON.parse(N.doc.toJSON(ss.doc)); PP.applyPartParams(own); ss.doc = KM.takeMoves(ss.doc, own); }
+    panel?.refresh();
+  } });
+  panel = mountSurfacesPanel(el, { t: I18N.t, poles: true, session: ss, view: { mode: 'shaded', cvs: true }, setView() {}, print() {}, ...(formulas ? { moveFormula: (x) => KM.newDistance?.(own, x, put) ?? null } : {}) });
+  ss.pickPoleList('s1', [[1, 1]]);
+  const at = (k) => el.find((e) => e.dataset?.[k] !== undefined);
+  at('nurbsMoveDir').listeners.change({ target: { value: 'z' } });
+  return {
+    own, ss, links: () => (own.params?.links || []).map((l) => l.expr).join(), z: () => z(ss.doc, 1, 1), kept: () => it(ss.doc).moves?.list || [],
+    move: (text) => { at('nurbsMoveDist').listeners.input({ target: { value: text } }); at('nurbsMove').listeners.click({}); return at('nurbsError')?.textContent || ''; },
+    set: (n, e) => { PR.setVar(own.params, n, e); PP.applyPartParams(own); ss.doc = KM.takeMoves(ss.doc, own); },
+  };
+}
+let c = card({ h: '5' });
+ok(c.move('=h*2') === '' && c.z() === 10 && c.links() === 'h*2', '=h*2 moves the point by 10 mm and the move keeps the formula');
+ok(!!c.ss.undo('') && c.z() === 0 && c.links() === '' && !!c.ss.redo() && c.z() === 10 && c.links() === 'h*2', 'one Undo takes back the move and its formula, Redo brings both back');
+c.set('h', '6');
+ok(c.z() === 12 && c.kept()[0]?.distance === 12, 'the move follows the parameter');
+ok(c.move('h/2') === '' && c.z() === 15 && c.links() === 'h*2,h/2', 'a parameter named without = is a formula too, as in other boxes');
+ok(c.move('2,5') === '' && c.z() === 17.5 && c.kept().length === 3 && c.links() === 'h*2,h/2', 'a plain number moves as before, without a formula');
+const still = JSON.stringify(c.ss.doc);
+const why = [c.move('=w*2'), c.move('='), c.move('=h*1e9')];
+ok(/\bw\b/.test(why[0]) && why[1].includes('width / 2') && why[2].includes('Distance (mm)') && new Set(why).size === 3, 'an unknown name, nothing after = and a distance out of range are each refused in words');
+ok(JSON.stringify(c.ss.doc) === still && c.links() === 'h*2,h/2', 'and change nothing');
+c = card({ h: '0' });
+ok(c.move('=h') === '' && c.z() === 0 && c.links() === 'h', 'a formula that gives 0 mm now is kept');
+c.set('h', '4');
+ok(c.z() === 4, 'and moves the point when its parameter changes');
+c = card(null);
+ok(c.move('=2+3') === '' && c.z() === 5 && c.links() === '2+3', 'a part without parameters takes a sum with =');
+c = card({ h: '5' }, { formulas: false });
+ok(c.move('=h*2') === I18N.t('nurbs.err.pole_value') && c.z() === 0 && c.move('3') === '' && c.z() === 3, 'an app that reads no formulas takes numbers, as before');
+ok(/moveFormula: \(text\) => newDistance\(host\.part, text, S\.stash\)/.test(fs.readFileSync(DEV + 'surfaces-pc.js', 'utf8')), 'PartCraft gives its panel the formulas of the part');
+
 section('a direct set of a kept move shapes the surface');
 const loose = P.newPart('Loose');
 loose.studies = { nurbs: JSON.parse(N.doc.toJSON(doc)) };
@@ -209,7 +266,7 @@ ok(!(part.params.links || []).some((l) => l.target === key), 'its equation goes 
 
 section('the library copies are the same');
 for (const f of ['moves.js', 'doc.js', 'tools.js', 'index.js']) ok(fs.readFileSync(path.join(DEV, 'nurbs', f), 'utf8') === fs.readFileSync(path.join(REPO, 'lib/nurbs', f), 'utf8'), 'lib/nurbs/' + f + ' is the app copy');
-ok(fs.readFileSync(path.join(DEV, 'nurbs-ui/panel.js'), 'utf8') === fs.readFileSync(path.join(REPO, 'lib/nurbs-ui/panel.js'), 'utf8'), 'lib/nurbs-ui/panel.js is the app copy');
+for (const f of ['panel.js', 'session.js']) ok(fs.readFileSync(path.join(DEV, 'nurbs-ui', f), 'utf8') === fs.readFileSync(path.join(REPO, 'lib/nurbs-ui', f), 'utf8'), 'lib/nurbs-ui/' + f + ' is the app copy');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

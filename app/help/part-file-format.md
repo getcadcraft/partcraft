@@ -570,7 +570,8 @@ A file says the lowest version that holds what it uses, so an older PartCraft op
 | 276 | 3D roughing with Even load in Manufacture |
 | 277 | a linked part put at a place of its own |
 | 278 | a 3D sketch with a circular pattern about a model edge or an axis step |
-| 279 | a Draft that fills under round sides |
+| 280 | a 3D sketch with a blend curve |
+| 283 | a Draft that fills under round sides |
 
 ## The assembly file
 

@@ -9,6 +9,7 @@
  *   revolve  a full or a partial turn        hole  simple, counterbore, countersink, tapped (the tap drill; the thread is cosmetic)
  *   linear / circular pattern and mirror of features; a pattern or a mirror of the whole body (the contract's transform)
  *   draft    flat faces about a neutral plane (the faces' planes are turned and their corners worked out again: exact)
+ *   offset face, move face   flat faces by a distance, and the round walls of holes and bosses (krn-face-shift.js)
  *   chamfer  two distances, or a distance and an angle, on a straight edge between two flat faces whose ends are free
  * On the `smlib` engine (the body is handed over as exact topology, never as triangles, and stays there):
  *   fillet (one radius, or a radius that runs from one value to another), chamfer (one distance), shell, sweep, loft
@@ -93,6 +94,13 @@ import { ribEdgeThickness, ribWedge, ribWords } from './rib.js';   // 0.16: a ri
 import { WALL_CURVES, curvePiece, flipPiece, curveTangent, chainPoints, selfCrossing, engineCurve, arcAsCurve, ringHalves } from './curve-wall.js';   // 0.15 MW.714: Rib and Web from splines and ellipses
 import { regionsAt } from './brep-design.js';
 import { wordsOfFace } from './directface-mesh.js';
+import * as FS from './krn-face-shift.js';   // Offset face and Move face on the exact body
+import { seamless } from './kernel-smlib/convert.js';
+import { offsetfaceProblem } from './directface.js';
+import { movefaceProblem, isVec } from './moveface.js';
+import { vecWords } from './moveface-words.js';
+import { follow } from './moveface-mesh.js';
+import { sizeFault } from './scaleface-mesh.js';
 import { outlineHalf, outlinesProblem } from './outlines.js';   // 0.15 MW.387: Solid from outlines on the exact kernel
 import { fillMargin, reachesBox, matchKept, fillInfo, fillMesh, interiorPoint, insideMesh } from './boundaryfill.js';
 import { fillSheets } from './fill-surfaces.js';   // 0.15: surfaces as boundaries
@@ -162,7 +170,7 @@ const displayChord = (size, tol) => tol || Math.min(0.05, Math.max(0.004, 2.5e-4
 /** Features this build knows; any other type falls back. */
 /** 0.16 MW.943: why the planar sweep refuses a path or an orientation that the sweep along the path (sweepAlong) then builds. */
 const SWEEP_ALONG = new Set(['sweep_path_edge', 'sweep_path', 'sweep_path_closed', 'sweep_path_plane', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_corner', 'sweep_offset', 'sweep_twist_corner']);
-export const KRN_BUILT = new Set(['boundaryfill', 'sketch', 'sketch3d', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'offsetbody', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'rib', 'envelope', 'cells', 'web', 'panels', 'shape', 'gear', 'slidepocket', 'outlines', 'heal', 'toolgroove']);   // heal (0.16 MW.1187): the nurbs engine's own heal; shape (0.15 MW.667): the Tube and a whole Box, Cylinder, Cone, Sphere, Torus or spherical Dome; any other ready shape falls back   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
+export const KRN_BUILT = new Set(['boundaryfill', 'sketch', 'sketch3d', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'offsetbody', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'rib', 'envelope', 'cells', 'web', 'panels', 'shape', 'gear', 'slidepocket', 'outlines', 'heal', 'toolgroove', 'offsetface', 'moveface']);   // heal (0.16 MW.1187): the nurbs engine's own heal; shape (0.15 MW.667): the Tube and a whole Box, Cylinder, Cone, Sphere, Torus or spherical Dome; any other ready shape falls back   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
 
 let nativeSeq = 0;   // the tags of solids smlib builds itself: unique across rebuilds, so a checkpoint's face names stay its own
 const stripSmlib = (n) => String(n).replace(/#\d+$/, '').replace(/\.f\d+$/, '');   // rows.js: #<k>; convert.js fromCcNurbs: .f<k>
@@ -828,6 +836,8 @@ function refused(f, e) {
 const boxesApart = (a, b, eps) => a.min[0] > b.max[0] + eps || b.min[0] > a.max[0] + eps || a.min[1] > b.max[1] + eps || b.min[1] > a.max[1] + eps || a.min[2] > b.max[2] + eps || b.min[2] > a.max[2] + eps;
 /** Do the boxes overlap, or meet over an area? Solids in boxes that share a line or a point at most are never one solid (and a union along an edge is refused). */
 const boxesMeet = (a, b, eps) => !boxesApart(a, b, eps) && [0, 1, 2].filter((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > eps).length > 1;
+/** The space between two boxes, 0 when they meet or overlap. */
+const boxGap = (a, b) => Math.max(0, a.min[0] - b.max[0], b.min[0] - a.max[0], a.min[1] - b.max[1], b.min[1] - a.max[1], a.min[2] - b.max[2], b.min[2] - a.max[2]);
 
 export async function buildExact(part, K, opts = {}) {
   if (part.mirrored) throw new Fallback(null, 'mirrored');   // 0.14 MW.232: the mirrored hand is built by the mesh kernel
@@ -982,6 +992,10 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   /** One Boolean of the body with a tool (plain topology), in the engine that holds the body. → false when nothing is left. */
   function bool(f, r, topo, op) {
     const en = engOf(body), tool = { engine: body.engine, h: body.engine === 'smlib' ? topoToSmlib(topo) : topoToNurbs(topo) };
+    // two solids a hair apart are one solid to the exact engine (its tolerance): their shells are counted first, so that it can be said.
+    // The tolerance grows with the size of the parts, and so does the widest gap looked at (the count is only taken then).
+    const gap = op === 'add' ? boxGap(box, topo.box) : 0, size = (b) => V.len(V.sub(b.max, b.min));
+    const apart = gap > 1e-9 && Number.isFinite(gap) && gap <= 1e-8 * Math.max(100, size(box) + size(topo.box)) ? shellsOf(body) + topoShells(topo) : 0;
     let out;
     try {
       out = body.engine === 'smlib' ? en.boolean(body.h, tool.h, OPS[op], SBOOL) : en.boolean(body.h, tool.h, OPS[op], { require: 'exact', display: false });
@@ -995,6 +1009,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     // s-3329: the tool only touches the body somewhere (a hole on a wall, two holes that touch): built exactly, and said, because the
     // wall there has no thickness
     if (out.touches && op === 'cut' && !r.warning) r.warning = t('model.kernel.touches');
+    if (apart && !r.warning && shellsOf({ engine: body.engine, h: out.solid }) < apart) r.warning = t('model.kernel.gap_closed', { gap: String(+gap.toPrecision(2)) });
     setBody({ engine: body.engine, h: out.solid });
     return true;
   }
@@ -1125,6 +1140,16 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (op === 'add' && (f.type === 'rib' || f.type === 'web')) { for (const tl of tools) await joinWall(f, r, tl); return; }   // MW.1602
     // several bodies: a cut or an intersect works on every body, an add joins what it touches (brep-bodies.js: the same rules)
     if (tools.some((tl) => tl.h)) throw new Refuse('bodies_tool_solid');
+    // a pattern or mirror of a boss and its hole has both kinds: each tool by its own op, in order, as the mesh kernel takes them
+    // (a hole's copy was joined as material when the boss came first; a boss's copy went into every body when the cut did)
+    if (tools.some((tl) => tl.op !== op)) {
+      for (const tl of tools) {
+        if (tl.op === 'add') { await addMulti(f, r, tl); continue; }
+        const eps = 1e-6 * Math.max(1, V.len(V.sub(tl.topo.box.max, tl.topo.box.min)));
+        for (const e of bodies.slice()) if (tl.op !== 'cut' || !boxesApart(e.box, tl.topo.box, eps)) { focus(bodies.indexOf(e)); await applySingle(f, r, [tl]); unfocus(); }
+      }
+      return;
+    }
     if (op === 'add') { for (const tl of tools) await addMulti(f, r, tl); return; }
     for (const e of bodies.slice()) { const i = bodies.indexOf(e); if (i < 0) continue; focus(i); await applySingle(f, r, tools); unfocus(); }
   }
@@ -1529,7 +1554,113 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     },   // 0.14 MW.536: a Helix as the path is a screw motion: the mesh kernel builds the part as a whole
     async pipe(f) { return pipeFeature(f); },
     async loft(f) { return loftFeature(f); },
+    async offsetface(f) { return shiftFaces(f); },
+    async moveface(f) { return shiftFaces(f); },
   };
+  /**
+   * Offset face and Move face (krn-face-shift.js) on the exact topology of each body the picked faces are on. Every body is worked out
+   * and checked before one is changed. What the exact records cannot hold (Replace face, Turn, Copy, a wall that bends, a free-form
+   * neighbor, three or more flat faces of one body moved along an axis: they may be a whole pocket) goes to the mesh kernel, as before.
+   */
+  function shiftFaces(f) {
+    const ns = f.type, move = ns === 'moveface', other = () => new Fallback(f.id, 'feature_type', { label: t('model.kernel.this_kind', { label: FEATURE_LABELS[ns] }) });
+    if (f.to || f.turn || f.copy) throw other();
+    const prob = move ? movefaceProblem(f) : offsetfaceProblem(f), still = move && isVec(f.dir) && prob === 'moveface.err.zero';
+    if (prob && !still) fail(t(prob));
+    if (!f.faces?.length) fail(t(`${ns}.err.pick`));
+    unfocus();
+    if (!bodies.length) fail(t(`${ns}.err.no_body`));
+    const all = bodies.map((e) => ({ e, R: rows(e.b) })), units = new Map(), list = [];
+    for (const ref of f.faces) {
+      const at = all.find((x) => resolveFace(x.R, ref)), fc = at && resolveFace(at.R, ref), type = fc?.row.type;
+      if (!fc) fail(t(`${ns}.err.face_gone`, { face: ref.name }));
+      if (move && type !== 'plane') {
+        if (f.dir !== 'normal') throw other();   // a round face along an axis, an edge or by X, Y, Z, and a whole hole or boss
+        fail(type === 'cylinder' ? t('moveface.err.round_wall') : vecWords('moveface.vec.err.curved_normal', { face: ref.name }));
+      }
+      if (type !== 'plane' && type !== 'cylinder') fail(t('offsetface.err.round_kind', { face: wordsOfFace(part, ref.name) }));
+      if (list.some((x) => x.at === at && x.fc === fc)) continue;
+      const x = { ref, at, fc, n: fc.row.n };
+      list.push(x); (units.get(at) || units.set(at, []).get(at)).push(x);
+    }
+    // the way of a Move face: each face's own, or one for all (an edge points out of the first face when it leans out of it)
+    let way = null;
+    if (move && isVec(f.dir)) way = still ? [0, 0, 1] : V.norm(f.dir.v);
+    else if (move && f.dir?.edge) {
+      const got = all.map((x) => resolveEdge(x.R, f.dir.edge)).find(Boolean);
+      if (!got) fail(t('moveface.err.edge_gone'));
+      if (got.row.type !== 'line') fail(t('moveface.err.edge_round'));
+      const d = V.norm(V.sub(got.row.b, got.row.a)), k = V.dot(d, list[0].n);
+      way = (Math.abs(k) > 1e-9 ? k : d.find((v) => Math.abs(v) > 1e-9)) < 0 ? V.mul(d, -1) : d;
+    } else if (move && f.dir !== 'normal') way = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[f.dir];
+    const dist = move && isVec(f.dir) ? V.len(f.dir.v) : f.distance;
+    if (way && !still && [...units.values()].some((xs) => xs.length > 2)) throw other();
+    for (const x of list) x.s = x.n && V.mul(way || x.n, still ? 0 : dist);
+    const last = list[list.length - 1], names = list.map((x) => x.ref.name), vec = move && isVec(f.dir) ? { v: [...f.dir.v] } : {};
+    const done = [], made = [];
+    let seen = null, unsure = false;
+    const free = () => { for (const h of made) dispose(K, h); };
+    try {
+      for (const [at, xs] of units) {
+        const { e, R } = at, smlib = e.b.engine === 'smlib';
+        let tp;
+        // smlib writes the seam of a closed face as an edge; taken out, with a name per face so that no two pieces are joined and the rows' order holds
+        try { tp = smlib ? S.exportSolid(e.b.h, { as: ['krn.smlib'] })['krn.smlib'] : nurbsTopo(e.b.h); if (smlib && tp) tp = seamless({ ...tp, faces: tp.faces.map((x, k) => ({ ...x, name: String(k) })) }); } catch (e1) { if (e1?.code === 'krn.err.handle') throw e1; throw other(); }
+        const known = ['line', 'circle', 'ellipse'], solid = ['plane', 'cylinder', 'cone', 'sphere', 'torus'];
+        if (!tp || tp.faces.length !== R.faces.length || tp.edges.some((x) => !known.includes(x.c?.kind)) || tp.faces.some((x) => !solid.includes(x.s?.kind))) throw other();
+        for (const fc of R.faces) { const { aka, ...rest } = tp.faces[fc.index]; tp.faces[fc.index] = { ...rest, name: fc.name, ...(fc.aka.length ? { aka: fc.aka } : {}) }; }
+        for (const x of xs) x.cen = x.n && FS.centreOf(tp, x.fc.index);
+        if (move) seen ||= () => ({ face: last.ref.name, faces: names, ...vec, distance: dist, dir: [...(way || last.n)], at: V.add(last.cen || last.fc.row.at, last.s), beside: [] });
+        if (still) continue;
+        try {
+          const by = (type, v) => new Map(xs.filter((x) => x.fc.row.type === type).map((x) => [x.fc.index, v(x)]));
+          const out = move ? FS.moveTopoFaces(tp, by('plane', (x) => x.s)) : FS.offsetTopo(tp, by('plane', () => f.distance), by('cylinder', () => f.distance));
+          const h = topoToNurbs(out.topo, f.id), b = { engine: 'nurbs', h };
+          made.push(b);
+          const bx = boxOfTopo(out.topo), chord = displayChord(Math.max(1e-6, V.len(V.sub(bx.max, bx.min))), tol), mesh = E.tessellate(h, { tol: chord }), volume = E.measure(h).volume;
+          if (!mesh.closed || !mesh.mesh.triFace) throw other();
+          if (!(volume > 0)) throw new FS.ShiftRefuse('folds', xs[0].fc.index);
+          const draw = (k) => (k === 1 ? mesh.mesh : E.tessellate(h, { tol: chord / k }).mesh);
+          if (FS.soundness(tp, out.topo, out.touched, draw, chord, () => { const was = topoToNurbs(tp, f.id); try { return E.tessellate(was, { tol: chord }).mesh; } finally { E.dispose(was); } }) === null) unsure = true;
+          const own = smlib ? { engine: 'smlib', h: topoToSmlib(out.topo, f.id) } : b;
+          if (smlib) { made.push(own); if (Math.abs(S.measure(own.h).volume - volume) > 1e-6 * volume) throw other(); }
+          done.push({ at, xs, out, b: own, box: bx, volume, volume0: engOf(e.b).measure(e.b.h).volume });
+        } catch (e1) {
+          if (e1 instanceof Fallback || e1?.code === 'krn.err.handle') throw e1;
+          if (!(e1 instanceof FS.ShiftRefuse) || e1.why === 'other') throw other();
+          // the same words, and the same mark for "Use the largest that fits", as on the mesh kernel
+          const rounds = xs.every((x) => !x.n), size = ['folds', 'cuts', 'round_gone'].includes(e1.why);
+          const nm = (!(rounds && size) && tp.faces[e1.face]?.name) || xs[0].ref.name, face = wordsOfFace(part, nm), wall = (why) => t('offsetface.err.on_face', { why: t(`resizehole.err.${why}`, { face }), face });
+          let why = e1.why === 'rim' ? wall(e1.vars.why) : rounds && e1.why === 'folds' ? wall('edge') : rounds && e1.why === 'cuts' ? wall('cuts')
+            : t(`${move && size ? 'moveface' : 'offsetface'}.err.${e1.why}`, { face: e1.why.startsWith('round') ? face : nm });
+          if (bodies.length > 1) why = t('offsetface.err.on_body', { why, face: wordsOfFace(part, xs[0].ref.name), body: BD.bodyLabel(part, e.id) });
+          fail(why, { ...(size && !vec.v && !(rounds && e1.why !== 'round_gone') ? sizeFault(ns, e1.why) : { why: e1.why }), ...(move ? { movedFace: { ...seen(), refused: true } } : {}) });
+        }
+      }
+    } catch (e1) { free(); throw e1; }
+    const sum = (k) => done.reduce((s, d) => s + d[k], 0);
+    if (still) { const v = [...units.keys()].reduce((s, { e }) => s + engOf(e.b).measure(e.b.h).volume, 0); return { info: { movedFace: { ...seen(), still: true, at: last.cen, volume0: v, volume: v } }, warning: vecWords('moveface.vec.waits') }; }
+    // every body is there: now they change, and the planes later sketches sit on go with their faces
+    const alone = (name, ok) => all.every((x) => x.R.faces.every((o) => o.name !== name || ok(x, o)));
+    for (const d of done) {
+      d.at.e.b = d.b; d.at.e.box = d.box;
+      for (const x of d.xs) if (x.n && alone(x.fc.name, (at, o) => list.some((y) => y.at === at && y.fc === o && V.len(V.sub(y.s, x.s)) < 1e-9))) follow(ctx, x.fc.name, (fr) => (move || V.dot(fr.n, x.n) > 1 - 1e-6 ? { ...fr, o: V.add(fr.o, x.s) } : fr));
+      for (const { k, plane } of d.out.beside || []) if (plane) {   // it leans, or it was carried along by the faces around it
+        const fc = d.at.R.faces.find((o) => o.index === k), n = FS.outward(d.out.topo.faces[k]), o = d.out.topo.faces[k].s.o;
+        if (alone(fc.name, (at, q) => q === fc)) follow(ctx, fc.name, (fr) => V.frameFor(n, V.sub(fr.o, V.mul(n, V.dot(V.sub(fr.o, o), n)))));
+      }
+    }
+    for (const b of made) if (!done.some((d) => d.b === b)) dispose(K, b);
+    // which faces were on which body, and the way: a body taken to the mesh kernel by a later step is built again from its own steps
+    const own = { made: done.map((d) => ({ id: d.at.e.id, from: [d.at.e.id] })), ...(bodies.length > 1 ? { only: { faces: Object.fromEntries(done.map((d) => [d.at.e.id, d.xs.map((x) => x.ref)])), ...(way && f.dir.edge ? { dir: way } : {}) } } : {}) };
+    const nameOf = (d, k) => d.at.R.faces.find((o) => o.index === k).name;
+    const info = { faces: names, distance: dist, volume0: sum('volume0'), volume: sum('volume'), checked: !unsure,
+      ...(done.length > 1 ? { bodies: done.map((d) => ({ id: d.at.e.id, name: BD.bodyLabel(part, d.at.e.id), faces: d.xs.length, volume0: d.volume0, volume: d.volume })) } : {}) };
+    const warning = unsure ? { warning: t(`${ns}.warn.unchecked`) } : {};
+    if (move) return { info: { movedFace: { ...seen(), ...info, area: list.reduce((s, x) => s + x.fc.row.area, 0), beside: done.flatMap((d) => d.out.beside.map(({ k, did }) => ({ name: nameOf(d, k), did }))) } }, ...own, ...warning };
+    const walls = done.flatMap((d) => d.out.walls.map((w) => ({ ...w, face: d.xs.find((x) => x.fc.index === w.face).ref.name }))), flat = list.find((x) => x.n);
+    return { info: { offsetFace: { ...info, ...(flat ? { dir: [...flat.n], at: V.add(flat.cen, flat.s) } : {}), ...(walls.length ? { round: walls[0].kind, d0: walls[0].d0, d: walls[0].d, walls, wallFirst: !list[0].n } : { replaced: false }) } }, ...own, ...warning };
+  }
   /** The draft in the smlib engine (feature 'draft'), when its hinge is the same one: a neutral plane square to the pull.
    *  → false when SMLib does not take it (the caller then edits the planes itself); the body is changed only on true. */
   async function draftInSmlib(f, topo, newPlane, newName, neutral, pull, angle) {
@@ -5361,39 +5492,43 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       if (!lost && spansBodies(f, hit, mine)) return await toSeveral(i, f, err);
       if (lost || hit.size + mine.size > 1) return false;
       if (mine.size) { const [g] = mine; if (!(await joinMesh(g, f))) return false; saidByMesh(g, f); return true; }
-      let ids = new Set();
+      let ids = new Set(), over = new Map();
       let body = null;
       if (hit.size) {
         body = bodies.find((e) => hit.has(e.id));
-        ids = await stepsOf(i, body);
-        if (!ids) return false;
+        const steps = await stepsOf(i, body);
+        if (!steps) return false;
+        ({ ids, over } = steps);
       }
       ids.add(f.id);
-      const r = await meshRun(ids);
+      const r = await meshRun(ids, over);
       if (!r) return false;
       // a step that names no body is a body of its own only when it says so or stays clear of every other one
       if (!body && f.op !== 'new' && [...bodies, ...groups].some((e) => !boxesApart(e.box, meshBox(r), 1e-6))) return false;
       if (body) { bodies.splice(bodies.indexOf(body), 1); drop(body.b); }
-      const g = { id: body ? body.id : f.id, ids, run: r, box: meshBox(r), err };
+      const g = { id: body ? body.id : f.id, ids, over, run: r, box: meshBox(r), err };
       groups.push(g); saidByMesh(g, f);
       return true;
     } catch (e) { if (e && e.code === 'krn.err.handle') throw e; return false; }
   }
 
-  /** The steps that made the exact body, when the mesh build of them is this body (the same volume and box within the facets' error): → Set of ids | null. */
+  /** The steps that made the exact body, when the mesh build of them is this body (the same volume and box within the facets' error):
+   *  → { ids: Set, over: the steps on several bodies cut down to the faces of this one } | null. */
   async function stepsOf(i, body) {
-    const ids = new Set(), need = new Set([body.id]);
+    const ids = new Set(), need = new Set([body.id]), over = new Map();
     for (let j = i - 1; j >= 0; j--) {
       const made = (ctx.results.get(part.features[j].id)?.status === 'ok' && ctx.results.get(part.features[j].id).made) || [];
       const own = made.filter((m) => need.has(m.id));
       if (!own.length) continue;
-      ids.add(part.features[j].id);
+      const x = part.features[j], only = ctx.results.get(x.id).only;
+      ids.add(x.id);
+      if (only) over.set(x.id, { ...x, faces: own.flatMap((m) => only.faces[m.id] || []), ...(only.dir ? { _dir: only.dir } : {}) });
       for (const m of own) for (const from of m.from) need.add(from);
     }
-    const base = await meshRun(ids), vol = engOf(body.b).measure(body.b.h).volume;
+    const base = await meshRun(ids, over), vol = engOf(body.b).measure(body.b.h).volume;
     const size = Math.max(1e-9, V.len(V.sub(body.box.max, body.box.min))), box3 = exactBox(body.b, size);
     if (!base || Math.abs(base.stats.volume - vol) > 0.01 * vol || [0, 1, 2].some((k) => Math.abs(base.stats.bbox.min[k] - box3.min[k]) > 0.01 * size || Math.abs(base.stats.bbox.max[k] - box3.max[k]) > 0.01 * size)) return null;
-    return ids;
+    return { ids, over };
   }
   // 0.17 MW.1494: Offset face, Move face and Merge faces with faces on several bodies hand over every body they touch.
   const SEVERAL = new Set(['offsetface', 'moveface', 'mergefaces']);
@@ -5434,12 +5569,13 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     };
     for (const [x, faces] of units) {
       const exactOne = !x.run;
-      const ids = exactOne ? await stepsOf(i, x) : new Set(x.ids);
-      if (!ids) return refuse(t('moveface.err.krn_body', { body: name(x.id) }), x, faces);
+      const steps = exactOne ? await stepsOf(i, x) : { ids: new Set(x.ids), over: x.over };
+      if (!steps) return refuse(t('moveface.err.krn_body', { body: name(x.id) }), x, faces);
+      const { ids } = steps;
       ids.add(f.id);
       const copy = { ...f, ...(everyBody(f) ? {} : { faces }), ...(line ? { _line: line } : {}), ...(along ? { _dir: along } : {}) };
       if (copy.turn && turnAt) copy.turn = { ...copy.turn, through: turnAt };
-      const over = new Map(x.over || []).set(f.id, copy);
+      const over = new Map(steps.over || []).set(f.id, copy);
       const run = await meshTry(ids, over), got = run?.results.get(f.id);
       if (!run?.mesh || !run.faces || !run.mesh.triFace || !run.stats || [...ids].some((id) => run.results.get(id)?.status !== 'ok')) return refuse(got?.message || t('moveface.err.krn_body', { body: name(x.id) }), x, faces, got?.info);
       if (f.turn && !turnAt && got.info?.turnedFaces) turnAt = { kind: 'fixed', p: got.info.turnedFaces.through };
@@ -5558,7 +5694,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (groups.length) {
       const { hit, mine } = namedBy(f), every = WHOLE_OPS.has(f.type) && !f.bodies?.length && !f.features?.length && !f.faces?.length;
       if ([...mine].some((g) => g.wrap) || (every && wrapGroup())) { r.status = 'error'; r.message = deformWords('deform.err.after_wrap'); continue; }   // MW.1625
-      if (spansBodies(f, hit, mine) && !hasRules(f)) { if (await toSeveral(i, f, groups[0].err)) continue; throw groups[0].err; }
+      if (spansBodies(f, hit, mine) && (mine.size || !KRN_BUILT.has(f.type)) && !hasRules(f)) { if (await toSeveral(i, f, groups[0].err)) continue; throw groups[0].err; }
       if (every || mine.size > 1 || (mine.size && (hit.size || REF_TYPES.has(f.type))) || (hasRules(f))) throw groups[0].err;
       if (mine.size) { const [g] = mine; if (!(await joinMesh(g, f))) throw g.err; saidByMesh(g, f); continue; }
     }
@@ -5657,7 +5793,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       }
       unfocus();
       // 0.15 MW.802: which bodies this step changed or made, asked before the old solids go. A record only: a solid that cannot be measured never fails the step
-      if (r.status === 'ok') { try { r.made = madeBy(f, startList, bodies, lookAt); if (r.made.gone?.length) r.gone = r.made.gone; } catch (e1) { if (e1 && e1.code === 'krn.err.handle') throw e1; } }
+      if (r.status === 'ok') { try { r.made = out.made || madeBy(f, startList, bodies, lookAt); if (out.only) r.only = out.only; if (r.made.gone?.length) r.gone = r.made.gone; } catch (e1) { if (e1 && e1.code === 'krn.err.handle') throw e1; } }
       // The smlib engine meshes a Boolean's result only when it holds spline geometry: an analytic result that came out open
       // (a face missing) would go on into the next step. Every smlib body this step made or changed is meshed once here, at the
       // chord of the view, and a body whose mesh does not close is refused on this step (the engine's own check, `bool_open`).

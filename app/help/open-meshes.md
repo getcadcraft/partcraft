@@ -13,7 +13,7 @@ PartCraft opens STL, OBJ, PLY (in the lab) and 3MF meshes as **solid bodies**. T
 1. Choose {{ui:Open}} or press {{key:Mod+O}}, and pick the `.stl`, `.obj`, `.ply` or `.3mf` file. Or drop it on the 3D view.
 2. PartCraft reads it, repairs what it safely can and shows what it found: how many triangles and points, each repair, and whether the mesh now **closes**.
 3. Check **Units in the file** and **Up in the file**. STL and OBJ do not say their units, so millimeters is the guess; a 3MF file says its own. The **Size here** line shows the body's size with your choice, so a part that comes in 25.4 times too small is easy to spot (it was in inches).
-4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh.
+4. If the part on screen is empty, choose {{ui:Open as a body}}. If it already has features, choose **Use it to** (add to the part, cut from it, or keep only the overlap), then {{ui:Add to this part}}, or {{ui:New part}} to start again with the mesh. With an assembly on the screen, the file opens as a part of its own in a new tab ([several files open](topic:several-files-open)): it is not added to the assembly, nor to a part in another tab.
 
 An **Imported1** feature appears in the history. The status bar says, for example, "bracket.stl is a solid body: 15200.512 mm³, 14 flat faces to sketch on."
 
@@ -74,7 +74,7 @@ To learn it by doing, follow [Make a plate from an STL editable](topic:make-a-pl
 
 An opened mesh of up to two million triangles can be added to the part, cut from it or used to keep only the overlap, and later steps (an Extrude that cuts, an Extrude that joins, pattern and the rest) work on the result. The file opens with a card that says it is being read and repaired. A part with more than 100,000 triangles of opened mesh is rebuilt in the background: you can go on using the page (at two million triangles it can pause for a moment as a step starts or its result appears), the status line names the step being built and {{ui:Stop}} ({{key:Esc}}) leaves the part as it was. The saved part holds the mesh once.
 
-Above two million triangles the open box says how many the file has and what was measured, and offers {{ui:Open with fewer triangles}}. That keeps a simpler surface, which can differ from the file by a small distance, and the status line says by how much. Leave it off to keep every triangle. The limit of three million stays.
+Above two million triangles the open box says how many the file has and what was measured, and offers {{ui:Open with fewer triangles}}. That keeps a simpler surface, which can differ from the file by a small distance, and the status line says by how much. {{ui:Stop}} on the card shown while it is made opens nothing: there is no new tab, and the part in front keeps its changes. Leave it off to keep every triangle. The limit of three million stays.
 
 Times measured on a workstation for a closed ball of 160 mm with a 200 mm block, in seconds, not counting the drawing of the view:
 
@@ -123,7 +123,7 @@ Not read: paint that a program stores in its own private way, pictures on the su
 
 ## When a mesh does not close
 
-A solid needs a surface with no openings. When PartCraft cannot close one, the dialog says how many openings and open edges are left, and there is no solid body to add. You can still keep the mesh **as a scan to model from**: a see-through [reference body](topic:bodies#reference-bodies) that keeps the file's own points. Check **Units in the file** and **Up in the file** in the same box, then choose {{ui:Keep as a scan to model from}} (a new part) or {{ui:Add to this part as a scan}}. To get a solid instead, close the openings in the program that made the mesh, or export it again as a closed (watertight) mesh, and open it again. The reference tick cannot be cleared on an open mesh.
+A solid needs a surface with no openings. When PartCraft cannot close one, the dialog says how many openings and open edges are left, and there is no solid body to add. You can still keep the mesh **as a scan to model from**: a see-through [reference body](topic:bodies#reference-bodies) that keeps the file's own points; the status line says that it is in as a reference body. Check **Units in the file** and **Up in the file** in the same box, then choose {{ui:Keep as a scan to model from}} (a new part) or {{ui:Add to this part as a scan}}. To get a solid instead, close the openings in the program that made the mesh, or export it again as a closed (watertight) mesh, and open it again. The reference tick cannot be cleared on an open mesh.
 
 PartCraft leaves an opening alone when filling it could guess wrong: a large warped hole, or two openings in the same plane (a ring-shaped face that is missing, where filling each border would cover the hole in the middle). An edge shared by more than two triangles is also reported: such a surface does not have one clear inside.
 
@@ -144,7 +144,8 @@ To learn it by doing, follow [Put a scan where it belongs](topic:place-a-scan).
 
 **Good to know.**
 
-- Choosing another step in the history, or leaving the design tools, closes the panel and puts the scan back. Choose {{ui:OK}} first to keep the position.
+- Choosing another step in the history, leaving the design tools, or bringing an assembly or another file to the front closes the panel and puts the scan back. Choose {{ui:OK}} first to keep the position.
+- While an assembly is in front, the scans and other imported reference bodies of a part are not shown, and the offer to place a scan is gone. Go back to the part and its scans are there again; {{ui:Place a scan}} stays in the properties of the mesh.
 - Three points and Flat area need a click on the scan. A click near a corner of the scan takes the corner.
 - Typed lengths follow the part's units, and the axes are the part's own.
 - No setting changes: only the position of that imported mesh.

@@ -42,7 +42,7 @@ import { pointXY, splineCurve } from './sketch.js';   // MW.739: sketch points a
 import * as SP from './sketch-spline.js';
 import { toWorld, BASE_PLANES, PLANE_NAMES } from './vec.js';
 import { faceSurface } from './surface-face.js';   // MW.755
-import { followLinks, takeMoves } from './kept-moves.js';   // 0.16 MW.1749: loading it also makes each kept move's distance a parameter target
+import { followLinks, newDistance, takeMoves } from './kept-moves.js';   // 0.16 MW.1749: loading it also makes each kept move's distance a parameter target
 import { MOVE_KEY, hasMoveLinks, applyPartParams } from './params-part.js';
 import * as PU from './part-units.js';
 import { hasJoined, curvesKey } from './path-joined.js';   // 0.15
@@ -842,7 +842,7 @@ function renderPanel(host, box) {
     pickPoints: (max = 0) => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve, max }; draw(); host.status(t(pointsHint(), { n: 0 }), true); }),
     save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part, { exact: true }) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740: exact, Import… reads it back
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
-    exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
+    exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { t: tx, cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
     threedmOut: async (objects, userText, layers) => (await import('./3dm/write.js')).write3dm({ application: 'PartCraft', objects, userText, layers }),   // MW.948 (layers: MW.1742)
     base: () => String(host.part?.name || 'part').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'part',
@@ -854,6 +854,7 @@ function renderPanel(host, box) {
     onSurface: onSurfaceHost,   // MW.755: Curve on surface and Offset along surface
     targets: targetRow,   // MW.1624
     keptBox: (move, set, label) => keptBox(host, move, set, label),   // MW.1749: a formula for a kept move's distance
+    moveFormula: (text) => newDistance(host.part, text, S.stash),   // and for the distance of the next move
     netState: (S.net ||= { sel: null, tol: 0.001, check: null }),   // MW.1749: the Control net card's choice outlives a redraw of the panel
     // 0.9 SU.1082: the part's built mesh (mm, Y up as drawn, the same space as the surfaces) is the scan to fit planes, cylinders and free-form patches to
     cloud: (map, tol) => { S.display.setCloud(map, tol); host.view.render(); },   // the scan fit's deviation map (0.9 round 2)
