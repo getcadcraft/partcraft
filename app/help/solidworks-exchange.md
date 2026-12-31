@@ -52,13 +52,13 @@ Not built yet in this version: {{ui:STEP for SolidWorks (named, AP214)}} needs a
 
 ## Bring a part back
 
-Opening the file in PartCraft (step 3) is not built yet in this version: it says "Opening a SolidWorks export: not built yet. …". The CadCraft drafting app still opens the file and takes its sketches.
+Opening the file in PartCraft (step 3) is not built yet in this version: it says "Opening a SolidWorks export: not built yet. …" and changes nothing, neither in the part you have open nor in the export file. The CadCraft drafting app still opens the file and takes its sketches.
 
 1. Choose {{ui:File}} > {{ui:Export}} > {{ui:Export macro to bring parts back (.swb)}} to download `CadCraftExport.swb`, and put it next to your parts.
 2. In SolidWorks, open the part, choose **Tools > Macro > Run** and pick `CadCraftExport.swb`. It writes `<part>.cadcraft-sw.json` next to the part and changes nothing in it.
 3. In PartCraft, choose {{ui:Open}} and pick that file, or drop it on the 3D view.
-4. With an exact kernel, PartCraft rebuilds the part feature by feature and shows what it did: for example "5 of 5 features carried over from SolidWorks (Flange.SLDPRT)", each feature it could not carry ("Not carried over: Sweep1 (Sweep).") and whether the volume matches the one SolidWorks wrote.
-5. Save it as a PartCraft part with {{ui:Save}}.
+4. With an exact kernel, PartCraft rebuilds the part feature by feature and shows what it did: for example "5 of 5 features carried over from SolidWorks (Flange.SLDPRT)", each feature it could not carry ("Not carried over: Sweep1 (Sweep).") and whether the volume matches the one SolidWorks wrote. The rebuilt part opens in a tab of its own; the part you had open waits in its tab, with its changes ([Several files open at once: tabs](topic:several-files-open)).
+5. Save it as a PartCraft part with {{ui:Save}}. It goes to a file of its own: the `.cadcraft-sw.json` file is only read, never written over.
 
 Sketches land on a base plane when they sit on one, on the matching flat face of the part when there is one (so they follow later edits), and on a fixed plane otherwise. Edges and faces of fillets, chamfers and shells are found from points and kept as named references. Global variables become parameters (names with spaces get underscores: "Bolt count" becomes `Bolt_count`) and equations become equations on the same dimensions. Nothing is guessed: what has no counterpart is listed.
 
