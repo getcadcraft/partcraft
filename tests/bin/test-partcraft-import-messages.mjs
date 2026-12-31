@@ -3,6 +3,7 @@
 /**
  * test-partcraft-import-messages.mjs — what the import of a file says.
  *   1. "With exact surfaces" on a STEP of flat facets (the app's own faceted export): the refusal is a sentence, not a message key.
+ *   2. The row "Import as a reference body": the label and the sentence beside it each have room.
  * The import (drawing-export-ui.js), its readers, the STEP writer and the words are the app's own; the page, the view, the kernel, the
  * conversion engine (it hands the same solid back) and the person's answers are stand-ins.
  *   node bin/test-partcraft-import-messages.mjs [--verbose]
@@ -90,6 +91,7 @@ async function importFile(file, opts, ...answers) {
   await drawing.importMesh(file, opts);
   return { asked, said, part: ST.part };
 }
+const find = (n, test) => { if (!n || typeof n !== 'object') return null; if (test(n)) return n; for (const c of n.children || []) { const f = find(c, test); if (f) return f; } return null; };
 
 const V = [[0, 0, 0], [20, 0, 0], [20, 10, 0], [0, 10, 0], [0, 0, 5], [20, 0, 5], [20, 10, 5], [0, 10, 5]];
 const BLOCK = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
@@ -110,6 +112,17 @@ const BLOCK = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
   const why = async (body, t) => { try { await X.exactFromEngine(new File([body], 'a.step'), t ? { t } : {}); return 'read'; } catch (e) { return e.code + ' ' + e.vars?.why; } };
   ok(await why('no such thing', I18N.t) === 'nurbs.ui.exact.err.read ' + words['nurbs.err.step_not'], 'a file that is not STEP: in words', await why('no such thing', I18N.t));
   ok(await why('no such thing') === 'nurbs.ui.exact.err.read nurbs.err.step_not', 'a caller with no words still gets the code');
+}
+
+// ---- 2. the row with the tick, its label and a sentence about it ----
+{
+  const r = await importFile(new File([stepFaceted({ positions: Float64Array.from(V.flat()), indices: Uint32Array.from(BLOCK.flat()) }, 'block').text], 'block.step'), { step: true }, 'cancel');
+  const row = find(r.asked[0]?.body, (n) => /pc-mesh-row/.test(n.className) && find(n, (x) => x.dataset?.refImport));
+  ok(row && row.children.length === 3 && row.className === 'pc-check pc-mesh-row', 'the row holds the tick, the label and the sentence', row?.className + ' ' + row?.children.length);
+  // the columns that apply to it: the last rule of the most classes
+  const rules = [...fs.readFileSync(path.join(APP, 'partcraft.css'), 'utf8').matchAll(/^((?:\.pc-check|\.pc-mesh-row)+) \{[^}]*grid-template-columns: ([^;]+);/gm)].map((m) => ({ n: m[1].split('.').length, cols: m[2].match(/minmax\([^)]*\)|\S+/g) }));
+  const cols = rules.sort((a, b) => a.n - b.n).at(-1)?.cols || [];
+  ok(cols.length === 3 && cols[0] === 'auto' && cols.slice(1).every((c) => /^minmax\(0, \d+fr\)$/.test(c)), 'the label and the sentence share the row, so a long sentence wraps', cols.join(' '));
 }
 
 done();
