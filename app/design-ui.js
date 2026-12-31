@@ -715,7 +715,7 @@ export function installDesignUI(host) {
         set(f, draftEdgeWords('draftedge.undo.type'), (g) => {
           if (v === 'neutral') { delete g.kind; delete g.edges; delete g.sides; return; }
           if (v === 'under') {   // 0.16 MW.1737: Fill under round sides takes picked faces and an angle above zero
-            g.kind = v; delete g.edges; delete g.sides; delete g.chain; delete g.all; delete g.angle2; if (!(g.angle > 0)) g.angle = 3; return;
+            g.kind = v; delete g.edges; delete g.sides; delete g.chain; delete g.all; if (!(g.angle > 0)) g.angle = 3; return;
           }
           g.kind = v; g.edges = g.edges || []; delete g.chain; delete g.all;
           if (v === 'parting' || v === 'move') { g.faces = []; g.sides = g.sides || 'both'; } else delete g.sides;

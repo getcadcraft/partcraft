@@ -1217,7 +1217,7 @@ function tangentChain(B, start, pull, res) {
  */
 function draftTools(f, ctx) {
   if (f.kind && f.kind !== 'under') return draftEdges(f, ctx, { fail, bodyFaces, resolvePlane, resolveDir, isWall, draftRound });   // 0.16 MW.1652
-  if (f.all) return draftEveryWall(f, ctx, { fail, bodyFaces, resolvePlane, isWall, draftWalls, splitFace: FEATURES.splitface });   // 0.16: every wall from the parting plane
+  if (f.all && f.kind !== 'under') return draftEveryWall(f, ctx, { fail, bodyFaces, resolvePlane, isWall, draftWalls, splitFace: FEATURES.splitface });   // 0.16: every wall from the parting plane
   if (!ctx.body) fail(t('model.brep_design.no_body_draft'));
   if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));
   if (!(Math.abs(f.angle) > 0)) fail(t('model.brep_design.draft_angle_zero'));

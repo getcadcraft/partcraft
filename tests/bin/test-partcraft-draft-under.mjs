@@ -21,6 +21,7 @@ const load = (p) => import(pathToFileURL(p).href);
 const I18N = await load(DEV + 'i18n.js');
 I18N.init({ locale: 'en', strings: JSON.parse(fs.readFileSync(DEV + 'lang/en.json', 'utf8')) });
 const S = await load(DEV + 'sketch.js'), K = await load(DEV + 'kernel.js'), P = await load(DEV + 'part.js'), FA = await load(DEV + 'faces.js');
+const PR = await load(DEV + 'params.js'), PP = await load(DEV + 'params-part.js');
 const { default: Module } = await load(path.join(REPO, 'public_html/assets/vendor/manifold-3d/current/manifold.js'));
 const M = await Module(); M.setup();
 
@@ -484,6 +485,27 @@ section('the file');
   ok(/draft type is bad/.test(said), 'an unknown type is refused', said);
   delete d.kind;
   ok(P.fileVersion(o.part) < 161 && !('kind' in JSON.parse(P.toJSON(o.part)).features.at(-1)), 'the Neutral plane type writes no field and keeps its version');
+  d.kind = null;   // what an edit by a script that empties the type leaves in the file
+  let empty = null;
+  try { empty = P.readPart(P.toJSON(o.part)).features.at(-1); } catch (e) { empty = e.message; }
+  ok(empty?.type === 'draft' && !('kind' in empty), 'a file with an empty type opens as Neutral plane', empty);
+}
+
+section('a step that had another type');
+{
+  // the panel clears the fields of the old type; an edit by a script changes only the fields it names
+  const o = lying(15), wide = under(lying(15), round).r.stats.volume;
+  const { d, r } = under(o, round, { all: true });
+  const back = P.readPart(P.toJSON(o.part));
+  ok(rel(r.stats.volume, wide, 1e-9) && rel(build(back).stats.volume, wide, 1e-9), 'from Every wall from the parting plane: filled, in the open part as in the file', [r.stats.volume, build(back).stats.volume, wide]);
+  delete d.all;
+  Object.assign(d, { kind: 'parting', angle2: 3, edges: [], sides: 'both' });
+  o.part.params = PR.emptyParams();
+  ok(PR.setLink(o.part.params, PP.partAdapter, o.part, d.id + '.angle2', '2 + 1').ok, 'an equation drives the second angle of a Parting line draft');
+  d.kind = 'under';
+  let again = null, said = '';
+  try { again = P.readPart(P.toJSON(o.part)); } catch (e) { said = e.message; }
+  ok(again?.params?.links.length === 1 && rel(build(again).stats.volume, wide, 1e-9), 'from Parting line, its second angle driven by an equation: the file opens and is filled', said);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
