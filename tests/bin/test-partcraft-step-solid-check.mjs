@@ -4,7 +4,7 @@
  * test-partcraft-step-solid-check.mjs — the check of each solid a STEP file is read into (nurbs/step.js verifySolid) lets correct
  * solids through, and still refuses a face of the wrong size. Four kinds of shape that were refused with 'face_area':
  *   - a plate with a notch smaller than a thousandth of its face (the notch was left out of the face; a corner cut off as well);
- *   - a ball of more than about 520 mm across (the check's two meshes were one and the same);
+ *   - a ball of more than about 420 mm across (the check's two meshes were one and the same);
  *   - a shaft with a pocket or a cross hole that lies over the place where the shaft's surface starts and ends (half of the opening
  *     was left out);
  *   - a ball cut flat on six sides (the same).

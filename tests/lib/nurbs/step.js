@@ -1870,7 +1870,7 @@ export function verifySolid(doc, id, { sag = null, shells = null, detail = null 
     } else {
       const t1 = Math.max(1e-7, Math.min(0.05, 2e-3 * S.size(s))), m1 = meshOf(it, t1), way = natural(s, f, rec);
       a = m1.a; v = way * m1.v; chord = t1;
-      // (a knot span takes 64 steps at most. On a large face, a ball of 520 mm across, both meshes stopped there: one and the same
+      // (a knot span takes 64 steps at most. On a large face, a ball of 440 mm across, both meshes stopped there: one and the same
       // mesh, nothing left for the triangles' own error, and a correct face was refused. So a mesh of at most 32 steps is made too:
       // with twice the steps a third of the difference is left, and the whole difference is allowed for.)
       if (fa == null || Math.abs(fa - a) > 1.5 * sg + CHECK_REL * a) { const m2 = meshOf(it, t1 / 4), m0 = m1.steps > 32 ? meshOf(it, t1, 32) : m1; est = Math.max(2 * Math.abs(m2.a - m1.a), Math.abs(m2.a - m0.a)); a = m2.a; v = way * m2.v; chord = t1 / 4; }
