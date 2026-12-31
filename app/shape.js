@@ -329,10 +329,25 @@ function shapeBodyVolume(f) {
   }
 }
 
+/** The shape.field.* word of an option whose file key is not its label's key (shapeFieldKey gives the rest). */
+const FILE_FIELD_KEYS = { radius: 'corner_radius', tubeSweep: 'tube_sweep', tubeStart: 'tube_start', footFlare: 'foot_flare', topFlare: 'top_flare', footFlareHeight: 'flare_height', topFlareHeight: 'flare_height' };
+
 /** Read one shape from a file (untrusted); `c` is part.js's reader context. Throws Error with a plain message. */
 export function readShape(f, g, c) {
   const need = (ok, key) => { if (!ok) throw new Error(t(key, { name: g.name })); };   // key: shape.file.bad.* = "{name}: … is bad."
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  // a size that cannot be read: named as Properties names it, with what the file holds and what is allowed
+  const size = (k, lo, hi) => {
+    const v = f[k];
+    if (num(v, lo, hi)) return;
+    const field = t('shape.field.' + (FILE_FIELD_KEYS[k] || shapeFieldKey(f.kind, k, f)));
+    if (!Number.isFinite(v)) throw new Error(t('shape.file.bad.missing', { name: g.name, field }));
+    // a pyramid's side count and top share have narrower limits than the reader's: the reason Properties gives
+    if (k === 'sides' || k === 'top') throw new Error(t('shape.file.bad.problem', { name: g.name, problem: t('shape.err.' + k) }));
+    // a diameter the reader lets be 0 is still refused at 0 (only a cone's may be), and a frame's bar thickness is never 0 or less
+    const above = k === 'bar' || ((k === 'diameter' || k === 'diameter2') && f.kind !== 'cone');
+    throw new Error(t(above ? 'shape.file.bad.positive' : 'shape.file.bad.range', { name: g.name, field, value: v, min: lo, max: hi }));
+  };
   need(SHAPE_KINDS.includes(f.kind), 'shape.file.bad.kind');
   need(SHAPE_OPS.includes(f.op), 'model.file.bad.the_operation');
   need(Array.isArray(f.at) && f.at.length === 2 && f.at.every((v) => num(v, -1e9, 1e9)), 'shape.file.bad.at');
@@ -343,7 +358,7 @@ export function readShape(f, g, c) {
   if (f.kind === 'dome') need(f.form === undefined || DOME_FORMS.includes(f.form), 'shape.file.bad.size');   // 0.16 MW.1138
   if (f.kind === 'pyramid') need(PYRAMID_BASES.includes(f.base), 'shape.file.bad.size');
   for (const k of SHAPE_FIELDS[f.kind]) {
-    need(num(f[k], k === 'diameter' || k === 'diameter2' || k === 'top' || k === 'topLength' || k === 'topWidth' ? 0 : 1e-6, 1e7), 'shape.file.bad.size');
+    size(k, k === 'diameter' || k === 'diameter2' || k === 'top' || k === 'topLength' || k === 'topWidth' ? 0 : 1e-6, 1e7);
     sizes[k] = f[k];
   }
   // 0.14 MW.458: the options, kept only when the file has them (a value out of range is the file's fault; sizes that do not go together are the feature's error)
@@ -351,20 +366,25 @@ export function readShape(f, g, c) {
   for (const k of SHAPE_OPTION_NUMBERS[f.kind] || []) {
     if (f[k] === undefined) continue;
     if (f.kind === 'tube' && (k === 'sides' || k === 'boreSides')) { need(Number.isInteger(f[k]) && f[k] >= TUBE_MIN_SIDES && f[k] <= TUBE_MAX_SIDES, 'shape.file.bad.sides'); opts[k] = f[k]; continue; }   // 0.16 MW.1026
-    need(num(f[k], k === 'wall' || k === 'radius' || k === 'corner' ? 0 : k === 'sweep' || k === 'tubeSweep' || k === 'across' || k === 'bore' || k === 'length' || k === 'width' ? 1e-6 : -3600, k === 'sweep' || k === 'tubeSweep' ? 360 : k === 'start' || k === 'tubeStart' ? 3600 : 1e7), 'shape.file.bad.size');
+    size(k, k === 'wall' || k === 'radius' || k === 'corner' ? 0 : k === 'sweep' || k === 'tubeSweep' || k === 'across' || k === 'bore' || k === 'length' || k === 'width' ? 1e-6 : -3600, k === 'sweep' || k === 'tubeSweep' ? 360 : k === 'start' || k === 'tubeStart' ? 3600 : 1e7);
     opts[k] = f[k];
   }
   if (f.kind === 'tube') for (const [k, list] of [['outer', TUBE_OUTERS], ['inner', TUBE_INNERS]]) { if (f[k] === undefined) continue; need(list.includes(f[k]), 'shape.file.bad.size'); opts[k] = f[k]; }   // 0.15 MW.667
   if (f.kind === 'tube' && f.roundEnds !== undefined) { need(typeof f.roundEnds === 'boolean', 'shape.file.bad.size'); opts.roundEnds = f.roundEnds; }   // 0.16 MW.1026
   if (['box', 'cylinder', 'tube'].includes(f.kind)) {   // 0.16 MW.1049: the flares (kept only when the file has them)
-    for (const k of FLARE_NUMBERS) { if (f[k] === undefined) continue; need(num(k.endsWith('Height') ? f[k] : f[k], k.endsWith('Height') ? 1e-6 : 0, FLARE_MAX), 'shape.file.bad.size'); opts[k] = f[k]; }
+    for (const k of FLARE_NUMBERS) { if (f[k] === undefined) continue; size(k, k.endsWith('Height') ? 1e-6 : 0, FLARE_MAX); opts[k] = f[k]; }
     for (const k of FLARE_WORDS) { if (f[k] === undefined) continue; need(FLARE_KINDS.includes(f[k]), 'shape.file.bad.size'); opts[k] = f[k]; }
   }
   if (f.kind === 'box') for (const k of ['frame', ...SHAPE_OPEN_SIDES]) { if (f[k] === undefined) continue; need(typeof f[k] === 'boolean', 'shape.file.bad.size'); opts[k] = f[k]; }
   Object.assign(g, { kind: f.kind, plane, at: [...f.at], angle: f.angle ?? 0, op: f.op, reverse: f.reverse === true, ...(f.kind === 'box' ? { centred: f.centred !== false } : {}), ...(f.kind === 'pyramid' ? { base: f.base } : {}), ...(f.kind === 'dome' ? { form: domeForm(f) } : {}), ...sizes, ...opts });
   // 0.14 MW.166: sizes that do not go together are the feature's error, not the file's (an equation can drive them there)
-  if (f.kind === 'tube') { need(opts.outer === undefined || opts.outer === 'round' || (TUBE_OVALS.includes(opts.outer) ? opts.length !== undefined && opts.width !== undefined : opts.across !== undefined), 'shape.file.bad.size'); need(opts.inner === undefined || opts.inner === 'same' || opts.inner === 'none' || opts.bore !== undefined, 'shape.file.bad.size'); }
-  if (!later && !Object.keys(opts).length) need(shapeProblem(g) === null, 'shape.file.bad.size');
+  if (f.kind === 'tube') {   // another outline, outside or inside, needs its own size
+    const outer = opts.outer === undefined || opts.outer === 'round' ? [] : TUBE_OVALS.includes(opts.outer) ? ['length', 'width'] : ['across'];
+    const inner = opts.inner === undefined || opts.inner === 'same' || opts.inner === 'none' ? [] : ['bore'];
+    const gone = [...outer, ...inner].find((k) => opts[k] === undefined);
+    if (gone) throw new Error(t('shape.file.bad.missing', { name: g.name, field: t('shape.field.' + shapeFieldKey('tube', gone, f)) }));
+  }
+  if (!later && !Object.keys(opts).length) { const why = shapeProblem(g); if (why) throw new Error(t('shape.file.bad.problem', { name: g.name, problem: t(why, shapeProblemVars(g)) })); }
 }
 
 /** Feature ids a shape depends on: the face it stands on. */
