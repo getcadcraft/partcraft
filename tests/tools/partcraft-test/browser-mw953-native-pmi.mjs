@@ -103,12 +103,13 @@ try {
   console.log('       notes: ' + JSON.stringify(s.notes));
   ok(s.notes.length === 1 && s.notes[0].from === 'file' && !s.notes[0].lost && Math.abs(s.notes[0].val - 25) < 0.01 && s.notes[0].plus === 0.15 && s.notes[0].minus === -0.15 && s.notes[0].faces[0] === 'cylinder', '⌀25 ±0.15 is on its hole', JSON.stringify(s.notes));
   ok(s.symbols === 1 && s.tree.length === 1, `drawn on the model and listed in the tree (${s.symbols}, ${s.tree.length})`);
-  ok(s.rows.length === 6 && ['⌀35 34.8 … 35.2', '⌀35 +0.2/-0', '⌀35 +0/-0.2', '⌀20 +0.05/-0.1', '⌀20 +0.1/-0.05', '60° ±0.5'].every((x) => s.rows.includes(x)), 'the other six are listed with their numbers', s.rows.join(' | '));
+  ok(s.rows.length === 15 && ['⌀35 34.8 … 35.2', '⌀35 +0.2/-0', '⌀35 +0/-0.2', '⌀20 +0.05/-0.1', '⌀20 +0.1/-0.05', '60° ±0.5'].every((x) => s.rows.includes(x)), 'the other six are listed with their numbers', s.rows.join(' | '));
+  ok(['Datum A', 'Datum B', 'Datum C', 'Flatness 0.2', 'Perpendicularity 1.5 | A', 'Position 0.75 | A | B | C'].every((x) => s.rows.includes(x)), 'the datums and tolerance frames are listed', s.rows.join(' | '));
   ok(/does not say which face: 6/.test(s.left), 'the tree says why', s.left);
-  ok(s.report.some((r) => /read from the file: 7\. On faces: 1\. Listed only: 6/.test(r)) && s.report.some((r) => /tolerance frames: 4; datum flags: 2/.test(r)), 'the Open report states what was read and not read', s.report.join(' | '));
+  ok(s.report.some((r) => /read from the file: 7\. On faces: 1\. Listed only: 6/.test(r)) && s.report.some((r) => /Tolerance frames listed: 6\. Datums listed: 3/.test(r)), 'the Open report states what was read and not read', s.report.join(' | '));
   await shot('inv01-model');
   const k = await kept();
-  ok(k.n === 1 && k.list === 6 && k.left === 3, 'saved and read again', JSON.stringify(k));
+  ok(k.n === 1 && k.list === 15 && k.left === 1, 'saved and read again', JSON.stringify(k));
   const p = await place();
   console.log('       ' + p.said.join(' | '));
   ok(p.dims.some((d) => d.type === 'diameter' && d.tol && d.src), 'the drawing has the toleranced diameter', JSON.stringify(p.dims));

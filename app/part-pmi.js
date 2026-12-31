@@ -10,8 +10,9 @@
  *   applyPmi(part, regen, pmi, solids, { up, scale, source }) → { datum, fcf, dim, note, drawn, left: [{ code, n }] }
  *       regen = the part's rebuild with the imported body; up 'z' | 'y' and scale as the import feature has them.
  *   cleanPmi(raw) → the stored form, checked (a file is untrusted), or null
- *   applyNative(part, regen, got, { source }) → { dim, note, listed, unread, gtol, datums, left } (MW.953)
+ *   applyNative(part, regen, got, { source }) → { dim, note, listed, unread, frames, letters, gtol, datums, left } (MW.953)
  *       got = native-pmi/ creo.js or inventor.js: toleranced dimensions with no face named. A face is found by size alone.
+ *       Datums and tolerance frames have no size to find a face by: they are listed in words, on no face.
  */
 import * as A from './part-annotations.js';
 import * as G from './gdt.js';
@@ -264,10 +265,14 @@ export const dimText = (d) => said(d);
 /**
  * A stored dimension goes on a face only when its size says which: a round face of that diameter or radius, or the one pair of
  * parallel flat faces that far apart. A size that carries two different tolerances cannot be told apart and is only listed, as is
- * a size that fits nothing (or several pairs of faces). Listed dimensions keep their numbers in part.pmi.list.
+ * a size that fits nothing (or several pairs of faces). Listed dimensions keep their numbers in part.pmi.list, and so do the datums
+ * and tolerance frames that were read. gtol and datums of the answer count the ones the file has and that were not read.
  */
 export function applyNative(part, regen, got, { source = '' } = {}) {
-  const made = { datum: 0, fcf: 0, dim: 0, note: 0, drawn: 0, listed: 0, unread: got.unread || 0, gtol: got.gtol || 0, datums: got.datums || 0, left: [] };
+  const made = { datum: 0, fcf: 0, dim: 0, note: 0, drawn: 0, listed: 0, unread: got.unread || 0, left: [] };
+  const words = [...(got.letters || []).map((letter) => G.describe({ kind: 'datum', letter })), ...(got.frames || []).map((f) => G.describe({ kind: 'fcf', ...f }))];
+  made.letters = (got.letters || []).length; made.frames = (got.frames || []).length;
+  made.gtol = Math.max(got.framesUnread || 0, (got.gtol || 0) - made.frames); made.datums = Math.max(0, (got.datums || 0) - made.letters);
   const faces = TR.tables(regen).faces, list = [], key = (d) => `${d.type} ${Math.round(d.value * 20)}`;
   const kinds = new Map();
   for (const d of got.dims) kinds.set(key(d), (kinds.get(key(d)) || new Set()).add(TOL.map((k) => d[k]).join()));
@@ -300,7 +305,8 @@ export function applyNative(part, regen, got, { source = '' } = {}) {
     list.push(said(d).slice(0, 80));
     made.listed++;
   }
+  list.push(...words.map((s) => s.slice(0, 80)));
   made.left = [['nofit', made.listed], ['unread', made.unread], ['gtol', made.gtol], ['datum', made.datums]].filter(([, k]) => k > 0).map(([code, k]) => ({ code, n: k }));
-  if (made.dim + made.note + made.left.length) part.pmi = { source, drawn: [], ...(list.length ? { list: list.slice(0, 500) } : {}), left: made.left };
+  if (made.dim + made.note + made.left.length + list.length) part.pmi = { source, drawn: [], ...(list.length ? { list: list.slice(0, 500) } : {}), left: made.left };
   return made;
 }
