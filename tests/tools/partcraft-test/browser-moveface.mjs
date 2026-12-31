@@ -324,7 +324,7 @@ try {
   const errs = h.problems.filter((x) => !/429/.test(x));
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ' (429 lines from the Library excused)'));
 
-  // 7. the Exact Solids add-on on: the part is built by the default kernel and the page says why (as for Scale face)
+  // 7. the Exact Solids add-on on: the part is built by the exact kernel
   await pc(() => { const k = 'cc-addons:partcraft', p = JSON.parse(localStorage.getItem(k) || '{}'); p.on = { ...(p.on || {}), 'exact-solids': true }; localStorage.setItem(k, JSON.stringify(p)); });
   await h.open();
   await page.waitForFunction(() => window.partcraft, null, { timeout: 60000 });
@@ -333,12 +333,12 @@ try {
   await page.waitForFunction(() => window.partcraft.regen?.krn, null, { timeout: 90000 }).catch(() => {});
   await settle();
   const r7 = await pc(() => { const g = window.partcraft.regen; return { krn: g.krn ? { engine: g.krn.engine, why: g.krn.fallback?.why } : null, vol: g.stats?.volume, bad: [...g.results].filter(([, x]) => x.status !== 'ok').map(([, x]) => x.status + ':' + x.message), warn: [...g.results].map(([, x]) => x.warning || '').filter(Boolean), said: document.querySelector('[data-status]')?.textContent }; });
-  ok(r7.krn && r7.krn.why === 'feature_type', 'Exact Solids on: the add-on hands the part to the default kernel: ' + JSON.stringify(r7.krn));
+  ok(r7.krn && r7.krn.engine && !r7.krn.why, 'Exact Solids on: the exact kernel builds the part: ' + JSON.stringify(r7.krn));
   ok(!r7.bad.length && near(r7.vol, 36000, 0.01), `the part still builds: ${r7.vol}`);
-  ok(/exact kernel did not build this/i.test(r7.warn.join(' ') + r7.said), 'and says so: ' + (r7.warn[0] || r7.said));
+  ok(!/exact kernel did not build this/i.test(r7.warn.join(' ') + r7.said), 'and says nothing of the default kernel: ' + (r7.warn[0] || r7.said));
   await shot('mw790-7-exact');
 
-  // 9. MW.1494 with Exact Solids on: every touched body is handed over, then a New body makes four
+  // 9. MW.1494 with Exact Solids on: Move face and Offset face are built exactly, Turn hands every touched body over, then a New body makes four
   console.log('\n== MW.1494 Exact Solids');
   await page.evaluate(() => window.partcraft.exactReady()).catch((e) => console.log('exactReady: ' + e.message));
   await page.waitForTimeout(1500);

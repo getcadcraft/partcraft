@@ -184,7 +184,7 @@ section('Parameter, save and open, script, damaged files');
 section('Exact Solids: the rule');
 {
   const KB = await import(DEV + 'krn-build.js');
-  ok(!KB.KRN_BUILT.has('moveface'), 'moveface is not in KRN_BUILT: Exact Solids builds the part with the default kernel and says so');
+  ok(KB.KRN_BUILT.has('moveface'), 'moveface is in KRN_BUILT: Exact Solids builds it (bin/test-partcraft-offset-face-exact.mjs)');
 }
 section('MW.1494: faces on three bodies in one step');
 const SK = await import(DEV + 'sketch.js'), BS = await import(DEV + 'body-shells.js');
