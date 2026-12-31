@@ -29,6 +29,8 @@ Volumes and areas that PartCraft shows are those of the triangles, so they are a
 
 **Save exact STEP**, in the report, writes the exact geometry: the numbers the file holds, as an AP242 STEP file in millimeters, with body names and colors. Use it to take exact faces to another program. A body whose geometry STEP cannot hold exactly is left out of the STEP file, and PartCraft tells you how many.
 
+The side of a coil or of a modeled thread is kept in the file as a rule (a shape swept along a screw line) with a spline surface beside it. PartCraft shows that spline surface and writes it to the STEP file. On the coils we measured it was within 0.001 mm of the rule.
+
 ## What comes in
 
 - **Every finished body** saved in the file, in its place, also each copy of a component that is placed more than once.
@@ -48,7 +50,7 @@ Some files hold only the feature list: the plain text form of a design, which mo
 
 To get the finished solids, save the design as a `.sc` package in a current version of the program that made it, then open that file.
 
-Saved solids written in an older or newer body layout than PartCraft reads are not shown, and the report names the layout. Saved solids that do not match the file's feature list, by their checksum, are not shown either.
+PartCraft reads the body layout that SolidCraft 0.68 writes (the newest version we tried) and the one before it. Saved solids in any other layout are not shown, and the report names the layout. Saved solids that do not match the file's feature list, by their checksum, are not shown either.
 
 ## Limits
 
