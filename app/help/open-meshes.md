@@ -74,7 +74,7 @@ To learn it by doing, follow [Make a plate from an STL editable](topic:make-a-pl
 
 An opened mesh of up to two million triangles can be added to the part, cut from it or used to keep only the overlap, and later steps (an Extrude that cuts, an Extrude that joins, pattern and the rest) work on the result. The file opens with a card that says it is being read and repaired. A part with more than 100,000 triangles of opened mesh is rebuilt in the background: you can go on using the page (at two million triangles it can pause for a moment as a step starts or its result appears), the status line names the step being built and {{ui:Stop}} ({{key:Esc}}) leaves the part as it was. The saved part holds the mesh once.
 
-Above two million triangles the open box says how many the file has and what was measured, and offers {{ui:Open with fewer triangles}}. That keeps a simpler surface, which can differ from the file by a small distance, and the status line says by how much. {{ui:Stop}} on the card shown while it is made leaves your open files as they were, with no new tab. Leave it off to keep every triangle. The limit of three million stays.
+Above two million triangles the open box says how many the file has and what was measured, and offers {{ui:Open with fewer triangles}}. That keeps a simpler surface, which can differ from the file by a small distance, and the status line says by how much. {{ui:Stop}} on the card shown while it is made opens nothing: there is no new tab, and the part in front keeps its changes. Leave it off to keep every triangle. The limit of three million stays.
 
 Times measured on a workstation for a closed ball of 160 mm with a 200 mm block, in seconds, not counting the drawing of the view:
 
