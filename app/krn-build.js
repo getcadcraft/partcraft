@@ -828,6 +828,8 @@ function refused(f, e) {
 const boxesApart = (a, b, eps) => a.min[0] > b.max[0] + eps || b.min[0] > a.max[0] + eps || a.min[1] > b.max[1] + eps || b.min[1] > a.max[1] + eps || a.min[2] > b.max[2] + eps || b.min[2] > a.max[2] + eps;
 /** Do the boxes overlap, or meet over an area? Solids in boxes that share a line or a point at most are never one solid (and a union along an edge is refused). */
 const boxesMeet = (a, b, eps) => !boxesApart(a, b, eps) && [0, 1, 2].filter((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > eps).length > 1;
+/** The space between two boxes, 0 when they meet or overlap. */
+const boxGap = (a, b) => Math.max(0, a.min[0] - b.max[0], b.min[0] - a.max[0], a.min[1] - b.max[1], b.min[1] - a.max[1], a.min[2] - b.max[2], b.min[2] - a.max[2]);
 
 export async function buildExact(part, K, opts = {}) {
   if (part.mirrored) throw new Fallback(null, 'mirrored');   // 0.14 MW.232: the mirrored hand is built by the mesh kernel
@@ -982,6 +984,10 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   /** One Boolean of the body with a tool (plain topology), in the engine that holds the body. → false when nothing is left. */
   function bool(f, r, topo, op) {
     const en = engOf(body), tool = { engine: body.engine, h: body.engine === 'smlib' ? topoToSmlib(topo) : topoToNurbs(topo) };
+    // two solids a hair apart are one solid to the exact engine (its tolerance): their shells are counted first, so that it can be said.
+    // The tolerance grows with the size of the parts, and so does the widest gap looked at (the count is only taken then).
+    const gap = op === 'add' ? boxGap(box, topo.box) : 0, size = (b) => V.len(V.sub(b.max, b.min));
+    const apart = gap > 1e-9 && Number.isFinite(gap) && gap <= 1e-8 * Math.max(100, size(box) + size(topo.box)) ? shellsOf(body) + topoShells(topo) : 0;
     let out;
     try {
       out = body.engine === 'smlib' ? en.boolean(body.h, tool.h, OPS[op], SBOOL) : en.boolean(body.h, tool.h, OPS[op], { require: 'exact', display: false });
@@ -995,6 +1001,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     // s-3329: the tool only touches the body somewhere (a hole on a wall, two holes that touch): built exactly, and said, because the
     // wall there has no thickness
     if (out.touches && op === 'cut' && !r.warning) r.warning = t('model.kernel.touches');
+    if (apart && !r.warning && shellsOf({ engine: body.engine, h: out.solid }) < apart) r.warning = t('model.kernel.gap_closed', { gap: String(+gap.toPrecision(2)) });
     setBody({ engine: body.engine, h: out.solid });
     return true;
   }

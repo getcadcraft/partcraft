@@ -12,6 +12,8 @@ keywords: weld along a path, free weld bead, floating weld, weld on sheet metal,
 
 A part can hold more than one solid. Each separate solid is a **body**. Most features add to or cut from every body they touch; the tools on this page work on whole bodies you choose. They are in the Features group's {{ui:More}} menu: {{ui:Combine}}, {{ui:Offset body}}, {{ui:Move body}}, {{ui:Scale body}}, {{ui:Split}}, {{ui:Separate bodies}}, {{ui:Cells}}, {{ui:Web}}, {{ui:Bounding body}} and {{ui:Remove body}} (Bodies group of the ribbon too). {{ui:Path pattern}} copies along a curve.
 
+With Exact Solids, a gap far below any real one (0.0000001 mm, say) is too small to keep: the two solids count as touching and are joined.
+
 ## Copy a body, save it as a part, or drop the history
 
 These four work with or without Exact Solids. They are under **Body** in the part panel (click empty space), in {{ui:Find a command}}, and in the File and Edit menus. {{ui:Copy body}} is also on the menu that opens when you right-click a body of a part with several.
