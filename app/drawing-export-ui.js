@@ -2557,7 +2557,17 @@ export function mountDrawingExport(ctx) {
       if ((await openEngineExact()) !== 'tri') return;   // could not be read: the message offered the triangle body, and it was taken
       into = adding ? 'add' : 'new';
     }
-    if (into === 'new' && adding && !(await confirmDiscard())) return;
+    // the lighter copy comes first, while nothing is touched: stopped or failed, it leaves no empty tab and replaces no part
+    let kept = asScan ? read : fixed, reducedSaid = '';
+    if (large?.reduce() && !asScan) {   // MW.1534: the person ticked "Open with fewer triangles"
+      try {
+        const r = await large.L.reduceMesh({ t, positions: fixed.positions, indices: fixed.indices });
+        reducedSaid = t('app.mesh.reduced', { n: (r.indices.length / 3).toLocaleString(), all: rep.triangles.toLocaleString(), d: ctx.f3(r.moved * (MI.UNITS[choice.units] || 1)) });
+        kept = { ...fixed, positions: r.positions, indices: r.indices };
+        rep.triangles = r.indices.length / 3; rep.vertices = r.positions.length / 3;
+      } catch (err) { status(isStopped(err) ? t('app.open.stopped', { name: f.name }) : String(err?.message || err), true); return; }
+    }
+    if (into === 'new' && ctx.part.features.length > 0 && !(await confirmDiscard())) return;
     if (ctx.mode === 'sketch') exitSketch();
     if (ctx.mode === 'pick') endPick();
     if (ctx.mode === 'drawing') leaveDrawing();
@@ -2581,15 +2591,6 @@ export function mountDrawingExport(ctx) {
     }
     const topo = exactRead ? exactRead.topos : null;
     const exactSaid = !exactRead ? '' : topo ? t('app.step.exact_kept', { n: topo.length, pct: Number((100 * (exactRead.rel || 0)).toPrecision(2)) }) : t('app.step.exact_not.' + exactRead.why, exactRead.why === 'volume' ? { exact: ctx.f3(exactRead.exact.volume), tri: ctx.f3(exactRead.triangles.volume) } : {});
-    let kept = asScan ? read : fixed, reducedSaid = '';
-    if (large?.reduce() && !asScan) {   // MW.1534: the person ticked "Open with fewer triangles"
-      try {
-        const r = await large.L.reduceMesh({ t, positions: fixed.positions, indices: fixed.indices });
-        reducedSaid = t('app.mesh.reduced', { n: (r.indices.length / 3).toLocaleString(), all: rep.triangles.toLocaleString(), d: ctx.f3(r.moved * (MI.UNITS[choice.units] || 1)) });
-        kept = { ...fixed, positions: r.positions, indices: r.indices };
-        rep.triangles = r.indices.length / 3; rep.vertices = r.positions.length / 3;
-      } catch (err) { status(isStopped(err) ? t('app.open.stopped', { name: f.name }) : String(err?.message || err), true); return; }
-    }
     // MW.1549: the file's see-through solids stay see-through; opened as a new part, its number and revision are filled in
     const STB = step && read.step ? await import('./step-batch.js') : null;
     const seeThrough = seeBodies ? await import('./step-batch.js') : null;
