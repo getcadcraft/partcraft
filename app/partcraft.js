@@ -1642,7 +1642,9 @@ function init(root) {
   /** 0.14 MW.248: files imported as reference bodies, drawn see-through in the reference tint (a view piece: no kernel builds them). */
   const refImportOverlays = new Set();
   function showReferenceImports() {
-    const list = referenceImports(ST.part);
+    const inAsm = ST.mode === 'assembly';   // the part is behind the assembly, or was in a tab that is closed now: its scans are not on screen
+    if (inAsm && refImportOverlays.size) ST.view.setExtraBounds(null);   // nor framed by Fit
+    const list = inAsm ? [] : referenceImports(ST.part);
     for (const key of [...refImportOverlays]) { ST.view.setOverlay(key, null); refImportOverlays.delete(key); }
     for (const q of list) {
       const g = new THREE.BufferGeometry();
@@ -3107,7 +3109,7 @@ function init(root) {
     else ST.clashView?.sync();   // MW.1266: nothing of an interference result stays over a part
     ST.conn?.sync();   // 0.14 MW.370: draw the marks (following faces and edges happens after a rebuild)
     ST.talk?.refresh();   // 0.16 MW.1448: the Conversation panel follows a part or an assembly being opened
-    if (ST.mode === 'assembly') { syncHandles(); renderAsmTree(); renderProps(); renderAsmFacts(); updateTools(); ui.hint.hidden = true; return; }   // MW.781: syncHandles takes down the size arrows left from Edit part   // renderProps: the assembly's panel in Design, an assemblies:true workspace's own otherwise (illustrate)
+    if (ST.mode === 'assembly') { ST.scanPlace?.check(); showReferenceImports(); syncHandles(); renderAsmTree(); renderProps(); renderAsmFacts(); updateTools(); ui.hint.hidden = true; return; }   // MW.781: syncHandles takes down the size arrows left from Edit part   // renderProps: the assembly's panel in Design, an assemblies:true workspace's own otherwise (illustrate)
     ST.skPlace?.check();   // MW.1584: Move sketch ends when its sketch is no longer selected
     ST.scanPlace?.check();   // MW.1648
     paramsUI.render();   // first: it drops equations whose numbers were deleted

@@ -429,9 +429,9 @@ export function mountImportPlace({ ST, el, stage, status, commit, rebuild, rende
     status(tp('mw1648.done', { name: f.name }), true);
   }
 
-  /** The step is no longer the selected one, or the part changed: an open panel is put back. */
+  /** The step is no longer the selected one, the part changed, or an assembly is in front of it: an open panel is put back. */
   function check() {
-    if (offered && (offered.part !== ST.part || !P.featureById(ST.part, offered.id) || (ST.sel?.kind === 'feature' && ST.sel.id !== offered.id))) dropOffer();
+    if (offered && (ST.mode === 'assembly' || offered.part !== ST.part || !P.featureById(ST.part, offered.id) || (ST.sel?.kind === 'feature' && ST.sel.id !== offered.id))) dropOffer();
     if (s && (s.part !== ST.part || !feature() || (ST.sel?.kind === 'feature' && ST.sel.id !== s.id) || ST.mode !== 'model')) cancel();
   }
 
