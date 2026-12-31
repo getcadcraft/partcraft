@@ -189,7 +189,7 @@ export function attach(input, { entries, label = '', create = null, onCreate = n
     input.setSelectionRange(pos, pos);
     close();
     taking = true;   // the 'input' event below tells others the text changed; it must not open the list again
-    try { input.dispatchEvent(new win.Event('input', { bubbles: true })); } finally { taking = false; }
+    try { input.dispatchEvent(Object.assign(new win.Event('input', { bubbles: true }), { ccPicked: true })); } finally { taking = false; }   // ccPicked: a person's pick, not a script typing (decimal-comma.js)
   }
   const keydown = (e) => {
     if (e.isComposing) return;

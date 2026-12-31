@@ -1794,6 +1794,7 @@ export function mountParams(host) {
       for (const n of u?.vars || []) items.push(el('span', { dataset: { useVar: n } }, t('ui.params.uses.var', { name: n })));
       const tgs = PP.partAdapter.textTargets(part);
       for (const l of (part.params?.wlinks || []).filter((x) => x.name === name)) items.push(featureBtn({ feature: tgs.get(l.target)?.feature, target: l.target }, tgs.get(l.target)?.label || l.target));   // 0.16 MW.1149: the sketch texts that follow a word or choice
+      for (const x of u?.written || []) items.push(featureBtn({ feature: x.feature, target: x.feature + '.text' }, t('ui.params.uses.written', { name: x.label })));   // {name} in a QR code's or braille text
       for (const c of u?.configs || []) items.push(el('span', { dataset: { useConfig: c } }, t('ui.params.uses.config', { name: c })));
       for (const sc of u?.scripts || []) items.push(el('span', { dataset: { useScript: sc.name } }, t(sc.all ? 'ui.params.uses.script_all' : 'ui.params.uses.script', { name: sc.name })));
       // 0.16 MW.1245
@@ -1802,6 +1803,10 @@ export function mountParams(host) {
       for (const n of u?.props || []) items.push(el('span', { dataset: { useProp: n } }, t('ui.params.uses.prop', { name: n })));
       for (const n of u?.pictures || []) items.push(el('span', { dataset: { usePicture: n } }, t('ui.params.uses.picture', { name: n })));
       for (const k of u?.studies || []) items.push(el('span', { dataset: { useStudy: k } }, t('ui.params.uses.' + k)));
+      if (u?.expects.length) items.push(el('span', { dataset: { useExpect: '' } }, t('ui.params.uses.expect', { n: u.expects.length })));
+      for (const n of u?.components || []) items.push(el('span', { dataset: { useComponent: n } }, t('ui.params.uses.component', { name: n })));
+      if (u?.calcs.length) items.push(el('span', { dataset: { useCalc: '' } }, t('ui.params.uses.calc')));
+      for (const k of u?.kept || []) items.push(el('span', { dataset: { useKept: k } }, t('ui.params.uses.' + k)));
       const list = [];
       items.forEach((it, i) => { if (i) list.push('; '); list.push(it); });
       const nUses = usesCount(u);   // the same count the unused filter uses (params-unused.js)

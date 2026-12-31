@@ -37,6 +37,7 @@ import { registerWorkspace } from './workspaces.js';
 import { registerStudyReader } from './part.js';
 import { edgeRef, faceRef, findEdge, findFace } from './brep.js';   // MW.259
 import { t } from './i18n.js';
+import { pointWords } from './decimal-comma.js';   // MW.1746
 import { pointXY, splineCurve } from './sketch.js';   // MW.739: sketch points and curves for Path and Join
 import * as SP from './sketch-spline.js';
 import { toWorld, BASE_PLANES, PLANE_NAMES } from './vec.js';
@@ -63,8 +64,8 @@ const NK = { ...N, tools: { ...N.tools,
   run: (doc, id, args, env) => { const X = xs(); return X ? X.surfaces.run(N, doc, id, args, env, xsHooks) : N.tools.run(doc, id, args, env); } } };
 // 0.12 KRN.1 phase 3c: the add-on's buttons come and go with its switch (the panel reads host.groups at every draw)
 if (typeof window !== 'undefined') window.addEventListener('cc-exact-solids', () => { try { S.panel?.refresh(); } catch { /* no panel */ } });
-/** The panel's words: a key that starts with xs. is the add-on's own. */
-const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : t(k, v); };
+/** The panel's words: a key that starts with xs. is the add-on's own; the points box's also say how to write a point where 2,5 is a number. */
+const tx = (k, v) => { const X = typeof k === 'string' && k.startsWith('xs.') ? xs() : null; return X ? X.t(k.slice(3), v) : pointWords(k, t(k, v)); };
 
 const S = { session: null, display: null, root: null, panel: null, collecting: false, quiet: false, view: { mode: 'shaded', cvs: false }, points: null, src: null, host: null, onDown: null, onCam: null, edges: [], hints: null, top: null, of: null, stash: new Map() };   // of: the part the set was read from; stash: equations of moves that are gone
 
@@ -299,7 +300,7 @@ async function meshSolidDialog(host) {
       const b = (key, label, primary = false) => [key, t(label), 'pc-btn btn-xs-cc ' + (primary ? 'btn-plot is-primary' : 'btn-line')];
       const key = await host.ask({ title: t('meshsolid.title'), body, wide: true, buttons: [b('cancel', 'meshsolid.close'), b('run', 'meshsolid.run'), b('plate', 'plate.choice'),
         ...(res.step ? [b('step', 'meshsolid.step')] : []), ...(res.script ? [b('script', 'meshsolid.script')] : []), ...(res.kind === 'features' ? [b('open', 'meshsolid.open', true)] : [])] });
-      if (key === 'step') host.downloadBlob(res.stepName, new Blob([inStepUnit(res.step, part)], { type: 'model/step' }), 'model/step');
+      if (key === 'step') host.downloadBlob(res.stepName, new Blob([inStepUnit(res.step, part, { exact: true })], { type: 'model/step' }), 'model/step');   // MW.1740
       else if (key === 'script') host.downloadBlob(base + SC.SCRIPT_EXT, new Blob([res.script], { type: 'text/plain' }), 'text/plain');
       else if (key === 'plate') { if (host.part !== part || await platePreview(host) !== 'back') return; }
       else if (key === 'run') { const v = Number(tol.value); res = await run(v >= 0.001 && v <= 10 ? v : 0); host.status(t('meshsolid.done')); }
@@ -839,7 +840,7 @@ function renderPanel(host, box) {
     collecting: (on) => { if (on !== S.collecting) { S.collecting = on; if (on) host.status(t(S.session.cmd === 'curve.edges' ? 'surf.edges.hint' : S.session.cmd === 'curve.join' ? 'nurbs.ui.join.hint' : 'nurbs.ui.pick.hint'), true); } },
     refPoints,   // MW.739
     pickPoints: (max = 0) => new Promise((resolve) => { finishPoints(true); S.points = { pts: [], done: resolve, max }; draw(); host.status(t(pointsHint(), { n: 0 }), true); }),
-    save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740
+    save: (name, text, type) => host.downloadBlob(name, new Blob([/\.(step|stp)$/i.test(name) ? inStepUnit(text, host.part, { exact: true }) : text], { type: type || 'application/octet-stream' }), type),   // MW.1740: exact, Import… reads it back
     open: (exts) => host.openText?.([{ description: exts.join(' '), extensions: exts }]),   // i18n-ignore: file extensions
     exact: async (file) => { const [X, C] = await Promise.all([import('./convert/exact.js'), import('./convert/cue.js')]); return X.exactFromEngine(file, { cue: () => C.openCue({ t: tx, module: X.exactKind(file.name) === 'step' ? 'step' : 'iges' }) }); },   // MW.1210: an IGES or STEP file our own readers cannot take whole is read with exact surfaces (conversion engine, then our STEP reader)
     threedm: async (file) => (await import('./exact-3dm.js')).exactFrom3dm(N, file),   // MW.947: Import takes a .3dm's curves and surfaces
