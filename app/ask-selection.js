@@ -30,7 +30,7 @@ const angle = (u, v) => Math.atan2(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * 
 export function faceGeom(f, exact) {
   if (!f) return { type: 'other' };
   const g = { type: FACE_TYPE[f.type] || 'other' };
-  if (Number.isFinite(f.area)) { g.area = f.area; if (!exact && f.type !== 'plane') g.fromFacets = true; }
+  if (Number.isFinite(f.area)) { g.area = f.area; if ((!exact || f.facets) && f.type !== 'plane') g.fromFacets = true; }
   if (g.type === 'flat' && f.n) g.normal = copy(f.n);
   if ((g.type === 'cylinder' || g.type === 'cone') && f.axis) g.axis = { origin: copy(f.axis.o), direction: copy(f.axis.d) };
   if (g.type === 'cylinder' && f.r > 0) g.radius = f.r;
@@ -55,7 +55,7 @@ export function edgeGeom(e, exact) {
     return g;
   }
   const g = { type: e.type === 'line' ? 'straight' : 'other' };
-  if (Number.isFinite(e.len)) { g.length = e.len; if (!exact && e.type !== 'line') g.fromFacets = true; }
+  if (Number.isFinite(e.len)) { g.length = e.len; if ((!exact || e.facets) && e.type !== 'line') g.fromFacets = true; }
   if (e.a && e.b && !closed) { g.from = copy(e.a); g.to = copy(e.b); }
   return g;
 }

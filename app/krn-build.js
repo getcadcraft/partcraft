@@ -22,6 +22,9 @@
  * `aka` lists them, and a reference made to any of them still finds it (resolveFace / resolveEdge here).
  * `stats.volume`, `.area` and `.centroid` are the engine's own measure; `krn` says which engine holds the body and how exact it is.
  *
+ * Bodies, faces and curves linked from other part files (MW.1508) are reference bodies: they are shown beside the exact bodies from
+ * what their step carries (krn-linked.js), and the steps in ON_LINKED can stand on them.
+ *
  * What the contract cannot build is NOT built approximately here: buildExact throws Fallback({ feature, why }) and the caller
  * rebuilds the whole part on the mesh kernel and says so. A mistake in a feature (an open profile, a zero depth) is a feature error
  * as on the mesh kernel, with the same words; the body stays as it was before that feature.
@@ -95,6 +98,8 @@ import { WALL_CURVES, curvePiece, flipPiece, curveTangent, chainPoints, selfCros
 import { regionsAt } from './brep-design.js';
 import { wordsOfFace } from './directface-mesh.js';
 import * as FS from './krn-face-shift.js';   // Offset face and Move face on the exact body
+import * as LK from './krn-linked.js';   // MW.1508: bodies, faces and curves of other part files beside the exact bodies
+import { appendRefs } from './part-refs.js';
 import { seamless } from './kernel-smlib/convert.js';
 import { offsetfaceProblem } from './directface.js';
 import { movefaceProblem, isVec } from './moveface.js';
@@ -170,6 +175,8 @@ const displayChord = (size, tol) => tol || Math.min(0.05, Math.max(0.004, 2.5e-4
 /** Features this build knows; any other type falls back. */
 /** 0.16 MW.943: why the planar sweep refuses a path or an orientation that the sweep along the path (sweepAlong) then builds. */
 const SWEEP_ALONG = new Set(['sweep_path_edge', 'sweep_path', 'sweep_path_closed', 'sweep_path_plane', 'sweep_orient', 'sweep_oblique', 'sweep_anchor', 'sweep_corner', 'sweep_offset', 'sweep_twist_corner']);
+/** MW.1508: the steps that are built here when they stand on a linked face, edge or point; any other takes the mesh kernel with the whole part. */
+const ON_LINKED = new Set(['sketch', 'sketch3d', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'mirror']);
 export const KRN_BUILT = new Set(['boundaryfill', 'sketch', 'sketch3d', 'plane', 'axis', 'point', 'extrude', 'revolve', 'hole', 'lpattern', 'cpattern', 'pointpattern', 'mirror', 'fillet', 'chamfer', 'shell', 'draft', 'sweep', 'pipe', 'loft', 'helix', 'combine', 'offsetbody', 'movebody', 'scalebody', 'split', 'separate', 'removebody', 'pathpattern', 'weld', 'rib', 'envelope', 'cells', 'web', 'panels', 'shape', 'gear', 'slidepocket', 'outlines', 'heal', 'toolgroove', 'offsetface', 'moveface']);   // heal (0.16 MW.1187): the nurbs engine's own heal; shape (0.15 MW.667): the Tube and a whole Box, Cylinder, Cone, Sphere, Torus or spherical Dome; any other ready shape falls back   // helix (0.13 MW.2): a reference curve, no solid; coil is not here: it is built by the mesh kernel, so krn-build.js falls back (a spline sweep in smlib is approximate)
 
 let nativeSeq = 0;   // the tags of solids smlib builds itself: unique across rebuilds, so a checkpoint's face names stay its own
@@ -872,7 +879,7 @@ export async function buildExact(part, K, opts = {}) {
  *  routes failed on (K.smlibLost), so the next rebuild, with the file there, takes the usual routing again. */
 const retryInSmlib = (e) => !!e.feature && e.why !== 'feature_type' && e.why !== 'mirrored' && e.why !== 'load';
 
-async function build(part, K, { smlibHome = false, retry = false, upTo = null, progress = null, step = null, mesh: wantMesh = true, tol = null, checkpoints = true, mesher = null, held = null } = {}) {
+async function build(part, K, { smlibHome = false, retry = false, upTo = null, progress = null, step = null, mesh: wantMesh = true, tol = null, checkpoints = true, mesher = null, linker = mesher, held = null } = {}) {   // linker: the mesh kernel, for a step of linked bodies alone (MW.1508)
   const t0 = performance.now(), E = K.reg.get('nurbs'), N = K.N;
   let S = K.reg.get('smlib'), body = null;   // body = { engine: 'nurbs' | 'smlib', h }
   if (S && !S.loaded) S = null;
@@ -912,6 +919,9 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   }
   const liveBodies = () => bodies.filter((e) => e.b).map((e) => e.b);
   const sig = (L) => L.map((e) => `${e.id}:${e.b.engine}:${e.b.h.n}`).join('|');
+  let linked = [];   // MW.1508: what is linked from other part files, in step order (krn-linked.js); never one of `bodies`
+  /** The faces and edges a reference may mean: every body's, then the linked ones. */
+  const allRows = function* () { for (const bd of liveBodies()) yield rows(bd); for (const x of linked) yield x.rows; };
 
   const topoToNurbs = (topo, name = 'tool') => E.importSolid({ format: 'krn-solid', v: 1, name, 'krn.topo': topo }, { require: 'exact', measure: false }).solid;
   const topoToSmlib = (topo, name = 'tool') => {
@@ -1243,8 +1253,8 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   };
   /** 0.16 MW.1191: the unit normal of the flat face a FaceRef means now: null (gone) or 'curved'. */
   ctx.faceNormal = (ref) => {
-    for (const bd of liveBodies()) {
-      const fc = resolveFace(rows(bd), ref);
+    for (const R of allRows()) {
+      const fc = resolveFace(R, ref);
       if (fc) return fc.row.type === 'plane' && fc.row.n ? fc.row.n : 'curved';
     }
     return null;
@@ -1291,7 +1301,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   };
   /** 0.16 MW.1548: the live body's face a FaceRef means, for the reference steps (or null). */
   ctx.faceRec = (ref) => {
-    for (const bd of liveBodies()) { const fc = resolveFace(rows(bd), ref); if (fc) return fc.row; }
+    for (const R of allRows()) { const fc = resolveFace(R, ref); if (fc) return fc.row; }
     return null;
   };
   /** 0.16 MW.1548: the exact curves of the free edges a reference step uses, read before the step runs (the exact document). */
@@ -1317,7 +1327,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   };
   /** MW.1246: the live body's edge an EdgeRef means (an axis Parallel through a point along a straight edge). */
   ctx.edgeOf = (ref) => {
-    for (const bd of liveBodies()) { const e = resolveEdge(rows(bd), ref); if (e) return e.row; }
+    for (const R of allRows()) { const e = resolveEdge(R, ref); if (e) return e.row; }
     return fail(t('model.brep_design.edge_gone', { a: ref.faces[0], b: ref.faces[1] }));
   };
   ctx.pointOf = (ref) => {
@@ -1325,9 +1335,9 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (ref.kind === 'ref') { const q = ctx.refGeom.get(ref.feature); if (!q || q.kind !== 'point') fail(t('model.kernel.point_feature_not_built')); return q.p; }
     if (ref.kind === 'sketch') { const fr = ctx.frames.get(ref.sketch), sf = part.features.find((x) => x.id === ref.sketch); if (!fr || !sf) fail(t('model.kernel.point_sketch_not_built')); const q = ref.entity === 'O' ? [0, 0] : pointXY(sf.sketch, ref.entity); return V.toWorld(fr, q[0], q[1]); }
     if (ref.kind === 'vertex') {
-      if (!liveBodies().length) fail(t('model.brep_design.edge_gone_no_body'));
+      if (!liveBodies().length && !linked.length) fail(t('model.brep_design.edge_gone_no_body'));
       let e = null;
-      for (const bd of liveBodies()) { e = resolveEdge(rows(bd), ref.edge); if (e) break; }
+      for (const R of allRows()) { e = resolveEdge(R, ref.edge); if (e) break; }
       if (!e) fail(t('model.brep_design.edge_gone', { a: ref.edge.faces[0], b: ref.edge.faces[1] }));
       return V.len(V.sub(e.row.a, ref.p)) <= V.len(V.sub(e.row.b, ref.p)) ? e.row.a : e.row.b;
     }
@@ -1338,7 +1348,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
   function markRefs() {
     const faceRow = (x) => ({ name: x.name, type: x.row.type, at: x.row.at, n: x.row.n, axis: x.row.axis });
     const edgeRow = (e) => ({ faces: e.faces, type: e.row.type, a: e.row.a, b: e.row.b, at: e.row.at, len: e.row.len, circ: e.row.circ });
-    const find = (resolve, ref) => { for (const bd of liveBodies()) { const R = rows(bd), x = resolve(R, ref); if (x) return { x, R }; } return null; };
+    const find = (resolve, ref) => { for (const R of allRows()) { const x = resolve(R, ref); if (x) return { x, R }; } return null; };
     const around = new Map();
     return {
       face: (r) => { const hit = find(resolveFace, r); if (!hit) return null; const f = faceRow(hit.x); around.set(f, hit.R); return f; },
@@ -5401,6 +5411,8 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       for (const [k, v] of c.results) ctx.results.set(k, { ...v });
       for (const k of ['frames', 'rounds', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) for (const [a, b] of c[k]) ctx[k].set(a, b);
       notes.push(...c.notes);
+      linked = c.linked.slice();
+      for (const x of linked) if (x.placed) (ctx.placed ||= new Map()).set(x.id, x.placed);
       if (bodies.some((e) => e.b.engine === 'smlib') && !S) S = await K.smlib();
       if (c.n === built && c.tables) cached = c;
     }
@@ -5410,7 +5422,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (!keys || CP.list.some((c) => c.n === n)) return;
     while (CP.list.length && CP.list[CP.list.length - 1].n > n) cpDrop(CP.list.length - 1);
     while (CP.list.length >= CP_MAX && cpThin());
-    const c = { n, key: keys[n - 1], res: part.resolution, bodies: bodies.map((e) => ({ id: e.id, b: e.b, box: { min: e.box.min.slice(), max: e.box.max.slice() } })), alias: new Map(alias), notes: notes.slice(), results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), tables: null };
+    const c = { n, key: keys[n - 1], res: part.resolution, bodies: bodies.map((e) => ({ id: e.id, b: e.b, box: { min: e.box.min.slice(), max: e.box.max.slice() } })), alias: new Map(alias), notes: notes.slice(), linked: linked.slice(), results: new Map([...ctx.results].map(([k, v]) => [k, { ...v }])), tables: null };
     for (const k of ['frames', 'rounds', 'candidates', 'axes', 'holeAxes', 'tools', 'refGeom', 'threads']) c[k] = new Map(ctx[k]);
     for (const e of c.bodies) hold(e.b);
     CP.list.push(c); lastCp = c;
@@ -5666,6 +5678,29 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       bodies: all.filter((id) => bodies.some((e) => e.id === id) || groups.some((g) => g.id === id)), made: made.map((id) => ({ id, from: [id] })) });
   }
 
+  // MW.1508: a step linked from another part file. Its bodies, or its faces and curves, stay beside the exact bodies (krn-linked.js).
+  /** → false when they cannot be read here: the step then goes the way of every other import. */
+  async function linkStep(f, r) {
+    let tb;
+    if (f.lref) {
+      ctx.refs = [];   // kernel.js leaves the step here, moved to its place
+      const out = KF.import(f, ctx);
+      tb = appendRefs({ mesh: null, faces: [], edges: [] }, ctx.refs);
+      if (out.warning) r.warning = out.warning;
+    } else {
+      if (!linker) return false;
+      const run = (await linker())({ ...part, rollback: null, features: [{ ...f, buildWhen: undefined }] }), res = run.results.get(f.id);
+      if (res?.status !== 'ok' || !run.mesh?.triFace || !run.faceBody) return false;
+      tb = { mesh: run.mesh, faces: run.faces, edges: run.edges, faceBody: run.faceBody, bodies: run.bodies, stats: run.stats };
+      ctx.candidates.set(f.id, run.candidates.get(f.id) || []);
+      if (res.solids) r.solids = res.solids;
+    }
+    linked.push({ ...LK.linkedEntry(f.id, tb), ...(ctx.placed?.has(f.id) ? { placed: ctx.placed.get(f.id) } : {}) });
+    return true;
+  }
+  /** Does the mesh kernel refuse step i as well? What only the exact build cannot do with a linked face is no mistake in the step. */
+  const refusedToo = async (i, f) => !!linker && (await linker())({ ...part, rollback: null, features: part.features.slice(0, i + 1) }).results.get(f.id)?.status !== 'ok';
+
   const when = conditionStates(part);   // 0.14 MW.227
   let holding = false;
   for (let i = first; i < part.features.length; i++) {
@@ -5689,6 +5724,15 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     if (f.type === 'import' && f.reference === true && f.mesh) continue;   // 0.14 MW.248: a reference body is shown (refimport.js), never built: the exact kernel keeps going
     if (held?.has(f.id)) { r.status = 'skipped'; r.held = held.get(f.id); holding = true; continue; }
     const placeLost = placeLinks(f, ctx);   // MW.1810: before the step, with the exact build's own faces and points
+    const onLink = linked.length > 0 && LK.usesLinked(f, linked);   // MW.1508
+    if (f.type === 'import' && (f.lk || f.lref)) {
+      if (placeLost) r.warning = placeLost;
+      if (await linkStep(f, r)) { if (keys && !groups.length && !holding && i + 1 === built) cpTake(i + 1); continue; }
+    } else if (onLink) {
+      const apart = LK.linkedBody(f, linked);
+      if (apart && BD.BODY_EXACT_ONLY.includes(f.type)) { r.status = 'error'; r.message = t('mw1508.apart', { body: BD.bodyLabel(part, apart) }); continue; }
+      if (apart || !ON_LINKED.has(f.type)) throw new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS[f.type] || f.type });
+    }
     if (f.type === 'deform' && f.bodies?.length) { wrapBodies(i, f); continue; }   // 0.16 MW.1625
     if (groups.length) {
       const { hit, mine } = namedBy(f), every = WHOLE_OPS.has(f.type) && !f.bodies?.length && !f.features?.length && !f.faces?.length;
@@ -5708,26 +5752,27 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     // MW.946: this step's face and edge references against the bodies as they are now (which piece; which are lost)
     let refs = 0;
     walkRefs(f, () => { refs++; });
-    if (refs && liveBodies().length) {
+    if (refs && (liveBodies().length || linked.length)) {
       try {
-        const all = liveBodies().map((bd) => rows(bd));
+        const all = [...allRows()];
         const c = checkRefs(f, all.flatMap((R) => R.faces.map((x) => ({ name: x.name, at: x.row.at, line: x.line, aka: x.aka }))), all.flatMap((R) => R.edges.map((e) => ({ faces: e.faces, at: e.at, lines: e.lines }))));
         if (c.stamps.length) r.stamps = c.stamps;
         if (c.lost.length) r.lost = c.lost;
       } catch (e2) { if (e2 && e2.code === 'krn.err.handle') throw e2; }
     }
     // ORS4.20: a sketch's projected edges are found among the exact body's own edges (kernel.js's sketch step asks)
-    ctx.edgesNow = () => { const L = liveBodies(); return L.length ? L.flatMap((bd) => rows(bd).edges.map((e) => ({ ...e.row, faces: e.faces, at: e.at }))) : null; };
+    ctx.edgesNow = () => { const L = [...allRows()]; return L.length ? L.flatMap((R) => R.edges.map((e) => ({ ...e.row, faces: e.faces, at: e.at }))) : null; };
     // 0.14 MW.360: the facets of the exact bodies as they stand (a cut or an outline in a sketch is found again in them)
     ctx.meshNow = () => {
-      const L = liveBodies();
-      if (!L.length) return null;
+      const L = liveBodies(), beside = LK.linkedFacets(linked);   // MW.1508: the linked bodies too, as on the mesh kernel
+      if (!L.length && !beside.length) return null;
       const bx = unionBox(), tol = 0.001 * Math.max(1, V.len(V.sub(bx.max, bx.min))), pos = [], idx = [];
       for (const bd of L) {
         const m = engOf(bd).tessellate(bd.h, { tol }).mesh, base = pos.length / 3;
         for (const v of m.positions) pos.push(v);
         for (const i of m.indices) idx.push(i + base);
       }
+      for (const m of beside) { const base = pos.length / 3; for (const v of m.positions) pos.push(v); for (const i of m.indices) idx.push(i + base); }
       return { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
     };
     ctx.followed ||= new Map();
@@ -5822,6 +5867,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
         if (await toMesh(i, f, fb)) continue;
         throw fb;
       }
+      if (onLink && !(await refusedToo(i, f))) { ctx.tools.delete(f.id); throw new Fallback(f.id, 'feature_type', { label: FEATURE_LABELS[f.type] || f.type }); }   // MW.1508
       // a mistake in the feature, as on the mesh kernel: it is skipped and the body stays as it was
       r.status = 'error'; r.message = e.message;
       if (e.at) r.at = e.at;
@@ -5846,13 +5892,15 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     out.krn.fallback = { feature, why, vars, partial: true, bodies: groups.map((g) => g.id), exact: bodies.length, ...(groups.every((g) => g.wrap) ? { wrap: true } : {}) };   // wrap (MW.1625): nothing went wrong, the bodies are wrapped
     for (const g of groups) for (const k of ['frames', 'threads', 'sheetmetal', 'toolBoxes']) for (const [a, b] of g.run[k] || []) if (g.ids.has(a)) (out[k] ||= new Map()).set(a, b);
   }
-  if ((bodies.length || groups.length) && wantMesh) {
-    const bb = unionBox();
+  if (linked.length) out.linked = LK.linkedSolids(linked);   // MW.1508: the file writers must know what is not among the solids
+  if ((bodies.length || groups.length || linked.length) && wantMesh) {
+    const own = bodies.length + groups.length > 0, bb = own ? unionBox() : { min: [0, 0, 0], max: [1, 1, 1] };
     for (const g of groups) for (let k = 0; k < 3; k++) { bb.min[k] = Math.min(bb.min[k], g.box.min[k]); bb.max[k] = Math.max(bb.max[k], g.box.max[k]); }
     const size = Math.max(1e-6, V.len(V.sub(bb.max, bb.min))), chord = displayChord(size, tol);
     if (step) step(null, built, built, 'display');   // the steps are built: what runs now is the picture and the tables (a part of very many faces takes its time here)
     let tb;
-    if (cached && cached.tables && cached.tables.tol === chord) tb = copyTables(cached.tables);
+    if (!own) tb = LK.noTables(chord);
+    else if (cached && cached.tables && cached.tables.tol === chord) tb = copyTables(cached.tables);
     else {
       const meshed = groups.map((g) => ({ e: { id: g.id }, tb: { mesh: g.run.mesh, faces: g.run.faces, edges: g.run.edges, stats: { ...g.run.stats, centroid: meshMass(g.run.mesh).centre, method: 'approximate', measured: { method: 'approximate', by: 'mesh', verified: true } } } }));
       try { tb = tablesAll(bodies, { tol: chord, pcName, engOf, order: orderOf(part), meshed }); }
@@ -5861,7 +5909,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       const c = keys && CP.list.find((x) => x.n === built);
       if (c) { for (const x of CP.list) x.tables = null; c.tables = { ...copyTables(tb), tol: chord }; }
     }
-    Object.assign(out, tb);
+    Object.assign(out, LK.withLinked(tb, linked));
     BD.paintRemoved(part, out);   // 0.15 MW.680
     out.named = true;
     out.krn.method = out.stats.method; out.krn.measure = out.stats.measured;

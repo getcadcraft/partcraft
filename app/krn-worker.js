@@ -29,7 +29,8 @@ import * as KRN from './kernel/index.js';
 import { createNurbsEngine } from './kernel/engine-nurbs.js';
 import { createSmlibEngine } from './kernel-smlib/index.js';
 import { buildExact, clearCheckpoints, freeBuild, Fallback } from './krn-build.js';
-import { stepOfBuild } from './krn-step.js';
+import { stepOfBuild, linkedLeft } from './krn-step.js';
+import { FEATURE_LABELS } from './part.js';
 import { regenerate } from './kernel.js';
 import { Y_TO_Z } from './brep.js';
 import { rowMajor, Refuse, mergeTopo } from './krn-tools.js';
@@ -59,6 +60,8 @@ async function manifold() {
   if (!loadingM) loadingM = import(urls.manifoldUrl).then(async (mod) => { const m = await mod.default(); m.setup(); M = m; return m; }).finally(() => { loadingM = null; });
   return loadingM;
 }
+/** One part, or some of its steps, built on the mesh kernel: a body the exact kernel cannot build, or a step of linked bodies (MW.1508). */
+const mesher = async () => { const mm = await manifold(); return (p) => regenerate(p, mm, { checkpoints: false }); };
 // Solids stay alive between rebuilds (0.12 phase 3c): krn-build.js keeps checkpoints of the feature history and frees a solid when
 // the last checkpoint that names it goes. Everything is freed here when a part falls back to the mesh kernel (its checkpoints are of
 // no use to the next rebuild's first features only if they changed, but a fallback rebuild must not leave two kernels' memory held)
@@ -72,7 +75,6 @@ const OPS = {
     const progress = (f) => { const now = Date.now(); if (now - last > 160) { last = now; ctx.progress(f); } };
     const step = (id, n, count, phase) => ctx.progress({ step: id, n, count, ...(phase ? { phase } : {}) });   // 0.16 MW.1349: never held back, so Stop knows the step; phase 'display': the steps are built, the picture is being made
     try {
-      const mesher = async () => { const mm = await manifold(); return (p) => regenerate(p, mm, { checkpoints: false }); };   // one body on the mesh kernel, the others exact
       const r = await buildExact(part, K, { upTo, progress, step, mesher, ...(tol ? { tol } : {}) });
       const sketches = {};
       for (const f of part.features) if (f.type === 'sketch') sketches[f.id] = f.sketch;
@@ -95,7 +97,7 @@ const OPS = {
     let built = null;
     const t0 = performance.now();
     try {
-      const r = built = await buildExact(part, K, { mesh: false, upTo });
+      const r = built = await buildExact(part, K, { mesh: false, upTo, linker: mesher });
       const bodies = [];
       for (const sd of r.solids || []) {
         const en = K.reg.get(sd.engine), left = budget - (performance.now() - t0);
@@ -125,7 +127,7 @@ const OPS = {
     let built = null;
     try {
       // the part as the last rebuild left it: with checkpoints this builds nothing again
-      const r = built = await buildExact(part, K, { mesh: false });
+      const r = built = await buildExact(part, K, { mesh: false, linker: mesher });
       return await stepOfBuild(K, r, { name, body, skip, motion, motions });
     } catch (e) {
       const v = (e && e.vars) || {};
@@ -141,7 +143,8 @@ const OPS = {
     const E = K.reg.get('nurbs');
     let built = null;
     try {
-      const r = built = await buildExact(part, K, { mesh: false });
+      const r = built = await buildExact(part, K, { mesh: false, linker: mesher });
+      if (linkedLeft(r, skip)) return { ok: false, why: 'feature_type', vars: { label: FEATURE_LABELS.import } };
       const kept = (r.solids || []).filter((x) => !skip.includes(x.id));
       if (!kept.length) return { ok: false, why: 'no_body', vars: {} };
       const topos = [];

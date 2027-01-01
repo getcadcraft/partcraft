@@ -24,7 +24,7 @@ A body taken this way is a **fixed body**: its faces as they are now, each with 
 - **Save body as a part.** {{ui:Save body as a part}} writes a new part file that holds that one body, ready to insert in an assembly. The open part does not change.
 - **Drop history.** {{ui:Drop history}} replaces every step with one fixed body for each body. The box that asks first lists what goes: the steps and their sketches, parameters and equations, configurations, study set-ups, and what drawing dimensions are attached to. The part keeps its name, material, properties and body names, and each body its own material. One {{ui:Undo}} brings everything back.
 
-A body with a curved face that has no exact surface (a spline, loft or sweep side, or a modeled thread) is not taken, and the message says why. A body imported or generated from a mesh is facets already and is kept as it is. Round faces keep the facets they were built with on screen and in STL or 3MF; changing the Curves setting afterwards does not refine them. STEP writes them exact. A part that holds a fixed body is built by the default kernel, so the Exact Solids body tools are not available in it.
+A body with a curved face that has no exact surface (a spline, loft or sweep side, or a modeled thread) is not taken, and the message says why. A body imported or generated from a mesh is facets already and is kept as it is. Round faces keep the facets they were built with on screen and in STL or 3MF; changing the Curves setting afterwards does not refine them. STEP writes them exact. A part that holds a fixed body from {{ui:Paste body}} or {{ui:Drop history}} is built by the default kernel, so the Exact Solids body tools are not available in it. Bodies linked from another part file are different: see [With Exact Solids](topic:bodies#linked-bodies-with-exact-solids).
 
 ## Link bodies from another part file
 
@@ -41,7 +41,17 @@ With nothing selected, the **Links** list shows each file, its state (**up to da
 - {{ui:Relink…}}: take the bodies from another file instead; the card ticks the ones whose names match.
 - {{ui:Break link}}: the bodies stay as ordinary fixed bodies that no longer follow a file. They remain reference bodies until you clear {{ui:Reference body}} in the Bodies list, and they stay bodies of their own.
 
-The part holds its own copy of the linked bodies, so it opens without the other file. What an update does not do: it does not run by itself, it does not bring the other file's steps, sketches or sizes, and it does not move a plane or a point you placed freely. A face you copied out of a linked body as a surface needs Exact Solids, which is not available in a part with fixed bodies. A part holding fixed bodies is built by the default kernel. Only a face with no exact form at all, or a modeled thread, keeps a body from being linked; the card says which. The open part itself, and a file that links the open part back, are refused.
+The part holds its own copy of the linked bodies, so it opens without the other file. What an update does not do: it does not run by itself, it does not bring the other file's steps, sketches or sizes, and it does not move a plane or a point you placed freely. Only a face with no exact form at all, or a modeled thread, keeps a body from being linked; the card says which. The open part itself, and a file that links the open part back, are refused.
+
+### Linked bodies with Exact Solids
+
+With {{ui:Exact Solids}} on, a part with linked bodies, or with picked faces, edges and curves, is built exactly (in the lab). The linked things stand beside your own bodies as they are, and your own steps keep true round faces and exact volumes.
+
+- These steps can stand on a linked flat face, edge or corner: a sketch (with {{ui:Project edge}}), a 3D sketch, a plane, an axis, a point, {{ui:Extrude}} (also {{ui:Up to}} a linked flat face), {{ui:Revolve}}, {{ui:Hole}} and {{ui:Mirror}}.
+- These are not built exactly yet, so the whole part is built by the default kernel and the step says so: {{ui:Extrude}} {{ui:Up to}} a linked curved face, a plane tangent to a linked round face, a {{ui:Sweep}} along a linked edge or curve, and a pattern or any other step that uses a linked face, edge or body. A surface copied from a linked face is not built by either kernel yet.
+- Move body, Combine, Split and the other body tools work on your own bodies. They do not change a linked body, and say so.
+- Linked round faces keep the facets they came with, so their area, and the length of a curved edge that is not a circle, are measured from facets.
+- A STEP file holds your own bodies as exact solids. If it has to hold a linked body as well (you broke the link and cleared {{ui:Reference body}}), the whole file is written as on the default kernel: flat and round faces keep their true surfaces, and a free-form side is written as facets.
 
 ### Place a linked part
 
@@ -73,7 +83,7 @@ All picks become **one reference body** of faces and curves. It is not closed: i
 
 {{ui:Update}} finds each pick again by name. A pick that is gone is named, dropped from the body, and the step carries a warning; if nothing is left, the last shape stays. {{ui:Relink…}} looks for the same names in another file. {{ui:Break link}} keeps the body as it is.
 
-With {{ui:Exact Solids}} on, a part with picked faces or curves is built by the mesh kernel instead, and the linked step says so.
+With {{ui:Exact Solids}} on, the part is still built exactly, except for the steps listed under [With Exact Solids](topic:bodies#linked-bodies-with-exact-solids).
 
 **Try it.** Make a flange with a slot and save it. In a new part, choose {{ui:Link from a part file…}}, then {{ui:Pick faces, edges and curves}}, click the top face of the flange and double-click an edge of the slot, and choose {{ui:Link}}. Sketch on the linked face, convert the slot's edges and extrude a tongue. Make the slot longer in the first file, save it and choose {{ui:Update}}.
 
