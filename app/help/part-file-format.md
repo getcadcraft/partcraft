@@ -574,7 +574,7 @@ A file says the lowest version that holds what it uses, so an older PartCraft op
 
 ## The assembly file
 
-`format` is `partcraft-assembly`, with its own `version` (up to 48). It holds every part inside it, so one file carries everything:
+`format` is `partcraft-assembly`, with its own `version` (up to 49). It holds every part inside it, so one file carries everything:
 
 | Key | What it holds |
 |---|---|

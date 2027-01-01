@@ -1753,10 +1753,11 @@ function composeSheetIn(data, { name = t('model.drawing.default_name'), date = n
   if (!asm && nextRevision(revs) !== null) for (const it of added.items) if (it.pending) it.text = nextRevision(revs);
   // ORS4.11: dimensions, hole callouts, center marks and center lines
   let dims = [], marks = [], ordinates = [];
-  if (model && (drawing.dims?.length || drawing.marks?.length || drawing.ordinates?.length)) {
+  const held = model || asm?.dims;   // MW.1433: what the dimensions hold on to
+  if (held && (drawing.dims?.length || drawing.marks?.length || drawing.ordinates?.length)) {
     if (data.flat && !data.flatSegs) data.flatSegs = flatSegments(data.flat);
     if (data.flat && !data.flatParts) data.flatParts = flatPartsOf(data.flat);   // MW.1109: its circles, arcs and straight bend lines, for dimensions
-    const made = sheetDims(drawing, maps, data, model, { length: t('mw674.dim.ntl'), angle: t('mw674.dim.nta') }, sheetDef);
+    const made = sheetDims(drawing, maps, data, held, { length: t('mw674.dim.ntl'), angle: t('mw674.dim.nta') }, sheetDef);
     strokes.thin.segs.push(...made.thin);
     for (const [color, segs] of made.colored || []) extra.push({ width: strokes.thin.width, dash: null, segs, color });   // MW.178
     centerPen.push(...made.chain);
@@ -1774,7 +1775,7 @@ function composeSheetIn(data, { name = t('model.drawing.default_name'), date = n
       notes.push(p.entry);
     }
     for (const n of hung) if (made.bodyHidden.some((q) => q.kind === 'dim' && q.id === n.dim)) bodyHidden.push({ id: n.id, view: n.view, kind: 'symbol' });
-    const ord = sheetOrdinates(drawing, maps, data, model);   // MW.188
+    const ord = sheetOrdinates(drawing, maps, data, held);   // MW.188
     strokes.thin.segs.push(...ord.thin);
     for (const [color, segs] of ord.colored) extra.push({ width: strokes.thin.width, dash: null, segs, color });
     texts.push(...ord.texts);

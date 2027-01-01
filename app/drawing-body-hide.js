@@ -23,7 +23,7 @@ export function bodyHideTest(drawing, model) {
   const regen = model?.regen, map = bodyOfName(regen), seen = new Map();
   const view = (id) => { let h = seen.get(id); if (!h) seen.set(id, h = viewHide(drawing, id)); return h; };
   const names = (list, hide) => !!map && allIn(list.map((n) => map.get(n)).filter(Boolean), hide);
-  const ref = (viewId, a) => view(viewId).size > 0 && names(namesOf(a), view(viewId));
+  const ref = (viewId, a) => view(viewId).size > 0 && (model?.instOf ? view(viewId).has(model.instOf(a)) : names(namesOf(a), view(viewId)));   // MW.1433: on an assembly a view leaves out placed parts
   /** A model dimension: the faces its feature (or the features that use its sketch) made. */
   const source = (viewId, src) => {
     const hide = view(viewId);

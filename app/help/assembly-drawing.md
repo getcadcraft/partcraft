@@ -3,7 +3,7 @@ title: Assembly drawings, balloons, parts list and revisions
 summary: Draw an assembly with several views, place balloons by hand or automatically, reorder, renumber and edit the parts list, tie revision tags to the revision table and issue a revision.
 section: tasks
 order: 143
-keywords: assembly drawing, balloon, balloons, auto balloon, item number, parts list, bill of materials, renumber, edit parts list, exploded view, revision, revision tag, revision table, issue revision, drawing sheet of an assembly, revision table columns, column headings, column width
+keywords: assembly drawing, balloon, balloons, auto balloon, item number, parts list, bill of materials, renumber, edit parts list, dimension on an assembly drawing, distance between two parts, exploded view, revision, revision tag, revision table, issue revision, drawing sheet of an assembly, revision table columns, column headings, column width
 ---
 
 In an assembly choose {{ui:Drawing sheet}} (in the toolbar, or in the **Bill of materials** panel). The first time, PartCraft makes a drawing with the front, top, right and isometric views and the parts list. It is saved in the assembly file with {{ui:Save}}. {{ui:Back}} returns to the assembly. Making and changing the drawing are steps of the assembly's {{ui:Undo}}.
@@ -20,7 +20,7 @@ In the lab. The drawing of an assembly can also be a file of its own (`.partcraf
 - Or choose {{ui:Drawing of an assembly…}} in the File group and pick the assembly file.
 - A drawing file kept from before opens with {{ui:Open}} (or {{key:Mod+O}}).
 
-Only the sheets are offered in a drawing file. The panel on the left lists them and shows the linked assembly and its state: **up to date**, **changed**, **missing** or **not read yet**. Views, balloons, the parts list, notes and PDF, SVG, DXF and DWG work as on an assembly's own drawing. {{ui:Save drawing file}} saves it.
+Only the sheets are offered in a drawing file. The panel on the left lists them and shows the linked assembly and its state: **up to date**, **changed**, **missing** or **not read yet**. Views, balloons, dimensions, the parts list, notes and PDF, SVG, DXF and DWG work as on an assembly's own drawing. {{ui:Save drawing file}} saves it.
 
 ### When the assembly is saved
 
@@ -34,11 +34,11 @@ How the drawing learns of a save:
 
 ### When the assembly file is not there
 
-The drawing opens from its copy, and every sheet says **Out of date**. Notes and the title block can be edited and PDF saved, with that mark; views wait for the assembly. {{ui:Point to the file…}} links it again. Linking to a different assembly asks first and rebuilds the parts list.
+The drawing opens from its copy, and every sheet says **Out of date**. Notes and the title block can be edited and PDF saved, with that mark; views and new dimensions wait for the assembly. The dimensions already there keep their figures. {{ui:Point to the file…}} links it again. Linking to a different assembly asks first and rebuilds the parts list.
 
 ### Templates
 
-{{ui:Save as a drawing template}} keeps the sheets, title block, view places, scales and parts list columns, without the link. {{ui:New drawing file…}} then offers it and fills it from the assembly, with balloons on the views that had them. Templates are kept in this browser.
+{{ui:Save as a drawing template}} keeps the sheets, title block, view places, scales and parts list columns, without the link, the balloons and the dimensions on the parts. {{ui:New drawing file…}} then offers it and fills it from the assembly, with balloons on the views that had them. Templates are kept in this browser.
 
 ### Move sheets out, bring sheets in
 
@@ -49,6 +49,17 @@ The drawing opens from its copy, and every sheet says **Out of date**. Notes and
 Use the same tools as on a part's drawing: add standard views, more sheets, detail, auxiliary, section, broken-out and break views, drag views and set their scales ([Make a drawing](topic:drawing-pdf)). A section cuts the parts and hatches each one its own way (below). If the assembly has an exploded view, **Isometric view shows** lets the isometric view show it, with chain lines from where each part sits. The views follow the assembly: move a part, and the drawing is drawn again.
 
 Notes, tables, hatching, pictures, symbols and free lines work as on a part: [Notes, tables, hatching, pictures and symbols](topic:drawing-notes).
+
+## Dimensions
+
+In the lab. The {{ui:Dimension}} menu in the toolbar works on an assembly drawing as on a part's drawing for {{ui:Dimension}}, {{ui:Level dimension}}, {{ui:Upright dimension}}, {{ui:Aligned dimension}}, {{ui:Angle dimension}}, {{ui:Radius dimension}}, {{ui:Diameter dimension}}, {{ui:Chain dimensions}} and {{ui:Baseline dimensions}}: click a corner, a center or an edge of one part, then one of the same or another part, then where the figure goes. See [Dimension a drawing](topic:drawing-dimensions).
+
+- A dimension holds on to the placed parts it was clicked on. Move a part, change a joint or edit the part, and the figure is measured again.
+- Select a dimension for its tolerance, decimals, text height, direction and ends, and to hang a [tolerance frame](topic:drawing-pdf) on it. Drag the figure to move it.
+- If a part or an edge it holds is gone, the dimension stays and its figure is marked **(?)**. It is then drawn to where that part stood when the dimension was placed. Choose {{ui:Attach again}} or delete it.
+- They are saved with the drawing, in the assembly file or the drawing file, and go to the PDF, SVG, DXF and DWG.
+
+Dimensions go on the standard views, added views, sections and details. The isometric view and its details take none, because that view can show the parts pulled apart; an aligned section takes none either. Every dimension holds a part: a point of a line you drew, or a phantom line of another state, cannot be dimensioned. Where several edges lie over each other the one nearest to you is taken; {{key:Tab}} does not step through them here. Figures are in millimeters. An edge made by a cut in the assembly cannot be clicked, and an edge that such a cut takes away counts as gone.
 
 ## Hidden and tangent edges part by part
 
@@ -136,8 +147,8 @@ Select a view and tick a saved state under {{ui:Also show these saved states in 
 
 ## Limits
 
-- No dimensions, hole table, flat pattern or Check drawing on an assembly drawing.
+- No hole callouts, center marks, center lines, bolt circles, ordinate dimensions, hole table, flat pattern or Check drawing on an assembly drawing.
 - A large assembly takes longer to open as a drawing: every view is worked out from all the facets.
-- An assembly saved with a drawing needs this PartCraft or newer to open.
+- An assembly saved with a drawing needs this PartCraft or newer to open. The same goes for a drawing file with dimensions on the parts.
 
 The **Favorites** list of the Drawing tools (see Notes, symbols and pictures on a drawing) is the same on an assembly drawing: notes and leader notes can be kept and placed again there.

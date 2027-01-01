@@ -13,7 +13,7 @@ import * as AU from './drawing-dim-auto.js';
 import * as F from './drawing-follow.js';
 import * as RA from './drawing-reattach.js';   // FX.1030
 import * as DU from './drawing-units.js';   // MW.256
-import { viewSheet, gridStep, snapTo } from './drawing-model.js';
+import { viewSheet, gridStep, snapTo, parentOf } from './drawing-model.js';
 import { partHoles, composeSheets } from './drawing.js';
 import { mountOrdinate, ORD_TOOL } from './drawing-ordinate-ui.js';   // MW.188
 import { mountPickStack } from './drawing-pick-ui.js';   // MW.1579: one of several edges over each other
@@ -26,6 +26,8 @@ import { el } from './ui-util.js';
 /** Tools that wait for clicks on the sheet (toolbar command 'dr-<tool>'). */
 export const DIM_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline', 'dimordinate', 'callout', 'centremark', 'centreline', 'boltcircle'];
 /** Commands that act at once. */
+/** MW.1433: the ones an assembly drawing takes too. */
+export const ASM_DIM_TOOLS = ['dim', 'dimh', 'dimv', 'dimaligned', 'dimangle', 'dimradius', 'dimdiameter', 'dimchain', 'dimbaseline'];
 export const DIM_ACTIONS = ['modeldims', 'autocallouts', 'automarks', 'tidy', 'checkdrawing', 'updatedrawing', 'replacemodel'];
 const CLICK_KEY = { dim: 'draw.dim.click.smart', dimh: 'draw.dim.click.smart', dimv: 'draw.dim.click.smart', dimaligned: 'draw.dim.click.smart', dimangle: 'draw.dim.click.angle', dimradius: 'draw.dim.click.circle', dimdiameter: 'draw.dim.click.circle', dimchain: 'draw.dim.click.chain', dimbaseline: 'draw.dim.click.baseline', callout: 'draw.dim.click.callout', centremark: 'draw.dim.click.mark', centreline: 'draw.dim.click.line', boltcircle: 'draw.dim.click.boltcircle' };
 
@@ -38,6 +40,7 @@ export function mountDrawingDims(h) {
   let cached = null;
   /** The part as dimensions see it, worked out once per rebuild. */
   function model() {
+    if (ctx.asm) return ctx.asm.dims(drawingOf());   // MW.1433: the placed parts
     const r = ctx.regen;
     if (!r) return null;
     if (cached?.regen !== r || cached.part !== ctx.part) cached = { regen: r, part: ctx.part, m: DD.dimModel(ctx.part, r, partHoles(ctx.part, r)) };
@@ -70,7 +73,7 @@ export function mountDrawingDims(h) {
     const m = model();
     let c = byViewCandidates.get(map);
     if (!c) {
-      c = A.viewCandidates(m.ix, map.basis, { cutAt: cutOf(map) });
+      c = m.candidates ? m.candidates(map.basis, { cutAt: cutOf(map) }) : A.viewCandidates(m.ix, map.basis, { cutAt: cutOf(map) });
       // MW.1580: nothing is picked on a body this view leaves out
       const hid = bodyHideTest(drawingOf(), m);
       if (hid.view(map.id).size) { const keep = (q) => !hid.ref(map.id, q.anchor); c = { ...c, points: c.points.filter(keep), curves: c.curves.filter(keep), axes: c.axes.filter(keep) }; }
@@ -94,7 +97,7 @@ export function mountDrawingDims(h) {
       const hit = A.pickFlat(DD.flatParts(st().data), DD.viewSegments(st().data, map.id, map), drawingOf().items, map.id, uv, tol, want);
       if (hit) return hit;
     }
-    if (!want.includes('point')) return null;
+    if (!want.includes('point') || ctx.asm) return null;   // MW.1433: on an assembly a dimension always holds a part
     // a flat pattern, an aligned section, or a drawn line that is no edge of the part: a point of the view itself
     if (map.kind === 'flat' && st().data.flat && !st().data.flatSegs) composeShow();
     const snap = A.snapUv(DD.viewSegments(st().data, map.id, map), uv, usesPoints(map) ? tol : tol * 0.6);
@@ -164,6 +167,11 @@ export function mountDrawingDims(h) {
   }
 
   // ------------------------------------------------ making a dimension from picks and the place the figure is put
+  /** MW.1433: a dimension as the file keeps it (on an assembly its ends name the placed parts they are on). */
+  const kept = (m) => { const keep = model().keep; return keep ? { ...m, refs: m.refs.map(keep) } : m; };
+  /** MW.1433: does a view of an assembly drawing take no dimension: the isometric one and its details (the parts can be drawn pulled apart there), an aligned section. */
+  const ofIso = (id, n = 0) => id === 'iso' || (!!id && n < 50 && ofIso(parentOf(drawingOf(), id), n + 1));
+  const noDims = (map) => !!ctx.asm && (ofIso(map.id) || usesPoints(map));
   /** MW.737: where a figure is put, on the snap grid. */
   const onGrid = (L) => { const step = gridStep(drawingOf()); return step ? [snapTo(L[0], step), snapTo(L[1], step)] : L; };
   function finish(def, map, L0, label = t('draw.dim.undo.add')) {
@@ -174,7 +182,7 @@ export function mountDrawingDims(h) {
     if (L) { const ref = DD.refPoint(g, map), r = gridStep(drawingOf()) ? (v) => Math.round(v * 1e4) / 1e4 : r2; m.off = [r(L[0] - ref[0]), r(L[1] - ref[1])]; }
     if (!DD.drawDim(m, g, map)) { status(t('draw.dim.err.cannot')); reset(); return null; }
     let id = null;
-    try { commit(label, (d) => { id = DD.addDim(d, m); }); } catch (e) { status(e.message); reset(); return null; }
+    try { commit(label, (d) => { id = DD.addDim(d, kept(m)); }); } catch (e) { status(e.message); reset(); return null; }
     st().tool = null; st().pts = null; st().sel = id; updateTools(); composeShow(); renderProps();
     const it = st().sheet.dims.find((q) => q.id === id);
     status(t(def.refs.some((a) => a.k === 'uv') ? 'draw.dim.status.added_free' : 'draw.dim.status.added', { text: it?.text || '' }));
@@ -221,6 +229,7 @@ export function mountDrawingDims(h) {
     const P = S.pts;
     const map = P ? S.sheet.maps[P.view] : mapAt(x, y);
     if (!map) { status(t('app.drawing.click_on_view'), true); return; }
+    if (noDims(map)) { status(t('draw.asm.dim_view'), true); return; }   // MW.1433
     const miss = (key = 'draw.dim.err.nothing') => status(t(key), true);
     let carriedNote = '';   // MW.1136
     const keep = (list, words) => { S.pts = { view: map.id, list }; composeShow(); status(carriedNote + t(words), true); };
@@ -377,7 +386,7 @@ export function mountDrawingDims(h) {
       made.push(m);
     }
     if (!made.length) { status(t('draw.dim.err.cannot')); reset(); return; }
-    try { commit(t(tool === 'dimchain' ? 'draw.dim.undo.chain' : 'draw.dim.undo.baseline'), (d) => { for (const m of made) DD.addDim(d, m); }); } catch (e) { status(e.message); reset(); return; }
+    try { commit(t(tool === 'dimchain' ? 'draw.dim.undo.chain' : 'draw.dim.undo.baseline'), (d) => { for (const m of made) DD.addDim(d, kept(m)); }); } catch (e) { status(e.message); reset(); return; }
     st().tool = null; st().pts = null; updateTools(); composeShow(); renderProps();
     status(t('draw.dim.status.series', { n: made.length }));
   }
@@ -412,6 +421,7 @@ export function mountDrawingDims(h) {
     return all;
   }
   function attach(id) {
+    if (ctx.asm?.isFrozen) { status(t('mw1433.views_off')); return; }   // MW.1433: there are no parts to attach it to
     const held = heldBy(drawingOf(), id);
     if (!held) return;
     let lost = lostIndexes(held.hd);
@@ -521,7 +531,7 @@ export function mountDrawingDims(h) {
     commit(t('draw.dim.undo.attach'), (dd) => {
       const q = RA.holderById(dd, job.id);
       if (!q) return;
-      q.get().forEach((a, k) => { if (job.got[k]) q.set(k, job.got[k], held.kind === 'note' ? job.at : undefined); });
+      q.get().forEach((a, k) => { if (job.got[k]) q.set(k, kept({ refs: [job.got[k]] }).refs[0], held.kind === 'note' ? job.at : undefined); });
       if (q.item.type === 'along' && job.got[q.item.refs.length]) q.item.dir.ref = job.got[q.item.refs.length];   // MW.1253: also when the old one could not be read
       delete q.item.last;
     });

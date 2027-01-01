@@ -24,7 +24,7 @@ import { shopDocs } from './shop-docs.js';   // 0.17 FX.1325
 import { mountShopDocs } from './shop-docs-ui.js';
 import { mountDrawingViews, VIEW_TOOLS } from './drawing-views-ui.js';   // ORS4.12: sheets and views
 import { wrongSideViews } from './drawing-view-side.js';   // MW.897
-import { mountDrawingDims, DIM_TOOLS, DIM_ACTIONS } from './drawing-dims-ui.js';   // ORS4.11 dimensions, ORS4.15 following the part
+import { mountDrawingDims, DIM_TOOLS, ASM_DIM_TOOLS, DIM_ACTIONS } from './drawing-dims-ui.js';   // ORS4.11 dimensions, ORS4.15 following the part
 import { mountDrawingItems, ITEM_TOOLS, ITEM_ACTIONS } from './drawing-items-ui.js';   // ORS4.13 sheet things and symbols, ORS4.14 balloons and parts list
 import * as DM from './drawing-model.js';
 import * as SET from './drawing-set.js';   // ORS4.42: several drawings
@@ -358,7 +358,7 @@ export function mountDrawingExport(ctx) {
     ctx.drawingState.sheet = composeSheet(ctx.drawingState.data, { ...composeOpts(dr ? DIU.preview(d, dr) : d), sheetId: ctx.drawingState.sheetId, ...LUI.composeOpts() });   // ORS4.13: what is being dragged, whatever it is
     ctx.asm?.mark(ctx.drawingState.sheet);   // MW.1433: "out of date" on a drawing file drawn from its snapshot
     if (!dr) ctx.drawingState.baseSheet = ctx.drawingState.sheet;
-    ctx.sheetView.show(ctx.drawingState.sheet, { grid: DM.gridStep(d), selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), grips: DV.grips(ctx.drawingState.sheet, d), points: DIU.picked() || (ctx.asm ? pickedPoints() : DDU.picked() || pickedPoints()), sideWarns: wrongSideViews(d, ctx.drawingState.sheet).map((f) => f.view), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine() || DDU.dirLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
+    ctx.sheetView.show(ctx.drawingState.sheet, { grid: DM.gridStep(d), selected: ctx.drawingState.sel, hover: ctx.drawingState.hover, view: ctx.drawingState.view, multi: DIU.selected(), grips: DV.grips(ctx.drawingState.sheet, d), points: DIU.picked() || DDU.picked() || pickedPoints(), sideWarns: wrongSideViews(d, ctx.drawingState.sheet).map((f) => f.view), stale: ctx.asm ? [] : DDU.stale()?.views || [], ...(ctx.asm ? {} : { axis: DDU.ord.axisLine() || DDU.dirLine(), picked: DDU.ord.picked() }) });   // stale: ORS4.15; MW.188
     LUI.after();   // MW.1765: the marks of Edit lines
   }
 
@@ -400,9 +400,9 @@ export function mountDrawingExport(ctx) {
     if (tool === 'flat') { DV.addFlat(); return; }
     if (tool === 'from3d') { DV.addFrom3d(); return; }   // MW.674
     if (tool === 'addsheet') { DV.addSheet(); return; }
-    if (ctx.asm?.isFrozen && (ITEM_ACTIONS.includes(tool) || VIEW_TOOLS.includes(tool) || tool === 'balloon' || tool === 'addsheet')) { status(t('mw1433.views_off'), true); return; }   // MW.1433
+    if (ctx.asm?.isFrozen && (ITEM_ACTIONS.includes(tool) || VIEW_TOOLS.includes(tool) || tool === 'balloon' || tool === 'addsheet' || ASM_DIM_TOOLS.includes(tool))) { status(t('mw1433.views_off'), true); return; }   // MW.1433
     if (ITEM_ACTIONS.includes(tool)) { DIU.action(tool); return; }   // ORS4.13 / ORS4.14
-    if (ctx.asm && (DIM_TOOLS.includes(tool) || DIM_ACTIONS.includes(tool) || tool === 'flat')) { status(t('draw.asm.not_on_asm')); return; }
+    if (ctx.asm && ((DIM_TOOLS.includes(tool) && !ASM_DIM_TOOLS.includes(tool)) || DIM_ACTIONS.includes(tool) || tool === 'flat')) { status(t('draw.asm.not_on_asm')); return; }
     if (tool === 'aux' && ctx.drawingState.face) { DV.addFaceView(); return; }   // MW.193
     if (DIM_ACTIONS.includes(tool)) { DDU.action(tool); return; }   // ORS4.11 / ORS4.15: act at once (a selected view limits them to it)
     ctx.drawingState.redraw = null;   // MW.661
@@ -647,7 +647,7 @@ export function mountDrawingExport(ctx) {
       fillDl(dl, [[t('app.gdt.reads'), G.describe(n)], [t('app.gdt.on'), n.kind === 'edge' && n.general ? t('draw.edge.on_sheet') : t('app.gdt.on_view', { view: viewWord(n.view) })]]);
       out.push(el('div', { className: 'pc-block' }, dl));
       out.push(el('p', { className: 'pc-note' }, t(n.dim !== undefined ? 'mw1755.frame_drag' : n.kind === 'edge' && n.general ? 'draw.edge.drag_general' : 'app.gdt.drag_note')));
-      if (n.kind === 'fcf' && !ctx.asm && ctx.drawingState.sheet) {   // MW.1755: the frame may hang on a dimension of its view
+      if (n.kind === 'fcf' && ctx.drawingState.sheet) {   // MW.1755: the frame may hang on a dimension of its view
         const dims = DDU.frameDims(n.view);
         if (n.dim !== undefined) {
           const on = dims.find(([k]) => k === n.dim);
@@ -663,7 +663,7 @@ export function mountDrawingExport(ctx) {
       const canHold = !ctx.asm && n.dim === undefined && !(n.kind === 'edge' && n.general), nowN = (ctx.drawingState.sheet?.notes || []).find((q) => q.id === n.id);   // MW.1056
       if (nowN?.lost) out.push(el('p', { className: 'pc-msg is-error', dataset: { noteLost: '1' } }, t('draw.note.lost')));
       out.push(el('div', { className: 'pc-block pc-actions' }, ...(canHold ? [btn(t('draw.dim.panel.attach'), () => DDU.attach(n.id), nowN?.lost ? 'pc-btn btn-plot btn-xs-cc is-primary' : 'pc-btn btn-line btn-xs-cc', { dataset: { attach: '1' } })] : []), btn(t('draw.item.copy'), () => DIU.action('copy'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemCopy: '1' } }), btn(t('draw.item.duplicate'), () => DIU.action('duplicate'), 'pc-btn btn-line btn-xs-cc', { dataset: { itemDuplicate: '1' } }), btn(t('app.btn.delete'), () => deleteNote(), 'pc-btn btn-line btn-danger btn-xs-cc is-danger'), btn(t('app.btn.done'), () => { ctx.drawingState.sel = null; composeShow(); renderProps(); })));
-    } else if (ctx.drawingState?.sheet && !ctx.asm && (dimOut = DDU.itemPanel(d))) {   // ORS4.11: the selected dimension or center mark
+    } else if (ctx.drawingState?.sheet && (dimOut = DDU.itemPanel(d))) {   // ORS4.11: the selected dimension or center mark
       head = dimOut.head;
       out.push(...dimOut.out);
     } else if (ctx.drawingState?.view && ctx.drawingState.sheet && (viewOut = DV.viewPanel(d))) {   // ORS4.12: the selected view

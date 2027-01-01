@@ -104,6 +104,7 @@ export function resolveRefs(item, model, map, data) {
       segs ||= viewSegments(data, item.view, map);
       return [a.uv[0], a.uv[1], [(a.uv[0][0] + a.uv[1][0]) / 2, (a.uv[0][1] + a.uv[1][1]) / 2]].every((p) => A.uvHolds(segs, p, 0.05)) ? { ...a } : null;
     }
+    if (a.inst !== undefined) return model.resolve ? model.resolve(a, map.basis?.dir || null) : null;   // MW.1433: on a placed part of an assembly
     return model.ix.edges.length ? A.resolveAnchor(model.ix, a, map.basis?.dir || null) : null;
   });
   return { refs, lost: refs.map((r, i) => (r ? -1 : i)).filter((i) => i >= 0) };
@@ -164,7 +165,7 @@ const footOn = (p, [a, b]) => { const d = unit2(sub2(b, a)); return add2(a, mul2
 export function measureDim(m, model, map, data, resolved = null) {
   if (m.type === 'model') return modelDim(m, model, map);
   const { refs, lost } = resolved || resolveRefs(m, model, map, data);
-  const was = m.refs, q = (i) => refs[i];
+  const was = model.place ? m.refs.map(model.place) : m.refs, q = (i) => refs[i];   // MW.1433: on an assembly the stored numbers are the placed part's own
   const base = { lost: lost.length > 0, lostRefs: lost };
   if (m.type === 'radius' || m.type === 'diameter' || m.type === 'callout') {
     const a = q(0) || was[0];

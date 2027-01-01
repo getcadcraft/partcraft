@@ -23,12 +23,13 @@ import { partsRows, newPartsList } from './asm-parts-list.js';
 import { listRows } from './asm-addon-rows.js';
 import { hatchOf } from './drawing-cut.js';
 import { usesDrawingEnds } from './drawing-ends.js';   // MW.1725
-import { usesDimExtras } from './drawing-dim-store.js';   // MW.1755
+import { usesDimExtras, usesPlacedDims } from './drawing-dim-store.js';   // MW.1755, MW.1433
+import { frozenDims, readKept } from './asm-dims.js';
 import * as V from './vec.js';
 import { t } from './i18n.js';
 
 export const FORMAT = 'partcraft-drawing';
-export const VERSION = 3;   // 3: an extension line left off or a frame on a dimension (MW.1755); 2: a sheet chooses how dimension lines or leaders end (MW.1725); a file without these is still written as 1
+export const VERSION = 4;   // 4: dimensions on the parts (an older PartCraft would lose what they hold, so it refuses the file); 3: an extension line left off or a frame on a dimension (MW.1755); 2: a sheet chooses how dimension lines or leaders end (MW.1725); a file without these is still written as 1
 export const SUFFIX = '.partcraft-drawing.json';
 export const MAX_BYTES = 200 * 1048576;
 const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -56,7 +57,7 @@ export function sheetsOfAsm(asm, first) {
 }
 
 export function toJSON(doc) {
-  return JSON.stringify({ format: FORMAT, version: doc.sheets.some((s) => usesDimExtras(s.drawing)) ? VERSION : doc.sheets.some((s) => usesDrawingEnds(s.drawing)) ? 2 : 1, kind: 'drawing', name: doc.name, link: doc.link, sheets: doc.sheets, at: doc.at || 0, settings: doc.settings || {}, snapshot: doc.snapshot || [], ...(doc.weldStandard ? { weldStandard: doc.weldStandard } : {}) });
+  return JSON.stringify({ format: FORMAT, version: doc.sheets.some((s) => usesPlacedDims(s.drawing)) ? VERSION : doc.sheets.some((s) => usesDimExtras(s.drawing)) ? 3 : doc.sheets.some((s) => usesDrawingEnds(s.drawing)) ? 2 : 1, kind: 'drawing', name: doc.name, link: doc.link, sheets: doc.sheets, at: doc.at || 0, settings: doc.settings || {}, snapshot: doc.snapshot || [], ...(doc.weldStandard ? { weldStandard: doc.weldStandard } : {}) });
 }
 
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -90,7 +91,7 @@ function readFrozen(f) {
     if (!view || !Array.isArray(view.visible) || !view.box || ![view.box.u0, view.box.v0, view.box.u1, view.box.v1].every((v) => Number.isFinite(v))) return null;
   }
   if (!f.inst.every((i) => i && typeof i.id === 'string' && nums(i.w, 16) && nums(i.s, 16))) return null;
-  return f;
+  return { ...f, dims: readKept(f.dims) };
 }
 
 const round = (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e9) / 1e9 : ArrayBuffer.isView(v) ? Array.from(v) : v);
@@ -99,7 +100,7 @@ export function freeze(asm, data, info, scene) {
   const made = { ...data };
   delete made.shadePic; delete made.flatSegs; delete made.flatParts;
   const inst = scene.instances.map((i) => ({ id: i.id, part: i.part, name: String(asm.instances.find((q) => q.id === i.id)?.name || i.id), key: info.keyOf(i.id), w: Array.from(scene.world.get(i.id)), s: Array.from(scene.shown.get(i.id)) }));
-  return JSON.parse(JSON.stringify({ name: asm.name, data: made, bom: info.bom.map((r) => (r.props instanceof Map ? { ...r, props: [...r.props] } : r)), more: listRows(asm), trails: info.trails || [], inst }, round));
+  return JSON.parse(JSON.stringify({ name: asm.name, data: made, bom: info.bom.map((r) => (r.props instanceof Map ? { ...r, props: [...r.props] } : r)), more: listRows(asm), trails: info.trails || [], inst, dims: info.dims?.kept(data) || {} }, round));
 }
 
 export const frozenData = (f) => clone(f.data);
@@ -112,7 +113,7 @@ export function frozenInfo(f, drawing) {
   const insts = new Map(f.inst.map((i) => [i.id, i]));
   const keyOf = (id) => insts.get(id)?.key ?? null;
   return {
-    bom, rows, listed: new Set(rows.map((r) => r.key)), keyOf, trails: f.trails || [],
+    bom, rows, listed: new Set(rows.map((r) => r.key)), keyOf, trails: f.trails || [], dims: frozenDims(f, drawing),
     numberOf: (id) => { const k = keyOf(id); return k ? byPart.get(k) ?? null : null; },
     hatchFor: (pid) => hatchOf(drawing.cut, pid, byPart.get(pid)),
     pointOn: (q, map) => (insts.has(q.inst) && map.basis ? map.modelToSheet(V.applyMat(map.id === 'iso' ? insts.get(q.inst).s : insts.get(q.inst).w, q.p)) : null),
@@ -129,6 +130,7 @@ export function templateOf(doc, name) {
       const d = clone(s.drawing);
       const balloonViews = [...new Set(itemsOf(d).filter((q) => q.kind === 'balloon' && q.view).map((q) => q.view))];
       if (d.items) d.items = d.items.filter((q) => q.kind !== 'balloon' && q.inst === undefined);
+      if (usesPlacedDims(d)) { d.dims = d.dims.filter((m) => !m.refs?.some((a) => a.inst !== undefined)); d.notes = (d.notes || []).filter((n) => n.dim === undefined || d.dims.some((m) => m.id === n.dim)); if (!d.dims.length) delete d.dims; }
       if (d.partsList) d.partsList = { ...newPartsList(), ...(d.partsList.cols ? { cols: clone(d.partsList.cols) } : {}), ...(d.partsList.props ? { props: clone(d.partsList.props) } : {}), ...(d.partsList.widths ? { widths: clone(d.partsList.widths) } : {}), ...(d.partsList.at ? { at: clone(d.partsList.at) } : {}), ...(d.partsList.fasteners !== undefined ? { fasteners: clone(d.partsList.fasteners) } : {}) };
       delete d.explode;
       return { name: s.name, drawing: d, balloonViews };
