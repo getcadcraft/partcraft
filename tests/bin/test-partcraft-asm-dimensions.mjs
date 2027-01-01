@@ -94,6 +94,10 @@ await guard('placing', () => {
   const n = app.drawing().dims.length;
   app.dim('dim', 'iso', [0, 0], [10, 10]);
   ok(app.drawing().dims.length === n && /pulled apart/.test(app.said.at(-1)), 'on the isometric view the tool says why it takes none');
+  const extra = DM.addView(app.drawing(), { type: 'standard', std: 'iso' }); app.compose();
+  app.said.length = 0; app.dim('dim', extra, [0, 0], [10, 10]);
+  ok(app.drawing().dims.length === n && /pulled apart/.test(app.said.at(-1)), 'nor does an added isometric view, where a length is not true');
+  DM.removeView(app.drawing(), extra); app.compose();
   app.dim('dim', 'front', [80, low + 25]);
   ok(app.drawing().dims.length === n && app.state.pts === null, 'a click beside the parts takes hold of nothing');
 
@@ -171,6 +175,18 @@ await guard('turned part', () => {
   app.dim('dimangle', 'top', [0, 20], along(8, 5), [60, 24]);
   ok(/^(30|150)°$/.test(app.text()), 'the angle between the two parts: ' + app.text());
   is(open(A.readAssembly(A.toJSON(asm))).shown(), app.shown(), 'both are the same in the file opened again');
+});
+
+await guard('a new part after the last one was deleted', () => {
+  const app = open(rig()), a = app.ST.asm, low = app.state.data.views.front.box.v0, last = a.instances[2];
+  app.dim('dimh', 'front', [30, low + 10], [100, low + 6], [42, low + 40]);
+  is(app.shown(), [['70', false]], 'from the Base to the Cap, the part put in last: 100 - 30 = 70');
+  a.instances = a.instances.filter((i) => i !== last); delete a.parts[last.part];
+  const b = A.readAssembly(A.toJSON(a)), id = A.insertPart(b, block('Other', 14, 14, 9), { place: at(200) }).id;
+  ok(id !== last.id && !b.instances.slice(0, -1).some((i) => i.id === id), 'the Cap deleted, saved, opened again, another part put in: it gets an id of its own, ' + id);
+  is(open(b).shown(), [['70 (?)', true]], 'so the dimension stays marked (?) and does not take hold of the other part');
+  const odd = JSON.parse(A.toJSON(a)); odd.seq = 1e12;
+  ok(A.readAssembly(JSON.stringify(odd)).seq < 1e3, 'a counter out of range in a file is not taken');
 });
 
 await guard('a part cut in the assembly', () => {

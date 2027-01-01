@@ -34,7 +34,7 @@ How the drawing learns of a save:
 
 ### When the assembly file is not there
 
-The drawing opens from its copy, and every sheet says **Out of date**. Notes and the title block can be edited and PDF saved, with that mark; views and new dimensions wait for the assembly. The dimensions already there keep their figures. {{ui:Point to the file…}} links it again. Linking to a different assembly asks first and rebuilds the parts list.
+The drawing opens from its copy, and every sheet says **Out of date**. Notes and the title block can be edited and PDF saved, with that mark; views and new dimensions wait for the assembly. The dimensions already there keep their figures. {{ui:Point to the file…}} links it again. Linking to a different assembly asks first and rebuilds the parts list; check the dimensions afterwards, because they are measured again on the parts of that assembly.
 
 ### Templates
 
@@ -59,7 +59,7 @@ In the lab. The {{ui:Dimension}} menu in the toolbar works on an assembly drawin
 - If a part or an edge it holds is gone, the dimension stays and its figure is marked **(?)**. It is then drawn to where that part stood when the dimension was placed. Choose {{ui:Attach again}} or delete it.
 - They are saved with the drawing, in the assembly file or the drawing file, and go to the PDF, SVG, DXF and DWG.
 
-Dimensions go on the standard views, added views, sections and details. The isometric view and its details take none, because that view can show the parts pulled apart; an aligned section takes none either. Every dimension holds a part: a point of a line you drew, or a phantom line of another state, cannot be dimensioned. Where several edges lie over each other the one nearest to you is taken; {{key:Tab}} does not step through them here. Figures are in millimeters. An edge made by a cut in the assembly cannot be clicked, and an edge that such a cut takes away counts as gone.
+Dimensions go on the standard views, added views, sections and details. Isometric views and their details take none, because lengths are not true there and the view can show the parts pulled apart; an aligned section takes none either. Every dimension holds a part: a point of a line you drew, or a phantom line of another state, cannot be dimensioned. Where several edges lie over each other the one nearest to you is taken; {{key:Tab}} does not step through them here. Figures are in millimeters. An edge made by a cut in the assembly cannot be clicked, and an edge that such a cut takes away counts as gone.
 
 ## Hidden and tangent edges part by part
 

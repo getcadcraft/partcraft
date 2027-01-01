@@ -13,7 +13,7 @@ import * as AU from './drawing-dim-auto.js';
 import * as F from './drawing-follow.js';
 import * as RA from './drawing-reattach.js';   // FX.1030
 import * as DU from './drawing-units.js';   // MW.256
-import { viewSheet, gridStep, snapTo, parentOf } from './drawing-model.js';
+import { viewSheet, gridStep, snapTo, parentOf, addedView } from './drawing-model.js';
 import { partHoles, composeSheets } from './drawing.js';
 import { mountOrdinate, ORD_TOOL } from './drawing-ordinate-ui.js';   // MW.188
 import { mountPickStack } from './drawing-pick-ui.js';   // MW.1579: one of several edges over each other
@@ -169,8 +169,8 @@ export function mountDrawingDims(h) {
   // ------------------------------------------------ making a dimension from picks and the place the figure is put
   /** MW.1433: a dimension as the file keeps it (on an assembly its ends name the placed parts they are on). */
   const kept = (m) => { const keep = model().keep; return keep ? { ...m, refs: m.refs.map(keep) } : m; };
-  /** MW.1433: does a view of an assembly drawing take no dimension: the isometric one and its details (the parts can be drawn pulled apart there), an aligned section. */
-  const ofIso = (id, n = 0) => id === 'iso' || (!!id && n < 50 && ofIso(parentOf(drawingOf(), id), n + 1));
+  /** MW.1433: does a view of an assembly drawing take no dimension: an isometric one and its details (lengths are not true there, and the parts can be drawn pulled apart), an aligned section. */
+  const ofIso = (id, n = 0) => id === 'iso' || addedView(drawingOf(), id)?.std === 'iso' || (!!id && n < 50 && ofIso(parentOf(drawingOf(), id), n + 1));
   const noDims = (map) => !!ctx.asm && (ofIso(map.id) || usesPoints(map));
   /** MW.737: where a figure is put, on the snap grid. */
   const onGrid = (L) => { const step = gridStep(drawingOf()); return step ? [snapTo(L[0], step), snapTo(L[1], step)] : L; };

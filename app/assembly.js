@@ -1274,7 +1274,7 @@ export function readAssembly(raw) {
   { const tk = j.talk ? cleanTalk(j.talk) : null; if (tk) asm.talk = tk; }   // 0.16 MW.1502: the assembly's own conversation (no version change)
   const tbl = readTable(j.table, new Set(asm.instances.map((i) => i.id)), new Set(asm.joints.map((x) => x.id)));   // 0.14 MW.493: configurations of the assembly (a file with one is version 18)
   if (tbl) { asm.table = tbl; for (const id of [...tbl.cols.map((c) => +c.id.slice(1)), ...tbl.rows.map((r) => +r.id.slice(1))]) maxN = Math.max(maxN, id); }
-  asm.seq = Math.max(maxN, tc.maxRef) + 1;
+  asm.seq = Math.max(maxN + 1, tc.maxRef + 1, Number.isInteger(j.seq) && j.seq > 0 && j.seq < 5e8 ? j.seq : 1);   // MW.1433: the file's own counter: the id of a part deleted before the save is not given to a new one (a dimension that lost its part would take hold of that)
   asm.version = fileVersion(asm);   // what its contents need (and what it is written as)
   return asm;
 }
