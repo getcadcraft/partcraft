@@ -717,7 +717,11 @@ export function trimFromLoops(surf, list, uvOf = null, side = 0) {
       uv0 = [r.u, r.v];
       raw.push([r.u, r.v]); free.push(-1);
     }
-    const n0 = raw.length, from = free.findIndex((x) => x < 0);
+    // MW.1740: a bound through a pole starts at the first point past it. Along a pinched side every turn is the same point, so only
+    // there may the turn be picked anew. Started part way along, the end of the list and its start are one piece, and a point on the
+    // seam reads as 0 or as 1 by its last digit: the two could lie a whole turn apart, the bound did not close, and it cut the whole
+    // side of a tilted cone away.
+    const n0 = raw.length, past = free.findIndex((x, i) => x < 0 && free[(i + n0 - 1) % n0] >= 0), from = past < 0 ? free.findIndex((x) => x < 0) : past;
     if (!offSurface && from >= 0) {
       const marks = [];
       let lift = null;
