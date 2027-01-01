@@ -27,7 +27,7 @@ A step that starts with a round wall picked starts at 1 mm (less on a very small
 
 A cone, a ball or a ring that goes all the way round can be offset in the same way: the sink of a countersunk hole, a chamfer round a post, a tapered post or hole, a dome, a hollow for a ball, a round groove in a shaft or a plate. A positive distance adds material, a negative one takes it away.
 
-- A cone keeps its angle. The distance is measured square to the slanted face, so its circles change by more than twice the distance.
+- A cone keeps its angle. The distance is measured square to the slanted face, so a circle where it meets a flat face changes by more than twice the distance. Where it meets a round wall, that circle keeps its size and moves along the wall.
 - A ball, and the tube of a ring, keep their middle and get a new radius.
 - The faces beside it stay where they are and are made longer or shorter to meet it: a flat face square to the axis, and a round wall or a cone on the same axis.
 
