@@ -13,6 +13,7 @@ export const LOFT_SECTION3_WORDS = {
   'model.loft3.flat': '{name}: the loop is not flat. It is {d} mm out of its plane.',
   'model.loft3.cross': '{name}: the loop crosses itself',
   'model.loft3.small': '{name}: the loop has no size',
+  'model.loft3.meet': '{name}: a loop with an intersection curve cannot be a section. Draw the loop with lines, arcs or splines.',
   'model.loft3.overlap': '{name}: one curve cannot be both a section and a guide rail or the centerline',
   'model.loft3.tip_spline': 'A loft into a point cannot take a spline section',
   'ui.design.loft3.item': '{name}, {n} curves',

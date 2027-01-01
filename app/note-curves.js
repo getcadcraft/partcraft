@@ -82,6 +82,10 @@ function item3d(sk, id) {
       const [lo, hi] = CRV.domain(c);
       return sampled(lo, hi, c.cvs.length, (u) => CRV.point(c, u), (p) => CRV.closestParam(c, p).u);
     }
+    case 'meet': {   // ORS4.25
+      const c = S3.meetNurbs(S3.meetById(sk, id)), [lo, hi] = CRV.domain(c);
+      return sampled(lo, hi, c.cvs.length, (u) => CRV.point(c, u), (p) => CRV.closestParam(c, p).u);
+    }
     default: return null;
   }
 }

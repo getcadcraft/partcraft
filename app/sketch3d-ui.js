@@ -18,6 +18,10 @@
  *
  * Blends (MW.1734): the Blend tool takes two clicks, each on a line, arc or open spline near the end to leave from. Each blend has
  * a row in the list with the continuity (G0 to G4) and the bulge at each of its ends.
+ *
+ * Intersection curves (ORS4.25): the Intersection tool has a first side (a plane from the list, or the face clicked first) and
+ * makes the curves in which every further face clicked meets it (face-meet.js, on the body as the page shows it; the engines make
+ * them again at every rebuild).
  */
 import { t } from './i18n.js';
 import * as S from './sketch3d.js';
@@ -32,7 +36,8 @@ import * as A from './sketch3d-arc.js';
 import { itemWords } from './part-notes.js';
 import { nw } from './note-s3d-words.js';
 import { planeFrame } from './kernel.js';
-import { edgeRef } from './brep.js';
+import { edgeRef, faceRef, findFace } from './brep.js';
+import { meet, faceIn, planeSide, surfaceOf, MeetError } from './face-meet.js';   // ORS4.25
 
 const SVG = 'http://www.w3.org/2000/svg';
 const SNAP = 9;   // pixels
@@ -394,6 +399,58 @@ export function mountSketch3d(ctx) {
       row(0), row(1), made ? null : h('div', {}, t('s3d.blend.not_made')));
   }
 
+  // ---------------------------------------------------------------- intersection curves (ORS4.25)
+  const NO_SOLID = ['sketch', 'sketch3d', 'plane', 'axis', 'point'];
+  /** Do steps after this sketch work on the solid? Then the faces in the view are not those the sketch's curves are made from. */
+  const laterSteps = () => !!S3.id && ST.part.features.slice(P.indexOf(ST.part, S3.id) + 1, P.builtCount(ST.part)).some((f) => !f.suppressed && !NO_SOLID.includes(f.type));
+  /** The named face of the model under the pointer → its number in ST.regen.faces, or null. */
+  function faceUnder(e) {
+    const hit = ST.view.pickHits(e.clientX, e.clientY, { planes: false, edges: false }).find((k) => k.hit.kind === 'face')?.hit;
+    const name = hit && !hit.inst && ST.regen?.faces?.[hit.face]?.name, ok = new Set(before().map((f) => f.id));
+    return name && name !== '?' && nameFeatures(name).every((id) => ok.has(id)) ? hit.face : null;
+  }
+  const faceTris = (i) => { const of = ST.regen.mesh.triFace || ST.regen.triFace, tris = []; for (let k = 0; k < of.length; k++) if (of[k] === i) tris.push(k); return { tris }; };
+  function firstSide(side) {
+    S3.meetFirst = side;
+    const i = side && !side.kind ? findFace(ST.regen.faces, side) : -1;
+    ST.view.setHighlight(i < 0 ? null : faceTris(i));
+    hint(); draw(); panel();
+  }
+  /** Out of the tool: its first side and its lit faces go. */
+  function leaveMeet() {
+    if (S3.tool !== 'meet') return;
+    S3.meetFirst = S3.meetHover = null;
+    ST.view.setHighlight(null); ST.view.setHover(null);
+  }
+  const sideName = (s) => (s.kind ? planeChoices().find(([v]) => v === (s.kind === 'ref' ? 'ref:' + s.feature : s.name))?.[1] || P.featureById(ST.part, s.feature)?.name || '' : t('s3d.meet.face_of', { name: P.featureById(ST.part, nameFeatures(s.name)[0])?.name || s.name }));
+  function meetClick(e) {
+    if (laterSteps()) { status(t('s3d.meet.later'), true); return; }
+    const i = faceUnder(e);
+    if (i === null) { status(t('s3d.meet.click'), true); return; }
+    const ref = faceRef(ST.regen.faces[i]), first = S3.meetFirst;
+    let made = null;
+    try {
+      if (!surfaceOf(ST.regen.faces[i])) throw new MeetError('freeform');
+      if (!first) { firstSide(ref); return; }
+      const flat = first.kind && planeFrameOf(first), k = first.kind ? (flat ? 0 : -1) : findFace(ST.regen.faces, first);
+      if (k < 0) { firstSide(null); throw new MeetError('gone'); }
+      const found = meet(flat ? planeSide(flat) : faceIn(ST.regen, k), faceIn(ST.regen, i));
+      act(() => { made = S.addMeets(S3.sk, [first, ref], found); if (made?.length) S3.sel = new Set(made); });
+    } catch (x) { if (!(x instanceof MeetError)) throw x; status(t('s3d.meet.err.' + x.why), true); return; }
+    status(!made ? t('s3d.meet.full') : made.length ? t('s3d.meet.added', { n: made.length }) : t('s3d.meet.there'), !made?.length);
+  }
+  /** The tool's own line in the panel: the plane or the face every next face is crossed with. */
+  function meetCard() {
+    if (S3.tool !== 'meet') return '';
+    const f = S3.meetFirst, now = !f ? '' : !f.kind ? 'face' : f.kind === 'ref' ? 'ref:' + f.feature : f.name;
+    return h('label', { className: 'd-flex gap-1 align-items-center' }, t('s3d.meet.first'),
+      h('select', { className: 'form-select form-select-sm', dataset: { s3dMeetFirst: '' }, onchange: (e) => firstSide(e.target.value ? planeRef(e.target.value) : null) },
+        ...[['', t('s3d.meet.face')], ...(now === 'face' ? [['face', sideName(f)]] : []), ...planeChoices().filter(([v]) => planeRef(v))].map(([v, l]) => h('option', { value: v, selected: v === now }, l))));
+  }
+  const meetRow = (m) => h('li', { className: 'border-top pt-1 d-flex gap-1 align-items-center', dataset: { s3dMeetRow: m.id } },
+    h('button', { type: 'button', className: 'btn btn-link btn-sm p-0 flex-grow-1 text-start text-reset', onclick: () => { S3.sel = new Set([m.id]); draw(); panel(); } }, t('s3d.meet.name', { id: m.id, a: sideName(m.of[0]), b: sideName(m.of[1]) })),
+    h('button', { type: 'button', className: 'btn-close', style: 'font-size:.6rem', ariaLabel: t('s3d.meet.remove'), title: t('s3d.meet.remove'), onclick: () => { act(() => { S.remove(S3.sk, [m.id]); S3.sel.delete(m.id); }); } }));
+
   const curveId = (id) => S.sideOf(S3.sk, id)?.spline.id || (S.kindOf(S3.sk, id) === 'spline' ? id : null);
   const pickedSide = () => { const list = [...S3.sel]; return list.length === 1 && S.kindOf(S3.sk, list[0]) === 'side' ? list[0] : null; };
   function insertOn(side) {
@@ -490,6 +547,7 @@ export function mountSketch3d(ctx) {
     if (kind === 'circular') Object.assign(base, { axis: 'z', through: '', n: '6', mode: 'total', angle: '360' });
     if (kind === 'move') Object.assign(base, { dx: '0', dy: '0', dz: '0' });
     if (kind === 'turn') Object.assign(base, { axis: 'z', through: '', angle: '90' });
+    leaveMeet();
     S3.form = base; S3.tool = 'select'; S3.typed = ''; S3.hover = null; S3.axisHover = null;
     panel(); draw();   // the card works out its preview, then it is drawn
   }
@@ -720,6 +778,10 @@ export function mountSketch3d(ctx) {
       const curve = S.blendCurveOf(S3.sk, b), q = curve ? S.curvePoints(curve, 48).map(screen) : [];
       for (let i = 1; i < q.length; i++) seg(q[i - 1], q[i], b.id);
     }
+    for (const m of S3.sk.meets || []) {
+      const q = S.curvePoints(S.meetNurbs(m), 48).map(screen);
+      for (let i = 1; i < q.length; i++) seg(q[i - 1], q[i], m.id);
+    }
     return best;
   }
 
@@ -742,6 +804,7 @@ export function mountSketch3d(ctx) {
     }
     if (S3.tool === 'arc') { arcClick(snapAt(x, y, e.altKey)); return; }
     if (S3.tool === 'blend') { blendClick(x, y); return; }   // MW.1734
+    if (S3.tool === 'meet') { meetClick(e); return; }   // ORS4.25
     if (S3.tool === 'circle') { ringClick(x, y, snapAt(x, y, e.altKey), e.altKey); return; }
     if (S3.tool === 'line') {
       const sn = snapAt(x, y, e.altKey);
@@ -789,6 +852,12 @@ export function mountSketch3d(ctx) {
     }
     S3.mouse = [x, y, e.altKey];
     if (S3.tool === 'blend') { S3.hover = null; S3.endHover = endAt(x, y, S3.blendFrom?.curve); draw(); hint(); return; }   // MW.1734: ends, not snaps
+    if (S3.tool === 'meet') {   // ORS4.25: the face a click would take
+      const i = faceUnder(e);
+      S3.hover = null;
+      if (i !== S3.meetHover) { S3.meetHover = i; ST.view.setHover(i === null ? null : faceTris(i)); }
+      return;
+    }
     S3.hover = S3.tool !== 'select' ? snapAt(x, y, e.altKey) : null;
     // while a radius is pointed at, empty space is the circle's own plane
     if (S3.ring && S3.hover && ['base', 'free'].includes(S3.hover.kind)) {
@@ -863,19 +932,21 @@ export function mountSketch3d(ctx) {
       if (k === 'Backspace') { stop(); if (S3.typed) S3.typed = S3.typed.slice(0, -1); else if (S3.arcPts.length) S3.arcPts.pop(); else S3.ring = null; hint(); draw(); panel(); return; }
       if (k === 'Escape') { stop(); if (S3.typed) S3.typed = ''; else { S3.arcPts = []; S3.ring = null; } hint(); draw(); panel(); return; }
     }
+    if (S3.meetFirst && k === 'Escape') { stop(); firstSide(null); return; }
     if (S3.blendFrom && k === 'Escape') { stop(); S3.blendFrom = null; hint(); draw(); panel(); return; }
     if (S3.chain && /^[0-9.]$/.test(k)) { stop(); S3.typed += k; hint(); draw(); return; }
     if (S3.typed && k === 'Backspace') { stop(); S3.typed = S3.typed.slice(0, -1); hint(); draw(); return; }
     if (k === 'Enter') { stop(); const n = Number(S3.typed); if (S3.typed && n > 0 && S3.hover) { S3.typed = ''; place(S3.hover, n); } else endChain(); return; }
-    if (k === 'Escape') { stop(); if (S3.typed) { S3.typed = ''; hint(); draw(); } else if (!endChain()) { if (S3.sel.size) S3.sel.clear(); else S3.tool = 'select'; draw(); panel(); } return; }
+    if (k === 'Escape') { stop(); if (S3.typed) { S3.typed = ''; hint(); draw(); } else if (!endChain()) { if (S3.sel.size) S3.sel.clear(); else { leaveMeet(); S3.tool = 'select'; } draw(); panel(); } return; }
     if (k === 'Delete' || k === 'Backspace') { stop(); removeSel(); return; }
     if (k.toLowerCase() === 'l') { stop(); setTool('line'); }
     if (k.toLowerCase() === 's') { stop(); setTool('spline'); }
     if (k.toLowerCase() === 'a') { stop(); setTool('arc'); }
     if (k.toLowerCase() === 'c') { stop(); setTool('circle'); }
     if (k.toLowerCase() === 'b') { stop(); setTool('blend'); }
+    if (k.toLowerCase() === 'i') { stop(); setTool('meet'); }
   }
-  const setTool = (tool) => { if (tool !== 'select') { S3.form = null; S3.preview = null; } if (tool !== 'line') endChain(); if (tool !== 'spline') endSpline(); S3.arcPts = []; S3.ring = null; S3.blendFrom = null; S3.endHover = null; S3.tool = tool; S3.typed = ''; S3.hover = null; draw(); panel(); };
+  const setTool = (tool) => { leaveMeet(); if (tool !== 'select') { S3.form = null; S3.preview = null; } if (tool !== 'line') endChain(); if (tool !== 'spline') endSpline(); S3.arcPts = []; S3.ring = null; S3.blendFrom = null; S3.endHover = null; S3.tool = tool; S3.typed = ''; S3.hover = null; draw(); panel(); };
 
   // ---------------------------------------------------------------- drawing
   let layer = null, art = null, card = null, hintEl = null;
@@ -906,6 +977,7 @@ export function mountSketch3d(ctx) {
       const curve = S.blendCurveOf(S3.sk, b);
       if (curve) path(S.curvePoints(curve, 48), { stroke: color(b.id), 'stroke-width': S3.sel.has(b.id) ? 3 : 2, ...(b.construction ? { 'stroke-dasharray': '6 5' } : {}), 'data-blend': b.id });
     }
+    for (const m of S3.sk.meets || []) path(S.curvePoints(S.meetNurbs(m), 48), { stroke: color(m.id), 'stroke-width': S3.sel.has(m.id) ? 3 : 2, ...(m.construction ? { 'stroke-dasharray': '6 5' } : {}), 'data-meet': m.id });
     const rubber = { stroke: 'var(--layer-blue, #2f6fd6)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' };
     if (S3.tool === 'blend') {
       const from = S3.blendFrom, to = S3.endHover, shown = from && to ? S.blendCurveOf(S3.sk, blendTo(to)) : null;
@@ -1021,7 +1093,8 @@ export function mountSketch3d(ctx) {
       : S3.tool === 'spline' ? [t('s3d.hint.spline', { n: S3.pending.length }), where].filter(Boolean).join(' · ')
       : S3.tool === 'arc' ? [t('s3d.hint.arc' + Math.min(2, S3.arcPts.length)), where].filter(Boolean).join(' · ')
       : S3.tool === 'circle' ? [t(S3.ring ? 's3d.hint.radius' : 's3d.hint.center'), where].filter(Boolean).join(' · ')
-      : S3.tool === 'blend' ? t(S3.blendFrom ? 's3d.hint.blend_to' : 's3d.hint.blend_from') : t('s3d.hint.select');
+      : S3.tool === 'blend' ? t(S3.blendFrom ? 's3d.hint.blend_to' : 's3d.hint.blend_from')
+      : S3.tool === 'meet' ? (S3.meetFirst ? t('s3d.hint.meet_next', { side: sideName(S3.meetFirst) }) : t('s3d.hint.meet_first')) : t('s3d.hint.select');
   }
 
   // ---------------------------------------------------------------- the panel
@@ -1054,17 +1127,18 @@ export function mountSketch3d(ctx) {
   function panel() {
     if (!S3 || !card) return;
     const res = S3.result, dim = dimensionKind(), sel = [...S3.sel];
-    const free = !S3.sk.points.length ? t('s3d.empty') : res?.conflicts.length ? t('s3d.conflict', { n: res.conflicts.length }) : res?.dof ? t('s3d.free', { n: res.dof }) : t('s3d.full');
+    const free = !S3.sk.points.length && !S3.sk.meets ? t('s3d.empty') : res?.conflicts.length ? t('s3d.conflict', { n: res.conflicts.length }) : res?.dof ? t('s3d.free', { n: res.dof }) : t('s3d.full');
     const plane = h('select', { className: 'form-select form-select-sm', dataset: { s3dPlane: '' }, onchange: (e) => { S3.plane = e.target.value; e.target.blur(); } }, ...planeChoices().map(([v, l]) => h('option', { value: v, selected: v === S3.plane }, l)));
     const dimRefs = dim && S.matchRefs(S3.sk, dim, sel), dimHad = dim && S3.sk.constraints.find((c) => c.type === dim && c.refs.join() === dimRefs.join());
     const value = h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: false, className: 'form-control form-control-sm', style: 'width:6rem', dataset: { s3dValue: '' }, disabled: !dim,
       value: dim ? dimHad?.expr ?? fmt(S.measure(S3.sk, dim, dimRefs)) : '', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); dimension(e.target.value); } } });
     const roundSel = S.ROUND_DIMS.includes(dim) ? h('select', { className: 'form-select form-select-sm', style: 'width:7rem', title: tw('s3d.dim.kind'), ariaLabel: tw('s3d.dim.kind'), dataset: { s3dKind: '' }, onchange: (e) => { S3.kind = e.target.value; panel(); } },
       ...S.roundKinds(S3.sk, dimRefs[0]).map((k) => h('option', { value: k, selected: k === dim }, tw('s3d.rel.' + k)))) : null;
-    const lines = [...new Set(sel.map((id) => (['line', 'blend'].includes(S.kindOf(S3.sk, id)) || isRound(id) ? id : curveId(id))).filter(Boolean))];
+    const lines = [...new Set(sel.map((id) => (['line', 'blend', 'meet'].includes(S.kindOf(S3.sk, id)) || isRound(id) ? id : curveId(id))).filter(Boolean))];
     const rounds = sel.filter(isRound);
     const curves = [...new Set(sel.map(curveId).filter(Boolean))];
     const reading = curves.map((id) => t('s3d.spline.length', { id, len: fmt(S.splineLength(S3.sk, id)) }));
+    for (const id of sel) if (S.kindOf(S3.sk, id) === 'meet') reading.push(t('s3d.spline.length', { id, len: fmt(S.meetLength(S.meetById(S3.sk, id))) }));
     for (const id of rounds) reading.push(tw('s3d.arc.reading_dia', { id, r: fmt(S.curveGeometry(S3.sk, id).r), d: diameterText(fmt(2 * S.curveGeometry(S3.sk, id).r), ' '), len: fmt(S.curveLength(S3.sk, id)) }));
     // a picked point says where it is, so heights can be read (MW.1509)
     for (const id of sel) if (S.kindOf(S3.sk, id) === 'point') { const p = S.byId(S3.sk, id); reading.push(t('s3d.point_at', { id, x: fmt(p.x), y: fmt(p.y), z: fmt(p.z) })); }
@@ -1076,7 +1150,9 @@ export function mountSketch3d(ctx) {
         btn(t('s3d.tool.circle'), () => setTool('circle'), { s3d: 'circle' }, { on: S3.tool === 'circle', title: t('s3d.tool.circle.title') }),
         btn(t('s3d.tool.spline'), () => setTool('spline'), { s3d: 'spline' }, { on: S3.tool === 'spline', title: t('s3d.tool.spline.title') }),
         btn(t('s3d.tool.blend'), () => setTool('blend'), { s3d: 'blend' }, { on: S3.tool === 'blend', title: t('s3d.tool.blend.title') }),
+        btn(t('s3d.tool.meet'), () => setTool('meet'), { s3d: 'meet' }, { on: S3.tool === 'meet', title: t('s3d.tool.meet.title') }),
         btn(t('s3d.tool.select'), () => setTool('select'), { s3d: 'select' }, { on: S3.tool === 'select' })),
+      meetCard(),
       h('label', { className: 'd-flex gap-1 align-items-center' }, t('s3d.plane'), plane),
       h('div', { className: 'd-flex gap-1 flex-wrap' }, ...[...REL, ...(rounds.length ? CURVE_REL : [])].map((k) => btn(t('s3d.rel.' + k), () => relate(k), { s3dRel: k }, { off: !S.matchRefs(S3.sk, k, sel) }))),
       h('div', { className: 'd-flex gap-1 flex-wrap' }, ...[...COPY_TOOLS, ...EDIT_TOOLS].map((k) => btn(toolName(k), () => openForm(k), { s3d: k }, { on: S3.form?.kind === k })),
@@ -1090,7 +1166,7 @@ export function mountSketch3d(ctx) {
         btn(t('s3d.spline.insert'), () => insertOn(pickedSide()), { s3d: 'insert' }, { off: !pickedSide(), title: t('s3d.spline.insert.title') }),
         btn(t(curves.every((id) => S.byId(S3.sk, id).nopoly) ? 's3d.spline.show_polygon' : 's3d.spline.hide_polygon'), togglePolygon, { s3d: 'polygon' })) : '',
       reading.length ? h('div', { className: 'pc-muted', dataset: { s3dReading: '' } }, reading.join(' · ')) : '',
-      h('ul', { className: 'list-unstyled mb-0', style: 'max-height:12rem;overflow:auto', dataset: { s3dList: '' } }, ...(S3.sk.patterns || []).map(recordRow), ...(S3.sk.blends || []).map(blendRow), ...S3.sk.constraints.filter((c) => !S.TYPES[c.type].tie).map((c) => h('li', { className: 'd-flex gap-1 align-items-center' + (res?.conflicts.includes(c.id) ? ' text-danger' : ''), dataset: { s3dRow: c.type } },
+      h('ul', { className: 'list-unstyled mb-0', style: 'max-height:12rem;overflow:auto', dataset: { s3dList: '' } }, ...(S3.sk.patterns || []).map(recordRow), ...(S3.sk.blends || []).map(blendRow), ...(S3.sk.meets || []).map(meetRow), ...S3.sk.constraints.filter((c) => !S.TYPES[c.type].tie).map((c) => h('li', { className: 'd-flex gap-1 align-items-center' + (res?.conflicts.includes(c.id) ? ' text-danger' : ''), dataset: { s3dRow: c.type } },
         h('span', { className: 'flex-grow-1' }, relWords(c)),
         S.ROUND_DIMS.includes(c.type) ? h('select', { className: 'form-select form-select-sm', style: 'width:5.5rem', title: tw('s3d.dim.kind'), ariaLabel: tw('s3d.dim.kind'), dataset: { s3dKindEdit: c.id }, onchange: (e) => changeKind(c.id, e.target.value) },
           ...S.roundKinds(S3.sk, c.refs[0]).map((k) => h('option', { value: k, selected: k === c.type }, tw('s3d.rel.' + k)))) : null,
@@ -1117,7 +1193,7 @@ export function mountSketch3d(ctx) {
     const from = S.clone3d(f ? ST.regen?.results.get(id)?.sketch3d || f.sketch3d : S.newSketch3d());
     // the equations that drive its dimensions travel with the relations while the sketch is open (MW.1697)
     for (const c of from.constraints) { delete c.expr; const l = f && ST.part.params?.links?.find((x) => x.target === id + '.' + c.id); if (l) { c.expr = l.expr; c.value = f.sketch3d.constraints.find((x) => x.id === c.id)?.value ?? c.value; } }
-    S3 = { id: f ? id : null, part: ST.part, sk: S.clone3d(from), undo: [], redo: [], tool: f ? 'select' : 'line', chain: null, pending: [], right: null, sel: new Set(), arcPts: [], ring: null, blendFrom: null, endHover: null, form: null, preview: null, plane: 'base', baseAxis: null, hover: null, typed: '', drag: null, refs: null, regen: ST.regen, result: null };
+    S3 = { id: f ? id : null, part: ST.part, sk: S.clone3d(from), undo: [], redo: [], tool: f ? 'select' : 'line', chain: null, pending: [], right: null, sel: new Set(), arcPts: [], ring: null, blendFrom: null, endHover: null, meetFirst: null, meetHover: null, form: null, preview: null, plane: 'base', baseAxis: null, hover: null, typed: '', drag: null, refs: null, regen: ST.regen, result: null };
     ST.pick = null; ST.view.setHighlight(null);
     art = svg('svg', { width: '100%', height: '100%' });
     // no margin: with several files open the tab bar's rule would push it down once more than the view it is placed on
@@ -1136,6 +1212,7 @@ export function mountSketch3d(ctx) {
     if (!S3) return;
     for (const [n, fn] of events) host.removeEventListener(n, fn, true);
     window.removeEventListener('keydown', key, true);
+    leaveMeet();
     layer.remove(); card.remove(); layer = art = card = hintEl = null;
     S3 = null;
     ctx.show();
@@ -1144,8 +1221,9 @@ export function mountSketch3d(ctx) {
   function finish() {
     endChain(); endSpline(); S3.arcPts = []; S3.ring = null;
     const { id, sk } = S3;
-    if (!sk.lines.length && !sk.splines?.length && !sk.arcs?.length && !sk.circles?.length && !id) { cancel(); return; }
+    if (!sk.lines.length && !sk.splines?.length && !sk.arcs?.length && !sk.circles?.length && !sk.meets?.length && !id) { cancel(); return; }
     const data = S.clone3d(sk);
+    for (const m of data.meets || []) delete m.n;   // ORS4.25: seen and accepted as they are now; the next rebuild counts the pieces again
     const equations = new Map();
     for (const c of data.constraints) { if (c.expr) equations.set(c.id, c.expr); delete c.expr; }
     close();

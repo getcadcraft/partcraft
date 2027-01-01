@@ -1,12 +1,12 @@
 ---
 title: 3D sketch
-summary: Draw points, lines, arcs, circles and splines in space, join curves with blends, hold them to the model and to each other with relations and dimensions, and sweep a profile along them.
+summary: Draw points, lines, arcs, circles and splines in space, join curves with blends, take the curves in which faces meet, hold them to the model and to each other with relations and dimensions, and sweep a profile along them.
 section: tasks
 order: 12
-keywords: 3D sketch, sketch in space, 3D lines, path in space, constraints between lines, frame path, tube path, wire route, along X, along Y, along Z, skew lines, mirror, linear pattern, circular pattern, copies, free this copy, 3D spline, arc in space, circle in space, radius, tangent, concentric, control points, control polygon, curve in space, smooth path, tangent, diameter, arc length, length along an arc, diameter sign, Ø, equation, blend curve, join two curves, G2, G3, G4, continuity, bulge
+keywords: 3D sketch, sketch in space, 3D lines, path in space, constraints between lines, frame path, tube path, wire route, along X, along Y, along Z, skew lines, mirror, linear pattern, circular pattern, copies, free this copy, 3D spline, arc in space, circle in space, radius, tangent, concentric, control points, control polygon, curve in space, smooth path, tangent, diameter, arc length, length along an arc, diameter sign, Ø, equation, blend curve, join two curves, G2, G3, G4, continuity, bulge, intersection curve, intersection, section curve, where two faces meet, curve on a face, curve on a surface, plane through a part, path along a face
 ---
 
-A 3D sketch is a set of points, lines, arcs, circles, splines and blends drawn in space, not on one plane. Use it for the path of a sweep or a pipe that turns in three directions: a frame, a handle, a bent rod, a wire route. Its flat closed loops can also be the sections of a loft.
+A 3D sketch is a set of points, lines, arcs, circles, splines and blends drawn in space, and of curves in which faces of the model meet, not on one plane. Use it for the path of a sweep or a pipe that turns in three directions: a frame, a handle, a bent rod, a wire route. Its flat closed loops can also be the sections of a loft.
 
 ## Draw
 
@@ -84,6 +84,34 @@ Each blend has a row in the panel. For each of its two ends, choose how smoothly
 A blend has no points of its own to drag: it is made again whenever one of its two curves moves or is re-dimensioned, and it goes when one of them is deleted. To take away the blend alone, pick it and choose {{ui:Delete}}, or use the × on its row. {{ui:Construction}} keeps it out of paths. Mirror and the patterns do not copy blends; blend the copies.
 
 A blend is part of the path of a {{ui:Sweep}} or a {{ui:Pipe}}, and of a loft centerline, joined with the curves it blends. Use G1 or higher for a path: at G0 the two may meet in a corner, which is refused as at a spline. A blend whose two ends come to the same place is not made; its row says so, and it is made again when the ends part.
+
+## Intersection curves
+
+An intersection curve runs where a face of the model meets a plane or another face. Use it for a path that lies on the part: a bead, a groove or a pipe that crosses several faces at one height or one distance, or one that follows the joint of two bodies.
+
+1. Choose {{ui:Intersection}} (or press **I**).
+2. In {{ui:First side}}, choose Front, Top, Right or a reference plane. Or leave it at {{ui:The next face clicked}} and click a face; it stays lit.
+3. Click each face to cross with the first side. Every click adds all the pieces in which the two meet, each cut off where the faces end.
+
+To run a path over several faces, such as a top, its rounded edge and the side below, choose the plane once and click the faces one after the other. Neighboring pieces join end to end and are one path for a {{ui:Sweep}} or a {{ui:Pipe}}. **Esc** lets go of a first face, so another can be picked.
+
+| Works with | Does not |
+|---|---|
+| flat, cylindrical, conical, spherical and ring-shaped (torus) faces, and fillets that have one of these shapes | freeform faces, such as those of a loft or of a fillet along a curved edge that is not a circle |
+| a face and a plane, or two faces of one body or of two bodies (several bodies need [Exact Solids](topic:solid-kernels)) | two planes: their line has no ends |
+
+Two faces of one body meet only in the edges they share. Two sides that do not meet, only touch or lie in the same surface are refused, and the status bar says which it is. Now and then the curve between two curved faces that cross at a very flat angle cannot be worked out; that is said too.
+
+The curves belong to the model, so they have no points to drag and take no relations or dimensions. Each has a row in the panel with its two sides: click the row or the curve to pick it, and use the × on the row or {{ui:Delete}} to remove it. {{ui:Construction}} keeps it out of paths. Mirror, the patterns, {{ui:Move}} and {{ui:Turn}} do not take them, a blend cannot start at one, and a loop that holds one cannot be a loft section.
+
+**When the part changes** the curves are made again at every rebuild, from the faces as they are just before this sketch in the history. The step shows a warning when
+
+- a face is gone or the two sides no longer meet: the curve keeps its last shape;
+- the two sides meet in more or fewer pieces than before, for example because a new hole cuts a line in two: each curve takes the nearest piece. Edit the sketch, click the face again to add the new pieces, and {{ui:Finish}}; the warning then goes.
+
+The faces to click must come from steps before the sketch. When you edit a sketch that has later steps changing the solid, the tool asks you to roll the history back first ({{ui:Roll back to here}} on the step after the sketch), because the faces in the view are not yet those the sketch is made on.
+
+A part whose 3D sketch holds an intersection curve needs this PartCraft or a later one: an older one says the file is newer.
 
 ## Relations and dimensions
 

@@ -1172,7 +1172,7 @@ export function installDesignUI(host) {
       const profile = selF?.type === 'sketch' ? selF : sketches.filter((g) => S.profile(g.sketch).loops?.length).at(-1);
       if (!profile) { host.status(t('ui.design.sweep.no_profile')); return null; }
       // 0.16 MW.1469: a 3D sketch with lines is a path too (the selected one first, else the newest of either kind)
-      const space = part.features.slice(0, P.builtCount(part)).filter((g) => (g.type === 'sketch3d' ? [...g.sketch3d.lines, ...(g.sketch3d.splines || []), ...(g.sketch3d.arcs || []), ...(g.sketch3d.circles || []), ...(g.sketch3d.blends || [])].some((l) => !l.construction) && regen?.results.get(g.id)?.status === 'ok' : sketches.includes(g) && g.id !== profile.id && g.sketch.entities.some((e) => e.type !== 'point')));
+      const space = part.features.slice(0, P.builtCount(part)).filter((g) => (g.type === 'sketch3d' ? [...g.sketch3d.lines, ...(g.sketch3d.splines || []), ...(g.sketch3d.arcs || []), ...(g.sketch3d.circles || []), ...(g.sketch3d.blends || []), ...(g.sketch3d.meets || [])].some((l) => !l.construction) && regen?.results.get(g.id)?.status === 'ok' : sketches.includes(g) && g.id !== profile.id && g.sketch.entities.some((e) => e.type !== 'point')));
       const pathSk = selF?.type === 'sketch3d' ? selF : space.at(-1);
       const edges = host.multi.filter((m) => m.kind === 'edge').map((m) => ({ edge: m.ref }));
       props = helix ? { sketch: profile.id, path: [], helix: helix.id } : { sketch: profile.id, path: edges.length ? edges : pathSk ? [{ sketch: pathSk.id }] : [] };
@@ -1183,7 +1183,7 @@ export function installDesignUI(host) {
     } else if (type === 'pipe') {   // 0.14 MW.243
       if (!host.bodiesOk) { host.status(needsSolids(t('kernel.what.pipe'), t('ui.design.exact.pipe'))); return null; }
       const paths = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch' && regen?.results.get(g.id)?.status === 'ok' && g.sketch.entities.some((e) => ['line', 'arc', 'circle', 'spline', 'ellipse', 'conic'].includes(e.type) && !e.construction));
-      const space = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch3d' && [...g.sketch3d.lines, ...(g.sketch3d.splines || []), ...(g.sketch3d.arcs || []), ...(g.sketch3d.circles || []), ...(g.sketch3d.blends || [])].some((l) => !l.construction) && regen?.results.get(g.id)?.status === 'ok');   // MW.1469
+      const space = part.features.slice(0, P.builtCount(part)).filter((g) => g.type === 'sketch3d' && [...g.sketch3d.lines, ...(g.sketch3d.splines || []), ...(g.sketch3d.arcs || []), ...(g.sketch3d.circles || []), ...(g.sketch3d.blends || []), ...(g.sketch3d.meets || [])].some((l) => !l.construction) && regen?.results.get(g.id)?.status === 'ok');   // MW.1469
       const path = paths.includes(selF) || space.includes(selF) ? selF : [...paths, ...space].sort((a, b) => part.features.indexOf(a) - part.features.indexOf(b)).at(-1);
       const pickedEdges = host.multi.filter((m) => m.kind === 'edge').map((m) => ({ edge: m.ref }));   // 0.15 MW.616: edges picked in the view are the path
       if (!path && !pickedEdges.length) { host.status(t('ui.design.pipe.no_path')); return null; }

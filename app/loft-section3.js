@@ -54,7 +54,7 @@ export function loopOf(sk, entities = null) {
 /** Construction flags off, so that a listed construction curve is ordered with the others. */
 function plain(sk) {
   const off = (l) => (l || []).map((e) => ({ ...e, construction: false }));
-  return { lines: off(sk.lines), ...(sk.splines ? { splines: off(sk.splines) } : {}), ...(sk.arcs ? { arcs: off(sk.arcs) } : {}), ...(sk.circles ? { circles: off(sk.circles) } : {}), ...(sk.blends ? { blends: off(sk.blends) } : {}) };
+  return { lines: off(sk.lines), ...(sk.splines ? { splines: off(sk.splines) } : {}), ...(sk.arcs ? { arcs: off(sk.arcs) } : {}), ...(sk.circles ? { circles: off(sk.circles) } : {}), ...(sk.blends ? { blends: off(sk.blends) } : {}), ...(sk.meets ? { meets: off(sk.meets) } : {}) };
 }
 
 /** Points that lie in the plane of the loop when it is flat: ends, spline control points, points round arcs and circles. */
@@ -95,7 +95,9 @@ function deviation(pts, tol, fit) {
 export function sectionOf3(sk3, entities = null, { toward = null } = {}) {
   const loop = loopOf(sk3, entities);
   if (loop.refusal) return loop;
-  const ids = loop.ids, pts = cloud(sk3, ids);
+  const ids = loop.ids;
+  if (ids.some((id) => S3.meetById(sk3, id))) return no('meet');   // ORS4.25: an intersection curve has no points a drawn section could hold
+  const pts = cloud(sk3, ids);
   let lo = [...pts[0]], hi = [...pts[0]];
   for (const p of pts) { lo = lo.map((v, k) => Math.min(v, p[k])); hi = hi.map((v, k) => Math.max(v, p[k])); }
   const size = dist(lo, hi), tol = TOL * Math.max(1, size);

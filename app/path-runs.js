@@ -53,7 +53,7 @@ function describe2(sk) {
 }
 
 function describe3(sk) {
-  const made = new Map(S3.pathSegments(sk, [...sk.lines, ...(sk.splines || []), ...(sk.arcs || []), ...(sk.circles || []), ...(sk.blends || [])].map((e) => e.id)).map((s) => [s.id, s]));
+  const made = new Map(S3.pathSegments(sk, [...sk.lines, ...(sk.splines || []), ...(sk.arcs || []), ...(sk.circles || []), ...(sk.blends || []), ...(sk.meets || [])].map((e) => e.id)).map((s) => [s.id, s]));
   const list = (l, kind) => (l || []).map((e) => {
     const s = made.get(e.id);
     if (!s) return null;
@@ -66,7 +66,7 @@ function describe3(sk) {
     }
     return d;
   }).filter(Boolean);
-  return [...list(sk.lines, 'line'), ...list(sk.splines, 'spline'), ...list(sk.arcs, 'arc'), ...list(sk.circles, 'circle'), ...list(sk.blends, 'blend')];
+  return [...list(sk.lines, 'line'), ...list(sk.splines, 'spline'), ...list(sk.arcs, 'arc'), ...list(sk.circles, 'circle'), ...list(sk.blends, 'blend'), ...list(sk.meets, 'meet')];
 }
 
 export const describe = (sk) => (is3d(sk) ? describe3(sk) : describe2(sk));
@@ -179,5 +179,6 @@ export function polylines3d(sk) {
   for (const c of sk.splines || []) out.push(sampled(c, () => S3.splineCurve(sk, c)));
   for (const c of [...(sk.arcs || []), ...(sk.circles || [])]) out.push(sampled(c, () => S3.curveNurbs(sk, c.id)));
   for (const b of sk.blends || []) out.push(sampled(b, () => S3.blendCurveOf(sk, b)));   // MW.1734: one that cannot be made throws here
+  for (const m of sk.meets || []) out.push(sampled(m, () => S3.meetNurbs(m)));   // ORS4.25
   return out.filter(Boolean);
 }
