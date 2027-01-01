@@ -1285,30 +1285,37 @@ function fillCircular(form, key) {
   }, clone(form))));
 }
 
+/**
+ * Bridge in a circular cage. The tube is made once, where it was picked, and its images are copied from it. Paired again in
+ * every sector, two equally short ways could be settled differently from sector to sector, and a Twist between openings with
+ * different numbers of edges put the triangles elsewhere in a mirrored one: both were refused.
+ */
 function bridgeCircular(form, A, B, segments, twist = 0, blend = 0) {
-  const c = circular(form);
-  const vertsOf = (X, q) => (X.face !== undefined ? (form.faces[X.face] || fail('form.err.bridge_gone')).map((v) => q[v]) : keyPair(X.edge).map((v) => q[v]));
-  let out = stamp({ ...clone(form), sym: null });
-  const done = new Set();
-  for (const [m, q] of c.perm.entries()) {
-    const a = vertsOf(A, q), b = vertsOf(B, q);
-    const pair = [faceSetKey(a), faceSetKey(b)].sort().join('|');
-    if (done.has(pair)) continue;
-    done.add(pair);
-    const at = (X, ids) => {
-      if (X.face === undefined) return { edge: ek(ids[0], ids[1]) };
-      const i = out.faces.findIndex((g) => faceSetKey(g) === faceSetKey(ids));
-      if (i < 0) fail('form.err.circ_edit');
-      return { face: i };
-    };
-    const x = at(A, a), y = at(B, b);
-    // an open loop an earlier bridge already closed
-    if (x.edge !== undefined && topo(meshOf(out)).E.get(x.edge)?.f.length !== 1) continue;
-    const before = out.verts.map((p) => [...p]);
-    out = bridge(out, x, y, { segments, blend, twist: c.moves[m].flip ? -twist : twist });   // a mirrored sector turns the other way
-    if (before.some((p, v) => !out.verts[v] || V.len(V.sub(p, out.verts[v])) > 1e-9 * sizeOf(form))) fail('form.err.circ_edit');
-  }
-  return keepCircular(stamp({ ...out, sym: { ...form.sym } }));
+  const c = circular(form), n = form.verts.length, tol = 1e-6 * sizeOf(form);
+  const one = bridge({ ...form, sym: null }, A, B, { segments, twist, blend });
+  if (one.verts.length < n || form.verts.some((p, v) => V.len(V.sub(p, one.verts[v])) > tol)) fail('form.err.circ_edit');
+  const picked = [...new Set([A.face, B.face].filter((x) => x !== undefined))];
+  const tube = one.faces.slice(form.faces.length - picked.length), wm = weightMap(one);
+  const f = clone(form), gone = new Set(c.faces(picked)), seen = new Set();
+  f.faces = f.faces.filter((_, i) => !gone.has(i));
+  const added = [], find = vertexAt(added, tol);   // the points of the rows; an image of the tube that is the tube itself finds its own again
+  c.moves.forEach((g, i) => {
+    const to = one.verts.map((p, v) => {
+      if (v < n) return c.perm[i][v];
+      const q = g.point(p);
+      let j = find(q);
+      if (j < 0) { j = added.length; added.push(q); find.add(j); giveWeight(f, n + j, wm.get(v) ?? 1); }
+      return n + j;
+    });
+    for (const face of tube) {
+      const img = face.map((v) => to[v]), key = faceSetKey(img);
+      if (seen.has(key)) continue;
+      seen.add(key); f.faces.push(g.flip ? img.reverse() : img);
+    }
+  });
+  f.verts.push(...added);
+  try { checked(f); } catch { fail('form.err.circ_edit'); }   // tubes of two sectors that meet, or more than one at an opening
+  return keepCircular(stamp(f));
 }
 
 function weldCircular(form, ids) {
