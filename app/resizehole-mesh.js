@@ -35,7 +35,7 @@ export function onTriangle(p, a, b, c, tol) {
 }
 
 /** The boundary of a set of triangles as directed sides: [a, b] as their own triangle runs them. */
-function boundary(I, tris) {
+export function boundary(I, tris) {
   const sides = new Set();
   for (const ti of tris) for (let k = 0; k < 3; k++) sides.add(ek(I[ti * 3 + k], I[ti * 3 + (k + 1) % 3]));
   const out = [];
@@ -47,7 +47,7 @@ function boundary(I, tris) {
 }
 
 /** Sides chained into closed loops of point numbers; null when a point is on two loops (they pinch there). */
-function loopsOf(sides) {
+export function loopsOf(sides) {
   const next = new Map();
   for (const [a, b] of sides) { if (next.has(a)) return null; next.set(a, b); }
   const loops = [], seen = new Set();
@@ -181,6 +181,13 @@ export function readWall(B, fi, tol, sag, { cones = false } = {}) {
  */
 export function fullRound(faces, mesh, fi) {
   if (faces?.[fi]?.type !== 'cylinder' || !mesh?.triFace) return false;
+  const { positions, indices, size } = joinedMesh(mesh);
+  const W = readWall({ faces, mesh: { positions, indices }, triFace: mesh.triFace }, fi, 2e-6 * size + 1e-7, 0);
+  return W !== 'resizehole.err.partial' && W !== 'resizehole.err.not_round';
+}
+
+/** A build's mesh with the corners at one place joined, and how far it reaches. */
+export function joinedMesh(mesh) {
   const P = mesh.positions, at = new Map(), to = new Uint32Array(P.length / 3);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < P.length / 3; i++) {
@@ -189,17 +196,17 @@ export function fullRound(faces, mesh, fi) {
     to[i] = at.get(key);
     for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i * 3 + k]); hi[k] = Math.max(hi[k], P[i * 3 + k]); }
   }
-  const indices = Uint32Array.from(mesh.indices, (i) => to[i]);
-  const W = readWall({ faces, mesh: { positions: P, indices }, triFace: mesh.triFace }, fi, 2e-6 * V.len(V.sub(hi, lo)) + 1e-7, 0);
-  return W !== 'resizehole.err.partial' && W !== 'resizehole.err.not_round';
+  return { positions: P, indices: Uint32Array.from(mesh.indices, (i) => to[i]), size: V.len(V.sub(hi, lo)) };
 }
 
 /**
  * The wall's points are already at their new places (newP, movedV): the flat faces around the ends are cut out again round the new
  * outlines, the mesh is rebuilt run by run and checked for cuts and touches. `say(kind)` words a refusal: touches, edge, rebuild,
  * cuts, not_solid. Shared with Scale face on round walls (scaleround-mesh.js, MW.1331).
+ * ORS4.27 (offsetturn-mesh.js): newP may hold further points after the body's own, wallTris ([{ tri, like }]) the wall cut into
+ * triangles afresh; own: the wall is a sound surface by itself and is not tested against itself.
  */
-export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
+export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol, wallTris = null, own = false }) {
   const { wall, inWall, ends, onAxis } = W, o = W.axis.o;
   const P = B.mesh.positions, I = B.mesh.indices, nt = I.length / 3, gm = B.gm;
     // the flat faces around the ends: cut them out again round the new circle
@@ -227,6 +234,7 @@ export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
       for (const ti of g.tris) gone[ti] = 1;
       for (const tri of tris) fresh.push({ tri: tri.map((i) => flatIds[i]), like: g.tris[0] });
     }
+    if (wallTris) { for (const ti of wall) gone[ti] = 1; fresh.push(...wallTris); }
     // a point that moves may only be on the wall and on the faces at its ends
     const mine = new Uint8Array(nt);
     for (const ti of wall) mine[ti] = 1;
@@ -241,7 +249,7 @@ export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
     for (let ti = 0; ti < nt; ti++) if (!gone[ti]) byRun[runOf[ti]].push({ tri: [I[ti * 3], I[ti * 3 + 1], I[ti * 3 + 2]], like: ti, moved: inWall[ti] === 1 || [0, 1, 2].some((k) => movedV.has(I[ti * 3 + k])) });
     for (const x of fresh) byRun[runOf[x.like]].push({ ...x, moved: true });
     const all = byRun.flat(), count = all.length;
-    const used = new Int32Array(P.length / 3).fill(-1), verts = [];
+    const used = new Int32Array(newP.length / 3).fill(-1), verts = [];
     const triVerts = new Uint32Array(count * 3), faceID = new Uint32Array(count), movedTri = new Uint8Array(count);
     all.forEach((x, n) => {
       x.tri.forEach((i, k) => { if (used[i] < 0) { used[i] = verts.length / 3; verts.push(newP[i * 3], newP[i * 3 + 1], newP[i * 3 + 2]); } triVerts[n * 3 + k] = used[i]; });
@@ -252,16 +260,17 @@ export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
     byRun.forEach((list, rn) => { newRunIndex[rn + 1] = newRunIndex[rn] + list.length * 3; });
 
     // does the new wall cut or touch anything that stayed?
-    const cut = cutsItself(verts, triVerts, movedTri);
+    const cut = cutsItself(verts, triVerts, movedTri, own ? Uint8Array.from(all, (x) => inWall[x.like]) : null);
     if (cut) fail(say('cuts'));
-    let touch = movedV.size * count > TOUCH_CAP ? null : false;
+    const still = [];
+    for (let n = 0; n < count; n++) if (!movedTri[n]) still.push(n);
+    let touch = movedV.size * (own ? still.length : count) > TOUCH_CAP ? null : false;
     if (touch === false) for (const i of movedV.keys()) {
       if (used[i] < 0) continue;
       const q = at3(verts, used[i]), was = at3(P, i);
-      for (let n = 0; n < count && !touch; n++) {
-        if (movedTri[n]) continue;
+      for (const n of still) {
         const a = at3(verts, triVerts[n * 3]), b = at3(verts, triVerts[n * 3 + 1]), c = at3(verts, triVerts[n * 3 + 2]);
-        if (onTriangle(q, a, b, c, tol) && !onTriangle(was, a, b, c, tol)) touch = true;
+        if (onTriangle(q, a, b, c, tol) && !onTriangle(was, a, b, c, tol)) { touch = true; break; }
       }
       if (touch) break;
     }
@@ -272,7 +281,7 @@ export function rebuildWall(ctx, B, W, newP, movedV, { fail, say, tol }) {
       body = ctx.T(new ctx.M.Manifold(new ctx.M.Mesh({ numProp: 3, vertProperties: Float32Array.from(verts), triVerts, faceID, runIndex: newRunIndex, runOriginalID: Uint32Array.from(ids) })));
     } catch { fail(say('not_solid')); }
     if (body.status() !== 'NoError' || body.isEmpty() || !(body.volume() > 0)) fail(say('not_solid'));
-  return { body, cut, touch };
+  return { body, cut, touch, verts, triVerts };
 }
 
 export function installResizeholeMesh(FEATURES, { fail, bodyFaces }) {

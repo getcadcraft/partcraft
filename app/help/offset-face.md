@@ -21,7 +21,21 @@ A step that starts with a round wall picked starts at 1 mm (less on a very small
 
 **Taken:** the full round wall of a hole or a boss, on a part modeled here or on an opened STEP solid, including a wall that a file split into halves.
 
-**Not taken:** a rounded edge, part of a turn, a cone, a sphere, a doughnut shape or a freeform face. A wall with something else cut into it, or with a countersunk, chamfered or filleted rim, is refused as for [Resize hole or boss](topic:resize-hole), and the message names the face. A distance that would leave no radius, or take the wall past the edge of its face, is refused too. A round wall cannot be moved onto a plane. When any picked face is refused, nothing changes.
+**Not taken:** a rounded edge, part of a turn or a freeform face. A wall with something else cut into it, or with a countersunk, chamfered or filleted rim, is refused as for [Resize hole or boss](topic:resize-hole), and the message names the face. A distance that would leave no radius, or take the wall past the edge of its face, is refused too. A round wall cannot be moved onto a plane. When any picked face is refused, nothing changes.
+
+## A cone, a ball or a ring
+
+A cone, a ball or a ring that goes all the way round can be offset in the same way: the sink of a countersunk hole, a chamfer round a post, a tapered post or hole, a dome, a hollow for a ball, a round groove in a shaft or a plate. A positive distance adds material, a negative one takes it away.
+
+- A cone keeps its angle. The distance is measured square to the slanted face, so its circles change by more than twice the distance.
+- A ball, and the tube of a ring, keep their middle and get a new radius.
+- The faces beside it stay where they are and are made longer or shorter to meet it: a flat face square to the axis, and a round wall or a cone on the same axis.
+
+The step's properties show the diameter before and after: of a ball, of the tube of a ring, or of the circle of a cone that changes most.
+
+**Try it.** Countersink a 6 mm hole in a block, 12 mm wide and at 90 degrees. Right click the slanted face of the sink, choose {{ui:Offset face}} and set {{ui:Distance}} to -1: the sink is 14.83 mm wide at the top and goes deeper, and the hole below it stays 6 mm. Set it to 1: the sink is 9.17 mm wide.
+
+Refused in words: a face that runs smoothly into the one beside it, such as a rounded edge (change the radius in its Fillet step); part of a turn; a face with something else cut into it, such as a cross hole; a face beside it that is slanted to the axis or curved in another way; and a distance at which the face is gone, no longer meets the face beside it, or makes the part cut through itself. A flat face that a cone, a ball or a ring runs into is still refused, alone or picked together with it.
 
 ## Offset face or Move face?
 
@@ -49,20 +63,20 @@ A refusal names the face and its body, and nothing changes. Bodies cannot be pus
 
 | Setting | Notes |
 |---|---|
-| Faces | The flat faces and full round walls to move. Pick them first (Shift-click for more than one) or pick them after choosing the command, then **Done picking** |
+| Faces | The flat faces, full round walls and whole cones, balls and rings to move. Pick them first (Shift-click for more than one) or pick them after choosing the command, then **Done picking** |
 | Distance | In mm (shown in the part's unit). Positive adds material (a face moves out, a boss grows, a hole narrows), negative takes it away. Not zero. Takes a parameter or an equation |
 
 ## What follows and what is refused
 
 - The moved faces keep their names, so later steps and sketches on them go with them.
 - A curved wall that runs straight along the offset, such as a hole drilled square to the face, is carried along.
-- Refused in words: a curved face other than a full round wall; a curved face beside a picked face that cannot be extended (a rounded or beveled edge that curves into it, a tilted round hole, a countersink); a face beside a picked face that lies in the same plane (pick it too, or [Merge faces](topic:merge-faces) first); a corner where so many faces meet that no single point fits them all; and a distance that turns a wall inside out, leaves it with no height or makes the part cut through or touch itself. A refused step changes nothing.
+- Refused in words: a curved face that does not go all the way round; a curved face beside a picked face that cannot be extended (a rounded or beveled edge that curves into it, a tilted round hole, a countersink); a face beside a picked face that lies in the same plane (pick it too, or [Merge faces](topic:merge-faces) first); a corner where so many faces meet that no single point fits them all; and a distance that turns a wall inside out, leaves it with no height or makes the part cut through or touch itself. A refused step changes nothing.
 - The solid keeps the faces it had: a distance at which a face should vanish or a new face should appear (past a side hole, a step or a shoulder) is refused.
-- With the Exact Solids add-on on, a distance is built exactly: flat faces, and the full round walls of holes and bosses, on one body or several. Replace face, and a body with a free-form face, are built by the default kernel and the history says so; the other bodies stay exact.
+- With the Exact Solids add-on on, a distance is built exactly: flat faces, and the full round walls of holes and bosses, on one body or several. Replace face, a cone, a ball or a ring, and a body with a free-form face, are built by the default kernel and the history says so; the other bodies stay exact.
 
 **A distance too large (in the lab).** When the step is refused because of its size (a wall turns inside out or is left with no height, or the part would cut through itself), the error line has **Use the largest that fits**. It searches between zero and your distance, keeps the sign, and sets the value as one {{ui:Undo}} step. Refusals that are not about size have no button.
 
-Not built: offsetting a curved face other than the full wall of a hole or boss, and replacing a face with a curved surface.
+Not built: offsetting a freeform face or part of a turn, and replacing a face with a curved surface.
 
 ## Replace face (in the lab)
 

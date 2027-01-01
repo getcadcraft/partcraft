@@ -8,7 +8,8 @@
  * step is refused. A curved neighbor is carried along only when all of it runs straight along the offset (the wall of a hole drilled
  * square to the face); any other curved neighbor is refused. The body is then warped with the same fold, self-cut and solid checks
  * as Scale face and Move face. Walls keep their surfaces; the moved faces' planes are shifted.
- * MW.1392: the full round wall of a hole or boss is taken too (offsetRound).
+ * MW.1392: the full round wall of a hole or boss is taken too (offsetRound); ORS4.27: a cone, a ball or a ring that goes all the way
+ * round as well (offsetturn-mesh.js, handed in as tools.turn).
  *
  * Replace face (0.17 ORS4.27, `to`): the same step with the target plane in place of the moved plane. A face may tilt: its corners
  * are still solved from the planes that meet there, up to 80° from where it was.
@@ -313,12 +314,17 @@ function offsetRound(f, ctx, B, found, tools) {
   const { fail, resize } = tools;
   if (f.to) fail(t('offsetface.err.round_replace'));
   const { tol, sag } = surfTables(ctx);
-  const flats = [], walls = [];
+  const flats = [], walls = [], turns = [];
   for (const { ref, j } of found) {
     if (j < 0) fail(t('offsetface.err.face_gone', { face: ref.name }));
     const fc = B.faces[j];
     if (fc.type === 'plane') { flats.push(ref); continue; }
     const face = wordsOfFace(ctx.part, ref.name);
+    if (tools.turn && ['cone', 'sphere', 'torus'].includes(fc.type)) {   // ORS4.27: once, also when a file split it and both halves are picked
+      const T = tools.turn.read(B, j, ctx);
+      if (!turns.some((x) => x.T.faces?.includes(j))) turns.push({ ref, T });
+      continue;
+    }
     if (fc.type !== 'cylinder') fail(t('offsetface.err.round_kind', { face }));
     if (walls.some((w) => w.W.wall.some((ti) => B.triFace[ti] === j))) continue;   // another piece of a wall already taken
     const W = readWall(B, j, tol, sag);
@@ -348,6 +354,13 @@ function offsetRound(f, ctx, B, found, tools) {
       const h = W.ends.reduce((s, e) => s + e.h, 0) / W.ends.length;
       done.push({ face: ref.name, kind: W.kind, d0: 2 * W.r, d: 2 * r, c: V.add(W.axis.o, V.mul(W.axis.d, h)), axis: [...W.axis.d] });
     }
+    for (const { ref } of turns) {
+      const out = tools.turn.offset(f, ref, ctx, tools);
+      ctx.body = out.body;
+      checked = checked && out.checked;
+      if (!out.checked) warning = warning || t('offsetface.warn.unchecked');
+      done.push(out.wall);
+    }
     if (flats.length) {
       flat = offsetStep({ ...f, faces: flats }, ctx, tools);
       checked = checked && flat.info.offsetFace.checked;
@@ -358,7 +371,7 @@ function offsetRound(f, ctx, B, found, tools) {
   ctx.body = body0;
   const at = flat?.info.offsetFace;
   return { body, info: { offsetFace: { faces: [...done.map((w) => w.face), ...flats.map((x) => x.name)], distance: f.distance, round: done[0].kind, d0: done[0].d0, d: done[0].d, walls: done,
-    wallFirst: found[0].j >= 0 && B.faces[found[0].j].type === 'cylinder', ...(at ? { dir: at.dir, at: at.at } : {}), volume0, volume: body.volume(), checked } },
+    wallFirst: found[0].j >= 0 && B.faces[found[0].j].type !== 'plane', ...(at ? { dir: at.dir, at: at.at } : {}), volume0, volume: body.volume(), checked } },
     ...(warning ? { warning } : {}) };
 }
 
