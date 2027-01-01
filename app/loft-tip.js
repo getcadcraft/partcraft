@@ -18,7 +18,7 @@
  */
 import { throughRows, checkThrough } from './loft-through.js';   // MW.1775
 import * as V from './vec.js';
-import { LoftRefuse, piecesOf, meet, monotone, bendSurface, splitAtGuides, measureEnd, reachOf } from './loft-guided.js';
+import { LoftRefuse, piecesOf, meet, monotone, bendSurface, splitAtGuides, measureEnd, reachOf, closeSkin } from './loft-guided.js';
 
 export class TipRefuse extends Error { constructor(code, vars = {}) { super('loft tip: ' + code); this.code = code; this.vars = vars; } }
 const refuse = (code, vars) => { throw new TipRefuse(code, vars); };
@@ -174,13 +174,13 @@ export function tipSkin(N, rings, apex, { name = 'loft', start = null, section =
   let spec = null;
   if (start) {
     const along = V.sub(mids[1], mids[0]), speed = (reachOf(start) * V.len(along)) / t[1];
-    spec = { kind: 'field', speed, at: (p, tan) => { const d = V.norm(start.dir(p, tan, 0)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; }, ...(start.bend ? { bend: (p, tan, d1) => start.bend(p, tan, d1, 0) } : {}) };
+    spec = { kind: 'field', speed, at: (p, tan) => { const d = V.norm(start.dir(p, tan, 0)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; }, ...(start.bend ? { bend: (p, tan, d1) => start.bend(p, tan, d1, 0) } : {}), ...(start.bend3 ? { bend3: start.bend3 } : {}) };
   }
   const skins = Array.from({ length: m }, (_, i) => {
     const secs = pieces.map((p) => p[i]), like = secs[secs.length - 1];
     secs.push({ deg: like.deg, knots: like.knots.slice(), cvs: like.cvs.map(() => apex.slice()), w: like.w ? like.w.slice() : null });
-    const r = spec ? N.loftends.loftEnds(secs, { start: spec, end: null, degree, params: t.slice(), inner }) : N.construct.loft(secs, { degree, params: t.slice(), inner });
-    return N.surface.reparam(r.surface, [0, 1], [0, 1]);
+    const make = (list, { start: a }) => N.surface.reparam((a ? N.loftends.loftEnds(list, { start: a, end: null, degree, params: t.slice(), inner }) : N.construct.loft(list, { degree, params: t.slice(), inner })).surface, [0, 1], [0, 1]);
+    return closeSkin(N, secs, { start: spec && { spec, cond: start } }, make);
   });
   checkThrough(N, skins, rows.map(({ i, n }) => ({ v: t[i], n, name: names[i] })));
   const vertices = skins.map((s) => N.surface.point(s, 0, 0)), top = vertices.push(apex.slice()) - 1;
@@ -329,7 +329,7 @@ export function tipGuided(N, rings, apex, guides, { name = 'loft', start = null,
   let spec = null;
   if (start) {
     const along = V.sub(mids[1], mids[0]), speed = (reachOf(start) * V.len(along)) / t[1];
-    spec = { kind: 'field', speed, at: (p, tan) => { const d = V.norm(start.dir(p, tan, 0)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; }, ...(start.bend ? { bend: (p, tan, d1) => start.bend(p, tan, d1, 0) } : {}) };
+    spec = { kind: 'field', speed, at: (p, tan) => { const d = V.norm(start.dir(p, tan, 0)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; }, ...(start.bend ? { bend: (p, tan, d1) => start.bend(p, tan, d1, 0) } : {}), ...(start.bend3 ? { bend3: start.bend3 } : {}) };
   }
   const skins = Array.from({ length: total }, (_, i) => {
     let secs = split.rings.map((r) => r[i]);

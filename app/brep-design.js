@@ -580,6 +580,7 @@ export function installDesign(FEATURES, lib) {
     if (f.sections.length < 2) fail(t('model.brep_design.loft_two_sections'));
     // MW.1662: a closed loft and curvature ends are built by Exact Solids only
     if (f.closed === true || f.startCond?.kind === 'curvature' || f.endCond?.kind === 'curvature') fail(loftWords('model.loft.needs_solids'));
+    if (f.startCond?.kind === 'G3' || f.endCond?.kind === 'G3') fail(loftWords('model.loft.change_solids'));   // MW.1748
     if (f.match?.length) fail(t('model.loft.match_solids'));   // MW.1770: matching points are built by Exact Solids only
     // 0.4 P6: guide rails — the loft through the sections and along the rails is a Gordon surface (surface.js gordon, gordon.js):
     // the sections are its profiles, the rails its guides, capped flat at both ends into a solid. Names <id>.gordon:0, .start, .end.

@@ -163,7 +163,7 @@ function skinParams(H, kind) {
   return t;
 }
 
-export function loft(sections, { degree = 3, params = null, kind = 'chord', d0 = null, d1 = null, dd0 = null, dd1 = null, closed = false, inner = null } = {}) {
+export function loft(sections, { degree = 3, params = null, kind = 'chord', d0 = null, d1 = null, dd0 = null, dd1 = null, ddd0 = null, ddd1 = null, closed = false, inner = null } = {}) {
   if (sections.length < 2) fail('nurbs.err.sections', { min: 2 });
   if (closed) return loftClosed(sections, { degree, params, kind, inner });
   const cs = compatible(sections), H = cs.map((c) => C.hcvs(c));
@@ -175,7 +175,8 @@ export function loft(sections, { degree = 3, params = null, kind = 'chord', d0 =
   // MW.408: d0 / d1 may be a function of the made-compatible sections and their parameters (loftends.js builds the rows from those)
   const e0 = typeof d0 === 'function' ? d0({ cs, H, t }) : d0, e1 = typeof d1 === 'function' ? d1({ cs, H, t }) : d1;
   const g0 = typeof dd0 === 'function' ? dd0({ cs, H, t }) : dd0, g1 = typeof dd1 === 'function' ? dd1({ cs, H, t }) : dd1;
-  const r = F.interpolateMany(cols, t, degree, { d0: dd(e0), d1: dd(e1), dd0: dd(g0), dd1: dd(g1), di: innerRows(inner, H) });
+  const h0 = typeof ddd0 === 'function' ? ddd0({ cs, H, t }) : ddd0, h1 = typeof ddd1 === 'function' ? ddd1({ cs, H, t }) : ddd1;   // MW.1748
+  const r = F.interpolateMany(cols, t, degree, { d0: dd(e0), d1: dd(e1), dd0: dd(g0), dd1: dd(g1), ddd0: dd(h0), ddd1: dd(h1), di: innerRows(inner, H) });
   const surface = rowsToSurface(cs[0].deg, r.deg, cs[0].knots, r.knots, r.rows);
   return { surface, report: { exact: true, params: t } };
 }
