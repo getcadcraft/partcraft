@@ -100,7 +100,7 @@ To run a path over several faces, such as a top, its rounded edge and the side b
 | flat, cylindrical, conical, spherical and ring-shaped (torus) faces, and fillets that have one of these shapes | freeform faces, such as those of a loft or of a fillet along a curved edge that is not a circle |
 | a face and a plane, or two faces of one body or of two bodies (several bodies need [Exact Solids](topic:solid-kernels)) | two planes: their line has no ends |
 
-Two faces of one body meet only in the edges they share. Two sides that do not meet, only touch or lie in the same surface are refused, and the status bar says which it is. Now and then the curve between two curved faces that cross at a very flat angle cannot be worked out; that is said too.
+Two faces of one body meet only in the edges they share. Two sides that do not meet, only touch or lie in the same surface are refused, and the status bar says which it is. The curve between two curved faces cannot always be worked out, mostly when one of them is ring-shaped or they cross at a very flat angle; that is said too.
 
 The curves belong to the model, so they have no points to drag and take no relations or dimensions. Each has a row in the panel with its two sides: click the row or the curve to pick it, and use the × on the row or {{ui:Delete}} to remove it. {{ui:Construction}} keeps it out of paths. Mirror, the patterns, {{ui:Move}} and {{ui:Turn}} do not take them, a blend cannot start at one, and a loop that holds one cannot be a loft section.
 
