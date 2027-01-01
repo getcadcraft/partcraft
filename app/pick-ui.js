@@ -293,7 +293,7 @@ export function mountPick(ctx) {
           return;
         }
       }
-      if (f.type === 'offsetface' && fc.type !== 'plane' && !fullRound(ST.regen.faces, ST.regen.mesh, h.face)) { status(t('offsetface.err.round_kind', { face: wordsOfFace(ST.part, fc.name) }), true); return; }   // MW.1392
+      if (f.type === 'offsetface' && !f.to && fc.type !== 'plane' && !fullRound(ST.regen.faces, ST.regen.mesh, h.face)) { status(t('offsetface.err.round_kind', { face: wordsOfFace(ST.part, fc.name) }) + ' ' + t('offsetface.ui.flatten_hint'), true); return; }   // MW.1392; MW.2073: with a target any curved face
       if (f.type === 'offsetface' && fc.type === 'cylinder' && h.point) ST.offsetArm = [...h.point];   // MW.1392: where the arrow stands
       if (f.type === 'mergefaces' && !MERGE_TYPES.has(fc.type)) { status(t('mergefaces.err.not_flat', { face: fc.name }), true); return; }   // 0.15 ORS4.27
       if (f.type === 'resizehole' && fc.type !== 'cylinder') { status(t('resizehole.err.not_round', { face: fc.name }), true); return; }   // 0.15 MW.811

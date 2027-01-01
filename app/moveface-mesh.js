@@ -32,7 +32,7 @@ import { t } from './i18n.js';
 const TOUCH_CAP = 4e7;   // moved points × triangles; beyond it the touch test is skipped and the step says so
 
 /** Is p on triangle abc (its sides included), within tol? */
-function onTriangle(p, a, b, c, tol) {
+export function onTriangle(p, a, b, c, tol) {
   const e1 = V.sub(b, a), e2 = V.sub(c, a), nr = V.cross(e1, e2), l2 = V.dot(nr, nr);
   if (!(l2 > 1e-24)) return false;
   const v = V.sub(p, a);

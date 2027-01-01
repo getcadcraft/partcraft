@@ -272,7 +272,7 @@ export function mountFeatures(ctx) {
       if (type === 'offsetface') {   // MW.1392: flat faces and full round walls; any other picked face stops the command in words
         const kind = (m) => m.info?.type ?? ST.regen?.faces?.[m.face]?.type;
         const no = picked.find((m) => kind(m) !== 'plane' && !fullRound(ST.regen.faces, ST.regen.mesh, m.face));
-        if (no) { status(t('offsetface.err.round_kind', { face: wordsOfFace(ST.part, no.info?.name || ST.regen.faces[no.face]?.name || '') }), true); return; }
+        if (no) { status(t('offsetface.err.round_kind', { face: wordsOfFace(ST.part, no.info?.name || ST.regen.faces[no.face]?.name || '') }) + ' ' + t('offsetface.ui.flatten_hint'), true); return; }
         ST.offsetArm = picked.find((m) => kind(m) === 'cylinder')?.point || null;   // where the arrow stands on a round wall
         const small = Math.min(...picked.filter((m) => kind(m) === 'cylinder').map((m) => ST.regen.faces[m.face]?.r || Infinity));
         if (small < Infinity) props = { distance: +Math.min(1, small / 2).toFixed(6), ...props };   // a round wall starts small: 5 would close most holes

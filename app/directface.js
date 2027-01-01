@@ -4,7 +4,7 @@
  * directface.js — 0.15 ORS4.27: the data and checks of Offset face and Merge faces (DOM-free; Node tests read it too).
  *   offsetface { faces: [FaceRef …] (one or more flat faces), distance: mm along each face's own outward normal; negative goes in,
  *              to?: PlaneRef (0.17 ORS4.27, Replace face: the faces move onto this base plane, reference plane or flat face; the
- *              distance is then not read) }
+ *              distance is then not read; MW.2073: a curved face becomes a flat one there) }
  *   mergefaces { faces: [FaceRef …], all: boolean }   all false: the picked faces (two or more) become one where they lie on one
  *              surface and touch; all true: every such group on the part, or, with one face picked, on the body that face is part of
  * Built by the mesh kernel (directface-mesh.js).

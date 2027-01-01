@@ -1768,7 +1768,7 @@ export function mountFeatureProps(mc) {
       }
       out.push(...gridOut('feature'));
       grid.length = 0;
-      out.push(el('p', { className: 'pc-note' }, to ? t('offsetface.ui.replace_note') : t('offsetface.ui.note')));
+      out.push(el('p', { className: 'pc-note' }, to ? t('offsetface.ui.replace_note') + ' ' + t('offsetface.ui.flatten_note') : t('offsetface.ui.note')));
       out.push(el('p', { className: 'pc-props-sub' }, t('offsetface.ui.faces')), refList(f, 'faces'));
       const of = ctx.regen?.results?.get(f.id)?.info?.offsetFace;
       if (of) out.push(el('p', { className: 'pc-note', dataset: { offsetfaceVolume: String(+of.volume.toFixed(4)), offsetfaceVolume0: String(+of.volume0.toFixed(4)) } },
