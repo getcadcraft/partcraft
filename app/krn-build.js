@@ -5695,6 +5695,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       ctx.candidates.set(f.id, run.candidates.get(f.id) || []);
       if (res.solids) r.solids = res.solids;
     }
+    r.made = tb.bodies.map((b) => ({ id: b.id, from: [] }));   // the Bodies list and the tree put the step under its bodies (history-folders.js)
     linked.push({ ...LK.linkedEntry(f.id, tb), ...(ctx.placed?.has(f.id) ? { placed: ctx.placed.get(f.id) } : {}) });
     return true;
   }
