@@ -10,6 +10,7 @@
  *     saved in mm, cm, m, in and ft as the panel saves them (step-unit.js, exact): each face keeps its area;
  *   - a solid that carries no exact edges: it comes back as a solid, also with every point of the file off in its last digits and
  *     with the side's bound listed from each of its edges;
+ *   - a part of the side that lies across the seam, listed from its edge past the seam, is read as it was before;
  *   - what is really open stays open: the same solid without its flat face, or with that face 0.3 mm away.
  * The cones' areas and volume are worked out by hand from the radius and the height.
  *   node bin/test-partcraft-step-tilted-point.mjs [--verbose]
@@ -82,6 +83,19 @@ const text = saved(plain, 'mm');
 const [whole, uses] = [...text.matchAll(/EDGE_LOOP\('',\((#\d+(?:,#\d+)+)\)\)/g)].map((m) => [m[0], m[1].split(',')]).find(([, e]) => e.length === 4) || ['', []];
 ok(uses.length === 4, 'the side has one bound of four edges: the seam both ways and the rim in two halves');
 uses.forEach((_, k) => comesBack(text.replace(whole, `EDGE_LOOP('',(${[...uses.slice(k), ...uses.slice(0, k)].join(',')}))`), `the side's bound listed from its edge ${k + 1}`));
+
+// ---- a part of a cone's side across the seam, with no seam edge in the file: listed from the edge that runs up to the point past the
+// seam it was read right, and it must stay so
+{
+  const R = 30, H = 50, side = facesOf(shape({ base: [0, 0, 0], axis: [0, 0, 1], radius: R, height: H }))[0].surface, x = V.norm(V.perp([0, 0, 1])), y = V.cross([0, 0, 1], x);
+  const at = (turn, up) => V.add([0, 0, up * H], V.add(V.mul(x, (1 - up) * R * Math.cos(turn)), V.mul(y, (1 - up) * R * Math.sin(turn))));
+  const p = N.surface.point(side, 0.5, 0.5), out = V.dot(N.surface.normal(side, 0.5, 0.5), [p[0], p[1], 0]) > 0 ? 1 : -1;   // the face looks outward
+  for (const [a, b] of [[5, 7.5], [4, 7], [6, 6.5]]) {
+    const rim = Array.from({ length: 64 }, (_, k) => at(a + (b - a) * k / 64, 0)), pts3 = [at(b, 0), at(b, 0.5), at(b, 1), at(a, 0.5), ...rim];
+    const got = area({ surface: side, trim: N.step.trimFromLoops(side, [{ pts3, reverse: false, outer: true }], null, out) }), want = (b - a) / 2 * R * Math.hypot(R, H);
+    ok(near(got, want), `a part of a cone's side from ${a} to ${b} rad, across the seam: ${got.toFixed(1)} mm² (${want.toFixed(1)})`);
+  }
+}
 
 // ---- what is open stays open
 {
