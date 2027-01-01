@@ -1300,20 +1300,19 @@ function bridgeCircular(form, A, B, segments, twist = 0, blend = 0) {
   f.faces = f.faces.filter((_, i) => !gone.has(i));
   const added = [], find = vertexAt(added, tol);   // the points of the rows; an image of the tube that is the tube itself finds its own again
   c.moves.forEach((g, i) => {
-    const to = one.verts.map((p, v) => {
-      if (v < n) return c.perm[i][v];
-      const q = g.point(p);
-      let j = find(q);
-      if (j < 0) { j = added.length; added.push(q); find.add(j); giveWeight(f, n + j, wm.get(v) ?? 1); }
-      return n + j;
-    });
+    const at = one.verts.slice(n).map((p) => g.point(p));
+    let own = at.map(find);
+    if (own.every((j) => j < 0)) own = at.map((q, r) => { const j = added.push(q) - 1; find.add(j); giveWeight(f, n + j, wm.get(n + r) ?? 1); return j; });
+    else if (own.includes(-1)) fail('form.err.circ_edit');   // tubes of two sectors that touch at some of their points
     for (const face of tube) {
-      const img = face.map((v) => to[v]), key = faceSetKey(img);
+      const img = face.map((v) => (v < n ? c.perm[i][v] : n + own[v - n])), key = faceSetKey(img);
       if (seen.has(key)) continue;
       seen.add(key); f.faces.push(g.flip ? img.reverse() : img);
     }
   });
   f.verts.push(...added);
+  if (f.verts.length > MAX_VERTS) fail('form.file.max_verts', { n: MAX_VERTS });   // a file with more could not be opened again
+  if (f.faces.length > MAX_FACES) fail('form.file.max_faces', { n: MAX_FACES });
   try { checked(f); } catch { fail('form.err.circ_edit'); }   // tubes of two sectors that meet, or more than one at an opening
   return keepCircular(stamp(f));
 }

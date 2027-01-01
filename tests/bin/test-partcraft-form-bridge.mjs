@@ -384,6 +384,25 @@ section('Round pattern (circular symmetry): the same tube in every sector');
     }
   }
 
+  // two sectors, each low block to the high block across the axis. Seen from above the tube goes from (20, −20) to (−10, 30)
+  // and its twin the other way: halfway up their squares touch in one corner, on the axis, and nowhere else. A row of points
+  // there would pinch the two tubes together, so 2 rows are refused; 3 rows have none there. Each tube is a leaning 100 × 20
+  {
+    const c = round(2, false, moved(cube, [20, 0, -20]), moved(cube, [10, 30, -30])), go = (segments) => tried(() => F.bridge(c, { face: faceAt(c, [20, 5, -20]) }, { face: faceAt(c, [-10, 25, 30]) }, { segments })), r = go(2);
+    ok(r instanceof Error && r.message === I18n.t('form.err.circ_edit'), 'tubes of two sectors that touch at a point of a row are refused', r instanceof Error ? r.message : r.verts.length + ' points');
+    check('the same with no row at that height', go(3), { count: 2, faces: 2 * (10 + 4 * 3), verts: 2 * (16 + 4 * 2), vol: 2 * 4000 });
+  }
+
+  // 64 sectors of two twelve-sided cylinders: 48 points and 12 more for each row after the first. 23 rows make 19,968 points;
+  // 24 would make 20,736, more than the reader takes, so the file could not be opened again
+  {
+    const a = -Math.PI / 64, drum = F.cylinder(12, 1, 7, 10), to = (y) => [300 * Math.cos(a), y, 300 * Math.sin(a)];
+    const c = F.setSymmetryCircular(join(moved(drum, to(0)), moved(drum, to(30))), { origin: [0, 0, 0], axis: [0, 1, 0], start: [1, 0, 0], count: 64 });
+    const go = (segments) => tried(() => F.bridge(c, { face: faceAt(c, to(5)) }, { face: faceAt(c, to(25)) }, { segments })), most = go(23), over = go(24);
+    ok(!(most instanceof Error) && most.verts.length === 19968 && F.readForm(F.toJSON(most)).verts.length === 19968, 'a bridge just under the limit of points is made and reads back', most instanceof Error ? most.message : most.verts.length + ' points');
+    ok(over instanceof Error && over.message === I18n.t('form.file.max_verts', { n: F.MAX_VERTS }), 'one over the limit is refused', over instanceof Error ? over.message : over.verts.length + ' points');
+  }
+
   // two six-sided drums on the axis. Their ends are cut into six wedges: side by side the tubes would have a wall in
   // common, so that is refused. With the facing ends deleted it is one tube round the axis, 40 high in all
   {
