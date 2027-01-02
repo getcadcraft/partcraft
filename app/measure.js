@@ -308,7 +308,7 @@ function loopLength(build, pts, size) {
       }
       if (best < 0) all = false; else used.add(best);
     }
-    if (all) return { len: [...used].reduce((s, i) => s + build.edges[i].len, 0), approximate: false };
+    if (all && ![...used].some((i) => build.edges[i].facets && build.edges[i].type !== 'line')) return { len: [...used].reduce((s, i) => s + build.edges[i].len, 0), approximate: false };
   }
   return { len: walk, approximate: curved };
 }

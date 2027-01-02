@@ -9,11 +9,16 @@
  */
 import { Y_TO_Z } from './brep.js';
 import { rowMajor } from './krn-tools.js';
+import { FEATURE_LABELS } from './part.js';
+
+/** MW.1508: must the file hold a linked body? It is not among the exact solids, so the caller's own writer makes the file, with every body. */
+export const linkedLeft = (r, skip = []) => (r.linked || []).some((id) => !skip.includes(id));
 
 export async function stepOfBuild(K, r, { name = 'Part', body = null, skip = [], motion = null, motions = null } = {}) {   // motion / motions[body id] (MW.1603): the print check's turn, instead of Y up → Z up
   const made = [];
   const E = K.reg.get('nurbs');
   try {
+    if (!body && linkedLeft(r, skip)) return { ok: false, why: 'feature_type', vars: { label: FEATURE_LABELS.import } };
     const list = (r.solids || []).filter((x) => (!body || x.id === body) && !skip.includes(x.id));
     if (!list.length) return { ok: false, why: 'no_body', vars: {} };
     const ups = [];
