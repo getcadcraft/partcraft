@@ -120,6 +120,7 @@ export function createDrawingFiles(ctx) {
       try { asm = readAsm(got.text); hash = DF.stampOf(asm); state = hash === doc.link.stamp.hash || prepare ? 'current' : 'changed'; } catch { asm = null; state = 'bad'; }
     } else state = got.missing ? 'missing' : 'unread';
     if (!(await makeRoom())) return false;
+    ST.vaultRef = null;   // the Documents panel's mark of the file that was in front is in its tab
     asmHist.clear(); ST.asmDirty = false;
     const d = ST.dfile = { doc, name, target: hf, state, frozen: false, shown: doc.link.stamp.hash, seen: hash, pending: null };
     const wait = state === 'changed' && doc.settings.redraw === 'ask' && doc.snapshot[doc.at];

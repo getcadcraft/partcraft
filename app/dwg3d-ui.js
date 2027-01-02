@@ -90,13 +90,14 @@ export async function openDrawing3d({ ST, ui, status, ask, openText, download, i
   if (pick !== 'open' || !result) return true;
   let plan = first;
   if (mmOf(choice.unit) !== (fileUnit ? fileUnit.mm : 1)) plan = D.plan(read, { name: base, unit: mmOf(choice.unit) });
-  ST.saveTarget = null;
-  const r = plan.report;
+  const r = plan.report, was = plan.assembly ? ST.asm : ST.part;
   if (plan.assembly) {
     await openText(A.toJSON(plan.assembly), base + '.partcraft-asm.json');
+    if (ST.asm === was) return true;   // refused, in words: what is in front is as it was
     ST.asmDirty = true;   // a new assembly, not yet a file of its own
   } else {
     await openText(P.toJSON(plan.part), plan.part.name);
+    if (ST.part === was) return true;
     ST.dirty = true;      // a new part, not yet a file of its own
   }
   const said = t('ccd3.opened', { name: file.name, solids: r.solids, mesh: r.meshBodies, parts: r.parts, placed: r.placed });

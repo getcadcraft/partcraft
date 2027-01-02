@@ -98,8 +98,9 @@ export async function openFcstdFile({ ST, ui, status, ask, ready, openText, down
     const choice = await ask({ title: t('ccfc.ui.title', { name: file.name }), body, buttons, wide: true });
     if (choice === 'shapes') { history = false; continue; }
     if (choice !== 'open') return;
-    ST.saveTarget = null;
+    const was = ST.part;
     await openText(P.toJSON(part), part.name);
+    if (ST.part === was) return;   // refused, in words: the part in front is as it was
     ST.dirty = true;   // a new part, not yet a file of its own
     status(t(report.history ? 'ccfc.ui.opened_history' : 'ccfc.ui.opened_shapes', { name: file.name, n: ST.part.features.length }), true);
     {   // 0.15 MW.391: the same facts as one Open report, kept with the part

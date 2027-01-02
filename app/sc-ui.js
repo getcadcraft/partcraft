@@ -227,9 +227,10 @@ export async function openScFile(ctx, file) {
       text = A.toJSON(plan.asm); title = plan.asm.name; left = plan.left;
     }
     ui.busy.hidden = true;
-    ST.saveTarget = null;
     ST.view.clearInstances(); ST.view.instMode = false;
+    const now = () => (choice === 'asm' ? ST.asm : ST.part), was = now();
     await openText(text, title);
+    if (now() === was) { back(); return; }   // refused, in words: what is in front is as it was
     if (choice === 'asm') ST.asmDirty = true; else ST.dirty = true;   // new, not yet a file of its own
     const lost = left.filter((l) => l.why?.key !== 'ccsc.why.hidden').length;
     status(t(lost ? 'ccsc.ui.opened_some' : 'ccsc.ui.opened', { name: file.name, n: design.bodies.length - left.length, k: lost }), true);
@@ -269,8 +270,9 @@ async function openUnsolved(ctx, file, design, name, busy) {
     }
     if (!asm.instances.length) throw new Error(t('ccsc.err.nothing'));
     ui.busy.hidden = true;
-    ST.saveTarget = null;
+    const was = ST.asm;
     await openText(A.toJSON(asm), name);
+    if (ST.asm === was) return;   // refused, in words: what is in front is as it was
     ST.asmDirty = true;
     status(t('ccsc.ui.opened_imports', { n: asm.instances.length, k: skipped }), true);
   } catch (err) { ui.busy.hidden = true; await ask({ log: 'error', title: t('app.file.cannot_open', { name: file.name }), text: String(err.message || err), buttons: [['cancel', t('app.btn.ok'), 'pc-btn btn-plot btn-xs-cc is-primary']] }); }

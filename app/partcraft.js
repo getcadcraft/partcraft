@@ -3639,14 +3639,14 @@ function init(root) {
   /** `tab` (part-tabs-ctl.js): the file of a tab coming back to the front, kept as it was: the object, its history, its own ids. */
   async function openText(text, name, tab = null) {
     if (!tab && ST.tabs?.refuse()) return;   // MW.1406: the assistant is working on the part in front
-    ST.vaultRef = null;   // the vault sets its own mark after it opens a file (vault-app.js)
+    if (tab) ST.vaultRef = null;   // the tab that comes back brings its own; a file that is opened takes the mark off below, once the one in front is in its tab
     if (ST.mode === 'pick') endPick();
     if (ST.mode === 'drawing') leaveDrawing();
     if (tab?.dfile) { await ST.drawfile.restore(tab); return; }   // MW.1433: a drawing file coming back to the front
     if (!tab && DF.isDrawingText(text)) { await ST.drawfile.open(text, name); return; }   // MW.1433: a drawing file of an assembly
     if (tab?.kind === 'assembly') { await openAssemblyText(text, name, tab); return; }
     if (!tab && /"format"\s*:\s*"partcraft-assembly"/.test(text.slice(0, 400))) { await openAssemblyText(text, name); return; }
-    if (/"format"\s*:\s*"cadcraft-sw-export"/.test(text.slice(0, 400))) { await openSwExport(text, name); return; }
+    if (/"format"\s*:\s*"cadcraft-sw-export"/.test(text.slice(0, 400))) { const was = ST.part; await openSwExport(text, name); if (ST.part !== was) ST.vaultRef = null; return; }
     let p;
     if (tab) p = tab.obj;
     // Owner 2026-11-28: a file this app could not open leaves Recent files (host.recent.refused)
@@ -3655,6 +3655,7 @@ function init(root) {
     if (ST.mode === 'assembly' && !(await closeAssembly())) return;   // a part file leaves the open assembly (asking when it has changes)
     if (ST.mode === 'sketch') exitSketch();
     if (!tab) P.takeIdBlock(p);   // 0.11 DC.27: this session's new feature ids come from a block of its own (a tab coming back keeps the block it had)
+    ST.saveTarget = null; ST.vaultRef = null;   // the file and the Documents panel's mark of the part that was in front: they are in its tab. Whoever opened this one sets its own after
     ST.part = p; WU.forget();   // 0.16 MW.1727: ticked corners belong to the part that was open
     clearTreeSearch();   // 0.15 MW.802: a search or filter of the part that was open (body ids repeat between parts)
     ST.isolate?.off(true);   // MW.1274: another part

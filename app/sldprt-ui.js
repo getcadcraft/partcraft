@@ -142,13 +142,15 @@ export async function openSwFile({ ST, ui, status, ask, ready, openText, downloa
       continue;
     }
     if (choice !== 'open') return;
-    ST.saveTarget = null;
+    const was = asm ? ST.asm : ST.part;
     if (asm) {
       await openText(A.toJSON(result), base + '.partcraft-asm.json');
+      if (ST.asm === was) return;                // refused, in words: what is in front is as it was
       ST.asmDirty = true;                        // a new assembly, not yet a file of its own
       status(t('ccsw.ui.opened_asm', { name: file.name, n: report.placed }), true);
     } else {
       await openText(P.toJSON(result), result.name);
+      if (ST.part === was) return;
       ST.dirty = true;                           // a new part, not yet a file of its own
       status(t('ccsw.ui.opened', { name: file.name, n: result.features.length }), true);
       await keepSwReport({ ST, ask, download, status }, file, report, rows);

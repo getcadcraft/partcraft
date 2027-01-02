@@ -192,6 +192,8 @@ export function mountAssembly(ctx) {
   }] : null);
   ST.noPickMenu = (instId) => (instById(instId) ? [t(NP.isInstNoPick(ST.asm, instId) ? 'nopick.menu.clear' : 'nopick.menu.set'), 'bi-cursor', () => setNoPick(instId, !NP.isInstNoPick(ST.asm, instId))] : null);
 
+  /** The part an assembly was started from, by the assembly's history: the only part the file and the Documents mark in front belong to when that assembly is closed. */
+  const startedFrom = new WeakMap();
   async function enterAssembly() {
     if ((!ST.M && !ST.useExact) || notInDesign()) return;
     if (ST.mode === 'sketch') exitSketch();
@@ -212,7 +214,7 @@ export function mountAssembly(ctx) {
       try { if (config === null) A.insertPart(made, ST.part); else CFG.insertConfigured(made, { name: ST.part.name, part: ST.part }, config); }
       catch (e) { status(e.message, true); return; }
       ST.asm = made; ST.asmDoc = (ST.asmDoc || 0) + 1;
-      asmHist.clear(); ST.asmDirty = true;
+      asmHist.clear(); ST.asmDirty = true; startedFrom.set(asmHist.h, ST.part);
       status(t('app.asm.started', { name: ST.part.name }));
     } else status(t('app.asm.back_in', { name: ST.asm.name }));
     ST.mode = 'assembly';
@@ -228,7 +230,7 @@ export function mountAssembly(ctx) {
     if (ST.part.sizeUnits) made.sizeUnits = { ...ST.part.sizeUnits };
     if (ST.part.ownUnit) made.ownUnit = { ...ST.part.ownUnit };
     if (kind === 'both') made.designKind = 'both';
-    ST.asm = made; ST.asmDoc = (ST.asmDoc || 0) + 1; ST.asmBuilds = new Map(); asmHist.clear(); ST.asmDirty = false;
+    ST.asm = made; ST.asmDoc = (ST.asmDoc || 0) + 1; ST.asmBuilds = new Map(); asmHist.clear(); ST.asmDirty = false; startedFrom.set(asmHist.h, ST.part);
     ST.mode = 'assembly';
     ST.sel = null; ST.pick = null; ST.asmSel = null; ST.jointPick = null; ST.groupPick = null; ST.setPick = null; ST.clashes = null;
     ST.view.setPlanesVisible(false);
@@ -979,6 +981,7 @@ export function mountAssembly(ctx) {
     ST.asmFrames?.clear();   // MW.781
     ST.asmTools.reset(); ST.measure.stop(); ST.stackup?.stop(); ST.motion?.stop(); ST.traces?.clear(); ST.asmClear?.stop(); ST.asmNear?.stop(); ST.placer?.stop(); ST.clashView?.drop();
     if (ST.dfile) { ST.drawfile.leave(); if (ST.asmDraw) { ST.asmDraw.active = false; ST.drawingState = null; ui.sheet.hidden = true; } }   // MW.1433
+    if (startedFrom.get(asmHist.h) !== ST.part) { ST.saveTarget = null; ST.docFile = null; ST.vaultRef = null; }   // they are the assembly's own, or those of a part in another tab: Save or Check in of the part that shows now would write over them
     ST.asm = null; ST.asmBuilds = new Map(); ST.asmSel = null; ST.jointPick = null; ST.asmDirty = false; ST.clashes = null; asmHist.clear();
     conMarks.sync();   // 0.14 MW.370
     ST.mode = 'model';
@@ -1027,6 +1030,7 @@ export function mountAssembly(ctx) {
       }
     }
     if (!tab && ST.tabs && !(await ST.tabs.parkForOpen())) return;   // the file in front waits in its own tab
+    ST.vaultRef = null;   // the Documents panel's mark is in that tab too; the panel sets its own after it opens a file (vault-app.js)
     ST.asmDoc = (ST.asmDoc || 0) + 1;   // MW.433
     ST.asm = a; ST.asmBuilds = new Map(); if (tab) asmHist.h = tab.history; else asmHist.clear(); ST.asmDirty = false; ST.asmSel = null; ST.jointPick = null; ST.clashes = null;
     ST.asmTreeLimit = 300; ST.asmFlipsFor = null; ST.asmFit = true;   // the view fits the parts once they are placed
