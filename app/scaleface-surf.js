@@ -20,14 +20,17 @@ function pierces(p, q, a, b, c) {
   return tt > eps && tt < 1 - eps;
 }
 
-/** Does any moved triangle's edge pass through another triangle, or any edge through a moved triangle? → true | false | null (too big to say). */
-export function cutsItself(P, I, movedTri) {
+/** Does any moved triangle's edge pass through another triangle, or any edge through a moved triangle? → true | false | null (too big to say).
+ *  own (ORS4.27): the triangles of one surface known to be sound by itself: they are not tested against each other. */
+export function cutsItself(P, I, movedTri, own = null) {
   const nt = I.length / 3, pt = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
   const moved = [];
   for (let ti = 0; ti < nt; ti++) if (movedTri[ti]) moved.push(ti);
   const edgesOf = (tris) => { const s = new Map(); for (const ti of tris) for (let k = 0; k < 3; k++) { const u = I[ti * 3 + k], v = I[ti * 3 + (k + 1) % 3]; s.set(u < v ? u * 4294967296 + v : v * 4294967296 + u, [u, v]); } return [...s.values()]; };
-  const eMoved = edgesOf(moved), eAll = edgesOf(Array.from({ length: nt }, (_, i) => i));
-  if (nt * (eMoved.length + moved.length * 3) > CHECK_CAP) return null;
+  const every = Array.from({ length: nt }, (_, i) => i), eMoved = edgesOf(own ? moved.filter((ti) => !own[ti]) : moved), eAll = edgesOf(every);
+  const rest = own ? every.filter((ti) => !own[ti]) : every, eOwn = own ? edgesOf(every.filter((ti) => own[ti])) : [], eRest = own ? edgesOf(rest) : eAll;
+  const mine = own ? moved.filter((ti) => own[ti]).length : 0;
+  if ((own ? nt * eMoved.length + rest.length * eOwn.length + (moved.length - mine) * eAll.length + mine * eRest.length : nt * (eMoved.length + moved.length * 3)) > CHECK_CAP) return null;
   const bb = new Float64Array(nt * 6);
   for (let ti = 0; ti < nt; ti++) for (let k = 0; k < 3; k++) {
     let lo = Infinity, hi = -Infinity;
@@ -41,7 +44,8 @@ export function cutsItself(P, I, movedTri) {
     return pierces(p, q, pt(I[ti * 3]), pt(I[ti * 3 + 1]), pt(I[ti * 3 + 2]));
   };
   for (const [u, v] of eMoved) for (let ti = 0; ti < nt; ti++) if (hit(u, v, ti)) return true;
-  for (const ti of moved) for (const [u, v] of eAll) if (hit(u, v, ti)) return true;
+  for (const [u, v] of eOwn) for (const ti of rest) if (hit(u, v, ti)) return true;
+  for (const ti of moved) for (const [u, v] of own?.[ti] ? eRest : eAll) if (hit(u, v, ti)) return true;
   return false;
 }
 

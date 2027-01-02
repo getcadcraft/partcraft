@@ -112,6 +112,7 @@ import { draftEveryWall } from './draft-parting.js';   // 0.16: Draft every wall
 import { draftEdges } from './draft-edges.js';   // 0.16 MW.1652: Draft about fixed edges and a parting line
 import { installDirectfaceMesh, offsetStep, refuseByBody, bodiesOf, volumesOf, solveCorner } from './directface-mesh.js';   // 0.15 ORS4.27: offset face, merge faces
 import { installPlainThreadMesh } from './plain-thread.js';   // 0.16 MW.1427
+import { turnOf, offsetTurn } from './offsetturn-mesh.js';   // ORS4.27: Offset face on a cone, a ball or a ring
 import { installResizeholeMesh } from './resizehole-mesh.js';   // 0.15 MW.811: resize hole or boss
 import { installReblendMesh } from './reblend-mesh.js';   // 0.16 MW.1353: replace a round
 import { installDeformMesh } from './deform-mesh.js';   // 0.14 MW.288: deform
@@ -2274,7 +2275,7 @@ installOutlinesMesh(FEATURES, { fail });   // 0.14 MW.387
 installScalefaceMesh(FEATURES, { fail, bodyFaces });   // 0.14 MW.400
 installMovefaceMesh(FEATURES, { fail, bodyFaces, findEdge, pointOf, shared: { offsetStep, refuseByBody, bodiesOf, volumesOf, solveCorner } });   // 0.15 MW.790
 installSplitfaceMesh(FEATURES, { fail, bodyFaces, sketchOf });   // 0.15 MW.820
-installDirectfaceMesh(FEATURES, { fail, bodyFaces, resolvePlane });   // 0.15 ORS4.27
+installDirectfaceMesh(FEATURES, { fail, bodyFaces, resolvePlane, turn: { read: turnOf, offset: offsetTurn } });   // 0.15 ORS4.27
 installResizeholeMesh(FEATURES, { fail, bodyFaces });   // 0.15 MW.811
 installReblendMesh(FEATURES, { fail, bodyFaces, edgeTools });   // 0.16 MW.1353
 installDeformMesh(FEATURES, { fail, bodyFaces, resolveDir, sketchOf, findEdge });   // 0.14 MW.288

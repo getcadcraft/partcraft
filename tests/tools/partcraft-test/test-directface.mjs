@@ -160,7 +160,7 @@ section('MW.1392: a 60 x 40 x 10 block with a 10 mm hole and a 20 mm boss 8 high
   ok(RH.fullRound(r.faces, r.mesh, r.faces.indexOf(face(r, bw))) && RH.fullRound(r.faces, r.mesh, r.faces.indexOf(face(r, hw))) && !RH.fullRound(r.faces, r.mesh, r.faces.indexOf(round)), 'fullRound: the walls yes, the rounded edge no');
   const cp = P.newPart('Cone'); const cn = shape(cp, 'cone', { diameter: 20, topDiameter: 10, height: 10 }); const c0 = build(cp);
   const cf = c0.faces.find((f) => f.type === 'cone');
-  if (cf) { const oc = offset(cp, c0, [cf.name], 1); const cr = build(cp); ok(cr.results.get(oc.id).status === 'error' && /goes all the way round/.test(msg(cr, oc)), 'a cone: ' + msg(cr, oc)); }
+  if (cf) { const oc = offset(cp, c0, [cf.name], 1); const cr = build(cp); ok(cr.results.get(oc.id).status === 'ok' && cr.stats.volume > c0.stats.volume, 'a whole cone is taken too (ORS4.27, bin/test-partcraft-offset-round-faces.mjs)' + msg(cr, oc)); }
   else ok(false, 'no cone face: ' + why(c0));
   // the arrow: square to the axis at the picked point, out from a boss and in from a hole
   const HM = await import(DEV + 'handle-math.js');

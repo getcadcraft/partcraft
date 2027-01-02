@@ -166,7 +166,7 @@ Patterns and mirrors can copy an imported solid, but not a fillet, chamfer or sh
 
 ## Offset face and Merge faces
 
-{{ui:Offset face}} (Features, More, or right click a face) moves one or more flat faces, or the round wall of one hole or boss, in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
+{{ui:Offset face}} (Features, More, or right click a face) moves one or more flat faces, the round wall of a hole or boss, or a whole cone, ball or ring, in or out, each along its own direction, and extends or shortens the walls beside them on their own planes. See [Offset face](topic:offset-face). {{ui:Merge faces}} makes touching faces that lie on one surface (a plane, cylinder, cone, sphere or torus) into one face, so the seam line goes. See [Merge faces](topic:merge-faces).
 
 ## Split face
 

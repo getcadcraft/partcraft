@@ -21,7 +21,7 @@ import { t } from './i18n.js';
 import { memberDisplay as SECTION_NAME } from './weldment.js';
 import { faceRef } from './brep.js';
 import { resizeholeStart } from './resizehole.js';   // 0.15 MW.811
-import { fullRound } from './resizehole-mesh.js';   // MW.1392
+import { takesRound as fullRound } from './offsetturn-mesh.js';   // MW.1392, ORS4.27
 import { wordsOfFace } from './directface-mesh.js';
 import { blendAt, blendBesideEdge } from './reblend.js';   // 0.16 MW.1353
 import { rimOfEdge } from './scaleface.js';   // 0.16 MW.1331
@@ -274,7 +274,7 @@ export function mountFeatures(ctx) {
         const no = picked.find((m) => kind(m) !== 'plane' && !fullRound(ST.regen.faces, ST.regen.mesh, m.face));
         if (no) { status(t('offsetface.err.round_kind', { face: wordsOfFace(ST.part, no.info?.name || ST.regen.faces[no.face]?.name || '') }) + ' ' + t('offsetface.ui.flatten_hint'), true); return; }
         ST.offsetArm = picked.find((m) => kind(m) === 'cylinder')?.point || null;   // where the arrow stands on a round wall
-        const small = Math.min(...picked.filter((m) => kind(m) === 'cylinder').map((m) => ST.regen.faces[m.face]?.r || Infinity));
+        const small = Math.min(...picked.filter((m) => kind(m) !== 'plane').map((m) => { const fc = ST.regen.faces[m.face]; return fc?.r || fc?.surf?.r || 2; }));   // ORS4.27: a ball's or a tube's own radius; a cone has none
         if (small < Infinity) props = { distance: +Math.min(1, small / 2).toFixed(6), ...props };   // a round wall starts small: 5 would close most holes
       }
       if (type === 'moveface' && picked.some((m) => (m.info?.type ?? ST.regen?.faces?.[m.face]?.type) !== 'plane')) props = { dir: { v: [0, 0, 0] }, curved: true, ...props };   // 0.16 MW.1672: a curved face starts By X, Y, Z

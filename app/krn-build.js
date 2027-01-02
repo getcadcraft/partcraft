@@ -1577,6 +1577,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
         if (f.dir !== 'normal') throw other();   // a round face along an axis, an edge or by X, Y, Z, and a whole hole or boss
         fail(type === 'cylinder' ? t('moveface.err.round_wall') : vecWords('moveface.vec.err.curved_normal', { face: ref.name }));
       }
+      if (!move && ['cone', 'sphere', 'torus'].includes(type)) throw other();   // ORS4.27: built by the mesh kernel (offsetturn-mesh.js)
       if (type !== 'plane' && type !== 'cylinder') fail(t('offsetface.err.round_kind', { face: wordsOfFace(part, ref.name) }));
       if (list.some((x) => x.at === at && x.fc === fc)) continue;
       const x = { ref, at, fc, n: fc.row.n };

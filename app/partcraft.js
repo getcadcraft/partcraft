@@ -159,7 +159,7 @@ import { FeatureHandles } from './handles.js';
 import { setStepSource } from './drag-wheel.js';   // 0.16 MW.1307
 import { CutterHandles } from './cutter-handles.js';   // 0.13 MW.56
 import { RimHandles } from './resizehole-handles.js';   // 0.15 MW.811
-import { fullRound } from './resizehole-mesh.js';   // MW.1392
+import { takesRound as fullRound } from './offsetturn-mesh.js';   // MW.1392, ORS4.27
 import { DeformHandles } from './deform-handles.js';   // 0.14 MW.288
 import { startAddons } from './addons/partcraft-api.js';
 import { assemblyMotionView } from './asm-addon-view.js';   // MW.433

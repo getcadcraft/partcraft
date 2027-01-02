@@ -153,6 +153,7 @@ function roundArm(walls, point) {
   const radial = (w, p) => { const d = norm(w.axis), v = sub(p, w.c); return sub(v, mul(d, dot(v, d))); };
   const off = (w) => Math.abs(Math.hypot(...radial(w, point)) - w.d / 2);
   const w = point ? walls.reduce((a, b) => (off(b) < off(a) ? b : a)) : walls[0];
+  if (w.arm) return w.arm;   // ORS4.27: a cone, a ball or a ring says where it stands
   let r = point ? radial(w, point) : [0, 0, 0];
   if (!(Math.hypot(...r) > 1e-9)) for (const p of [[1, 0.3, 1], [1, 0, 0], [0, 1, 0]]) { r = radial(w, add(w.c, p)); if (Math.hypot(...r) > 1e-6) break; }
   const u = norm(r);
