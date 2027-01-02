@@ -3733,7 +3733,7 @@ function init(root) {
     const ch = await ask({ title: t('app.file.unsaved_title'), text: t('app.file.unsaved_text', { name: ST.part.name }), buttons: [['cancel', t('app.btn.cancel'), 'pc-btn btn-line btn-xs-cc'], ['discard', t('app.file.discard'), 'pc-btn btn-line btn-danger btn-xs-cc'], ['save', t('app.btn.save_first'), 'pc-btn btn-plot btn-xs-cc is-primary']] });
     if (ch === 'save' && ST.leftOut) return (await savePart()) === true;   // MW.731: this Save asks first; wait for the answer
     if (ch === 'save') { savePart(); return true; }
-    return ch === 'discard';
+    return ch === 'discard' && 'discard';   // the word: whoever closes the part now drops its recovery copy too (ST.dropCopy)
   }
 
   /** ORS4.3: any sheet metal part laid flat (an assembly's too): built on the mesh kernel here, then unfolded. */

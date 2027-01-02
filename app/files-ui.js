@@ -255,12 +255,13 @@ export function mountFiles(mc) {
 
   async function newPart(closing = false) {   // closing: File › Close (0.12 FX.666, m-1711): the same reset, its own words
     const inTab = ST.tabs?.on() && closing !== true;   // MW.1209: New makes a tab of its own (an untouched new part is reused)
+    let left = true;
     if (inTab) {
       if (!(await ST.tabs.parkForOpen())) return false;
       if (ST.mode === 'assembly' || ST.editPartOf) await closeAssembly();   // its changes are in its tab now: nothing to ask
     } else {
       if (ST.mode === 'assembly' || ST.editPartOf) { if (!(await closeAssembly())) return false; }
-      if (!(await confirmDiscard())) return false;
+      if (!(left = await confirmDiscard())) return false;
     }
     if (ST.mode === 'sketch') exitSketch();
     if (ST.mode === 'pick') endPick();
@@ -270,6 +271,7 @@ export function mountFiles(mc) {
     ST.part = bornNow(ST.newDesign.start(PU.startIn(P.newPart())));   // 0.14 MW.358: the unit picked last; 0.15 MW.675: or the saved design settings
     ST.newDesign.toggles();
     hist.clear(); ST.dirty = false; ST.sel = null; ST.pick = null; ST.pendingSketch = false;
+    if (left === 'discard') ST.dropCopy();
     ST.restore?.leave(); ST.restore?.noteNew();   // 0.14 MW.357
     ST.view.setHighlight(null);
     rebuild(); renderAll(); ST.view.view('iso');
@@ -553,7 +555,15 @@ export function mountFiles(mc) {
     adoc.changed(); ST.copyPending = true;
   };
   for (const h of [hist, asmHist]) { const push = h.push.bind(h); h.push = (...a) => { const r = push(...a); queueMicrotask(noteChange); return r; }; }
-  setInterval(() => { if (ST.copyPending && !ST.dirty && !ST.asmDirty) { adoc.clean(); ddoc.clean(); ST.copyPending = false; } }, 1500);
+  /** The recovery copy of a file that was closed goes now. Called where "Discard changes" is carried out: the watcher below looks only now
+   *  and then (far less often in a page behind another window), and a page reloaded before that offered the discarded part again.
+   *  An unsaved part that was behind a closed assembly is still open: its copy takes the place of the assembly's. */
+  ST.dropCopy = () => {
+    ddoc.clean();
+    if (ST.dirty || ST.asmDirty) { noteChange(); autosave.flush().catch(() => {}); return; }
+    adoc.clean(); ST.copyPending = false;
+  };
+  setInterval(() => { if (ST.copyPending && !ST.dirty && !ST.asmDirty) ST.dropCopy(); }, 1500);
   ready.then(() => autosave.offer({
     onRecover: async (rec) => {
       const d = rec.data;

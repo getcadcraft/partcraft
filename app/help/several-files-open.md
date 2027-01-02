@@ -50,6 +50,8 @@ You can open an assembly in one tab and a part it uses in another. Each has its 
 
 Every tab with changes keeps a recovery copy of its own. If the page is closed or crashes, the next start lists them all under {{ui:Recover your work}}, and each one you recover opens in a tab of its own. Leaving the page asks when any tab has unsaved changes.
 
+When you close a file and choose to discard its changes, its recovery copy is removed too, so they are not offered at the next start.
+
 ## What a tab keeps, and what it does not
 
 A tab keeps what the file holds: features, undo and redo steps, the view, the unsaved mark and the file it is saved to. **A change of tab builds the file again**, so a large part takes a moment (the time is about that of opening it).
