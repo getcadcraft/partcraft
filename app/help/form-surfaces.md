@@ -111,6 +111,7 @@ The tube is shown while you set it in the right panel, and nothing changes until
 - **Blend**: how far the tube leaves each opening straight on, square to it, before it curves across. Between two sides of a body that face well apart, such as the top of a box and its bottom or its side, it leaves inwards and runs through the body. With symmetry on it keeps to its own side of the mirror. It needs two segments or more.
 - The two openings may have different numbers of edges. The tube then has triangles to make up the difference, spread evenly round it.
 - With symmetry on, two openings on the mirror (a hole across it, or a face with an edge on it) are not paired the shortest way: they are joined half to half, from the mirror back to it, and the mirror makes the other half. **Twist** must then be 0. A hole across the mirror needs its partner on the mirror too.
+- With **Circular** symmetry the tube is made between the two openings you picked and copied to every sector, turned over where the sectors are mirrored. Joining half to half, as above, is for a mirror plane only. A bridge is refused where the tubes of two sectors would lie against each other or touch at a point between the openings. The flat ends of two cylinders, which the sectors cut into wedges, are one example: delete the two ends first, then bridge the two openings.
 
 Press {{ui:Bridge}} or {{key:Enter}} to join, or {{key:Esc}} to leave.
 

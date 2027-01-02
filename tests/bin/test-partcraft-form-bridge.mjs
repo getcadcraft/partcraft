@@ -311,5 +311,110 @@ section('Symmetry and refusals');
   ok(e instanceof Error && e.message === I18n.t('form.err.bridge_share'), 'two sides that share a point are still refused', String(e.message));
 }
 
+section('Round pattern (circular symmetry): the same tube in every sector');
+{
+  const H = Math.SQRT1_2;
+  /** Bodies in the first sector, copied round the Y axis. The first sector begins at +X and runs towards −Z. */
+  const round = (count, mirror, ...bodies) => F.setSymmetryCircular(join(...bodies), { origin: [0, 0, 0], axis: [0, 1, 0], start: [1, 0, 0], count, mirror });
+  /** A body turned about its own Y axis by deg, then put at distance 40 from the axis, ang degrees round, and y up. */
+  const place = (c, deg, ang, y) => {
+    const a = deg * Math.PI / 180, b = ang * Math.PI / 180;
+    return moved({ ...c, verts: c.verts.map(([p, q, r]) => [p * Math.cos(a) + r * Math.sin(a), q, r * Math.cos(a) - p * Math.sin(a)]) }, [40 * Math.cos(b), y, -40 * Math.sin(b)]);
+  };
+  const cube = F.box(1, 1, 1, 10, 10, 10);
+  const flatAt = (c, y) => c.faces.flatMap((f, i) => (f.every((v) => Math.abs(c.verts[v][1] - y) < 1e-9) ? [i] : []));
+  /** The upper face right above face i. */
+  const above = (c, i) => { const m = mid(c, c.faces[i]), far = (j) => { const q = mid(c, c.faces[j]); return Math.hypot(q[0] - m[0], q[2] - m[2]); }; return flatAt(c, 25).sort((p, q) => far(p) - far(q))[0]; };
+  /** Volume: every face cut into triangles round its middle (for a twisted four-sided face this is its ruled surface). */
+  const volume = (c) => c.faces.reduce((s, f) => { const m = mid(c, f); return s + f.reduce((x, v, i) => { const p = c.verts[v], q = c.verts[f[(i + 1) % f.length]]; return x + (m[0] * (p[1] * q[2] - p[2] * q[1]) + m[1] * (p[2] * q[0] - p[0] * q[2]) + m[2] * (p[0] * q[1] - p[1] * q[0])) / 6; }, 0); }, 0);
+  /** Every point has its twin one sector on, and with mirrored sectors also across the X axis. */
+  const even = (c, count, mirror) => { const a = 2 * Math.PI / count, twin = (p) => c.verts.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6); return c.verts.every(([x, y, z]) => twin([x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)]) && (!mirror || twin([x, y, -z]))); };
+  const check = (name, r, { count, mirror = false, faces, verts, triangles = 0, vol }) => {
+    if (r instanceof Error) { ok(false, name, r.message); return; }
+    const three = r.faces.filter((f) => f.length === 3).length, v = volume(r);
+    ok(closed(r) && even(r, count, mirror) && r.faces.length === faces && r.verts.length === verts && three === triangles && Math.abs(v - vol) < 1e-6 * vol, name,
+      r.faces.length + ' faces, ' + r.verts.length + ' points, ' + three + ' triangles, volume ' + v.toFixed(3) + ' (by hand ' + vol.toFixed(3) + '), ' + F.formStats(r).boundary + ' open edges');
+  };
+
+  // 4 sectors, a cube of 10 under another, 20 apart: four posts of 10 × 10 × 40. Each has 6 + 6 − 2 sides and 4 for each row
+  const posts = round(4, false, place(cube, 0, 45, 0), place(cube, 0, 45, 30));
+  for (const segments of [1, 4]) check('four posts, ' + segments + ' rows', tried(() => F.bridge(posts, { face: flatAt(posts, 5)[0] }, { face: above(posts, flatAt(posts, 5)[0]) }, { segments })), { count: 4, faces: 4 * (10 + 4 * segments), verts: 4 * (16 + 4 * (segments - 1)), vol: 4 * 4000 });
+
+  // the upper cube turned by 45°: each corner has two corners above it at the same distance, and every sector has to take
+  // the same one. At the share t of the way up the tube is a square whose half diagonal squared is
+  // 50 ((1 − t)² + t² + 2 t (1 − t) cos 45°), so its mean area is 100 (2 + cos 45°) / 3
+  const turnedPost = 2000 + 20 * 100 * (2 + H) / 3;
+  for (const count of [3, 5, 6, 8]) {
+    const c = round(count, false, place(cube, 0, 180 / count, 0), place(cube, 45, 180 / count, 30)), all = flatAt(c, 5);
+    const made = all.map((i) => tried(() => F.bridge(c, { face: i }, { face: above(c, i) })));
+    const bad = made.find((r) => r instanceof Error);
+    check('two ways equally short, ' + count + ' sectors, picked in any of them', bad || made[0], { count, faces: 14 * count, verts: 16 * count, vol: count * turnedPost });
+  }
+
+  // 4 edges under 8 and under 6: a cylinder of radius 7 over the square of 100. Each tube has a face for each edge of the
+  // cylinder, the edges over four of them triangles. Mean area (cylinder + between + square) / 3, where "between" adds up, for
+  // each face of the tube, 7 · √50 / 4 times the sines of the angles from a corner of one outline to the next corner of the other:
+  // 45° eight times and 90° four times under 8; 45° four times, 15° twice and 75° six times under 6
+  const sin = (deg) => Math.sin(deg * Math.PI / 180);
+  const post = (area, sines) => 1000 + 10 * area + 20 * (area + 7 * Math.sqrt(50) * sines / 4 + 100) / 3;
+  const over = { 8: post(4 * 49 * sin(45), 8 * sin(45) + 4), 6: post(3 * 49 * sin(60), 4 * sin(45) + 2 * sin(15) + 6 * sin(75)) };
+  for (const [n, count, mirror] of [[8, 6, false], [8, 3, true], [6, 3, true], [6, 4, true]]) {
+    const all = count * (mirror ? 2 : 1), c = round(count, mirror, place(cube, 0, 180 / all, 0), place(F.cylinder(n, 1, 7, 10), 0, 180 / all, 30)), i = flatAt(c, 5)[0], b = above(c, i);
+    const want = { count, mirror, faces: (6 + 2 * n) * all, verts: (8 + 2 * n) * all, triangles: (n - 4) * all, vol: all * over[n] };
+    const where = ', ' + count + (mirror ? ' mirrored' : '') + ' sectors';
+    check('4 edges under ' + n + where, tried(() => F.bridge(c, { face: i }, { face: b })), want);
+    check(n + ' edges over 4' + where, tried(() => F.bridge(c, { face: b }, { face: i })), want);
+  }
+  {
+    // mirrored sectors with a twist, rows, blend and weights: each of the six tubes holds what the one that was picked holds
+    const c = round(3, true, place(cube, 0, 30, 0), place(F.cylinder(8, 1, 7, 10), 10, 30, 30)), i = flatAt(c, 5)[0], opts = { segments: 3, twist: 1, blend: 0.5 };
+    const w = F.setWeights(c, c.faces[i], 3), r = tried(() => F.bridge(w, { face: i }, { face: above(c, i) }, opts));
+    const one = F.bridge(F.clearSymmetry(w), { face: i }, { face: above(c, i) }, opts);
+    check('mirrored sectors, a twisted tube of 4 and 8 edges', r, { count: 3, mirror: true, faces: 6 * (14 + 24), verts: 6 * (24 + 16), triangles: 6 * 4, vol: volume(c) + 6 * (volume(one) - volume(c)) });
+    ok(!(r instanceof Error) && r.weights.length === w.weights.length + 6 * (one.weights.length - w.weights.length) && r.weights.slice(24).every(([, x]) => x === 2), 'and the points of its rows take the same weights in every sector', String(r.weights?.length));
+  }
+
+  // each block to the next one round: a closed ring. Between two blocks, seen from above, four corners: (35, 5), (45, 5),
+  // (5, 45), (5, 35), which is 30√2 and 40√2 long and 10/√2 wide, so 350
+  {
+    const c = round(4, false, { ...cube, verts: place(cube, 0, 0, 0).verts.map(([x, y, z]) => [x * H + z * H, y, z * H - x * H]) }), at = ([x, z]) => faceAt(c, [x * H + z * H, 0, z * H - x * H]);
+    for (const segments of [1, 3]) {
+      const r = tried(() => F.bridge(c, { face: at([40, -5]) }, { face: at([5, -40]) }, { segments }));
+      check('a ring of four blocks, ' + segments + ' rows', r, { count: 4, faces: 4 * (4 + 4 * segments), verts: 4 * (8 + 4 * (segments - 1)), vol: 4 * (1000 + 3500) });
+    }
+  }
+
+  // two sectors, each low block to the high block across the axis. Seen from above the tube goes from (20, −20) to (−10, 30)
+  // and its twin the other way: halfway up their squares touch in one corner, on the axis, and nowhere else. A row of points
+  // there would pinch the two tubes together, so 2 rows are refused; 3 rows have none there. Each tube is a leaning 100 × 20
+  {
+    const c = round(2, false, moved(cube, [20, 0, -20]), moved(cube, [10, 30, -30])), go = (segments) => tried(() => F.bridge(c, { face: faceAt(c, [20, 5, -20]) }, { face: faceAt(c, [-10, 25, 30]) }, { segments })), r = go(2);
+    ok(r instanceof Error && r.message === I18n.t('form.err.circ_edit'), 'tubes of two sectors that touch at a point of a row are refused', r instanceof Error ? r.message : r.verts.length + ' points');
+    check('the same with no row at that height', go(3), { count: 2, faces: 2 * (10 + 4 * 3), verts: 2 * (16 + 4 * 2), vol: 2 * 4000 });
+  }
+
+  // 64 sectors of two twelve-sided cylinders: 48 points and 12 more for each row after the first. 23 rows make 19,968 points;
+  // 24 would make 20,736, more than the reader takes, so the file could not be opened again
+  {
+    const a = -Math.PI / 64, drum = F.cylinder(12, 1, 7, 10), to = (y) => [300 * Math.cos(a), y, 300 * Math.sin(a)];
+    const c = F.setSymmetryCircular(join(moved(drum, to(0)), moved(drum, to(30))), { origin: [0, 0, 0], axis: [0, 1, 0], start: [1, 0, 0], count: 64 });
+    const go = (segments) => tried(() => F.bridge(c, { face: faceAt(c, to(5)) }, { face: faceAt(c, to(25)) }, { segments })), most = go(23), over = go(24);
+    ok(!(most instanceof Error) && most.verts.length === 19968 && F.readForm(F.toJSON(most)).verts.length === 19968, 'a bridge just under the limit of points is made and reads back', most instanceof Error ? most.message : most.verts.length + ' points');
+    ok(over instanceof Error && over.message === I18n.t('form.file.max_verts', { n: F.MAX_VERTS }), 'one over the limit is refused', over instanceof Error ? over.message : over.verts.length + ' points');
+  }
+
+  // two six-sided drums on the axis. Their ends are cut into six wedges: side by side the tubes would have a wall in
+  // common, so that is refused. With the facing ends deleted it is one tube round the axis, 40 high in all
+  {
+    const drum = F.cylinder(6, 1, 30, 10), c = round(6, false, drum, moved(drum, [0, 30, 0])), low = flatAt(c, 5), high = flatAt(c, 25);
+    for (const segments of [1, 2]) {
+      const r = tried(() => F.bridge(c, { face: low[0] }, { face: above(c, low[0]) }, { segments }));
+      ok(low.length === 6 && r instanceof Error && r.message === I18n.t('form.err.circ_edit'), 'wedges side by side are refused, ' + segments + ' rows', r instanceof Error ? r.message : r.faces.length + ' faces');
+    }
+    const open = F.deleteFaces(c, [low[0], high[0]]), rim = (y) => [...F.topo(F.meshOf(open)).E.values()].find((e) => e.f.length === 1 && Math.abs(open.verts[e.a][1] - y) < 1e-9).key;
+    for (const segments of [1, 2]) check('two openings round the axis are joined by one tube, ' + segments + ' rows', tried(() => F.bridge(open, { edge: rim(5) }, { edge: rim(25) }, { segments })), { count: 6, faces: 12 + 12 + 6 * segments, verts: 2 * 13 + 6 * (segments - 1), triangles: 12, vol: 40 * 900 * 1.5 * Math.sqrt(3) });
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
