@@ -195,6 +195,7 @@ export function storedPoint(a, viewDir = null) {
 export function stored(a) {
   const out = storedBase(a);
   if (a.zi && out.faces) out.zi = [a.zi[0], a.zi[1]];   // MW.1579
+  if (a.inst !== undefined) Object.assign(out, { inst: a.inst, w: [...a.w] });   // MW.1433: a placed part of an assembly (asm-dims.js)
   return out;
 }
 function storedBase(a) {
@@ -224,6 +225,7 @@ export function readAnchor(a) {
   // MW.1579: a tiebreak that cannot be read is dropped, the anchor stays
   const z = out?.faces && a.zi;
   if (Array.isArray(z) && z.length === 2 && z.every((v) => Number.isInteger(v) && v >= 0) && z[0] < z[1] && z[1] <= 1000) out.zi = [z[0], z[1]];
+  if (out && a.inst !== undefined) { if (!/^i\d{1,9}$/.test(a.inst) || !vec(a.w, 16)) return null; Object.assign(out, { inst: a.inst, w: [...a.w] }); }   // MW.1433
   return out;
 }
 function readBase(a) {

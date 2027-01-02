@@ -87,7 +87,7 @@ This is in the lab. In a view, one line can be several edges of the part: a fron
 - The dimension holds that edge of the part, so when the part changes it follows its own edge and not the one drawn over it.
 - With {{ui:Ordinate dimension}}, {{key:Tab}} still takes the other axis while you place the numbers, and steps through overlapping things when the pointer is over them.
 
-Hidden and visible are worked out for the edges under the pointer. In a section view, what was cut away hides nothing, but the cut face is not counted as something in front. Flat patterns have nothing behind them. Assembly drawings have no dimension tools yet.
+Hidden and visible are worked out for the edges under the pointer. In a section view, what was cut away hides nothing, but the cut face is not counted as something in front. Flat patterns have nothing behind them. On an [assembly drawing](topic:assembly-drawing#dimensions) the edge nearest to you is taken and {{key:Tab}} does not step.
 
 ## Dimensions to lines you draw
 

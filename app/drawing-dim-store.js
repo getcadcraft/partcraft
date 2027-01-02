@@ -78,6 +78,8 @@ export function pruneFrames(out) {
 }
 /** MW.1755: does the drawing leave an extension line off, or hang a frame on a dimension (an older PartCraft would not)? */
 export const usesDimExtras = (d) => !!(d && (d.dims?.some((m) => m.ext1 || m.ext2) || d.notes?.some((n) => n.dim !== undefined)));
+/** MW.1433: does the drawing have a dimension on the placed parts of an assembly (an older PartCraft would lose what it holds)? */
+export const usesPlacedDims = (d) => !!d?.dims?.some((m) => m.refs?.some((a) => a.inst !== undefined));
 export const removeMark = (d, id) => drop(d, 'marks', (q) => q.id !== id);
 
 // MW.188: ordinate dimensions (drawing-ordinate.js)

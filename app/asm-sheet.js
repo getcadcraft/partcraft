@@ -24,6 +24,7 @@ import { partsRecord, tableGeometry, BALLOON_R } from './drawing-items-draw.js';
 import { tangentSegments, asksPerBody } from './drawing-tangent.js';   // MW.1136, MW.1272
 import { hatchOf, uncutFor } from './drawing-cut.js';   // 0.14 MW.178
 import { kindOf } from './socket-reach.js';
+import { asmDims } from './asm-dims.js';   // MW.1433
 import { exportMesh } from './bodies.js';   // 0.14 MW.248
 import { statePlaces, movedParts, ticked } from './asm-state-view.js';   // 0.14 MW.396
 
@@ -52,7 +53,7 @@ export function asmScene(asm, builds, world, shown = null, cut = null, tangent =
   for (const [pid, p] of Object.entries(asm.parts || {})) { const b = builds.get(pid); if (b?.mesh && b.faceBody) drawn.set(pid, { ...b, mesh: exportMesh(p.part, b, { hidden: false }) }); }
   const mesh = meshOf(instances, drawn, world, cut, tangent);
   const moved = shown && instances.some((i) => shown.get(i.id) !== world.get(i.id));
-  return { asm, drawn, instances, builds, world, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown, cut, tangent) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
+  return { asm, drawn, instances, builds, world, cut, fasteners: fastenerParts(asm), shown: moved ? shown : world, mesh, shownMesh: moved ? meshOf(instances, drawn, shown, cut, tangent) : mesh, bbox: instances.length ? boxOfMesh(mesh) : { min: [0, 0, 0], max: [1, 1, 1] }, grids: new Map() };
 }
 
 /** 0.14 MW.178: the parts the assembly knows as standard screws, nuts and washers (marked as such, or from the standard parts). */
@@ -208,7 +209,7 @@ export function asmInfo(scene, asm, builds, drawing) {
   const L = listing(asm), asmInst = new Map(asm.instances.map((i) => [i.id, i]));
   const keyOf = (id) => { const a = asmInst.get(id) || insts.get(id); return a ? rowKeyOf(asm, a, L) : null; };   // 0.14 MW.373: a part of a one-item sub-assembly takes that line's balloon
   return {
-    bom, rows, listed, keyOf,
+    bom, rows, listed, keyOf, dims: asmDims(scene, drawing),
     numberOf: (id) => { const k = keyOf(id); return k ? byPart.get(k) ?? null : null; },
     hatchFor: (pid) => hatchOf(drawing.cut, pid, byPart.get(pid)),   // MW.178
     pointOn: (q, map) => (insts.has(q.inst) && map.basis ? map.modelToSheet(V.applyMat(worldFor(scene, map.id).get(q.inst), q.p)) : null),

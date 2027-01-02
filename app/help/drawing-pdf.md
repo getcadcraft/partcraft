@@ -554,14 +554,12 @@ PartCraft checks the frame against the rules of ASME Y14.5 and says what is wron
 
 ### Frame on a dimension
 
-In the lab, on a part's drawing. Select a dimension (diameter, radius, linear, callout or one brought from the part) and choose {{ui:Add tolerance frame}}: the frame appears under the figure, turned as the figure is, with no leader. Choose its characteristic, value and datums as for any frame. A frame already on the sheet gets the same hold with **Attach to a dimension** in its panel (a dimension of the same view).
+In the lab, on a part's drawing or an assembly drawing. Select a dimension (diameter, radius, linear, callout or one brought from the part) and choose {{ui:Add tolerance frame}}: the frame appears under the figure, turned as the figure is, with no leader. Choose its characteristic, value and datums as for any frame. A frame already on the sheet gets the same hold with **Attach to a dimension** in its panel (a dimension of the same view).
 
 - It moves with the dimension, hides when the dimension hides (for example with a hidden body), and is deleted with it. A second frame on the same dimension stands under the first.
 - Drag the dimension, not the frame. **Detach** lets the frame go: it stays where it is, with a leader again.
 - A copied sheet keeps each frame on the copied dimension. A frame copied and pasted by itself is free.
 - An older PartCraft says that a file with such a frame is newer.
-
-Assembly drawings have no dimensions, so there is nothing for a frame to hang on there.
 
 ### Surface finish
 

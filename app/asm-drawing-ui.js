@@ -17,10 +17,14 @@ import { addItem as addSheetItem } from './drawing-items.js';
 import { textWidth as tableTextWidth } from './drawing-items-draw.js';
 import * as V from './vec.js';
 import { frozenData, frozenInfo } from './drawing-file.js';   // 0.16 MW.1433
+import { asmDims } from './asm-dims.js';   // MW.1433
 
 const emptyData = () => ({ views: Object.fromEntries(['front', 'top', 'right', 'iso'].map((k) => [k, { visible: [], hidden: [], box: { u0: 0, v0: 0, u1: 1, v1: 1 } }])), exact: false, threads: [] });
 
 export function mountAsmDrawing(ST, { commitAsm }) {
+  const made = new WeakMap();   // MW.1433: mesh → number: a part built again is another mesh, also with as many triangles as before
+  let meshes = 0, held = null;
+  const meshNo = (mesh) => { if (!mesh) return 0; if (!made.has(mesh)) made.set(mesh, ++meshes); return made.get(mesh); };
   const session = {
     active: false,
     /** 0.16 MW.1433: a drawing file drawn from its snapshot (its assembly is not read, or waits for Redraw): the sheets come from what was kept. */
@@ -80,7 +84,7 @@ export function mountAsmDrawing(ST, { commitAsm }) {
     /** What the views are made of: the parts, where they are, and which exploded view the isometric one shows. */
     key(drawing = ST.asm?.drawing) {
       if (ST.dfile?.frozen) return 'frozen' + (ST.asm.drawingSet?.at ?? 0);
-      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => ST.asmBuilds.get(pid)?.mesh?.indices.length || 0), this.explodeView(drawing), this.stateKey(drawing), ST.asm.cuts || 0, asksTangent(drawing)]);   // MW.782: a cut redraws the views
+      return JSON.stringify([ST.asm.instances.map((i) => [i.id, i.part, ST.asmPlace?.world.get(i.id)]), Object.keys(ST.asm.parts).map((pid) => meshNo(ST.asmBuilds.get(pid)?.mesh)), this.explodeView(drawing), this.stateKey(drawing), ST.asm.cuts || 0, asksTangent(drawing)]);   // MW.782: a cut redraws the views
     },
     /** The parts placed, ready for views and balloons (made again only when something moved or changed). */
     refreshScene(drawing = ST.asm.drawing) {
@@ -99,6 +103,12 @@ export function mountAsmDrawing(ST, { commitAsm }) {
       if (this.isFrozen) return frozenInfo(this.frozen || { bom: [], inst: [] }, drawing);
       const v = this.explodeView(drawing);
       return { ...S.asmInfo(this.scene, ST.asm, ST.asmBuilds, drawing), trails: v ? EX.trails(v, this.centres(), 1).map((q) => q.pts) : [] };
+    },
+    /** MW.1433: what the dimension tools take hold of: the parts as the views last drew them (none for a drawing file drawn from its snapshot). */
+    dims(drawing = ST.asm?.drawing) {
+      if (this.isFrozen || !this.scene) return null;
+      if (held?.scene !== this.scene || held.drawing !== drawing) held = { scene: this.scene, drawing, dims: asmDims(this.scene, drawing) };
+      return held.dims;
     },
     hasInstance(id) { return this.isFrozen ? !!this.frozen?.inst.some((i) => i.id === id) : ST.asm.instances.some((i) => i.id === id); },
     partOf(id) { return (this.isFrozen ? this.frozen?.inst : ST.asm.instances)?.find((i) => i.id === id)?.part || null; },
