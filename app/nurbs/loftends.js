@@ -21,6 +21,9 @@
  *                  so that skins built side by side from parts of one section leave with the same derivative where they meet.
  *                  MW.1662: `bend`(point, sectionTangent, d1) → the second derivative with respect to the loft parameter there, so the
  *                  surface also takes up a curvature (degree 3 or more).
+ *                  MW.1748: with bend also `bend3`(point, sectionTangent, d1, d2) → the third derivative there, so that it takes up how
+ *                  the curvature changes as well (the result has degree 4 or more). All three are told last
+ *                  how far along the section the point is (0 to 1).
  *     strength   speed of the surface leaving the section = strength × chord to the next section ÷ parameter span (a straight
  *                line to the next section has strength 1); 0 means free
  *   report.start / report.end = { kind, strength, dir?, gap?, angle?, dk?, rel? } — gap, angle (degrees) and curvature difference
@@ -58,7 +61,8 @@ function plain(spec) {
   if (MEETS.includes(kind) && !(spec.surface && S.EDGES.includes(spec.edge))) fail('nurbs.err.loft_end_need');
   if (kind === 'field' && !(typeof spec.at === 'function' && spec.speed > 0)) fail('nurbs.err.loft_end_need');
   if (spec.bend && !(kind === 'field' && typeof spec.bend === 'function')) fail('nurbs.err.loft_end_need');
-  return { kind, strength, dir: spec.dir, surface: spec.surface, edge: spec.edge, at: spec.at, speed: spec.speed, bend: spec.bend };
+  if (spec.bend3 && !(spec.bend && typeof spec.bend3 === 'function')) fail('nurbs.err.loft_end_need');
+  return { kind, strength, dir: spec.dir, surface: spec.surface, edge: spec.edge, at: spec.at, speed: spec.speed, bend: spec.bend, bend3: spec.bend3 };
 }
 
 const samples = (c, n) => { const [a, b] = C.domain(c); return Array.from({ length: n + 1 }, (_, i) => C.point(c, a + (b - a) * i / n)); };
@@ -83,7 +87,7 @@ function endRows(side, spec, { cs, H, t }) {
   const along = side === 'start' ? V.sub(cO, cK) : V.sub(cK, cO);
   const mag = spec.strength * V.dist(cK, cO) / Math.abs(t[k] - t[o]);
   const sec = samples(c, 64);
-  let rows, info = {}, second = null;
+  let rows, info = {}, second = null, third = null;
   if (spec.kind === 'normal') {
     const P = planeOf(sec);
     if (P.dev > 1e-3 * P.r + 1e-9) fail('nurbs.err.loft_end_flat');
@@ -103,25 +107,31 @@ function endRows(side, spec, { cs, H, t }) {
       N.forEach((v, j) => { row[span - p + j] = v; });
       return row;
     });
+    const [ga, gb] = C.domain(c), share = (g) => (g - ga) / (gb - ga);
     const sign = side === 'start' ? 1 : -1;   // at the end the surface runs towards the neighbour
     const want = gre.map((g, j) => {
       const pt = C.point(c, g);
       const wg = A[j].reduce((s, v, i) => s + v * w[i], 0);   // rational sections: the homogeneous derivative carries the weight
-      if (field) return V.mul(spec.at(pt, C.tangent(c, g)), spec.speed * wg);
+      if (field) return V.mul(spec.at(pt, C.tangent(c, g), share(g)), spec.speed * wg);
       return V.mul(M.targetFrame(spec.surface, spec.edge, tc, pt).d, sign * mag * wg);
     });
     rows = V.solve(A, want);
     if (!rows) fail('nurbs.err.fit_singular');
     // MW.1662: the second derivative across the end as well (curvature): the caller gives it from the first derivative there
     if (field && spec.bend) {
-      second = V.solve(A, gre.map((g, j) => {
-        const pt = C.point(c, g), tan = C.tangent(c, g), wg = A[j].reduce((s, v, i) => s + v * w[i], 0);
-        return V.mul(spec.bend(pt, tan, V.mul(spec.at(pt, tan), spec.speed)), wg);
-      }));
+      const at = gre.map((g, j) => {
+        const pt = C.point(c, g), tan = C.tangent(c, g), wg = A[j].reduce((s, v, i) => s + v * w[i], 0), u = share(g), d1 = V.mul(spec.at(pt, tan, u), spec.speed);
+        return { pt, tan, wg, u, d1, d2: spec.bend(pt, tan, d1, u) };
+      });
+      second = V.solve(A, at.map((q) => V.mul(q.d2, q.wg)));
       if (!second) fail('nurbs.err.fit_singular');
+      if (spec.bend3) {   // MW.1748
+        third = V.solve(A, at.map((q) => V.mul(spec.bend3(q.pt, q.tan, q.d1, q.d2, q.u), q.wg)));
+        if (!third) fail('nurbs.err.fit_singular');
+      }
     }
   }
-  return { rows, info, second };
+  return { rows, info, second, third };
 }
 
 const isPoint = (x) => !!x && Array.isArray(x.point);
@@ -176,11 +186,13 @@ export function loftEnds(input, { start = null, end = null, degree = 3, params =
   if (d0) opts.d0 = d0;   // derivative rows the caller already knows (loftcenter.js), for an end given no condition
   if (d1) opts.d1 = d1;
   const info = { start: null, end: null };
-  const curved = { start: null, end: null };   // second derivative rows (field with bend), made with the first ones
-  if (sa) opts.d0 = (ctx) => { const r = endRows('start', sa, ctx); info.start = r.info; curved.start = r.second; return r.rows; };
-  if (sb) opts.d1 = (ctx) => { const r = endRows('end', sb, ctx); info.end = r.info; curved.end = r.second; return r.rows; };
+  const curved = { start: null, end: null }, turned = { start: null, end: null };   // second and third derivative rows (field with bend, bend3), made with the first ones
+  if (sa) opts.d0 = (ctx) => { const r = endRows('start', sa, ctx); info.start = r.info; curved.start = r.second; turned.start = r.third; return r.rows; };
+  if (sb) opts.d1 = (ctx) => { const r = endRows('end', sb, ctx); info.end = r.info; curved.end = r.second; turned.end = r.third; return r.rows; };
   if (sa && sa.bend) opts.dd0 = () => curved.start;
   if (sb && sb.bend) opts.dd1 = () => curved.end;
+  if (sa && sa.bend3) opts.ddd0 = () => turned.start;
+  if (sb && sb.bend3) opts.ddd1 = () => turned.end;
   for (const [side, key] of [['start', 'd0'], ['end', 'd1']]) if (PS.tips[side]) opts[key] = (ctx) => {
     const x = roundRows(side, PS.tips[side], PS.middle[side], ctx); info[side] = x.info; return x.rows;
   };

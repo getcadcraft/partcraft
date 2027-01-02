@@ -81,7 +81,7 @@ import { twistCrossing } from './loft-cross.js';
 import { loftGuided, piecesOf, LoftRefuse } from './loft-guided.js';   // a loft with guide curves, or square / tangent ends
 import { matchLoops, sampleRing, MatchRefuse } from './loft-match.js';   // MW.1770: matching points
 import { tipOnRing, tipOnSolid, tipSkin, tipGuided, splitAtPoint, TipRefuse } from './loft-tip.js';   // 0.16: a loft that ends in a point
-import { tangentAway, curvedAway, bendAway } from './loft-neighbor.js';
+import { tangentAway, curvedAway, bendAway, turnAway } from './loft-neighbor.js';
 import { loftWords } from './loft-ring-words.js';   // MW.1662
 import { nestLoops, loopCentre, pairingFor } from './loft-openings.js';   // MW.1771: sections with openings
 import { sectionOf3, chains3 } from './loft-section3.js';   // 0.17 MW.1716: a flat loop of a 3D sketch as a section
@@ -2737,6 +2737,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       if (f.centerline?.length) fail(loftWords('model.loft.closed_center'));
     }
     if (f.centerline?.length && (f.startCond?.kind === 'curvature' || f.endCond?.kind === 'curvature')) fail(loftWords('model.loft.curve_center'));
+    if (f.centerline?.length && (f.startCond?.kind === 'G3' || f.endCond?.kind === 'G3')) fail(loftWords('model.loft.change_center'));   // MW.1748
     // a point closes the loft to a tip: only the first or the last section, and it sets its own end
     let tip = null, order = f.sections.map((s, i) => [s, i]);
     const at = order.filter(([s]) => s.point).map(([, i]) => i);
@@ -3094,16 +3095,18 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
     }
   }
 
-  /** How the loft leaves a section, as loft-guided.js takes it. Curvature also reads how the faces beside it bend (MW.1662). */
+  /** How the loft leaves a section, as loft-guided.js takes it. Curvature also reads how the faces beside it bend (MW.1662), G3
+   *  how that bend changes (MW.1748). */
   function endCondition(c, sec) {
     if (!c) return null;
     const across = sec.frame.n, name = sec.sf.name;
     if (c.kind === 'square') return { kind: c.kind, strength: c.strength ?? 1, dir: () => across };
     const faces = neighborFaces();
     const cond = { kind: c.kind, strength: c.strength ?? 1, dir: (point, along) => tangentAway(faces, point, along, across, name) };
-    if (c.kind === 'curvature') {
+    if (c.kind === 'curvature' || c.kind === 'G3') {
       cond.face = (point) => curvedAway(faces, point, across, name);
       cond.bend = (point, along, d1) => bendAway(cond.face(point), d1, along, name);
+      if (c.kind === 'G3') cond.bend3 = (point, along, d1, d2) => turnAway(cond.face(point), d1, d2);
     }
     return cond;
   }

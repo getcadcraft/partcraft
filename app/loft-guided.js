@@ -10,11 +10,13 @@
  *
  *   loftGuided(N, { sections: [[curve]], guides: [{ name, f(t), breaks }], start, end, names: [section name], name, tol })
  *     curve = { kind: 'line', a, b } | { kind: 'arc', c, x, y, r, t0, t1 } | { kind: 'circle', c, x, y, r }
- *     start / end = null | { kind: 'square' | 'tangent' | 'curvature', strength, dir(point, sectionTangent) → unit vector (either sense),
- *       curvature also: bend(point, sectionTangent, d1) → second derivative, face(point) → [{ n, bend(d) }] for the measure }
+ *     start / end = null | { kind: 'square' | 'tangent' | 'curvature' | 'G3', strength, dir(point, sectionTangent) → unit vector (either sense),
+ *       curvature also: bend(point, sectionTangent, d1) → second derivative, face(point) → [{ n, bend(d) }] for the measure
+ *       G3 (MW.1748) also: bend3(point, sectionTangent, d1, d2) → third derivative, and rate(d) in face(point) }
  *     closed (MW.1662): the last section joins the first; no caps, no end conditions, guides must be closed curves
  *   → { topo, pieces: [index of the piece of the sections each face came from], dev (largest distance guide ↔ edge),
- *       ends: { start?, end? : { angle (degrees), dk (1/mm) } } measured on the faces, for a curvature end }
+ *       ends: { start?, end? : { angle (degrees), dk (1/mm), level, dk3 (1/mm², G3 only) } } measured on the faces, for a curvature or
+ *       G3 end; level = 'G3' | 'G2' | 'G1' | 'G0': what the end reached (G3 is only said where it was asked for) }
  *     through (MW.1775): per section null | { n: the normal of its plane, strength }: the loft crosses it square (loft-through.js)
  * Throws LoftRefuse(code, vars): gap {guide, section, gap} · corner {guide} · crossed {guide, other} · order {guide} ·
  *   leave {guide, section, angle} · flat {section}.
@@ -94,20 +96,66 @@ function monotoneRing(x, y) {
   return monotone(x, y, m, m);
 }
 
-/** MW.1662: how far the faces are from the neighbor's surface along an end edge: the angle of the normals and the curvature across. */
+/** MW.1662: how far the faces are from the neighbor's surface along an end edge: the angle of the normals and the curvature across.
+ *  MW.1748: and how that curvature changes going across (a G3 end), and the level every measured place keeps (limits: continuity.js). */
 export function measureEnd(N, faces, v, cond) {
-  const S = N.surface;
-  let angle = 0, dk = 0;
+  const S = N.surface, T = N.continuity.TOL, g3 = !!cond.bend3;
+  let angle = 0, dk = 0, dk3 = 0, level = g3 ? 3 : 2;
+  const off = (a, b) => { const d = V.len(V.sub(a, b)); return { d, rel: d / Math.max(V.len(a), V.len(b), 1e-300) }; };
   for (const s of faces) {
     for (let q = 0; q <= 16; q++) {
       const u = 0.001 + (0.998 * q) / 16, f = S.forms(s, u, v), edge = V.norm(f.Su), across = V.norm(V.cross(f.n, edge));
       const near = cond.face(S.point(s, u, v)).reduce((best, x) => (!best || Math.abs(V.dot(x.n, f.n)) > Math.abs(V.dot(best.n, f.n)) ? x : best), null);
-      angle = Math.max(angle, (Math.acos(Math.min(1, Math.abs(V.dot(near.n, f.n)))) * 180) / Math.PI);
+      const turned = (Math.acos(Math.min(1, Math.abs(V.dot(near.n, f.n)))) * 180) / Math.PI;
       const t = V.norm(V.sub(across, V.mul(near.n, V.dot(across, near.n))));
-      dk = Math.max(dk, V.len(V.sub(V.mul(f.n, S.normalCurvature(s, u, v, across)), near.bend(t))));
+      const k = off(V.mul(f.n, S.normalCurvature(s, u, v, across)), near.bend(t));
+      angle = Math.max(angle, turned);
+      dk = Math.max(dk, k.d);
+      if (g3) {
+        const own = N.continuity.normalSection(s, u, v, f.n, across), r = own ? off(V.mul(f.n, own.dk), near.rate(t)) : { d: Infinity, rel: Infinity };
+        dk3 = Math.max(dk3, r.d);
+        if (!(r.d <= T.g3abs || r.rel <= T.g3)) level = Math.min(level, 2);
+      }
+      if (!(k.d <= T.g2 || k.rel <= T.g2rel)) level = Math.min(level, 1);
+      if (!(turned <= T.g1)) level = 0;
     }
   }
-  return { angle, dk };
+  return { angle, dk, level: 'G' + level, ...(g3 ? { dk3 } : {}) };
+}
+
+/**
+ * MW.1748: the side face through `secs`. Its end rows are set at a few places along the section; an end that is to take the change of
+ * curvature as well is measured between them, and where that misses, the section there is given more control points (its shape stays
+ * as it is) and the face is made again, four times at most. The closest one is kept: the sides meet in the same corner lines in all.
+ *   make(secs, { start, end }) → the face, both ways 0 to 1;  ends = { start?, end?: { spec (loftends.js), cond } }
+ */
+export function closeSkin(N, secs, ends, make) {
+  const C = N.curve, S = N.surface, specs = { start: ends.start?.spec || null, end: ends.end?.spec || null };
+  const first = make(secs, specs), sides = ['start', 'end'].filter((k) => ends[k]?.cond.bend3);
+  if (!sides.length) return first;
+  const miss = (s) => sides.map((k) => measureEnd(N, [s], k === 'start' ? 0 : 1, ends[k].cond)).reduce((o, m) => ({ level: o.level < m.level ? o.level : m.level, dk3: Math.max(o.dk3, m.dk3) }), { level: 'G3', dk3: 0 });
+  let best = { s: first, ...miss(first) }, list = secs;
+  for (let round = 0; round < 4 && best.level !== 'G3'; round++) {
+    list = list.map((c, i) => {
+      if (!sides.includes(i === 0 ? 'start' : i === list.length - 1 ? 'end' : '')) return c;
+      const fine = c.deg < 3 ? C.elevate(c, 3 - c.deg) : c, ks = [...new Set(fine.knots)];
+      return ks.slice(1).reduce((o, k, j) => C.insertKnot(o, (ks[j] + k) / 2), fine);
+    });
+    // between the corners the face keeps what it did before as far as that lies in the tangent plane of the face beside it, so that
+    // the rows run smoothly from corner to corner; only the heights over that plane are set
+    const again = { ...specs };
+    for (const k of sides) {
+      const { spec, cond } = ends[k], was = (u, j) => S.derivs(first, u, k === 'start' ? 0 : 1, 3)[0][j];
+      const flat = (p, d) => { const near = cond.face(p); return near.length === 1 ? V.sub(d, V.mul(near[0].n, V.dot(d, near[0].n))) : null; };
+      again[k] = { ...spec,
+        at: (p, tan, u) => { const d = flat(p, was(u, 1)); return d ? V.mul(d, 1 / spec.speed) : spec.at(p, tan); },
+        bend: (p, tan, d1, u) => V.add(flat(p, was(u, 2)) || [0, 0, 0], spec.bend(p, tan, d1)),
+        bend3: (p, tan, d1, d2, u) => V.add(flat(p, was(u, 3)) || [0, 0, 0], spec.bend3(p, tan, d1, d2)) };
+    }
+    const s = make(list, again), m = miss(s);
+    if (m.level > best.level || (m.level === best.level && m.dk3 < best.dk3)) best = { s, ...m };
+  }
+  return best.s;
 }
 
 /** The surface s with B(u, v) + (1 − u) δ0(v) + u δ1(v): v is rewritten as a fine cubic, the u direction stays as it is. */
@@ -305,8 +353,9 @@ export function splitAtGuides(N, rings, guides, { tol, sectionName, apex = null,
 }
 
 /** How far an end reaches, in chords. A curvature end also sets the next row of control points from its speed, so it is given
- *  three quarters of the speed of a tangent end: the two then reach alike at one Strength, and Strength 2 does not fold back. */
-export const reachOf = (cond) => (cond.strength ?? 1) * (cond.bend ? 0.75 : 1);
+ *  three quarters of the speed of a tangent end: the two then reach alike at one Strength, and Strength 2 does not fold back. A G3
+ *  end sets the row after that too (MW.1748): three fifths. */
+export const reachOf = (cond) => (cond.strength ?? 1) * (cond.bend3 ? 0.6 : cond.bend ? 0.75 : 1);
 
 // `along` (MW.1519, loft-center.js): the sections follow a centerline, which brings the parameters and builds the side faces.
 export function loftGuided(N, { sections, guides = [], start = null, end = null, names = [], name = 'loft', tol = 0.01, along = null, closed = false, ruled = false, through = null }) {
@@ -355,7 +404,7 @@ export function loftGuided(N, { sections, guides = [], start = null, end = null,
     const along = k === 0 ? V.sub(mids[other], mids[k]) : V.sub(mids[k], mids[other]);
     const speed = (reachOf(cond) * V.len(V.sub(mids[other], mids[k]))) / Math.abs(t[k] - t[other]);
     const dir = (p, tan) => { const d = V.norm(cond.dir(p, tan, k)); return V.dot(d, along) < 0 ? V.mul(d, -1) : d; };
-    return { kind: 'field', speed, at: dir, ...(cond.bend ? { bend: (p, tan, d1) => cond.bend(p, tan, d1, k) } : {}) };
+    return { kind: 'field', speed, at: dir, ...(cond.bend ? { bend: (p, tan, d1) => cond.bend(p, tan, d1, k) } : {}), ...(cond.bend3 ? { bend3: cond.bend3 } : {}) };
   };
   const sa = endSpec(start, 0, 1), sb = endSpec(end, last, last - 1);
   const skins = [];
@@ -369,8 +418,9 @@ export function loftGuided(N, { sections, guides = [], start = null, end = null,
       return N.fit.interpolate(Array.from({ length: 33 }, (_, q) => C.point(c, a + ((b - a) * q) / 32)), 3);
     });
     if (along) { skins.push(N.surface.reparam(along.skin(i, secs), [0, 1], [0, 1])); continue; }
-    const r = sa || sb ? N.loftends.loftEnds(secs, { start: sa, end: sb, degree, params: t.slice(), inner }) : N.construct.loft(secs, { degree, params: t.slice(), closed, inner });
-    skins.push(N.surface.reparam(r.surface, [0, 1], [0, 1]));
+    const make = (list, { start: a, end: b }) => N.surface.reparam((a || b ? N.loftends.loftEnds(list, { start: a, end: b, degree, params: t.slice(), inner }) : N.construct.loft(list, { degree, params: t.slice(), closed, inner })).surface, [0, 1], [0, 1]);
+    // a guided face is bent afterwards, so it is not made again here
+    skins.push(guided ? make(secs, { start: sa, end: sb }) : closeSkin(N, secs, { start: sa && { spec: sa, cond: start }, end: sb && { spec: sb, cond: end } }, make));
   }
 
   // ---- bend the faces along the guides

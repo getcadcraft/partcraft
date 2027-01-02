@@ -157,8 +157,10 @@ export function fitTo(f, p, tol, { maxCvs = 400, samples = 6, start = null } = {
   }
 }
 
-export function interpolateMany(lists, t, p, { d0 = null, d1 = null, dd0 = null, dd1 = null, di = null } = {}) {
+export function interpolateMany(lists, t, p, { d0 = null, d1 = null, dd0 = null, dd1 = null, ddd0 = null, ddd1 = null, di = null } = {}) {
   // dd0 / dd1: second derivative rows at an end that also has the first (MW.1662)
+  // ddd0 / ddd1: third derivative rows at an end that also has the second (MW.1748)
+  if (ddd0 || ddd1) return withThird(t, interpolateMany(lists, t, p, { d0, d1, dd0, dd1, di }), ddd0, ddd1);
   // di (MW.1775): { index of an inner point: first derivative rows there, one per list and column (like d0) }
   if (di && Object.keys(di).length) {
     const base = interpolateMany(lists, t, p, { d0, d1, dd0, dd1 });
@@ -179,6 +181,39 @@ export function interpolateMany(lists, t, p, { d0 = null, d1 = null, dd0 = null,
   if (!X) fail('nurbs.err.fit_singular');
   const rows = lists.map((_, k) => X.map((r) => r.slice(k * dim, k * dim + dim)));
   return { deg, knots: U, rows };
+}
+
+/**
+ * MW.1748: the spline `base` with the third derivatives d0 at its start and d1 at its end (one row per list; null: that end stays).
+ * Only the fourth control point from that end moves, so the point and the first two derivatives there stay. A spline of one span
+ * stays one span, a degree higher for each end. Else the degree is 4 or more and knots go in first, four of them up to the next
+ * point, so that nothing changes from that point on.
+ */
+function withThird(t, base, d0, d1) {
+  const last = t.length - 1, lo = t[0], hi = t[last], dim = base.rows[0][0].length, own = base.knots.slice(base.deg + 1, -base.deg - 1);
+  const D = Math.max(4, base.deg + (own.length ? 0 : (d0 ? 1 : 0) + (d1 ? 1 : 0))), mult = new Map();
+  if (own.length) {
+    for (const k of own) mult.set(k, (mult.get(k) || D - base.deg) + 1);
+    for (const [from, to] of [d0 && [lo, t[1]], d1 && [hi, t[last - 1]]].filter(Boolean)) for (let i = 1; i <= 4; i++) {
+      const k = from + ((to - from) * i) / 4, near = Math.abs(to - from) * (i < 4 ? 0.02 : 1e-9);
+      if (k > lo && k < hi && ![...mult.keys()].some((h) => Math.abs(h - k) <= near)) mult.set(k, 1);
+    }
+  }
+  const U = [...Array(D + 1).fill(lo), ...[...mult.keys()].sort((a, b) => a - b).flatMap((k) => Array(mult.get(k)).fill(k)), ...Array(D + 1).fill(hi)];
+  const n = U.length - D - 2, n0 = base.rows[0].length - 1, A = [], B = [];
+  for (let g = 0; g <= n; g++) {   // the same spline in the larger space, exactly
+    const u = Math.min(hi, Math.max(lo, U.slice(g + 1, g + D + 1).reduce((s, k) => s + k, 0) / D)), row = rowAt(base.deg, base.knots, n0, u);
+    A.push(rowAt(D, U, n, u));
+    B.push(base.rows.flatMap((r) => Array.from({ length: dim }, (_, c) => row.reduce((s, v, i) => (v ? s + v * r[i][c] : s), 0))));
+  }
+  const X = V.solve(A, B);
+  if (!X) fail('nurbs.err.fit_singular');
+  for (const [want, u, at] of [[d0, lo, (j) => j], [d1, hi, (j) => n - j]]) {
+    if (!want) continue;
+    const row = rowAt(D, U, n, u, 3), goal = want.flat();
+    X[at(3)] = goal.map((x, c) => (x - [0, 1, 2].reduce((s, j) => s + row[at(j)] * X[at(j)][c], 0)) / row[at(3)]);
+  }
+  return { deg: D, knots: U, rows: base.rows.map((_, k) => X.map((r) => r.slice(k * dim, k * dim + dim))) };
 }
 
 /** MW.1662: a closed (periodic) spline of odd degree through every point of every list, smooth (C of degree − 1) where it closes.

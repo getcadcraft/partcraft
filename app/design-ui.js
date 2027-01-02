@@ -11,7 +11,7 @@
  * Slot picking: a panel's "Pick" button arms one slot (plane, point, face, edge, axis, path edge, loft face, region);
  * the next click in the view fills it (one undo step) and the slot disarms. Esc (host.cancelSlot) or Cancel drops it.
  */
-import { loftWords } from './loft-ring-words.js';   // MW.1662
+import { loftWords, loftEndWords } from './loft-ring-words.js';   // MW.1662
 import { mountLoftMatch } from './loft-match-ui.js';   // MW.1770: matching points
 import { openingsBlock } from './loft-openings-ui.js';   // MW.1771: sections with openings
 import { nestLoops } from './loft-openings.js';
@@ -598,7 +598,7 @@ export function installDesignUI(host) {
       // how the loft leaves its first and last section (Exact Solids)
       if (!host.useExact) for (const [key, label, strength] of [['startCond', 'ui.design.loft.start', 'ui.design.loft.start_strength'], ['endCond', 'ui.design.loft.end', 'ui.design.loft.end_strength']]) {
         const c = f[key];
-        const sel = host.selectInput(['free', 'square', 'tangent', 'curvature'].map((k) => [k, k === 'curvature' ? loftWords('ui.design.loft.cond_curvature') : t('ui.design.loft.cond_' + k)]), c?.kind || 'free', (v) => set(f, t('ui.design.loft.undo_cond'), (g) => { if (v === 'free') delete g[key]; else g[key] = { kind: v, strength: g[key]?.strength ?? 1 }; }));
+        const sel = host.selectInput(['free', 'square', 'tangent', 'curvature', 'G3'].map((k) => [k, k === 'curvature' || k === 'G3' ? loftWords('ui.design.loft.cond_' + k) : t('ui.design.loft.cond_' + k)]), c?.kind || 'free', (v) => set(f, t('ui.design.loft.undo_cond'), (g) => { if (v === 'free') delete g[key]; else g[key] = { kind: v, strength: g[key]?.strength ?? 1 }; }));
         sel.dataset.loftCond = key;
         if (f.closed) sel.disabled = true;
         grid.push(...host.field(t(label), sel));
@@ -607,7 +607,7 @@ export function installDesignUI(host) {
       out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
       if (f.closed) out.push(el('p', { className: 'pc-note', dataset: { loftClosedNote: '' } }, loftWords('ui.design.loft.closed_ends')));
       const ends = !f.closed && host.regen?.results?.get(f.id)?.loftEnds;   // MW.1662: measured on the finished faces
-      for (const side of ['start', 'end']) if (ends && ends[side]) out.push(el('p', { className: 'pc-note', dataset: { loftMeasure: side, angle: String(ends[side].angle), dk: String(ends[side].dk) } }, loftWords('ui.design.loft.measure_' + side, { angle: V.fmt(ends[side].angle, 3), dk: V.fmt(ends[side].dk, 5) })));
+      for (const side of ['start', 'end']) if (ends && ends[side]) out.push(el('p', { className: 'pc-note', dataset: { loftMeasure: side, angle: String(ends[side].angle), dk: String(ends[side].dk), level: ends[side].level } }, loftEndWords(ends[side], side, !!f.rails?.length)));
       // MW.1716: a section of a 3D sketch names the sketch and the number of curves
       const space3 = (id) => { const g = before(f).find((q) => q.id === id); return g?.type === 'sketch3d' ? host.regen?.results?.get(id)?.sketch3d || g.sketch3d : null; };
       const sectionName = (s) => {

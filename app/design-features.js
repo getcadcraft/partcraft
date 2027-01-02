@@ -345,7 +345,7 @@ export function readDesign(f, g, c) {
       for (const k of ['startCond', 'endCond']) {   // how the loft leaves its first and last section (loft-guided.js)
         const c = f[k];
         if (c === undefined || c === null) continue;
-        need(c.kind === 'square' || c.kind === 'tangent' || c.kind === 'curvature', 'model.file.bad.the_loft_end');
+        need(c.kind === 'square' || c.kind === 'tangent' || c.kind === 'curvature' || c.kind === 'G3', 'model.file.bad.the_loft_end');
         need(num(c.strength ?? 1, 0.05, 10), 'model.file.bad.the_loft_end');
         g[k] = { kind: c.kind, strength: c.strength ?? 1 };
       }

@@ -249,9 +249,18 @@ In the Loft panel set **Start** and **End**:
 | **Free** | No condition |
 | **Square to the section** | Straight out from the section's plane |
 | **Tangent to the faces** | Runs on smoothly from the faces of the part beside the section, with no crease: draw the section on the outline of an extruded neck, for example |
-| **Curvature to the faces** | As Tangent, and the loft also starts with the same bend as the faces beside the section, so reflections and zebra stripes run on smoothly. Beside flat faces it starts straight. The panel shows what was measured on the finished faces: the largest angle and the largest curvature difference |
+| **Curvature to the faces** | As Tangent, and the loft also starts with the same bend as the faces beside the section, so reflections and zebra stripes run on smoothly. Beside flat faces it starts straight. The panel shows what was measured on the finished faces: the largest angle, the largest curvature difference and the level reached |
+| **Curvature change to the faces (G3)** | As Curvature, and the bend also starts to change at the same rate as on the faces beside the section, so a highlight runs over the join without a visible step. The panel adds the **curvature change difference** (per mm²) and says which level the end reached |
 
-**Strength** (0.05 to 10, 1 to start with) sets how far the condition reaches before the loft turns towards the other section. A guide on the same end has to set off the same way (within 0.5°). **Tangent** matches the slope, not the curvature; **Curvature** matches both. At the same **Strength** the two reach alike. A very large Strength can fold the loft back on itself; it is then refused. A guide curve on a Curvature end must set off the same way, but its own curvature is not forced: the panel shows the difference that results. **Curvature** needs faces with a bend that can be read; a sharp edge of the part running under the section is refused. It cannot be used with a centerline. **Ruled** cannot be combined with guide curves or an end condition.
+**Strength** (0.05 to 10, 1 to start with) sets how far the condition reaches before the loft turns towards the other section. A guide on the same end has to set off the same way (within 0.5°). **Tangent** matches the slope, not the curvature; **Curvature** matches both; **Curvature change** matches how the curvature changes as well. At the same **Strength** the three reach about alike. A very large Strength can fold the loft back on itself; it is then refused. A guide curve on a Curvature end must set off the same way, but its own curvature is not forced: the panel shows the difference that results. **Curvature** needs faces with a bend that can be read; a sharp edge of the part running under the section is refused. It cannot be used with a centerline. **Ruled** cannot be combined with guide curves or an end condition.
+
+**What the end reached.** For **Curvature** and **Curvature change** the panel ends with **Reached**: curvature change (G3), curvature (G2), tangent (G1) or position only (G0), from 17 places along every side face. G3 counts as reached when the curvature changes differ by 0.00001 per mm² or less, or by 1 % of the larger one, at every place. An end that reaches less is still built, and the panel says why: guide curves bend the side faces at that end, or the faces beside the section differ too much from one place to the next along it (where two of them meet in a crease, for example). Where the bend beside the section varies along it, a Curvature change end gives the side faces more control points there, so it can also hold the slope and the curvature better than the other choices do.
+
+**Curvature change** has the limits of Curvature: Exact Solids, faces whose bend can be read, no sharp edge running under the section, no centerline. The corners of the section may lie on corner lines of the part, leaning ones too. It works into a point and with **Straight through** sections. At a high Strength, Curvature and Curvature change can fold sooner than Tangent.
+
+Try it: loft a 30 × 20 rectangle, a 36 × 26 rectangle 15 mm up and a 20 × 16 rectangle 30 mm up. Loft that last sketch to a 30 × 12 rectangle 55 mm up with **Start** set to **Curvature change to the faces (G3)**: the panel says **Reached: curvature change (G3)**.
+
+In a script or with the assistant, write `"startCond": { "kind": "G3", "strength": 1 }` (or `endCond`) in the loft.
 
 ### Straight through a section
 
@@ -307,7 +316,7 @@ A loft that closes to a point can follow 1 to 16 guide curves: a spire with four
 
 Matching points are not used by the developer kernel.
 
-**Not built:** a face of the part as a section, a point at both ends, model edges as guide curves, curvature-continuous ends on a loft with a centerline, and a closed loft along a centerline.
+**Not built:** a face of the part as a section, a point at both ends, model edges as guide curves, **Curvature** and **Curvature change** ends on a loft with a centerline, and a closed loft along a centerline.
 
 ## Draft
 
@@ -408,11 +417,11 @@ Try it: extrude a 60 × 40 rectangle 30 with **Mid plane**, choose {{ui:Draft}},
 | "… is an open curve. On a closed loft every guide curve must be closed." | Close the guide, or untick it |
 | "There is a sharp edge of the part under …, so there is no curvature to take up there" | Use **Tangent**, or draw the section on another outline |
 | "The faces beside … have no curvature that can be read, so the loft cannot take it up" | Use **Tangent** on that end |
-| "Curvature to the faces cannot be used with a centerline. …" | Choose **Tangent**, or clear the centerline |
+| "Curvature to the faces cannot be used with a centerline. …" / "Curvature change to the faces cannot be used with a centerline. …" | Choose **Tangent**, or clear the centerline |
 | "A closed loft cannot have a point as a section" | Remove the point, or clear **Closed** |
 | "A closed loft cannot follow a centerline. …" | Clear the centerline or clear **Closed** |
 | "The closed loft could not be made through these sections" | Check the order of the list; sections should follow one another round the ring |
-| "A closed loft and Curvature to the faces need Exact Solids" / "Profile position at the start of the path needs Exact Solids" | Switch Exact Solids on in the kernel menu of the status bar |
+| "A closed loft and Curvature to the faces need Exact Solids" / "Curvature change to the faces needs Exact Solids" / "Profile position at the start of the path needs Exact Solids" | Switch Exact Solids on in the kernel menu of the status bar |
 | "Only one end of a loft can be a point." | Replace one of the points with a sketch |
 | "Guide … misses section … by … mm." | Move the guide's end or the point where it passes so it lies on that section's outline |
 | "Guide … leaves section … at …° to the square or tangent end …" | Start the guide in the direction the end asks for, or set that end to **Free** |

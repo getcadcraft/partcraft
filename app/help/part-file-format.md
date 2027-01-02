@@ -571,6 +571,7 @@ A file says the lowest version that holds what it uses, so an older PartCraft op
 | 277 | a linked part put at a place of its own |
 | 278 | a 3D sketch with a circular pattern about a model edge or an axis step |
 | 280 | a 3D sketch with a blend curve |
+| 285 | a loft end with Curvature change to the faces (G3) |
 
 ## The assembly file
 
