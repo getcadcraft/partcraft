@@ -1,7 +1,8 @@
 # Stored tolerances of Inventor and Creo parts: what the bytes hold (MW.953)
 
 Worked out from the public NIST MBE PMI test parts (US government work) and checked against the numbers the STEP files of the same
-parts carry. No other program's code or documents were used. Test: `tools/partcraft-test/test-native-pmi.mjs`.
+parts carry. No other program's code or documents were used. Tests: `tools/partcraft-test/test-native-pmi.mjs` and, for the frames,
+`bin/test-partcraft-inventor-frames.mjs`.
 
 ## Inventor .ipt (inventor.js)
 - A compound file (MS-CFB). `RSeStorage/B…` streams are segments; the stream of the same name with `M` names the segment.
@@ -9,7 +10,16 @@ parts carry. No other program's code or documents were used. Test: `tools/partcr
 - PmGraphicsSegment draws each 3D annotation as text runs (u32 count, UTF-16). Drafting font: `n` is the diameter sign, a
   backquote is plus-or-minus. Forms: `V ` x` symmetric; `V - a b +` below a, above b; `a - b` limits (followed by the stacked echo).
 - PmAppSegment: the first "… mm" or "… in" style length gives the unit. PmBrowserSegment names the frames and datums.
-- Not read: which faces an annotation points at; geometric tolerances and datums; fits; a tolerance that is not drawn.
+- Each text of an annotation is a record: u32 `12b`, u32 7, at +22 a u32 that is the same for all texts of one annotation, at +30 the
+  text (u32 count, UTF-16), then its place and its direction (3 doubles each), u16 9 and a u16 font number.
+- A tolerance frame is an annotation whose first text is one letter in the symbol font (AIGDT; its font number differs from the value's):
+  `c` flatness, `b` perpendicularity, `d` profile of a surface, `j` position (these four are in CTC-01), the other letters as DXF and
+  DWG files write them. The value and the datum letters follow, one record each. Seen in one file only (CTC-01): the letters `n`, `m`
+  and `l` inside a frame (diameter zone, material condition) are read but were not in it. A second row, or anything else: unread.
+  These frames are what the file draws; they were not compared with the STEP file of the same part.
+- PmBrowserSegment: the text after "Datum Identifier 5" is that flag's letter. A frame below a hole note has no name there, so the
+  number of named frames that were not read can come out too low.
+- Not read: which faces an annotation points at; composite frames; fits; a tolerance that is not drawn.
   PmDCSegment also holds the tolerance amounts (cm) but not tied to faces in a form read here.
 
 ## Creo .prt (creo.js)
@@ -22,4 +32,5 @@ parts carry. No other program's code or documents were used. Test: `tools/partcr
 
 ## Faces (part-pmi.js applyNative)
 Neither reader names faces. A face is taken by size only (round face of that diameter or radius, or the one pair of parallel flat
-faces that far apart); a size carrying two different tolerances, or fitting nothing, is listed in the tree without a face.
+faces that far apart); a size carrying two different tolerances, or fitting nothing, is listed in the tree without a face. Datums and
+tolerance frames have no size: they are always listed without a face.

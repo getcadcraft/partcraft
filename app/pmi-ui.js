@@ -31,12 +31,12 @@ export async function importStepPmi({ part, regen, bytes, solids, up, scale, rep
   return say(applyPmi(part, regen, pmi, solids, { up, scale, source: 'STEP AP242' }), report, t);
 }
 
-/** MW.953: after an Inventor or Creo part's body is built: the toleranced dimensions the file stores → words for the person. */
+/** MW.953: after an Inventor or Creo part's body is built: the toleranced dimensions (Inventor: and tolerance frames) the file stores → words for the person. */
 export async function importNativePmi({ part, regen, bytes, module, report, t }) {
   const got = module === 'creo' ? (await import('./native-pmi/creo.js')).readCreoPmi(bytes) : await (await import('./native-pmi/inventor.js')).readInventorPmi(bytes);
-  if (!got || !(got.dims.length || got.unread || got.gtol || got.datums)) return '';
+  if (!got || !(got.dims.length || got.unread || got.gtol || got.datums || got.frames?.length || got.framesUnread)) return '';
   const made = applyNative(part, regen, got, { source: module === 'creo' ? 'Creo' : 'Inventor' });
-  const head = t('pmi.native.read', { n: got.dims.length, faces: made.dim + made.note, listed: made.listed });
+  const head = t(module === 'creo' ? 'pmi.native.read' : 'pmi.native.read_frames', { n: got.dims.length, faces: made.dim + made.note, listed: made.listed, frames: made.frames, datums: made.letters });
   const missed = leftText(made.left, t);
   if (report) {
     addItem(report, 'note', 'reader.note', head);

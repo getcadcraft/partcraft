@@ -61,7 +61,9 @@ Where several faces have the same size, check that the dimension sits on the one
 
 All of this needs the converter to read the shape as a closed solid. Some `.ipt` and Creo parts are not read that way and are refused; a refused Creo part names its toleranced dimensions in the message, so the numbers are not lost.
 
-Geometric tolerances and datums are not read from these two formats (for Inventor the report says how many the file names). Assemblies are not read for tolerances.
+**Tolerance frames and datums of an `.ipt` part** are read from what its 3D annotations draw and are **listed under From the file** in words, with values in millimeters, for example "Datum A" and "Position 0.75 | A | B | C". The datums listed are the letters of the datum flags and the letters the frames name. They are put on no face, because which face they belong to is not read. A listed line is words only: it does not go onto a drawing or into an exported STEP file. To use one there, put the [datum or frame on its face](#put-one-on) yourself with the numbers from the list. A frame of two rows, or one that holds something other than its value, a diameter sign, a material condition (M or L) and up to three datum letters, is not read; the Open report counts it under **Not read**. That number can be too low, because the file does not name a frame that sits under a hole note. A text beside a frame, such as `A<->B` for a profile between two points, is not listed. This was tried on one Inventor 2021 part, so compare the list with the original.
+
+Tolerance frames and datums of a Creo part are not read. Assemblies are not read for tolerances.
 
 ## When the model changes
 

@@ -53,7 +53,7 @@ PartCraft opens these with {{ui:File}} › {{ui:Open}} or by dropping the file o
 |---|---|---|---|---|
 | Fusion design | `.f3d` `.f3z` | Bodies with colors | Good | Solid bodies. A part that comes out not quite closed is not opened as a body. A file that does not say its version is reported so |
 | Solid Edge part and sheet metal | `.par` `.psm` | Bodies only | Partial | Some blend surfaces are not read: the bodies that are then only open surfaces are left out. Assemblies (`.asm`) have not been tried |
-| Inventor part | `.ipt` | Bodies with names | Early | Solid bodies. Toleranced dimensions drawn in the part are read ([how](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)). Assemblies (`.iam`) have not been tried |
+| Inventor part | `.ipt` | Bodies with names | Early | Solid bodies. Toleranced dimensions drawn in the part are read, and its tolerance frames and datums are listed ([how](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)). Assemblies (`.iam`) have not been tried |
 | CATIA V5 part | `.CATPart` | Bodies only | Early | Solid bodies; curves and open surfaces are left out |
 | Creo part | `.prt` | Bodies only | Early | Some parts give only open surfaces and are refused; a part may come in 1000 times too large, and the report says so when it is more than 5 m across. Toleranced dimensions are read ([how](topic:tolerances-on-the-part#toleranced-dimensions-of-ipt-and-prt-parts-016-in-the-lab)). Creo assemblies have not been tried |
 | NX part | `.prt` | Bodies only | Early | Solid bodies. Some parts come out not quite closed and are then not opened as a body; check the sizes that matter to you |
