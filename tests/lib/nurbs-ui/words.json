@@ -414,6 +414,16 @@
     "Error.",
     "Escriba un número."
   ],
+  "nurbs.ui.err.thousands_or_decimal": [
+    "“{typed}” could mean {whole} or {point}. Type it without the comma, or with a point. Nothing was changed.",
+    "Error: a comma with three digits after it. {typed} = as typed (1,000), {whole} = without the comma (1000), {point} = with a decimal point (1.000).",
+    "“{typed}” puede ser {whole} o {point}. Escríbalo sin la coma o con un punto. No se cambió nada."
+  ],
+  "nurbs.ui.err.thousands": [
+    "Type the number without thousands marks: {whole}. Nothing was changed.",
+    "Error: a number with thousands marks, such as 1,000,000. {whole} = the number without them.",
+    "Escriba el número sin separadores de miles: {whole}. No se cambió nada."
+  ],
   "nurbs.ui.err.whole": [
     "Type a whole number.",
     "Error.",
@@ -2493,6 +2503,11 @@
     "Bake in the kept moves",
     "Name of the undo step.",
     "Fijar los movimientos guardados"
+  ],
+  "nurbs.ui.kept.changed": [
+    "The distance of move {n} is now {d} mm.",
+    "Result line after a new distance was typed for a kept move. {n} = its number in the list.",
+    "La distancia del movimiento {n} es ahora {d} mm."
   ],
   "nurbs.ui.kept.stale": [
     "The surface was changed another way, so its kept moves are baked in.",

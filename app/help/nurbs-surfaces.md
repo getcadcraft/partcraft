@@ -12,6 +12,8 @@ Choose **Surfaces** in the **Workspace** box. The toolbar has {{ui:Curve}}, {{ui
 
 The curves and surfaces are saved in the part file beside the solid. They do not change the part's features: the panel has its own **Undo** and **Redo**, one step per command.
 
+Type numbers without a thousands mark: `1000`, not `1,000`. Most boxes for one number take `2,5` as well as `2.5`, but `1,000` could mean a thousand or one, so the panel refuses it in words and changes nothing. In a language that writes decimals with a comma, `1,000` is 1 (see [Typing a decimal comma](topic:settings#typing-a-decimal-comma)). In a box for several numbers, such as `x, y, z`, a comma goes between the numbers.
+
 ## Curves
 
 - **Curve through points** passes through every point you click. **Curve by control points** follows a cage of points instead.
