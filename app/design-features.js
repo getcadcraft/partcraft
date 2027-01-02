@@ -373,6 +373,7 @@ export function readDesign(f, g, c) {
       return true;
     case 'draft':
       need(num(f.angle, -89, 89), 'model.file.bad.the_angle');
+      need(!f.kind || ['neutral', 'under', 'fixed', 'parting', 'move'].includes(f.kind), 'model.file.bad.the_draft_type');
       Object.assign(g, { faces: wrap(() => R.list(f.faces, R.faceRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces'), neutral: wrap(() => c.readPlane(f.neutral, c.ids, c.types), 'model.file.in.its_neutral_plane'),
         pull: opt(f.pull, (a) => c.readDir(a, c.ids, c.types), 'model.file.in.its_pull_direction'), angle: f.angle, ...(f.chain === true ? { chain: true } : {}), ...(f.all === true ? { all: true } : {}) });   // 0.14 MW.355: chain = Tangent chain
       if (f.angle2 !== undefined) { need(num(f.angle2, -89, 89), 'model.file.bad.the_angle'); g.angle2 = f.angle2; }   // MW.1773: the other side's own angle
@@ -381,6 +382,7 @@ export function readDesign(f, g, c) {
         g.edges = wrap(() => R.list(f.edges || [], R.edgeRef, 500, 'model.file.list.the_face_list'), 'model.file.in.its_faces');
         if (f.kind !== 'fixed') g.sides = f.sides === 'one' || f.sides === 'other' ? f.sides : 'both';
       }
+      if (f.kind === 'under') { g.kind = 'under'; delete g.chain; delete g.all; }   // 0.16 MW.1737: Fill under round sides, picked faces only (angle2 stays, as for Neutral plane: an equation may drive it)
       return true;
     case 'extrude': {
       need(f.offset === undefined || num(f.offset, -1e6, 1e6), 'model.file.bad.the_offset'); need(f.depth2 === undefined || num(f.depth2, 1e-6, 1e6), 'model.file.bad.the_second_depth');

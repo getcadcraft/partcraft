@@ -102,7 +102,7 @@ const radial = (p, ax) => { const v = sub(p, ax.o); const h = V.dot(v, ax.d); re
 
 /** Does triangle (points P, unit normal nt) lie on surface s? tol: distance in model units; sag: the chord sag of a round
  *  surface as a fraction of its radius (a boolean puts new points on the facets, up to one sag inside the true surface). */
-function onSurface(s, P, nt, tol, sag) {
+export function onSurface(s, P, nt, tol, sag) {
   // bounds tell coincident surfaces apart (two counterbore floors in one plane, two collinear sketch lines): the triangle's
   // centre must lie within the hole's radius of its axis, or along its sketch line's extent
   if (s.within) { const c = V.mul(P.reduce((q, p) => V.add(q, p), [0, 0, 0]), 1 / 3); if (radial(c, s.within)[0] > s.within.r + tol) return false; }
@@ -249,14 +249,14 @@ export function namedFaces(mesh, triTool, toolSurfs, { segments = 64, triHint = 
   }
   const faceRecs = faces.map((f) => {
     const s = f.s, at = f.area > 0 ? [f.cx / f.area, f.cy / f.area, f.cz / f.area] : [0, 0, 0];
-    const rec = { name: s.name || null, type: s.type === 'ellipsoid' || s.type === 'revolved' || s.type === 'extruded' ? 'other' : s.type, area: f.area, at };
+    const rec = { name: s.name || null, type: s.curved || s.type === 'ellipsoid' || s.type === 'revolved' || s.type === 'extruded' ? 'other' : s.type, area: f.area, at };   // curved: flat facets of one curved side (MW.1737)
     if (s.type === 'revolved') rec.free = { kind: 'revolved', axis: s.axis, pts: s.pts };   // 0.16 MW.1508: what a link makes the face's exact record from
     else if (s.type === 'extruded') rec.free = { kind: 'extruded', o: s.o, x: s.x, y: s.y, pts: s.pts };
     else if (s.type === 'other' && s.free) rec.surf = s.free;
     if (s.split) rec.split = true;   // 0.15 MW.820: one half of a Split face (Move face and Scale face look for it)
     if (s.was?.length) rec.was = [...s.was];   // 0.15 ORS4.27: the names this face took in (Merge faces); references to them find it
     if (s.group) rec.type = 'other';   // MW.1378: the flats of one face a file named (a curved face read as facets)
-    else if (s.type === 'plane') {
+    else if (s.type === 'plane' && !s.curved) {
       // the outward normal is the triangles' (a cut's face points back into the tool)
       const sign = V.dot([f.nx, f.ny, f.nz], s.n) < 0 ? -1 : 1;
       rec.n = V.mul(s.n, sign); rec.o = [...s.o];

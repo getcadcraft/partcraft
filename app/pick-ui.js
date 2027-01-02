@@ -120,7 +120,7 @@ export function mountPick(ctx) {
     ST.view.setHover(null);
     rebuild(); renderAll(); status('');
   }
-  const draftByEdges = (f) => f?.type === 'draft' && !!f.kind;   // MW.1652
+  const draftByEdges = (f) => f?.type === 'draft' && !!f.kind && f.kind !== 'under';   // MW.1652; MW.1737: Fill under round sides takes faces
   const draftPicking = () => { const f = ST.mode === 'pick' ? P.featureById(ST.part, ST.editing) : null; return draftByEdges(f) ? f : null; };
   // ---------------------------------------------------------------- 0.16: Weld along picked edges
   const isPickedWeld = (f) => f?.type === 'weld' && f.picked === true;

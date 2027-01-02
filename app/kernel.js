@@ -57,6 +57,7 @@ import { cornerMeets, flatPiece } from './corner-meet.js';   // MW.1623
 import { cornerWords } from './corner-meet-words.js';
 import { cornerPairs, mitrePiece, sweptProblem, sweptPiece, lineExt, ballCorners, ballPieces, ballSpent } from './rim-corners.js';   // MW.1668; s-3329: three rounds at one corner
 import { rimWords } from './rim-corners-words.js';
+import { draftUnder } from './draft-under.js';   // 0.16 MW.1737
 import { orderOf, checkRefs, walkRefs, edgeScore } from './lineage.js';   // MW.946
 import { edgeRun, runsOn } from './edge-run.js';   // 0.15 MW.817
 import { refFeature, worldAxisRefusal } from './refgeom.js';
@@ -1215,14 +1216,15 @@ function tangentChain(B, start, pull, res) {
  * between the old and the new plane is cut on one side of that line and added on the other. Named `<feature>.draft:<i>`.
  */
 function draftTools(f, ctx) {
-  if (f.kind) return draftEdges(f, ctx, { fail, bodyFaces, resolvePlane, resolveDir, isWall, draftRound });   // 0.16 MW.1652
-  if (f.all) return draftEveryWall(f, ctx, { fail, bodyFaces, resolvePlane, isWall, draftWalls, splitFace: FEATURES.splitface });   // 0.16: every wall from the parting plane
+  if (f.kind && f.kind !== 'under') return draftEdges(f, ctx, { fail, bodyFaces, resolvePlane, resolveDir, isWall, draftRound });   // 0.16 MW.1652
+  if (f.all && f.kind !== 'under') return draftEveryWall(f, ctx, { fail, bodyFaces, resolvePlane, isWall, draftWalls, splitFace: FEATURES.splitface });   // 0.16: every wall from the parting plane
   if (!ctx.body) fail(t('model.brep_design.no_body_draft'));
   if (!f.faces.length) fail(t('model.brep_design.draft_pick_faces'));
   if (!(Math.abs(f.angle) > 0)) fail(t('model.brep_design.draft_angle_zero'));
   const neutral = resolvePlane(f.neutral, ctx);
   const pull = f.pull ? V.norm(resolveDir(f.pull, ctx).d) : neutral.n;
   const B = bodyFaces(ctx);
+  if (f.kind === 'under') return draftUnder(f, ctx, { B, neutral, pull, fail });   // 0.16 MW.1737: Fill under round sides
   const bb = ctx.body.boundingBox(), size = Math.max(1, V.len(V.sub([...bb.max], [...bb.min])));
   const a = f.angle * Math.PI / 180;
   // 0.14 MW.355: Tangent chain: every wall that meets a picked one smoothly joins it (picked faces first, then what they pull in)
@@ -2922,7 +2924,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, step
             if (tl.faceHint !== undefined) faceHints.set(e.oid, tl.faceHint);
             styleOf.set(e.oid, { oid, body: e.body, colour: e.colour });
           }
-          return { m, op: tl.op, surfs: tl.surfs || null };
+          return { m, op: tl.op, surfs: tl.surfs || null, ...(tl.after ? { after: tl.after } : {}) };   // after: tidies the body once the tool is in (MW.1737)
         });
         ctx.tools.set(f.id, tools);
         ctx.toolBoxes.set(f.id, tools.map((tl) => { const bb = tl.m.boundingBox(); return { min: [...bb.min], max: [...bb.max] }; }));   // 0.14 MW.270: which step reaches a spot
@@ -2934,7 +2936,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, step
           if (pending.some((p) => p.op === 'cut' && tools.some((tl) => near(p.m.boundingBox(), tl.m.boundingBox())))) flushPending();
           if (!tools.some((tl) => (bodyNow && meets(bodyNow, tl.m)) || pending.some((p) => p.op === 'add' && meets(p.m, tl.m)))) r.warning = t('model.kernel.cut_missed');
         }
-        if (batch && tools.every((tl) => tl.op === 'add' || tl.op === 'cut')) {
+        if (batch && tools.every((tl) => (tl.op === 'add' || tl.op === 'cut') && !tl.after)) {
           // validate the way the one-at-a-time path does, then queue
           let has = ctx.hasBody();
           for (const tl of tools) { if (tl.op === 'add') has = true; else if (!has) fail(t('model.kernel.nothing_to_cut')); }
@@ -2953,6 +2955,7 @@ function build(part, M, { upTo = null, checkpoints = true, progress = null, step
               if (!body) fail(t('model.kernel.nothing_to_cut'));
               body = ctx.T(body.subtract(tl.m));
             }
+            if (tl.after) body = tl.after(body);
           }
           const st = body.status();
           if (st !== 'NoError') fail(t('model.kernel.kernel_failed', { status: String(st) }));

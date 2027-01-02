@@ -2104,7 +2104,7 @@ function init(root) {
       const fullRound = type === 'fillet' && Array.isArray(picked.full);   // MW.891: faces, not edges
       if (!fullRound && (type === 'fillet' || type === 'chamfer' || type === 'edgeprofile') && h?.kind === 'face' && (e?.altKey || faceClick.on || (faceClick.sheet && type !== 'edgeprofile' && sheetOfBuild(ST.part, ST.regen)))) { ST.view.setHover({ tris: h.tris }); return; }   // MW.653: a click here takes the face's edges
       const want = FACE_PICKERS.has(type) || fullRound || hasFaces(picked) ? 'face' : 'edge';
-      if (type === 'draft' && picked.kind) { ST.view.setHover(h?.kind === 'edge' ? edgeHover(h) : h?.kind === 'face' && picked.kind === 'fixed' ? { tris: h.tris } : null); return; }   // MW.1652: edges, and with Fixed edges faces too
+      if (type === 'draft' && picked.kind && picked.kind !== 'under') { ST.view.setHover(h?.kind === 'edge' ? edgeHover(h) : h?.kind === 'face' && picked.kind === 'fixed' ? { tris: h.tris } : null); return; }   // MW.1652: edges, and with Fixed edges faces too
       ST.view.setHover(h && h.kind === want ? (want === 'edge' ? edgeHover(h) : { tris: h.tris }) : null);
       return;
     }

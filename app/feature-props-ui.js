@@ -192,7 +192,7 @@ export function mountFeatureProps(mc) {
     if (r.status === 'error') { const line = ctx.msg(r.message, 'is-error'), fix = !draft && ctx.fitBlock?.(f, r); if (fix) line.append(fix); out.push(line); }   // MW.1712: a size refused offers the largest that fits
     else if (r.status === 'skipped') out.push(ctx.msg(t('app.feature.not_built', { reason: r.message }), 'is-error'));
     else if (r.status === 'suppressed') out.push(ctx.msg(r.when ? t('when.tree.off', { when: f.buildWhen }) : t('app.feature.suppressed_msg')));
-    else if (ctx.mode === 'pick' && ctx.editing === f.id) out.push(ctx.msg(t(f.kind === 'tray' || (ctx.FACE_PICKERS.has(f.type) && !(f.type === 'draft' && f.kind)) || hasFaces(f) || (f.type === 'fillet' && Array.isArray(f.full)) ? 'app.feature.picking_faces' : f.type === 'chamfer' && f.mode === 'corner' ? 'app.feature.picking_corners' : 'app.feature.picking_edges', { name: f.name }), 'is-ok'));
+    else if (ctx.mode === 'pick' && ctx.editing === f.id) out.push(ctx.msg(t(f.kind === 'tray' || (ctx.FACE_PICKERS.has(f.type) && !(f.type === 'draft' && f.kind && f.kind !== 'under')) || hasFaces(f) || (f.type === 'fillet' && Array.isArray(f.full)) ? 'app.feature.picking_faces' : f.type === 'chamfer' && f.mode === 'corner' ? 'app.feature.picking_corners' : 'app.feature.picking_edges', { name: f.name }), 'is-ok'));
     else if (r.status === 'rolled') out.push(ctx.msg(t('app.feature.rolled_msg')));
     if (r.warning) out.push(ctx.msg(r.warning));
     if (!draft && ctx.mode === 'model') { const cb = componentBlock(f, { el, part: ctx.part, commit: ctx.commit, status }); if (cb) out.push(cb); }   // 0.16 MW.933

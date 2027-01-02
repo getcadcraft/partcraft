@@ -711,15 +711,28 @@ export function installDesignUI(host) {
       });
       walls.dataset.draftWalls = '';
       // MW.1652: about the neutral plane, about fixed edges, or from a parting line
-      const type = host.selectInput([...['neutral', 'fixed', 'parting'].map((k) => [k, draftEdgeWords('draftedge.type_' + k)]), ['move', t('draftedge.type_move')]], f.kind || 'neutral', (v) => {
+      const type = host.selectInput([...['neutral', 'fixed', 'parting'].map((k) => [k, draftEdgeWords('draftedge.type_' + k)]), ['move', t('draftedge.type_move')], ['under', t('ui.design.draft.type_under')]], f.kind || 'neutral', (v) => {
         set(f, draftEdgeWords('draftedge.undo.type'), (g) => {
           if (v === 'neutral') { delete g.kind; delete g.edges; delete g.sides; return; }
+          if (v === 'under') {   // 0.16 MW.1737: Fill under round sides takes picked faces and an angle above zero
+            g.kind = v; delete g.edges; delete g.sides; delete g.chain; delete g.all; if (!(g.angle > 0)) g.angle = 3; return;
+          }
           g.kind = v; g.edges = g.edges || []; delete g.chain; delete g.all;
           if (v === 'parting' || v === 'move') { g.faces = []; g.sides = g.sides || 'both'; } else delete g.sides;
         });
       });
       type.dataset.draftType = '';
       grid.push(...host.field(draftEdgeWords('draftedge.type'), type));
+      if (f.kind === 'under') {   // 0.16 MW.1737: Fill under round sides
+        grid.push(...host.field(t('ui.design.angle_deg'), host.numInput(f.angle, (v) => set(f, t('ui.design.undo.draft_angle'), (g) => { g.angle = v; }), { key: f.id + '.angle', min: 0.1, max: 89 })));
+        grid.push(...planeSlot(f, 'neutral', undefined, t('ui.design.neutral_plane')));
+        grid.push(...dirSlot(f, 'pull', t('ui.design.pull_direction'), { allowNull: t('ui.design.neutral_normal') }));
+        grid.push(...followRows(f, { check: host.check, set: (label, fn) => set(f, label, fn), part: () => host.part }));   // ORS4.29
+        out.push(el('div', { className: 'pc-props' }, ...grid)); grid.length = 0;
+        out.push(host.refList(f, 'faces'));
+        out.push(el('p', { className: 'pc-note' }, t('ui.design.draft.under_note')));
+        return true;
+      }
       if (f.kind) {
         const move = f.kind === 'move', fromPlane = move && !!f.all;   // MW.1773
         if (move) {

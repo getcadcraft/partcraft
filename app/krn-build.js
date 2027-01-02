@@ -1501,6 +1501,7 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       return {};
     },
     async draft(f) {
+      if (f.kind === 'under') throw new Fallback(f.id, 'feature_type', { label: t('ui.design.draft.type_under') });   // 0.16 MW.1737: the mesh kernel builds the fill
       owner(f, 'faces');
       if (!body) fail(t('model.brep_design.no_body_draft'));
       if (f.kind) throw new Refuse('draft_chain');   // MW.1652: fixed edges and a parting line are the mesh kernel's (they may have no faces)
