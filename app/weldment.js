@@ -11,9 +11,12 @@
  *     one's middle (a T) or where three or more meet is cut to fit against the first of them; caps: plates `t` thick on every free
  *     end (the section's outline); gussets: triangular plates `size` along each member, `t` thick, in the plane of every corner
  *     where two members meet at an angle.
+ *   op (MW.1819): 'cut' takes the members out of the part instead of adding them (absent: they add). The hole is the section's outside
+ *     shape, so a tube leaves no core; what stands round a member (caps, gussets, plates, connectors, panels) is kept in the step, not cut,
+ *     and so are the gap and the clearance of its corners.
  *   Orientation: the section's depth (v) points up (world +Y) unless the line is upright, then toward +Z; then `rotate`.
  *
- *   memberTools(f, ctx, lib) → { tools: [{ m, op: 'add', surfs }], info: { cutList, members } }   (kernel.js builds it)
+ *   memberTools(f, ctx, lib) → { tools: [{ m, op: 'add' | 'cut', surfs }], info: { cutList, members } }   (kernel.js builds it)
  *   plates (0.14 MW.305): null | { t, over: number | { w, h }, where: 'free'|'picked'|'tees'|'all', ends?: [{ seg, end }], holes: null | { rows, cols, d, edge } } —
  *     end plates, `over` past the section's box on every side (or a width and height centred on it), drilled with a grid of round holes
  *     (`edge` = hole centre to plate edge); the member is shortened by `t` at a plated end; a plated end gets no cap; mitred, butt or
@@ -86,6 +89,7 @@ export function readMember(f, g, c) {
   need(pn == null || (Array.isArray(pn) && pn.length <= MAX_PANELS && pn.every((q) => q && Array.isArray(q.members) && q.members.length === 4 && q.members.every((s) => s && typeof s.sketch === 'string' && c.ids.has(s.sketch) && typeof s.line === 'string' && s.line.length <= 40)
     && num(q.t, 0.1, 1000) && num(q.depth ?? 8, 0, 1000) && num(q.gap ?? 1, 0, 1000))), 'model.file.bad.its_lines');
   need(num(f.rotate ?? 0, -360, 360), 'model.file.bad.the_angle');
+  need(f.op == null || f.op === 'add' || f.op === 'cut', 'model.file.bad.the_operation');   // MW.1819
   need(ANCHORS.includes(f.anchor ?? 'c'), 'model.file.bad.its_anchor');
   need(CORNERS.includes(f.corner ?? 'miter'), 'model.file.bad.its_corners');
   // 0.16 MW.1727: corners one by one
@@ -111,6 +115,7 @@ export function readMember(f, g, c) {
     segs: f.segs.map((s) => ({ sketch: s.sketch, line: s.line, ...(s.f0 ? { f0: clone(s.f0) } : {}), ...(s.f1 ? { f1: clone(s.f1) } : {}) })), section: own ? own.name : memberSection(f.section).name, rotate: f.rotate ?? 0, anchor: f.anchor ?? 'c',
     corner: f.corner ?? 'miter', caps: f.caps ? { t: f.caps.t } : null, gussets: f.gussets ? { size: f.gussets.size, t: f.gussets.t } : null,
   });
+  if (f.op === 'cut') g.op = 'cut';
   if (pq) g.plates = { t: pq.t, over: typeof pq.over === 'number' ? pq.over : { w: pq.over.w, h: pq.over.h }, where: pq.where ?? 'free', ...(pq.ends && pq.ends.length ? { ends: pq.ends.map((x) => ({ seg: x.seg, end: x.end })) } : {}), holes: pq.holes ? { rows: pq.holes.rows, cols: pq.holes.cols, d: pq.holes.d, edge: pq.holes.edge } : null }; else delete g.plates;
   if (jp) g.jointPlates = { t: jp.t, reach: jp.reach, margin: jp.margin ?? 0, radius: jp.radius ?? 0, side: jp.side ?? 'mid', all: jp.all !== false, over: Object.fromEntries(Object.entries(jp.over || {}).map(([k, o]) => [k, clone({ on: o.on ?? undefined, t: o.t ?? undefined, reach: o.reach ?? undefined, margin: o.margin ?? undefined })])) }; else delete g.jointPlates;
   if (f.solid === true) g.solid = true; else delete g.solid;
@@ -135,6 +140,8 @@ export const usesMemberPlates = (part) => part.features.some((f) => f.type === '
 export const usesMemberCorners = (part) => part.features.some((f) => f.type === 'member' && (Object.keys(f.corners || {}).length > 0 || f.gap > 0 || f.clear > 0));
 /** MW.1743: a member with joint plates (an older PartCraft would drop them, so it refuses the file). */
 export const usesMemberJointPlates = (part) => part.features.some((f) => f.type === 'member' && f.jointPlates);
+/** MW.1819: a member that cuts (an older PartCraft would add the bar where the hole is, so it refuses the file). */
+export const usesMemberCut = (part) => part.features.some((f) => f.type === 'member' && f.op === 'cut');
 /** The sketches a member feature needs. */
 export const memberDeps = (f) => (f.type === 'member' && Array.isArray(f.segs) ? [...new Set(f.segs.map((s) => s.sketch))] : []);
 
@@ -212,6 +219,12 @@ export function memberTools(f, ctx, lib) {
   const p = sectionOf(f);
   if (!p) fail(t('weld.err.section', { section: f.section }));
   const prof = profileLoops(p, f.anchor || 'c', !!f.solid);
+  const cut = f.op === 'cut';
+  if (cut) {   // MW.1819: the members alone, filled, and without the gaps left for a weld (they would stand as walls in the hole)
+    const corners = f.corners && Object.fromEntries(Object.entries(f.corners).map(([k, c]) => [k, { ...c, gap: 0, clear: 0 }]));
+    f = { ...f, caps: null, gussets: null, plates: null, jointPlates: null, conn: null, panels: null, gap: 0, clear: 0, ...(corners ? { corners } : {}) };
+    prof.loops = [prof.loops[0]];
+  }
   // the lines in the world. 0.16 MW.1727: a line that a corner of this frame names and that is gone leaves its member out (the
   // corner is then listed as no longer a corner); any other missing line is an error, as before
   const named = new Set(p.family === SLOT_FAMILY ? [] : Object.keys(f.corners || {}).flatMap((k) => k.split('|')));
@@ -275,6 +288,7 @@ export function memberTools(f, ctx, lib) {
   const slotted = p.family === SLOT_FAMILY;
   const corners = [], usedKeys = new Set();
   /** The settings in force at a corner or a T: its own over the frame's. */
+  const mitres = [];   // MW.1819: of a frame that cuts, the planes on which two members meet
   const settingsOf = (key, tee) => {
     const own = (f.corners && f.corners[key]) || {};
     const refused = tee && own.type === 'miter' ? 'miter' : null;
@@ -341,6 +355,7 @@ export function memberTools(f, ctx, lib) {
         // A keeps n·x ≤ n·P - gap/2, B keeps n·x ≥ n·P + gap/2
         A.m.ends[A.e] = { kind: 'miter', ext, plane: { n: V.mul(n, -1), off: -V.dot(n, nd.P) + s.gap / 2 }, cut: n };
         B.m.ends[B.e] = { kind: 'miter', ext, plane: { n, off: V.dot(n, nd.P) + s.gap / 2 }, cut: n };
+        if (cut) mitres.push({ a: A.m, b: B.m, n, off: V.dot(n, nd.P) });
       } else if (s.type === 'cope') {
         // ORS4.16 cope: X runs on to Y's far face; Y is cut to fit against X's outside (as at a T), so on an open section it fits between X's flanges
         X.m.ends[X.e] = { kind: 'butt', ext: extent(Y.m, dIn) + R, plane: { n: V.mul(dIn, -1), off: -V.dot(dIn, nd.P) - extent(Y.m, dIn) }, cut: dIn };
@@ -445,6 +460,7 @@ export function memberTools(f, ctx, lib) {
     let s = T(T(cs.extrude(m.L + e0 + e1)).transform(B)), env = T(T(csOuter.extrude(m.L + e0 + e1)).transform(B));
     for (const e of [0, 1]) { const end = m.ends[e]; if (end.plane) { s = T(s.trimByPlane(end.plane.n, end.plane.off)); env = T(env.trimByPlane(end.plane.n, end.plane.off)); } }
     m.solid = s; m.env = env;
+    if (cut) m.whole = T(T(cs.extrude(m.L + e0 + e1)).transform(B));
   }
   const grown = (o, clear) => {
     const out = T(csOuter.offset(clear, 'Round', 2, 64));
@@ -498,7 +514,14 @@ export function memberTools(f, ctx, lib) {
     }
     return out;
   };
-  for (const m of mem) tools.push({ m: m.solid, op: 'add', surfs: sideSurfs(m) });
+  if (cut && mem.length) {
+    // MW.1819: one cutter for the whole frame. Two halves that only touch on their mitre plane can leave a skin of no thickness standing
+    // in the hole (rounding), so what both members share within 1 mm of that plane is cut as well: it lies inside the two halves.
+    const across = mitres.map(({ a, b, n, off }) => T(T(T(a.whole.intersect(b.whole)).trimByPlane(n, off - 1)).trimByPlane(V.mul(n, -1), -off - 1)));
+    const m = [...mem.map((x) => x.solid), ...across].reduce((a, b) => T(a.add(b)));
+    tools.push({ m, op: 'cut', surfs: mem.flatMap(sideSurfs) });
+  }
+  else for (const m of mem) tools.push({ m: m.solid, op: 'add', surfs: sideSurfs(m) });
   // caps on free ends: the section's outline, t thick, outside the end
   const caps = [];
   if (f.caps) {
@@ -558,14 +581,14 @@ export function memberTools(f, ctx, lib) {
   });
   // 0.16 MW.1174: slotted profile: the members' long faces can carry a step (a belt drive, a pair of gears): the frame's origin is the
   // piece's start on the face's middle line, x along the member, so a distance along it stays with the member when the sketch changes
-  const driveFaces = p.family === SLOT_FAMILY ? memberFaces(f, mem, prof) : null;
+  const driveFaces = p.family === SLOT_FAMILY && !cut ? memberFaces(f, mem, prof) : null;
   // each face, and the same face DRIVE_GAP out ('<entity>~'): a drive added from the panel stands there, so it stays a body of its own
   if (driveFaces) ctx.candidates?.set(f.id, driveFaces.flat().flatMap((c) => [[c.entity, c.o], [c.entity + '~', V.add(c.o, V.mul(c.n, DRIVE_GAP))]]
     .map(([entity, o]) => ({ ref: { face: 'side', entity }, frame: { o, x: c.x, y: c.y, n: c.n }, span: c.span }))));
   return {
     tools,
     count: mem.length,
-    info: { section: p.name, display: memberDisplay(p.name), slot: p.family === SLOT_FAMILY, joints: sf.joints, hardware: sf.hardware, panels: sf.panels, warnings: sf.warnings, w: prof.w, h: prof.h, members, ...(slotted ? {} : { corners, lostCorners: Object.keys(f.corners || {}).filter((k) => !usedKeys.has(k)), goneSegs }), caps: caps.map((c) => ({ ...c, t: f.caps.t, w: prof.w, h: prof.h })), gussets, ...(plateInfo ? { plates: plateInfo } : {}), ...(driveFaces ? { drive: { feature: f.id, faces: driveFaces } } : {}), ...(joint ? { jointPlates: joint.info } : {}) },
+    info: { ...(cut ? { cut } : {}), section: p.name, display: memberDisplay(p.name), slot: p.family === SLOT_FAMILY, joints: sf.joints, hardware: sf.hardware, panels: sf.panels, warnings: sf.warnings, w: prof.w, h: prof.h, members, ...(slotted ? {} : { corners, lostCorners: Object.keys(f.corners || {}).filter((k) => !usedKeys.has(k)), goneSegs }), caps: caps.map((c) => ({ ...c, t: f.caps.t, w: prof.w, h: prof.h })), gussets, ...(plateInfo ? { plates: plateInfo } : {}), ...(driveFaces ? { drive: { feature: f.id, faces: driveFaces } } : {}), ...(joint ? { jointPlates: joint.info } : {}) },
   };
 }
 
@@ -595,7 +618,7 @@ function memberFaces(f, mem, prof) {
 /** The cut list: identical pieces grouped. → rows [{ kind, section, length, angles, ends, qty, items }] (items = member numbers). */
 export function cutList(info, drives = []) {   // drives (0.16 MW.1174): slot-frame.js driveRows
 
-  if (!info) return [];
+  if (!info || info.cut) return [];   // MW.1819: a hole is no piece
   const rows = new Map();
   const add = (key, row, item) => { const r = rows.get(key); if (r) { r.qty++; r.items.push(item); } else rows.set(key, { ...row, qty: 1, items: [item] }); };
   for (const m of info.members) {
