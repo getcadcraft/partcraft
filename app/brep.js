@@ -52,7 +52,7 @@ import { allTextLoops } from './sketch-text.js';   // 0.13 MW.7
 import { withDerived } from './sketch-block.js';   // 0.14 MW.334
 import { solveSketch } from './solver.js';
 import { builtCount, buildDeps, FEATURE_LABELS } from './part.js';
-import { rebuild3d } from './sketch3d.js';   // 0.16 MW.1469
+import { rebuild3d, meetWarning } from './sketch3d.js';   // 0.16 MW.1469
 import { installDesign } from './brep-design.js';
 import { followSpots } from './named-spots.js';   // 0.14 MW.270
 import { holeThread, holeForm, holeMinor, threadCallout, faceAngle, filletRadiusForWidth } from './design-features.js';
@@ -517,6 +517,8 @@ const FEATURES = {
     if (s.solve.redundant.length) res.warning = tr('model.brep.over_defined_redundant', { n: s.solve.redundant.length });
     if (s.lost) res.warning = tr('s3d.lost', { n: s.lost });
     if (s.ended) res.warning = [tr('s3d.axis_lost', { n: s.ended }), s.lost ? res.warning : ''].filter(Boolean).join(' ');   // MW.1812
+    const said = meetWarning(s.meets, tr);   // ORS4.25: intersection curves are not made again here; they stay as the other engines last made them
+    if (said) res.warning = [res.warning, said].filter(Boolean).join(' ');
     return res;
   },
 

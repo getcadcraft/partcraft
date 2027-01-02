@@ -44,6 +44,7 @@
  */
 import { mirrorWords } from './mirror-faces-words.js';
 import { pathSegments } from './sketch3d.js';   // 0.16 MW.1469
+import { faceSide, MeetError } from './face-meet.js';   // ORS4.25
 import { holeShapeProblem } from './hole-shape.js';   // 0.15 MW.649
 import { thinFeature } from './thin-region.js';   // 0.14 MW.168: Thin wall
 import { activeSkips, second, copyTotal } from './pattern-skip.js';   // 0.13 MW.5: copies of a pattern left out
@@ -1273,6 +1274,18 @@ async function build(part, K, { smlibHome = false, retry = false, upTo = null, p
       return rec && measureRound(rec, tris, vert);
     }
     return null;
+  };
+  /** ORS4.25: a face as a side of a 3D sketch's intersection curve: its exact record, and the triangles that say how far it reaches. */
+  let meetMesh = null;   // the last body cut into triangles (a sketch asks face after face of one body)
+  ctx.meetSide = (ref) => {
+    for (const bd of liveBodies()) {
+      const R = rows(bd), fc = resolveFace(R, ref);
+      if (!fc) continue;
+      if (meetMesh?.bd !== bd || meetMesh.fi !== fi) { const bx = unionBox(); meetMesh = { bd, fi, mesh: engOf(bd).tessellate(bd.h, { tol: 1e-4 * Math.max(1, V.len(V.sub(bx.max, bx.min))) }).mesh }; }
+      const row = new Map(R.faces.map((x) => [x.index, x.row]));
+      return faceSide(fc.row, fc.index, meetMesh.mesh, meetMesh.mesh.triFace || [], (j) => row.get(j));
+    }
+    throw new MeetError('gone');
   };
   /** MW.1458: → the face resolver of a Tangent plane: the live body's face a FaceRef means, with near(p) from its exact surface. */
   ctx.faceAtFor = async (ref) => {

@@ -42,7 +42,8 @@ import { followsPart, followSketch } from './sketch-follow.js';   // ORS4.20
 import { followsSketches, followSketches } from './sketch-others.js';   // MW.1250
 import { followsMore, followGroups, followRefs } from './sketch-section.js';   // 0.14 MW.360
 import { solveSketch } from './solver.js';
-import { rebuild3d } from './sketch3d.js';   // 0.16 MW.1469
+import { rebuild3d, meetWarning } from './sketch3d.js';   // 0.16 MW.1469
+import { meet, faceIn, planeSide, MeetError } from './face-meet.js';   // ORS4.25
 import { installSketch3dMesh, meshPathFeature } from './sketch3d-mesh.js';   // 0.16 MW.1492
 import { wa } from './weld-path-words.js';
 import { installWeldMesh, meshWeld } from './weld-mesh.js';   // 0.16 MW.1690: beads along paths and picked edges
@@ -1460,6 +1461,19 @@ function meshPoints(m) {
   return out;
 }
 
+/** ORS4.25: the two sides of a 3D sketch's intersection curve on the body as it is at its step → the pieces (krn-build.js has its own ctx.meetSide). */
+function meetIn(ctx) {
+  let B = null;
+  const side = (r) => {
+    if (r.kind) return planeSide(resolvePlane(r, ctx));
+    if (ctx.meetSide) return ctx.meetSide(r);
+    B ||= ctx.hasBody() || ctx.refs?.length ? ctx.namesNow() : null;
+    const i = B ? findFace(B.faces, r) : -1;
+    if (i < 0) throw new MeetError('gone');
+    return faceIn(B, i);
+  };
+  return (of) => meet(side(of[0]), side(of[1]));
+}
 const FEATURES = {
   draft(f, ctx) { return draftTools(f, ctx); },
   shell(f, ctx) { return shellTools(f, ctx); },
@@ -1480,13 +1494,15 @@ const FEATURES = {
 
   // 0.16 MW.1469: a sketch in space: bound points and On plane planes found again, then solved. Makes no solid.
   sketch3d(f, ctx) {
-    const s = rebuild3d(f.sketch3d, { plane: (r) => resolvePlane(r, ctx), point: (r) => (ctx.pointOf ? ctx.pointOf(r) : pointOf(r, ctx)), edge: (r) => (ctx.edgeOf ? ctx.edgeOf(r) : meshEdge3d(r, ctx)), axis: (id) => resolveDir({ kind: 'axis', feature: id }, ctx) });
+    const s = rebuild3d(f.sketch3d, { plane: (r) => resolvePlane(r, ctx), point: (r) => (ctx.pointOf ? ctx.pointOf(r) : pointOf(r, ctx)), edge: (r) => (ctx.edgeOf ? ctx.edgeOf(r) : meshEdge3d(r, ctx)), axis: (id) => resolveDir({ kind: 'axis', feature: id }, ctx), meet: meetIn(ctx) });
     const res = { solve: s.solve, sketch3d: s.sketch };
     ctx.solveInfo = res.solve;
     if (s.solve.conflicts.length) fail(t('model.kernel.over_defined.conflicts', { n: s.solve.conflicts.length }));
     if (s.solve.redundant.length) res.warning = t('model.kernel.over_defined.redundant', { n: s.solve.redundant.length });
     if (s.lost) res.warning = t('s3d.lost', { n: s.lost });
     if (s.ended) res.warning = [t('s3d.axis_lost', { n: s.ended }), s.lost ? res.warning : ''].filter(Boolean).join(' ');   // MW.1812
+    const said = meetWarning(s.meets, t);   // ORS4.25
+    if (said) res.warning = [res.warning, said].filter(Boolean).join(' ');
     return res;
   },
 

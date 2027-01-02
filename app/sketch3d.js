@@ -30,6 +30,12 @@
  * stored shape: it is made from its two curves as they are whenever it is asked for, and it goes when either of them goes.
  * Written only when used.
  *
+ * Intersection curves (ORS4.25): `meets` [{ id, of: [side, side], at, n?, curve, construction? }], one for every piece in which two
+ * faces of the model, or a face and a plane, meet. A side is a face reference { name, at, line? } or a plane { kind: 'base', name } |
+ * { kind: 'ref', feature }. They have no unknowns: every rebuild makes them again from the two sides (face-meet.js; each piece is
+ * known by its middle `at`) and `curve` keeps the last shape found, which stays when a side is gone. `n` is how many pieces the two
+ * sides gave when the curves were picked, so that a change of it is told. Written only when used.
+ *
  * Unknowns: three for every point that is not bound. The solve is the damped Newton core of the 2D sketch solver
  * (solver.js, least-norm steps: a drag or a changed value moves the sketch as little as possible). Analysis as in 2D: rows in
  * the order the relations were made give the rank, the redundant relations and the count of free movements; a set that
@@ -43,7 +49,7 @@ import { clampedUniform, periodicCurve } from './sketch-spline.js';
 import { arcCurve, circleCurve, sweepOf, turn } from './sketch3d-arc.js';
 import { blendCurve, BLEND_HI_BULGE } from './nurbs/match.js';
 
-export const KINDS = { point: { list: 'points', prefix: 'P' }, line: { list: 'lines', prefix: 'L' }, spline: { list: 'splines', prefix: 'S' }, arc: { list: 'arcs', prefix: 'A' }, circle: { list: 'circles', prefix: 'O' }, blend: { list: 'blends', prefix: 'B' } };
+export const KINDS = { point: { list: 'points', prefix: 'P' }, line: { list: 'lines', prefix: 'L' }, spline: { list: 'splines', prefix: 'S' }, arc: { list: 'arcs', prefix: 'A' }, circle: { list: 'circles', prefix: 'O' }, blend: { list: 'blends', prefix: 'B' }, meet: { list: 'meets', prefix: 'X' } };
 /** type → the reference kinds it takes (several choices), and whether it has a value. */
 export const TYPES = {
   coincident: { refs: [['point', 'point']] },
@@ -81,7 +87,7 @@ export const TYPES = {
 /** The relation that holds a copied point, by the kind of its record. */
 export const TIE_OF = { mirror: 'mirror', linear: 'offset', circular: 'turned' };
 export const COPY_MAX = 200;
-export const LIMITS = { points: 2000, lines: 2000, constraints: 4000, splines: 200, arcs: 2000, circles: 2000, blends: 200 };
+export const LIMITS = { points: 2000, lines: 2000, constraints: 4000, splines: 200, arcs: 2000, circles: 2000, blends: 200, meets: 200 };
 export const SPLINE_MIN = 3, SPLINE_MAX = 50;
 /** MW.1734: the highest order of continuity at a blend's end, and the range of a bulge (narrower from G3: BLEND_HI_BULGE). */
 export const BLEND_G_MAX = 4, BULGE_MIN = 0.05, BULGE_MAX = 4;
@@ -94,7 +100,8 @@ export const curvesOf = (sk) => [...arcs(sk), ...circles(sk)];
 export const curveById = (sk, id) => arcs(sk).find((c) => c.id === id) || circles(sk).find((c) => c.id === id) || null;
 export const curvePointIds = (e) => (e.a ? [e.c, e.a, e.b] : [e.c]);
 const blends = (sk) => sk.blends || [];
-export const byId = (sk, id) => sk.points.find((p) => p.id === id) || sk.lines.find((l) => l.id === id) || splines(sk).find((c) => c.id === id) || curveById(sk, id) || blends(sk).find((b) => b.id === id);
+const meets = (sk) => sk.meets || [];
+export const byId = (sk, id) => sk.points.find((p) => p.id === id) || sk.lines.find((l) => l.id === id) || splines(sk).find((c) => c.id === id) || curveById(sk, id) || blends(sk).find((b) => b.id === id) || meets(sk).find((m) => m.id === id);
 export const splineDegree = (c) => (c.pts.length === 3 ? 2 : 3);
 export const sideCount = (c) => (c.closed ? c.pts.length : c.pts.length - 1);
 export const sideId = (spline, k) => spline + ':' + k;
@@ -106,7 +113,7 @@ export function sideOf(sk, ref) {
 }
 /** A line or a polygon side as its two point ids: the one thing every relation on a line reads. */
 export const lineOf = (sk, id) => sk.lines.find((l) => l.id === id) || sideOf(sk, id);
-export const kindOf = (sk, id) => (sk.points.some((p) => p.id === id) ? 'point' : sk.lines.some((l) => l.id === id) ? 'line' : splines(sk).some((c) => c.id === id) ? 'spline' : arcs(sk).some((c) => c.id === id) ? 'arc' : circles(sk).some((c) => c.id === id) ? 'circle' : blends(sk).some((b) => b.id === id) ? 'blend' : sideOf(sk, id) ? 'side' : null);
+export const kindOf = (sk, id) => (sk.points.some((p) => p.id === id) ? 'point' : sk.lines.some((l) => l.id === id) ? 'line' : splines(sk).some((c) => c.id === id) ? 'spline' : arcs(sk).some((c) => c.id === id) ? 'arc' : circles(sk).some((c) => c.id === id) ? 'circle' : blends(sk).some((b) => b.id === id) ? 'blend' : meets(sk).some((m) => m.id === id) ? 'meet' : sideOf(sk, id) ? 'side' : null);
 const refOf = (r) => (r && typeof r === 'object' && typeof r.spline === 'string' ? sideId(r.spline, r.side) : r);
 export const xyz = (p) => [p.x, p.y, p.z];
 
@@ -300,7 +307,7 @@ export function remove(sk, ids) {
   sk.lines = sk.lines.filter((l) => !gone.has(l.id));
   for (const k of ['arcs', 'circles']) if (sk[k]) { sk[k] = sk[k].filter((c) => !gone.has(c.id)); if (!sk[k].length) delete sk[k]; }
   if (sk.splines) { sk.splines = sk.splines.filter((c) => !gone.has(c.id)); if (!sk.splines.length) delete sk.splines; }
-  if (sk.blends) { sk.blends = sk.blends.filter((b) => !gone.has(b.id)); if (!sk.blends.length) delete sk.blends; }
+  for (const k of ['blends', 'meets']) if (sk[k]) { sk[k] = sk[k].filter((b) => !gone.has(b.id)); if (!sk[k].length) delete sk[k]; }
   sk.points = sk.points.filter((p) => !gone.has(p.id));
   sk.constraints = sk.constraints.filter((c) => !gone.has(c.id) && !dead.has(c.pattern) && c.refs.every((id) => !gone.has(id) && !gone.has(id.split(':')[0])));
 }
@@ -432,6 +439,64 @@ export function setBlend(sk, id, { g, bulge } = {}) {
   b.bulge = held(bulge || b.bulge, b.g);
   return b;
 }
+
+// ---------------------------------------------------------------- intersection curves (ORS4.25)
+
+export const meetById = (sk, id) => meets(sk).find((m) => m.id === id) || null;
+/** An intersection curve's piece in nurbs/curve.js form. */
+export function meetNurbs(m) {
+  const c = m.curve;
+  if (c.kind === 'line') return CRV.line(c.a, c.b);
+  if (c.kind === 'arc') return arcCurve(c.c, c.n, c.a, c.b);
+  if (c.kind === 'circle') return circleCurve(c.c, c.n, c.r);
+  return { deg: c.deg, knots: c.knots, cvs: c.cvs, w: c.w };
+}
+export const meetLength = (m) => CRV.arcLength(meetNurbs(m));
+export const meetClosed = (m) => m.curve.kind === 'circle' || m.curve.closed === true;
+const copyOf = (x) => JSON.parse(JSON.stringify(x));
+const samePiece = (p, q) => len(sub(p.at, q.at)) <= 1e-5 && p.curve.kind === q.curve.kind && (p.curve.kind === 'circle' ? Math.abs(p.curve.r - q.curve.r) <= 1e-5 : meetClosed(p) || Math.min(...[['a', 'b'], ['b', 'a']].map(([a, b]) => { const [e, f] = [p, q].map(endsOf); return len(sub(e.a, f[a])) + len(sub(e.b, f[b])); })) <= 1e-5);
+function endsOf(m) { const c = meetNurbs(m), [lo, hi] = CRV.domain(c); return { a: CRV.point(c, lo), b: CRV.point(c, hi) }; }
+
+/**
+ * Add the pieces in which two sides meet: `found` [{ curve, at }] as face-meet.js meet() gives them. A piece that is in the sketch
+ * already is not added again. → the ids added; [] when all were there; null when the list is full.
+ */
+export function addMeets(sk, of, found, { construction = false } = {}) {
+  const fresh = found.filter((p) => !meets(sk).some((m) => samePiece(m, p)));
+  if (meets(sk).length + fresh.length > LIMITS.meets) return null;
+  // picked again after a change: the pieces that were there go on with the same two sides, and with the new count
+  const held = meets(sk).filter((m) => found.some((p) => samePiece(m, p))), sides = held[0]?.of || of;
+  for (const m of held) m.n = found.length;
+  return fresh.map((p) => {
+    const e = { id: nextId(meets(sk), 'X'), of: copyOf(sides), at: [...p.at], n: found.length, curve: copyOf(p.curve), ...(construction ? { construction: true } : {}) };
+    (sk.meets ||= []).push(e);
+    return e.id;
+  });
+}
+
+/**
+ * Make every intersection curve again. meet(of) → [{ curve, at }], or it throws (a face is gone, or the two no longer meet); each
+ * curve takes the nearest piece, no piece twice. → { lost: the curves that stay as they were, changed: the curves whose two sides
+ * now meet in another number of pieces than when they were picked }.
+ */
+export function followMeets(sk, meet) {
+  let lost = 0, changed = 0;
+  const groups = new Map();
+  for (const m of meets(sk)) { const k = JSON.stringify(m.of); if (groups.has(k)) groups.get(k).push(m); else groups.set(k, [m]); }
+  for (const list of groups.values()) {
+    let found = null;
+    try { found = meet(list[0].of); } catch { /* kept as it was */ }
+    const pairs = list.flatMap((m) => (found || []).map((p) => ({ m, p, d: len(sub(m.at, p.at)) }))).sort((x, y) => x.d - y.d), done = new Set();
+    for (const { m, p } of pairs) { if (done.has(m) || done.has(p)) continue; done.add(m); done.add(p); m.at = [...p.at]; m.curve = copyOf(p.curve); }
+    lost += list.filter((m) => !done.has(m)).length;
+    if (!found) continue;
+    for (const m of list) if (m.n === undefined) m.n = found.length; else if (m.n !== found.length) changed++;
+  }
+  return { lost, changed };
+}
+
+/** What followMeets found, in words (t: i18n.js), or ''. */
+export const meetWarning = (m, t) => [m.lost ? t('s3d.meet.lost', { n: m.lost }) : '', m.changed ? t('s3d.meet.changed', { n: m.changed }) : ''].filter(Boolean).join(' ');
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -1035,6 +1100,7 @@ export function analyze(sk) {
   }
   for (const [id, q] of curves) if (curvePointIds(q.e).every((p) => determined.has(p)) && [q.m, q.m + 1, q.m + 2, ...(q.k === undefined ? [] : [q.k])].every((k) => fixedVar[k] > 1 - 1e-6)) determined.add(id);
   for (const b of blends(sk)) if (determined.has(b.from.curve) && determined.has(b.to.curve)) determined.add(b.id);   // MW.1734
+  for (const m of meets(sk)) determined.add(m.id);   // ORS4.25: the model holds it
   return { dof: n - rank, redundant: [...seen].filter((c) => !gave.has(c)), conflicts: [...conflicts].filter((c) => seen.has(c)), determined };
 }
 
@@ -1150,7 +1216,8 @@ export function followAxes(sk, env) {
 /**
  * One rebuild of the step, the same on every engine: a copy of the data with bound points and planes found again, solved.
  * env: { point(ref) (a point reference: a reference point, or an edge's end), edge(ref) → { type, a, b, at }, plane(ref),
- * refPoint(id) → [x,y,z], axis(featureId) → { o, d } } → { sketch, lost, ended, solve }.
+ * refPoint(id) → [x,y,z], axis(featureId) → { o, d }, meet([side, side]) → [{ curve, at }] (none: the curves stay as they were) }
+ * → { sketch, lost, ended, solve, meets: { lost, changed } }.
  */
 export function rebuild3d(data, env) {
   const sk = clone3d(data);
@@ -1166,8 +1233,9 @@ export function rebuild3d(data, env) {
     },
   });
   const ended = followAxes(sk, env);
+  const met = followMeets(sk, env.meet || (() => null));
   const s = solveSketch3d(sk);
-  return { sketch: sk, lost, ended, solve: { status: s.status, dof: s.dof, conflicts: s.conflicts, redundant: s.redundant } };
+  return { sketch: sk, lost, ended, meets: met, solve: { status: s.status, dof: s.dof, conflicts: s.conflicts, redundant: s.redundant } };
 }
 
 /**
@@ -1191,7 +1259,14 @@ export function pathSegments(sk, ids = null) {
     const curve = blendCurveOf(sk, b);
     return curve && { id: b.id, a: [...curve.cvs[0]], b: [...curve.cvs.at(-1)], curve };
   }).filter(Boolean);
-  return [...lines, ...curves, ...round, ...blended];
+  // ORS4.25: an intersection curve as it was last found
+  const met = meets(sk).filter(takes).map((m) => {
+    const c = m.curve, curve = meetNurbs(m);
+    if (c.kind === 'line') return { id: m.id, a: [...c.a], b: [...c.b] };
+    const [lo, hi] = CRV.domain(curve), arc = c.kind === 'nurbs' ? {} : { arc: { c: [...c.c], n: [...c.n], r: c.r ?? len(sub(c.a, c.c)) } };
+    return { id: m.id, a: CRV.point(curve, lo), b: CRV.point(curve, hi), curve, ...arc, ...(meetClosed(m) ? { closed: true } : {}) };
+  });
+  return [...lines, ...curves, ...round, ...blended, ...met];
 }
 
 export const clone3d = (sk) => JSON.parse(JSON.stringify(sk));
@@ -1209,11 +1284,24 @@ export function deps3d(data, nameFeatures) {
     if (r?.kind === 'ref') out.add(r.feature);
     if (r?.kind === 'face') { if (r.feature) out.add(r.feature); if (r.name) nameFeatures(r.name).forEach((x) => out.add(x)); }
   }
+  for (const s of (data?.meets || []).flatMap((m) => m.of)) if (s.kind === 'ref') out.add(s.feature); else if (!s.kind) nameFeatures(s.name).forEach((x) => out.add(x));   // ORS4.25
   return [...out];
 }
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(num);
+
+/** The stored shape of an intersection curve, checked. → a copy, or null. */
+function readCurve(c) {
+  const unitVec = (v) => vec(v) && Math.abs(len(v) - 1) < 1e-6;
+  if (c?.kind === 'line') return vec(c.a) && vec(c.b) && len(sub(c.a, c.b)) > 1e-9 ? { kind: 'line', a: [...c.a], b: [...c.b] } : null;
+  if (c?.kind === 'circle') return vec(c.c) && unitVec(c.n) && num(c.r) && c.r > 1e-9 ? { kind: 'circle', c: [...c.c], n: [...c.n], r: c.r } : null;
+  if (c?.kind === 'arc') return [c.c, c.a, c.b].every(vec) && unitVec(c.n) && len(sub(c.a, c.c)) > 1e-9 ? { kind: 'arc', c: [...c.c], n: [...c.n], a: [...c.a], b: [...c.b] } : null;
+  if (c?.kind !== 'nurbs' || !Number.isInteger(c.deg) || c.deg < 1 || c.deg > 9 || !Array.isArray(c.cvs) || c.cvs.length <= c.deg || c.cvs.length > 1000 || !c.cvs.every(vec)) return null;
+  if (!Array.isArray(c.knots) || c.knots.length !== c.cvs.length + c.deg + 1 || !c.knots.every((k, i) => num(k) && (!i || k >= c.knots[i - 1])) || !(c.knots.at(-1 - c.deg) > c.knots[c.deg])) return null;
+  if (c.w !== null && !(Array.isArray(c.w) && c.w.length === c.cvs.length && c.w.every((w) => num(w) && w > 0))) return null;
+  return { kind: 'nurbs', deg: c.deg, knots: [...c.knots], cvs: c.cvs.map((p) => [...p]), w: c.w && [...c.w], ...(c.closed === true ? { closed: true } : {}) };
+}
 
 /** Untrusted data from a part file → a checked copy, or null when it is damaged. readPlane(ref) checks a plane reference (it throws). */
 export function readSketch3d(j, { readPlane, goodName }) {
@@ -1269,6 +1357,21 @@ export function readSketch3d(j, { readPlane, goodName }) {
     for (const b of j.blends) {
       if (!b || !take(b.id, 'B') || !endOk(b.from) || !endOk(b.to) || b.from.curve === b.to.curve || !goodG(b.g) || !goodBulge(b.bulge)) return null;
       (sk.blends ||= []).push({ id: b.id, from: { curve: b.from.curve, end: b.from.end }, to: { curve: b.to.curve, end: b.to.end }, g: [...b.g], bulge: [...b.bulge], ...(b.construction === true ? { construction: true } : {}) });
+    }
+  }
+  // ORS4.25
+  if (j.meets !== undefined) {
+    if (!Array.isArray(j.meets) || j.meets.length > LIMITS.meets) return null;
+    const side = (s) => {
+      if (!s?.kind) return goodName(s?.name) && vec(s.at) ? { name: s.name, at: [...s.at] } : null;   // (`line`: lineage.js puts it back)
+      if (s.kind !== 'base' && s.kind !== 'ref') return null;
+      try { return readPlane(s); } catch { return null; }
+    };
+    for (const m of j.meets) {
+      const of = Array.isArray(m?.of) && m.of.length === 2 ? m.of.map(side) : [null], curve = readCurve(m?.curve);
+      if (!m || !take(m.id, 'X') || of.includes(null) || of.every((s) => s.kind) || !vec(m.at) || !curve) return null;
+      if (m.n !== undefined && !(Number.isInteger(m.n) && m.n > 0)) return null;
+      (sk.meets ||= []).push({ id: m.id, of, at: [...m.at], ...(m.n ? { n: m.n } : {}), curve, ...(m.construction === true ? { construction: true } : {}) });
     }
   }
   for (const c of j.constraints) {
