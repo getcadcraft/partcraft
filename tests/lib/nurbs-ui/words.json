@@ -869,6 +869,11 @@
     "After a bake.",
     "{name} integrado en la pieza ({op}): {n} triángulos, volumen {volume} mm³. El sólido exacto sigue en Superficies."
   ],
+  "nurbs.ui.solid.baked_off_pc": [
+    "{name} is kept in the history as a suppressed step, because it is hidden here: {n} triangles, volume {volume} mm³. Unsuppress the step to bring the body into the part. The exact solid stays in Surfaces.",
+    "After Bake into the part, when the solid is hidden in Surfaces.",
+    "{name} queda en el historial como un paso suprimido, porque aquí está oculto: {n} triángulos, volumen {volume} mm³. Desactive la supresión de ese paso para traer el cuerpo a la pieza. El sólido exacto sigue en Superficies."
+  ],
   "nurbs.ui.tb.bake": [
     "Bake",
     "Toolbar button.",

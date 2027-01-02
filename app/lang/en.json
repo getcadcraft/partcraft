@@ -32190,6 +32190,7 @@
   "nurbs.ui.solid.bake_file": "Surfaces: {name}",
   "nurbs.ui.solid.bake_failed": "The part did not build with the baked solid: {why}. Undo takes it back.",
   "nurbs.ui.solid.baked_pc": "{name} baked into the part ({op}): {n} triangles, volume {volume} mm³. The exact solid stays in Surfaces.",
+  "nurbs.ui.solid.baked_off_pc": "{name} is kept in the history as a suppressed step, because it is hidden here: {n} triangles, volume {volume} mm³. Unsuppress the step to bring the body into the part. The exact solid stays in Surfaces.",
   "nurbs.ui.tb.bake": "Bake",
   "nurbs.ui.tb.bake.title": "Bake a NURBS solid into the part (add, cut or intersect)",
   "nurbs.ui.g.scan": "Scan",

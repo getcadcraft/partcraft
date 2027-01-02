@@ -363,6 +363,8 @@ function prepare(doc, solidId, faceA, faceB, { radius = 5, radius2 = null, tol =
     const FA = faces[ia], FB = faces[ib];
     return { ia, ib, FA, FB, A: FA.surface, Bs: FB.surface, nameA: FA.name || FA.id, nameB: FB.name || FB.id };
   });
+  // MW.1742: what the round adds looks like the faces it rounds (the first of them with a colour or a layer); other faces keep theirs
+  const look = parts.flatMap((p) => [p.FA, p.FB]).map((f) => B.lookFrom(doc, f)).find((l) => Object.keys(l).length);
   const sw = B.sew(faces, { tol });
   if (!sw.closed) fail('nurbs.err.solid_open', { name: sol.name || sol.id, edges: sw.openEdges + sw.nonManifold, gap: Math.round(sw.gap * 1e4) / 1e4, tol });
   for (const pt of parts) {
@@ -484,12 +486,15 @@ function prepare(doc, solidId, faceA, faceB, { radius = 5, radius2 = null, tol =
       lawPts.typed = list;
     }
   }
+  const capLooks = [];   // MW.1742: the end caps of a concave round lie in the faces at its ends, and look like those
   if (!convex && !closed) {
     // the added piece stops at the section square to the edge at each end: right only where the end face is flat and square to it
     for (const [k, s0] of [[0, 0], [pts.length - 1, L]]) {
       const e = at(s0), ends = pts[k].ends;
-      const flat = ends.some((fi) => faces[fi].surface.cvs.every((row) => row.every((p) => Math.abs(V.dot(V.sub(p, pts[k].p), e.T)) <= 1e-7 * size)));
-      if (!flat) { const fi = ends[0]; fail('nurbs.err.fillet_end', { name: fi === undefined ? nameA : faces[fi].name || faces[fi].id }); }
+      const flat = ends.find((fi) => faces[fi].surface.cvs.every((row) => row.every((p) => Math.abs(V.dot(V.sub(p, pts[k].p), e.T)) <= 1e-7 * size)));
+      if (flat === undefined) { const fi = ends[0]; fail('nurbs.err.fillet_end', { name: fi === undefined ? nameA : faces[fi].name || faces[fi].id }); }
+      // where the round tapers out (radius 0 at this end) the cap stops short of that face and takes the round's look
+      capLooks.push(lawPts && (s0 ? lawPts.zeroEnd : lawPts.zeroStart) ? undefined : B.lookFrom(doc, faces[flat]));
     }
   }
   // MW.1660: two distances on a curved face are measured along the face, in the station's plane (walkAlong, below)
@@ -840,13 +845,13 @@ function prepare(doc, solidId, faceA, faceB, { radius = 5, radius2 = null, tol =
     { surface: Fs, name },
     { surface: K.ruled(bA, farA).surface }, { surface: K.ruled(bB, farB).surface }, { surface: K.ruled(farA, farB).surface },
   ];
-  if (!closed) for (const v of [fv0, fv1]) {
+  if (!closed) for (const [k, v] of [fv0, fv1].entries()) {
     const arc = S.isoCurve(Fs, 'v', v), a0 = C.point(arc, C.domain(arc)[0]), a1 = C.point(arc, C.domain(arc)[1]);
     const fa = C.point(farA, v), fb = C.point(farB, v);
-    tool.push({ surface: K.coons(arc, C.line(fa, fb), C.line(a0, fa), C.line(a1, fb)).surface });
+    tool.push({ surface: K.coons(arc, C.line(fa, fb), C.line(a0, fa), C.line(a1, fb)).surface, look: capLooks[k] });
   }
   let made;
-  try { made = B.addFaces(doc, tool, '', tol); } catch (e) { if (e && e.code === 'nurbs.err.solid_open') fail('nurbs.err.fillet_radius', { name: nameA + ', ' + nameB, radius: Math.round(Math.max(r0, r1) * 1e4) / 1e4 }); throw e; }
+  try { made = B.addFaces(doc, tool, '', tol, { look }); } catch (e) { if (e && e.code === 'nurbs.err.solid_open') fail('nurbs.err.fillet_radius', { name: nameA + ', ' + nameB, radius: Math.round(Math.max(r0, r1) * 1e4) / 1e4 }); throw e; }
   const toolFace = B.solid(made.doc, made.id).faces[0], Fsurf = made.doc.items.find((i) => i.id === toolFace).surface;
   const tangentTo = [], tanSeen = new Set();
   for (const pt of parts) for (const [w, end] of [[pt.A, 0], [pt.Bs, 1]]) if (kind !== 'chamfer' && !tanSeen.has(w)) { tanSeen.add(w); tangentTo.push({ s: Fsurf, with: w, dir: 'u', end }); }
@@ -858,7 +863,7 @@ function prepare(doc, solidId, faceA, faceB, { radius = 5, radius2 = null, tol =
   for (let i = 0; i < n; i++) bound += (triA(balls[i]) + triA(balls[i + 1])) / 2 * V.dist(balls[i].E, balls[i + 1].E);
   return {
     doc: made.doc, slanted: slant.some(Boolean), toolId: made.id, convex, tangentTo, sw, sol, Fsurf, tol, bound, L, n, dev, tangent, curv, kind, rho: kind === 'conic' ? rho : null, weight: kind === 'tangent' ? weight : null, weightHeld, distance2: two ? distance2 : null, closed, r0, r1, rMax, lawInfo, lawed: !!(lawPts || wantW), nameA, nameB, A, Bs,
-    chainInfo, T0: balls[0].T, T1: balls[n].T, ends: [balls[0], balls[n]].map((b) => ({ r: b.r, pA: b.pA, pB: b.pB })), faceIds: [faceA, faceB],
+    chainInfo, T0: balls[0].T, T1: balls[n].T, ends: [balls[0], balls[n]].map((b) => ({ r: b.r, pA: b.pA, pB: b.pB })), faceIds: [faceA, faceB], look,
     E0: uniform ? balls[0].E : pts[0].p, E1: uniform ? balls[n].E : parts[parts.length - 1].pts[parts[parts.length - 1].pts.length - 1].p, edge: { a: faceA, b: faceB },
   };
 }
@@ -1116,7 +1121,7 @@ function filletAll(M, doc, solidId, edges, { sphereByTrim = false, radius = 5, r
       c.kind = 'sphere_trim';
     }
   }
-  for (const c of cs) if (c.kind === 'sphere') { const t = cornerTool(M, d, c, tol); d = t.doc; spheres.push({ c, id: t.id }); }
+  for (const c of cs) if (c.kind === 'sphere') { const t = cornerTool(M, d, c, tol, c.edges.map((i) => prs[i].look).find(Boolean)); d = t.doc; spheres.push({ c, id: t.id }); }
   for (const pr of prs) {
     const res = B.boolean(M, d, cur, pr.toolId, pr.convex ? 'subtract' : 'union', { tol, name: name || pr.sol.name || '', tangent: pr.tangentTo, topology: false });
     const f = finish({ ...pr, Fsurf: pr.Fsurf }, res, before, cur);
@@ -1247,7 +1252,7 @@ function cornersOf(prs, tol) {
 }
 
 /** The corner cell (a cube of side r + r at the vertex, reaching r outside the solid) minus the ball in its far corner, as a solid in the doc. */
-function cornerTool(M, doc, c, tol) {
+function cornerTool(M, doc, c, tol, look) {
   const { P, dirs, r } = c, m = r;
   const pt = (a, b, cc) => V.add(P, V.add(V.mul(dirs[0], a), V.add(V.mul(dirs[1], b), V.mul(dirs[2], cc))));
   const cu = (i, j, k) => pt(i ? r : -m, j ? r : -m, k ? r : -m);
@@ -1262,7 +1267,8 @@ function cornerTool(M, doc, c, tol) {
   const sph = B.solid(ball.doc, ball.id).faces.map((f) => ball.doc.items.find((i) => i.id === f))[0];
   c.sphereSurface = sph.surface;
   const res = B.boolean(M, ball.doc, cube.id, ball.id, 'subtract', { tol, name: 'corner', topology: false });
-  return { doc: res.doc, id: res.id };
+  const own = new Set(look ? B.solid(res.doc, res.id).faces : []);   // MW.1742: the corner looks like the round
+  return { doc: { ...res.doc, items: res.doc.items.map((i) => (own.has(i.id) ? { ...i, ...look } : i)) }, id: res.id };
 }
 
 /** The second half: the Boolean's result checked against the bound and reported. `before` = the volume the solid had. */

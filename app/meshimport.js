@@ -904,12 +904,13 @@ function compact(P, I) {
 export const HOLE_MAX_EDGES = 2000;    // holes up to this many edges are filled
 export const HOLE_MAX_SPAN = 0.25;     // … and no wider than this share of the mesh's size
 
-export function repairMesh({ positions, indices, triTag = null, surfs = null, tol = 0, colours = null }, { gap = null } = {}) {
+export function repairMesh({ positions, indices, triTag = null, surfs = null, tol = 0, colours = null }, { gap = null, tags = false } = {}) {
   let P = positions, I = indices;
   // MW.1540: a file with colors: which of its triangles each repaired one came from (−1 = made by the repair); else not tracked
   let from = colours && colours.t.length === indices.length / 3 ? new Int32Array(indices.length / 3).map((_, i) => i) : null;
   // 0.9.1: each triangle's exact surface (a STEP file's round faces, meshFromStep) follows it through the repair; −1 = none
-  let tag = triTag && surfs && surfs.length && triTag.length === indices.length / 3 ? Int32Array.from(triTag) : null;
+  // MW.1742: `tags`: the tags are the caller's own numbers (no surfaces): they follow the triangles and come back as triTag
+  let tag = triTag && (tags || (surfs && surfs.length)) && triTag.length === indices.length / 3 ? Int32Array.from(triTag) : null;
   const report = { vertices: 0, triangles: 0, welded: 0, degenerate: 0, duplicates: 0, gapsClosed: 0, holesFilled: 0, holesLeft: 0, openEdges: 0, nonManifold: 0, flipped: 0, shells: 0, closed: false };
   // points that are not numbers: their triangles go
   const badPt = new Uint8Array(P.length / 3);
@@ -1012,8 +1013,8 @@ export function repairMesh({ positions, indices, triTag = null, surfs = null, to
   report.openEdges = census.open.length; report.nonManifold = census.nonManifold;
   report.vertices = P.length / 3; report.triangles = I.length / 3;
   report.closed = !census.open.length && !census.nonManifold;
-  const round = tag && tag.length === I.length / 3 && tag.some((x) => x >= 0) ? { surfs, triSurf: tag } : null;
-  return { positions: P, indices: I, report, ...(round ? { round } : {}), ...(tol > 0 ? { tol } : {}), ...(from ? { from } : {}) };
+  const round = !tags && tag && tag.length === I.length / 3 && tag.some((x) => x >= 0) ? { surfs, triSurf: tag } : null;
+  return { positions: P, indices: I, report, ...(round ? { round } : {}), ...(tags && tag ? { triTag: tag } : {}), ...(tol > 0 ? { tol } : {}), ...(from ? { from } : {}) };
 }
 
 // ---- flat faces -------------------------------------------------------------------------------------------------------

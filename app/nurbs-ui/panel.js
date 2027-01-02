@@ -215,7 +215,7 @@ function h(tag, props = {}, ...kids) {
 /** MW.947: what came of a .3dm's exact curves and surfaces (nurbs/from3dm.js's report), in words. */
 export function report3dm(t, r, file) {
   if (!r.surfaces && !r.curves) return t('nurbs.ui.3dm.none', { file });
-  const more = [['open', r.openBodies + r.unstitched], ['meshes', r.meshes], ['failed', r.failed], ['other', r.other], ['kept_hidden', r.hidden], ['mitered', r.mitered], ['truncated', r.truncated ? 1 : 0]]
+  const more = [['open', r.openBodies + r.unstitched], ['meshes', r.meshes], ['failed', r.failed], ['other', r.other], ['hidden', r.hiddenMeshes], ['kept_hidden', r.hidden], ['mitered', r.mitered], ['truncated', r.truncated ? 1 : 0]]
     .filter(([, n]) => n).map(([k, n]) => t('nurbs.ui.3dm.' + k, { n }));
   return [t('nurbs.ui.3dm.report', { file, surfaces: r.surfaces, trimmed: r.trimmed, curves: r.curves, solids: r.solids }), ...more].join(' ');
 }
@@ -1081,15 +1081,20 @@ export function mountSurfacesPanel(box, host) {
     const layers = S.doc.layers, on = layers.map(() => []), loose = [], under = layers.map(() => []), roots = [];
     for (const it of S.doc.items) (on[it.layer] || loose).push(it);
     layers.forEach((l, i) => (layers[l.parent] ? under[l.parent] : roots).push(i));
-    const seen = new Set();
-    const rows = (i) => {
-      if (seen.has(i)) return [];
-      seen.add(i);
-      const below = under[i].flatMap(rows);
-      return on[i].length || below.length ? [layerRow(i, on[i].length), ...on[i].map((it) => itemRow(it, true)), ...below] : [];
-    };
-    const out = roots.flatMap(rows);
-    layers.forEach((_, i) => out.push(...rows(i)));   // layers that name each other as parents still show
+    // each layer before its sub-layers, walked with a stack: a file can nest its layers thousands deep
+    const order = [], up = new Map();   // up: the layer each one was reached from
+    for (const first of [...roots, ...layers.keys()]) {   // every layer, so that those naming each other as parents still show
+      const stack = [[first, null]];
+      while (stack.length) {
+        const [i, from] = stack.pop();
+        if (up.has(i)) continue;
+        up.set(i, from); order.push(i);
+        for (let k = under[i].length - 1; k >= 0; k--) stack.push([under[i][k], i]);
+      }
+    }
+    const listed = on.map((x) => x.length > 0);
+    for (const i of order.slice().reverse()) if (listed[i] && up.get(i) !== null) listed[up.get(i)] = true;
+    const out = order.filter((i) => listed[i]).flatMap((i) => [layerRow(i, on[i].length), ...on[i].map((it) => itemRow(it, true))]);
     if (loose.length) out.push(h('li', { class: 'nui-item nui-layer', data: { nurbsLayer: '' } }, h('span', { class: 'nui-name', text: t('nurbs.ui.layer.none') })), ...loose.map((it) => itemRow(it, true)));
     return out;
   }

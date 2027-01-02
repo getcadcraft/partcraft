@@ -9,7 +9,7 @@
  *     model = cc-3dm's read3dm(bytes) · G = cc-3dm's geom.js (curveAt, curveDomain, sampleCurve, curveOk, surfaceOk) ·
  *     tol = how close (mm) the trim polygons follow their curves
  *     doc = a patch set (doc.js), millimetres · report = { surfaces, trimmed, curves, solids, openBodies, unstitched, meshes,
- *       failed, hidden, mitered, other, truncated }
+ *       hiddenMeshes, failed, hidden, mitered, other, truncated }
  *
  * MW.1742: the file's layers come along, each item with its layer and its own colour; nothing is left out for being hidden. An
  * object hidden itself (or by the block placement that holds it) comes in hidden; one on a layer that is off is hidden by its layer.
@@ -290,7 +290,7 @@ function layerTable(model) {
 export const internals = { surfaceData, curveData };   // for tools/3dm/test.mjs
 
 export function from3dm(model, G, { tol = 0.01, maxSolidFaces = 500 } = {}) {
-  const report = { surfaces: 0, trimmed: 0, curves: 0, solids: 0, openBodies: 0, unstitched: 0, meshes: 0, failed: 0, hidden: 0, mitered: 0, other: 0, truncated: false };
+  const report = { surfaces: 0, trimmed: 0, curves: 0, solids: 0, openBodies: 0, unstitched: 0, meshes: 0, hiddenMeshes: 0, failed: 0, hidden: 0, mitered: 0, other: 0, truncated: false };
   const items = [], bodies = [];
   let text = null;   // 0.16 MW.1340: the user text of the object being read, for every patch made from it
   const { layers, layerOf } = layerTable(model);
@@ -428,7 +428,7 @@ export function from3dm(model, G, { tol = 0.01, maxSolidFaces = 500 } = {}) {
       else if (g.cls === 'extrusion') extrusion(M, name, g);
       else if (['nurbsSurface', 'planeSurface', 'revSurface', 'sumSurface'].includes(g.cls)) { if (!G.surfaceOk(g)) report.failed++; else putSurface(M, name, surfaceData(G, g).s, null); }
       else if (['nurbsCurve', 'lineCurve', 'polylineCurve', 'arcCurve', 'polyCurve'].includes(g.cls)) { if (!G.curveOk(g)) report.failed++; else putCurve(M, name, g); }
-      else if (g.cls === 'mesh') report.meshes++;
+      else if (g.cls === 'mesh') report[unseen ? 'hiddenMeshes' : 'meshes']++;   // opening the file as a mesh leaves hidden ones out
       else report.other++;
     } catch { if (items.length === before) report.failed++; }
     if (unseen && items.length > before) report.hidden++;
