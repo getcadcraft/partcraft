@@ -50,7 +50,7 @@ Unified, Whitworth and Acme are in the lab build. Choose the family under **Form
 | G pipe thread | 55°, rounded crests and roots, parallel | G 1/16 to G 6 | Pipe fittings, pneumatic ports, gauge bosses (ISO 228-1) | G 1/2 A on a shaft, G 1/2 in a bore |
 | R and Rc pipe threads | 55°, rounded crests and roots, taper 1:16 | 1/16 to 6 | Pipe joints sealed on the thread (ISO 7-1) | R 1/2 on a shaft, Rc 1/2 in a bore |
 | Rp pipe thread | 55°, rounded crests and roots, parallel, bore only | Rp 1/16 to Rp 6 | Inside threads of pipe joints that seal against a taper male thread (ISO 7-1) | Rp 1/2 |
-| NPT pipe thread | 60°, taper 1:16 | 1/16 to 6 | American pipe joints (ASME B1.20.1) | 1/2-14 NPT |
+| NPT pipe thread | 60°, taper 1:16 | 1/16 to 24 | American pipe joints (ASME B1.20.1) | 1/2-14 NPT |
 | Acme | 29°, depth half the pitch, flat crests | 1/4 to 5 in | Inch lead screws (ASME B1.5) | 1-5 ACME - 2G |
 | Photographic filter | 60°, the same basic shape as metric, fine pitch | 25 to 105 mm | Lens filters, step rings, hoods and adapters | M52×0.75 |
 
@@ -101,13 +101,14 @@ This is in the lab build. These threads narrow or widen by 1 mm of diameter for 
 - The thread starts at the open end of the face. A shaft's thread grows from there and a bore's narrows. **Start at the other end** turns it round.
 - Draw the pipe end at the pipe's outside diameter (21.3 mm for 1/2) and a hole at about the minor diameter (18.6 mm for Rc 1/2, 18.3 mm for 1/2 NPT). The panel shows the major and minor diameter where the thread starts.
 - The face itself stays as you drew it. **Modeled** cuts the tapered thread into it: the diameter of the thread grows along a shaft only up to the face's own diameter, after which the crests are flat.
-- Sizes: R and Rc 1/16, 1/8, 1/4, 3/8, 1/2, 3/4, 1, 1 1/4, 1 1/2, 2, 2 1/2, 3, 4, 5 and 6; NPT the same and 3 1/2.
+- Sizes: R and Rc 1/16, 1/8, 1/4, 3/8, 1/2, 3/4, 1, 1 1/4, 1 1/2, 2, 2 1/2, 3, 4, 5 and 6; NPT the same and 3 1/2, 8, 10, 12, 14, 16, 18, 20 and 24.
+- Up to 12 an NPT size is a pipe name: an 8 inch pipe is 219.1 mm (8.625 in) across. From 14 up it is the pipe's outside diameter in inches: a 14 inch pipe is 355.6 mm across. All NPT sizes from 2 1/2 up have 8 threads to the inch.
 - R and Rc have their listed diameter (the G table's) at the gauge length from the small end of the shaft, which is the mouth of the fitting. NPT has its pitch diameter D − (0.05 D + 1.1) P at the pipe end, D the pipe's outside diameter in inches; at a fitting's mouth it is larger by the hand-tight engagement length over 16. The NPT thread depth is 0.8 P.
 - Callouts read "R 1/2", "Rc 1/2" or "1/2-14 NPT"; a left-hand thread adds **LH**.
 - A tapped hole takes **Rc** and **NPT** sizes under **Thread family**. It is drilled straight, at the minor diameter at the mouth less a sixteenth of the gauge length. **Modeled** cuts the tapered thread.
 - Dryseal threads (NPTF), sealing faces and the sealing fit of a joint are not included. Check the sizes against the standard before you rely on a part for pressure.
 - With Exact Solids on, the thread is drawn and called out; a modeled one is rebuilt on the mesh kernel.
-- A part that uses these families needs the lab build, or a later release, to open.
+- A part that uses these families needs the lab build, or a later release, to open. One with an NPT size from 8 up needs this PartCraft or a newer one.
 
 ### Example: a 1/2 NPT pipe end
 

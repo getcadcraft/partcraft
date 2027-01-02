@@ -188,7 +188,7 @@ try {
   r = await info(t.id);
   ok(r.st === 'ok' && r.callout === '1/2-14 NPT, thread 14 long', `Fit to the face: "${r.callout}" ${r.warn}`);
   const npts = await field('Size').locator('option').allTextContents();
-  ok(npts.length === 17 && npts.includes('1/2-14 NPT'), `${npts.length - 1} NPT sizes, ${npts[1]} … ${npts.at(-1)}`);
+  ok(npts.length === 25 && npts.includes('1/2-14 NPT'), `${npts.length - 1} NPT sizes, ${npts[1]} … ${npts.at(-1)}`);
   await pick('Size', '1/2-14 NPT');
   const before = (await info(t.id)).vol;
   await tick('Modeled');
